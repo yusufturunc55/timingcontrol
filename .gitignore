@@ -1,0 +1,15 @@
+artifacts/
+bin/
+obj/
+*.user
+.vs/
+
+# Derlenmiş EXE'ler (yüzlerce MB) depoya konmaz; gerekirse GitHub Releases'e yüklenir.
+dist/
+
+# Yarış verisi, ayarlar ve günlükler (gerçek yarış verisi ve kişisel bilgiler depoya gitmez)
+*.tcc
+*.tcc-wal
+*.tcc-shm
+ayarlar.json
+kayitlar/

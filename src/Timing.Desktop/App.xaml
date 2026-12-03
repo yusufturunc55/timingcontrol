@@ -1,0 +1,6 @@
+<Application x:Class="Timing.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Kaynaklar (renkler ve stiller) başlangıçta Theme.Apply ile yüklenir; böylece koyu/açık tema seçilebilir. -->
+    <Application.Resources/>
+</Application>

@@ -1,0 +1,28 @@
+﻿[BİLGİ] Karşılaştırma: Canlı Geçişler penceresi 300 kayıtla açılış 315 ms (ilk çizim dahil 470 ms).
+[OK] Tag List penceresi açılıp otomatik analiz edilirken (25.502 satır) en uzun arayüz beklemesi 186 ms.
+[OK] Hatalı Tag List (Tag/Num otomatik tanındı): toplam 25.502, benzersiz 25.002, tekrar okunan 500 → onay düğmesi kapalı. Durum: "✕ Tekrar okunan chip var: 500 chip birden fazla okutulmuş. Onay verilemez. Tekrarlanan kayıtlar otomatik silinmez; Tag List dosyasını düzeltip "Düzeltilmiş Dosyayı Yükle…" ile yeniden yükleyin. Diğer hatalar: 1 çakışan göğüs numarası."
+[OK] Tekrar okumalı Tag List hiçbir yoldan onaylanamadı (düğme ve doğrudan çağrı); kayıt sayısı değişmedi (300).
+[OK] Düzeltilmiş Tag List: 25.001 göğüs numarası (30001 … 99999); dosya sonundaki boş satırlar sayılmadı; onay açık. Durum: "✓ Tag List temiz. Tekrarlanan chip bulunamadı."
+[OK] Onay: 25.001 'Kayıtsız' satır eklendi (25.001 satıra chip bağlandı); 1201 ms, ilerleme %100; iş sırasında en uzun arayüz beklemesi 0 ms (toplam 396 ms).
+[OK] Tüm yeni satırlarda Ad Soyad = "Kayıtsız"; kategori, ülke, kulüp boş (bilgi uydurulmadı).
+[OK] Satırlar göğüs numarasına göre küçükten büyüğe oluşturuldu (Tag List'teki karışık sıra kullanılmadı).
+[OK] Tag List'te olmayan numara kendiliğinden oluşturulmadı.
+[OK] Chip ID arka planda satıra bağlandı (düzeltilmiş dosyadaki tek chip).
+[OK] Ana sporcu tablosu: Chip ID sütunu yok (System.Windows.Controls.CheckBox Content: IsChecked:False, GÖĞÜS, AD SOYAD, MESAFE, GRUP, ÜLKE, KULÜP, CİNS. …); 50001 → "Kayıtsız", mesafe "".
+[OK] Canlı Geçişler penceresi 25.301 satırlık Koşu Listesi ile açıldı; en uzun arayüz beklemesi 394 ms (düzeltmeden önce ~10 sn). Açılış adımları: oluşturma 3 ms, gösterme 327 ms, ilk çizim 41 ms; bağlama: izleyici 31 ms, geçiş satırları 3 ms, sıralama 0 ms, koşu listesi 72 ms, bilinmeyen 1 ms.
+[OK] Koşu Listesi: Chip ID sütunu yok (BIB, AD SOYAD, CİNS., KATEGORİ, YARIŞ MESAFESİ, KULÜP, ÜLKE, DURUM, GUN TIME, CHIP TIME, SIRA); 50001 → "Kayıtsız".
+[OK] Koşu listesi 25.301 kaydın tamamını gösteriyor.
+[OK] Sporcu bilgisi olmayan kayıtlarda isim uydurulmadı ("Kayıtsız").
+[OK] Koşu listesinde aynı chip birden fazla kez yok.
+[OK] Kayıtsız chip geçişi: göğüs no 50001, ad "Kayıtsız" (chip arka plandaki bağlantıdan bulundu).
+[OK] Eşleştirme raporu: Tag List kaydı 25.301, içe aktarılan 20.006, eşleşen 19.999, Tag List'te bulunamayan 5 (70001, 70002, 70003, 70004, 70005), tekrarlanan 2, kayıtsız kalacak 5.002.
+[OK] Kaydedildi: 0 yeni, 19.999 Kayıtsız satır güncellendi; satır sayısı değişmedi (25.301); Tag List'te olmayanlar eklenmedi; 2790 ms; kayıt sırasında en uzun arayüz beklemesi 0 ms (toplam 302 ms; kayıt bitince ana tablo ve açık Koşu Listesi bir kez yeniden yüklenir).
+[OK] İçe aktarma sonunda kontrol bilgisi gösterildi → "İçe Aktar — Sporcu Kayıt Listesi — Timing Control Center: Kaydedildi: 0 yeni, 19.999 güncellendi.  Eşleştirme kontrolü: • Toplam Tag List kaydı (göğüs no): 25.301 • İçe aktarılan sporcu: 20.006 • Başarıyla eşleşen sporcu: 19.999 • Kayıtsız kalan göğüs no: 5.002 • Tag List'te bulunamayan sporcu göğüs no: 5 (listeye eklenmedi)     70001, 70002, 70003, 70004, 70005 • Tekrarlanan / çakışan göğüs…"
+[OK] Eşleşen satır: Kayıtsız yerine ad soyad, mesafe, cinsiyet, kategori, ülke, kulüp yazıldı; Chip ID bağlantısı korundu.
+[OK] Tekrarlanan (30001) ve listede olmayan (50001) numaralar Kayıtsız kaldı.
+[BİLGİ] Kayıttan sonra ana tablo ve açık Koşu Listesi'nin otomatik yenilenmesi sırasında en uzun arayüz beklemesi 462 ms.
+[OK] Koşu Listesi ve Canlı Geçişler otomatik güncellendi: 30002 → "Ad30002 Soyad30002"; içe aktarmadan ÖNCE yapılmış geçiş artık sporcuya bağlı ("Ad30002 Soyad30002").
+[OK] Ham okumalar korundu ve artmaya devam etti: 1.076 → 1.444.
+[OK] Aynı liste ikinci kez: 0 yeni, 19.999 güncelleme; mükerrer sporcu yok.
+[OK] Yerel veritabanı: 25.301 kayıt; eşleştirmeler ve chip bağlantıları kaydedildi.
+200 ms üstü arayüz beklemeleri: 9

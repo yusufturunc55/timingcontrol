@@ -1,0 +1,494 @@
+﻿<Window x:Class="Timing.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:Timing.Desktop"
+        Title="Timing Control Center" Width="1600" Height="900" MinWidth="1100" MinHeight="640"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12.5"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <Grid x:Name="Root" Background="{StaticResource BgBrush}">
+        <Grid.LayoutTransform>
+            <ScaleTransform x:Name="UiScale" ScaleX="1" ScaleY="1"/>
+        </Grid.LayoutTransform>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ================= BAŞLIK ================= -->
+        <Border Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="12,6">
+            <DockPanel LastChildFill="False">
+                <Image DockPanel.Dock="Left" Source="{Binding LogoSource}" Visibility="{Binding LogoVisibility}" MaxHeight="38" MaxWidth="110"
+                       Margin="0,0,10,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
+                    <TextBlock Text="TIMING CONTROL CENTER" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                    <TextBlock Text="{l:T App.Subtitle}" Style="{StaticResource Small}" FontSize="11"/>
+                </StackPanel>
+                <Border DockPanel.Dock="Left" Width="1" Background="{StaticResource BorderBrush}" Margin="18,2,18,2"/>
+                <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" MaxWidth="420">
+                    <TextBlock Text="{Binding EventName}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding ClassText}" Foreground="{Binding ClassBrush}" FontSize="10.5" FontWeight="Bold"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" HorizontalAlignment="Right">
+                    <TextBlock Text="{Binding BarClock}" FontFamily="Consolas" FontSize="14" FontWeight="Bold" HorizontalAlignment="Right"/>
+                    <TextBlock Text="{Binding BarClockLabel}" Style="{StaticResource Small}" FontSize="10.5" HorizontalAlignment="Right"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ================= ÜST OPERASYON MENÜSÜ ================= -->
+        <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,3">
+            <DockPanel LastChildFill="True">
+                <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Tag="&#xE8A0;" Content="{l:T Menu.Panel}" Click="TogglePanel_Click"/>
+                <WrapPanel>
+                    <Button Style="{StaticResource ToolButton}" Tag="&#xE710;" Content="{l:T Menu.AddReader}" Click="AddReader_Click"/>
+                    <Button Style="{StaticResource ToolButton}" Tag="&#xE7C3;" Content="{l:T Menu.NewEvent}" Click="NewEvent_Click"/>
+                    <Button Style="{StaticResource ToolButton}" Tag="&#xE8E5;" Content="{l:T Menu.OpenEvent}" Click="OpenEvent_Click"/>
+                    <Button Style="{StaticResource ToolButton}" Tag="&#xE72C;" Content="{l:T Menu.Refresh}" Click="Refresh_Click"/>
+                    <Border Width="1" Background="{StaticResource BorderBrush}" Margin="6,8,8,8"/>
+                    <Button x:Name="DataButton" Style="{StaticResource ToolButton}" Tag="&#xE8B7;" Content="{l:T Menu.Data}" Click="Data_Click"/>
+                    <Button Style="{StaticResource ToolButton}" Tag="&#xE70F;" Content="{l:T Menu.ManualTimes}" Click="ManualTimes_Click"/>
+                    <Button Style="{StaticResource ToolButton}" Tag="&#xE7C1;" Content="{l:T Menu.ManualStart}" Click="ManualStart_Click"/>
+                    <Border Width="1" Background="{StaticResource BorderBrush}" Margin="6,8,8,8"/>
+                    <Button Style="{StaticResource ToolButton}" Tag="&#xE774;" Content="{l:T Menu.WebServices}" Click="WebServices_Click"/>
+                    <Grid>
+                        <Button Style="{StaticResource ToolButton}" Tag="&#xE9CE;" Content="{l:T Menu.UnknownTags}" Click="UnknownTags_Click"/>
+                        <Border Background="{StaticResource RedBrush}" CornerRadius="8" Padding="5,0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Margin="0,2,8,0" IsHitTestVisible="False" Visibility="{Binding UnknownBadgeVisibility}">
+                            <TextBlock Text="{Binding UnknownCount, StringFormat=N0}" FontSize="10.5" FontWeight="Bold" Foreground="White"/>
+                        </Border>
+                    </Grid>
+                    <Button Style="{StaticResource ToolButton}" Tag="&#xE713;" Content="{l:T Menu.Settings}" Click="Settings_Click"/>
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ================= SİMÜLASYON BANDI ================= -->
+        <Border Grid.Row="2" Background="{StaticResource AmberBrush}" Padding="12,3" Visibility="{Binding SimBannerVisibility}">
+            <TextBlock Text="{l:T App.SimBanner}" Foreground="#1A1300" FontWeight="SemiBold" FontSize="12" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </Border>
+
+        <!-- ================= GÖVDE ================= -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition x:Name="LeftColumn" Width="262" MinWidth="170"/>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="*" MinWidth="320"/>
+                <ColumnDefinition x:Name="RightSplitterColumn" Width="4"/>
+                <ColumnDefinition x:Name="RightColumn" Width="400"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- SOL DİKEY NAVİGASYON -->
+            <Border Grid.Column="0" Width="{Binding NavWidth}" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Top" Click="NavToggle_Click" HorizontalAlignment="Left" Margin="8,8,0,6" Padding="9,6"
+                            ToolTip="{l:T Nav.Toggle}" Content="&#xE700;" FontFamily="{StaticResource IconFont}" FontSize="14"
+                            Background="Transparent" BorderBrush="Transparent"/>
+                    <ListBox x:Name="NavList" SelectionChanged="NavList_SelectionChanged" ItemContainerStyle="{StaticResource NavItem}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBoxItem Tag="home"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE80F;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Home}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
+                        <ListBoxItem Tag="readers"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE701;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Readers}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
+                        <ListBoxItem Tag="live"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Live}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
+                        <ListBoxItem Tag="data"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE8B7;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Data}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
+                        <ListBoxItem Tag="reports"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE8A5;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Reports}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
+                        <ListBoxItem Tag="settings"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Settings}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
+                        <ListBoxItem Tag="about"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.About}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- SOL YARIŞ PANELİ -->
+            <Grid Grid.Column="1" Background="{StaticResource PanelBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="12,12,10,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="{l:T Left.Title}" Style="{StaticResource SectionTitle}" Margin="0,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <Button Grid.Column="1" x:Name="AddRaceButton" Content="{l:T Left.Add}" Style="{StaticResource MiniButton}" Click="AddRace_Click" ToolTip="Yeni mesafe ya da yarış grubu"/>
+                    <Button Grid.Column="2" x:Name="EditRaceButton" Content="{l:T Left.Edit}" Style="{StaticResource MiniButton}" Margin="4,0,0,0" Click="EditRace_Click" ToolTip="Seçili mesafenin adını, uzunluğunu ve parkurunu (Start / TP / Finish) düzenle"/>
+                </Grid>
+                <ListBox Grid.Row="1" x:Name="RaceList" ItemsSource="{Binding Races}" SelectedItem="{Binding SelectedRace}"
+                         ItemContainerStyle="{StaticResource CardItem}" Padding="8,0" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" MouseDoubleClick="RaceList_DoubleClick">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel>
+                                <DockPanel>
+                                    <!-- Revizyon 10: parkuru aç/kapat ve düzenle (yalnızca parkur mesafesi kartlarında) -->
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource CardIconButton}" Content="{Binding ChevronGlyph}" Click="RaceExpand_Click"
+                                            Visibility="{Binding CourseButtonsVisibility}" ToolTip="{l:T Course.Toggle}"/>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource CardIconButton}" Content="&#xE70F;" Click="RaceCourseEdit_Click"
+                                            Visibility="{Binding CourseButtonsVisibility}" ToolTip="{l:T Course.Edit}"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding StateText}" Foreground="{Binding StateBrush}" FontSize="10" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                                <TextBlock Text="{Binding Sub}" Visibility="{Binding SubVisibility}" Style="{StaticResource Small}" FontSize="10" TextTrimming="CharacterEllipsis"/>
+
+                                <Grid Margin="0,5,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition/><ColumnDefinition/><ColumnDefinition/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{l:T Left.Registered}" Style="{StaticResource Small}" FontSize="10"/>
+                                        <TextBlock Text="{Binding Registered, StringFormat=N0}" FontFamily="Consolas" FontSize="13"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{l:T Left.Started}" Style="{StaticResource Small}" FontSize="10"/>
+                                        <TextBlock Text="{Binding Started, StringFormat=N0}" FontFamily="Consolas" FontSize="13"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{l:T Left.Finished}" Style="{StaticResource Small}" FontSize="10"/>
+                                        <TextBlock Text="{Binding Finished, StringFormat=N0}" FontFamily="Consolas" FontSize="13" Foreground="{StaticResource AccentBrush}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <DockPanel Margin="0,4,0,0">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ClockText}" FontFamily="Consolas" FontSize="14" FontWeight="Bold"/>
+                                    <TextBlock Style="{StaticResource Small}" VerticalAlignment="Bottom" Text="{Binding GunText}"/>
+                                </DockPanel>
+                                <!-- Revizyon 10: açılan parkur ayrıntısı (Start / TP / Finish) -->
+                                <Border Visibility="{Binding DetailVisibility}" Margin="-2,6,-2,0" Padding="0,4,0,0"
+                                        BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,2" TextElement.FontSize="9.5" TextElement.Foreground="{StaticResource MutedBrush}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/><ColumnDefinition Width="42"/><ColumnDefinition Width="60"/><ColumnDefinition Width="36"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{l:T Course.Point}"/>
+                                            <TextBlock Grid.Column="1" Text="{l:T Course.Kind}"/>
+                                            <TextBlock Grid.Column="2" Text="{l:T Course.Km}" TextAlignment="Right"/>
+                                            <TextBlock Grid.Column="3" Text="{l:T Course.Passes}" TextAlignment="Right"/>
+                                        </Grid>
+                                        <ItemsControl ItemsSource="{Binding CoursePoints}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,1,0,1">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/><ColumnDefinition Width="42"/><ColumnDefinition Width="60"/><ColumnDefinition Width="36"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0">
+                                                            <TextBlock Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding Readers}" Foreground="{Binding ReadersBrush}" FontSize="9.5" TextTrimming="CharacterEllipsis"/>
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="1" Text="{Binding Kind}" Foreground="{Binding KindBrush}" FontSize="9.5" FontWeight="Bold" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                                        <TextBlock Grid.Column="2" Text="{Binding Km}" FontFamily="Consolas" FontSize="11" TextAlignment="Right" VerticalAlignment="Top" Margin="0,1,0,0"/>
+                                                        <TextBlock Grid.Column="3" Text="{Binding Passes}" FontFamily="Consolas" FontSize="11" TextAlignment="Right" VerticalAlignment="Top" Margin="0,1,0,0"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="{Binding CourseNote}" Visibility="{Binding CourseNoteVisibility}" Style="{StaticResource Small}" FontSize="9.5"
+                                                   TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <UniformGrid Grid.Row="2" Columns="2" Margin="8,4,8,6">
+                    <Button x:Name="AssignRaceButton" Content="Mesafe / Grup…" Style="{StaticResource MiniButton}" Margin="0,0,3,0" Click="AssignRace_Click" ToolTip="İşaretli ya da seçili sporculara parkur mesafesi ve/veya yarış grubu ata"/>
+                    <Button Content="{l:T Left.Delete}" Style="{StaticResource MiniButton}" Margin="3,0,0,0" Click="DeleteRace_Click"/>
+                </UniformGrid>
+                <Border Grid.Row="3" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,8">
+                    <StackPanel>
+                        <TextBlock Text="{l:T Left.Stats}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6"/>
+                        <UniformGrid Columns="3">
+                            <StackPanel>
+                                <TextBlock Text="{l:T Left.Registered}" Style="{StaticResource Small}" FontSize="10"/>
+                                <TextBlock Text="{Binding TotalRegistered}" FontFamily="Consolas" FontSize="15" FontWeight="Bold"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="{l:T Left.Started}" Style="{StaticResource Small}" FontSize="10"/>
+                                <TextBlock Text="{Binding TotalStarted}" FontFamily="Consolas" FontSize="15" FontWeight="Bold"/>
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="{l:T Left.Finished}" Style="{StaticResource Small}" FontSize="10"/>
+                                <TextBlock Text="{Binding TotalFinished}" FontFamily="Consolas" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                            </StackPanel>
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <GridSplitter Grid.Column="2" HorizontalAlignment="Stretch"/>
+
+            <!-- MERKEZİ ÇALIŞMA ALANI -->
+            <Grid Grid.Column="3">
+                <TabControl x:Name="MainTabs" SelectedIndex="{Binding SelectedTab}" SelectionChanged="MainTabs_SelectionChanged" Margin="0,2,0,0">
+                    <!-- 0: Canlı Geçişler -->
+                    <TabItem Header="{l:T Tab.Live}">
+                        <DataGrid ItemsSource="{Binding Passes}" Margin="0,4,0,0">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Setter Property="Foreground" Value="{Binding Brush}"/>
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{l:T Col.Time}" Binding="{Binding Time}" Width="110" FontFamily="Consolas"/>
+                                <DataGridTextColumn Header="{l:T Col.Chip}" Binding="{Binding ChipId}" Width="120" FontFamily="Consolas"/>
+                                <DataGridTextColumn Header="{l:T Col.Bib}" Binding="{Binding Bib}" Width="72" FontFamily="Consolas"/>
+                                <DataGridTextColumn Header="{l:T Col.Name}" Binding="{Binding Name}" Width="180"/>
+                                <DataGridTextColumn Header="{l:T Col.Point}" Binding="{Binding Point}" Width="80"/>
+                                <DataGridTextColumn Header="{l:T Col.Reader}" Binding="{Binding Reader}" Width="130"/>
+                                <DataGridTextColumn Header="{l:T Col.Note}" Binding="{Binding Note}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </TabItem>
+
+                    <!-- 1: Sonuçlar (sporcu tablosu) -->
+                    <TabItem Header="{l:T Tab.Results}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="8,8,8,4" LastChildFill="False">
+                                <TextBlock DockPanel.Dock="Left" Text="&#xE721;" FontFamily="{StaticResource IconFont}" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBox DockPanel.Dock="Left" x:Name="SearchBox" Width="190" Padding="7,3" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="{l:T Table.SearchHint}"/>
+                                <ComboBox DockPanel.Dock="Left" x:Name="CategoryCombo" Width="128" Margin="8,0,0,0" ItemsSource="{Binding CategoryOptions}" SelectedIndex="{Binding CategoryFilter}"/>
+                                <ComboBox DockPanel.Dock="Left" Width="112" Margin="6,0,0,0" ItemsSource="{Binding GenderOptions}" SelectedIndex="{Binding GenderFilter}"/>
+                                <ComboBox DockPanel.Dock="Left" Width="112" Margin="6,0,0,0" ItemsSource="{Binding CountryOptions}" SelectedIndex="{Binding CountryFilter}"/>
+                                <Button DockPanel.Dock="Right" x:Name="ColumnsButton" Content="{l:T Table.Columns}" Style="{StaticResource MiniButton}" Click="Columns_Click" Margin="6,0,0,0"/>
+                                <Button DockPanel.Dock="Right" x:Name="ExportButton" Content="{l:T Table.Export}" Style="{StaticResource MiniButton}" Click="ExportMenu_Click"/>
+                            </DockPanel>
+                            <DockPanel Grid.Row="1" Margin="8,0,8,6" LastChildFill="False">
+                                <ListBox DockPanel.Dock="Left" ItemsSource="{Binding StatusFilters}" SelectedIndex="{Binding StatusFilter}"
+                                         ItemContainerStyle="{StaticResource ChipItem}" VerticalAlignment="Center">
+                                    <ListBox.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ListBox.ItemsPanel>
+                                </ListBox>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <DataGrid Grid.Row="2" x:Name="AthleteGrid" Style="{StaticResource ExcelGrid}" Sorting="AthleteGrid_Sorting" MouseDoubleClick="AthleteGrid_DoubleClick"
+                                      SelectionMode="Extended" SelectionChanged="AthleteGrid_SelectionChanged" ColumnReordered="AthleteGrid_ColumnReordered"
+                                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Visible" FrozenColumnCount="1">
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow">
+                                        <Setter Property="ContextMenu" Value="{x:Null}"/>
+                                        <EventSetter Event="ContextMenuOpening" Handler="AthleteRow_ContextMenuOpening"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StatusValue}" Value="Registered">
+                                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding StatusValue}" Value="Dns">
+                                                <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGrid.RowStyle>
+                            </DataGrid>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- 2: Sporcu Detayı -->
+                    <TabItem Header="{l:T Tab.Athlete}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ContentControl x:Name="AthleteDetailHost" Margin="16,12"/>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- 3: Ham Chip Verileri -->
+                    <TabItem Header="{l:T Tab.Raw}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="8,8,8,6" LastChildFill="True">
+                                <TextBox DockPanel.Dock="Left" x:Name="RawChipBox" Width="150" Padding="7,3" FontFamily="Consolas" KeyDown="RawChipBox_KeyDown"/>
+                                <Button DockPanel.Dock="Left" Content="{l:T Raw.Search}" Style="{StaticResource MiniButton}" Margin="6,0,0,0" Click="RawSearch_Click"/>
+                                <Button DockPanel.Dock="Left" Content="{l:T Raw.Load}" Style="{StaticResource MiniButton}" Margin="6,0,0,0" Click="RawLoad_Click"/>
+                                <TextBlock x:Name="RawInfo" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <DataGrid Grid.Row="1" x:Name="RawGrid">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="{l:T Col.Seq}" Binding="{Binding Seq}" Width="80" FontFamily="Consolas"/>
+                                    <DataGridTextColumn Header="{l:T Col.Reader}" Binding="{Binding Reader}" Width="120"/>
+                                    <DataGridTextColumn Header="{l:T Col.Kind}" Binding="{Binding Kind}" Width="80"/>
+                                    <DataGridTextColumn Header="{l:T Col.Chip}" Binding="{Binding ChipId}" Width="112" FontFamily="Consolas"/>
+                                    <DataGridTextColumn Header="{l:T Col.ReaderTime}" Binding="{Binding ReaderTime}" Width="186" FontFamily="Consolas"/>
+                                    <DataGridTextColumn Header="{l:T Col.Flag}" Binding="{Binding Flag}" Width="56"/>
+                                    <DataGridTextColumn Header="{l:T Col.Lrc}" Binding="{Binding Lrc}" Width="56"/>
+                                    <DataGridTextColumn Header="{l:T Col.PcTime}" Binding="{Binding PcTime}" Width="110" FontFamily="Consolas"/>
+                                    <DataGridTextColumn Header="{l:T Col.Raw}" Binding="{Binding RawLine}" Width="*" FontFamily="Consolas"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- 4: Log Kayıtları -->
+                    <TabItem Header="{l:T Tab.Log}">
+                        <DataGrid ItemsSource="{Binding LogRows}" Margin="0,4,0,0">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Setter Property="Foreground" Value="{Binding Brush}"/>
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{l:T Col.Time}" Binding="{Binding Time}" Width="80" FontFamily="Consolas"/>
+                                <DataGridTextColumn Header="{l:T Col.Level}" Binding="{Binding Level}" Width="70"/>
+                                <DataGridTextColumn Header="{l:T Col.Message}" Binding="{Binding Message}" Width="*"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </TabItem>
+                </TabControl>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding NoEventVisibility}" IsHitTestVisible="False">
+                    <TextBlock Text="{l:T App.NoEvent}" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{l:T App.NoEventHint}" Style="{StaticResource Small}" FontSize="13" Margin="0,8,0,0" HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Grid>
+
+            <GridSplitter Grid.Column="4" x:Name="RightSplitter" HorizontalAlignment="Stretch"/>
+
+            <!-- SAĞ SİSTEM DURUM PANELİ -->
+            <Grid Grid.Column="5" x:Name="RightPanel" Background="{StaticResource PanelBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="3*" MinHeight="90"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="2*" MinHeight="80"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="1.4*" MinHeight="60"/>
+                </Grid.RowDefinitions>
+
+                <!-- Sistem Durumu -->
+                <Border Grid.Row="0" Margin="8,8,8,0" Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.ColumnSpan="2" Text="{l:T Right.System}" Style="{StaticResource SectionTitle}" Margin="0,0,0,4"/>
+                        <TextBlock Grid.Row="1" Text="{l:T Right.ConnectedReaders}" Style="{StaticResource Small}" Margin="0,1"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SysReaders}" Foreground="{Binding SysReadersBrush}" FontFamily="Consolas" FontWeight="Bold" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Row="2" Text="{l:T Right.LastRead}" Style="{StaticResource Small}" Margin="0,1"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SysLastRead}" FontFamily="Consolas" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Row="3" Text="{l:T Right.Unknown}" Style="{StaticResource Small}" Margin="0,1"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding UnknownCount, StringFormat=N0}" FontFamily="Consolas" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Row="4" Text="{l:T Right.Db}" Style="{StaticResource Small}" Margin="0,1"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding BarDb}" Foreground="{Binding BarDbBrush}" FontFamily="Consolas" FontWeight="Bold" HorizontalAlignment="Right"/>
+                        <TextBlock Grid.Row="5" Text="{l:T Right.Queue}" Style="{StaticResource Small}" Margin="0,1"/>
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding SysQueue}" FontFamily="Consolas" HorizontalAlignment="Right"/>
+                    </Grid>
+                </Border>
+
+                <!-- Reader Yönetimi -->
+                <DockPanel Grid.Row="1" Margin="12,10,8,6" LastChildFill="False">
+                    <TextBlock DockPanel.Dock="Left" Text="{l:T Right.ReaderMgmt}" Style="{StaticResource SectionTitle}" Margin="0" VerticalAlignment="Center"/>
+                    <Button DockPanel.Dock="Right" Content="{l:T Right.DisconnectAll}" Style="{StaticResource MiniButton}" Click="DisconnectAll_Click" Margin="4,0,0,0"/>
+                    <Button DockPanel.Dock="Right" Content="{l:T Right.ConnectAll}" Style="{StaticResource MiniButton}" Click="ConnectAll_Click"/>
+                </DockPanel>
+                <ListBox Grid.Row="2" x:Name="ReaderList" ItemsSource="{Binding Readers}" ItemContainerStyle="{StaticResource CardItem}" Padding="8,0"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         PreviewMouseLeftButtonUp="ReaderList_Click" VirtualizingPanel.IsVirtualizing="True">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel>
+                                <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Fill="{Binding StateBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Style="{StaticResource MiniButton}" Click="ReaderAction_Click" MinWidth="56" VerticalAlignment="Center"/>
+                                <StackPanel>
+                                    <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" FontSize="12.5"/><Run Text="   "/><Run Text="{Binding StateText, Mode=OneWay}" Foreground="{Binding StateBrush}" FontSize="10" FontWeight="Bold"/></TextBlock>
+                                    <TextBlock Style="{StaticResource Small}" FontSize="11" TextTrimming="CharacterEllipsis"><Run Text="{Binding Sub, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Stats, Mode=OneWay}"/></TextBlock>
+                                </StackPanel>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock Grid.Row="2" Text="{l:T Right.NoReaders}" Style="{StaticResource Small}" TextWrapping="Wrap" Margin="14,4,14,0" Visibility="{Binding NoReadersVisibility}"/>
+
+                <!-- Son Chip Geçişleri -->
+                <TextBlock Grid.Row="3" Text="{l:T Right.Recent}" Style="{StaticResource SectionTitle}" Margin="12,10,12,6"/>
+                <DataGrid Grid.Row="4" ItemsSource="{Binding RecentPasses}" Margin="8,0" FontSize="11.5" RowHeight="20" HeadersVisibility="Column">
+                    <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                            <Setter Property="Foreground" Value="{Binding Brush}"/>
+                        </Style>
+                    </DataGrid.RowStyle>
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="{l:T Col.Time}" Binding="{Binding Time}" Width="92" FontFamily="Consolas"/>
+                        <DataGridTextColumn Header="{l:T Col.Chip}" Binding="{Binding ChipId}" Width="102" FontFamily="Consolas"/>
+                        <DataGridTextColumn Header="{l:T Col.Bib}" Binding="{Binding Bib}" Width="58" FontFamily="Consolas"/>
+                        <DataGridTextColumn Header="{l:T Col.Point}" Binding="{Binding Point}" Width="58"/>
+                        <DataGridTextColumn Header="{l:T Col.Reader}" Binding="{Binding Reader}" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Sistem Uyarıları -->
+                <TextBlock Grid.Row="5" Text="{l:T Right.Warnings}" Style="{StaticResource SectionTitle}" Margin="12,10,12,6"/>
+                <Border Grid.Row="6" Background="{StaticResource InputBrush}" Margin="8,0,8,8" CornerRadius="4">
+                    <ListBox ItemsSource="{Binding Warnings}" ItemContainerStyle="{StaticResource PlainItem}" FontSize="11.5" Padding="6,4"
+                             ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock TextWrapping="Wrap" Foreground="{Binding Brush}"><Run Text="{Binding Time, Mode=OneWay}" FontFamily="Consolas"/><Run Text="  "/><Run Text="{Binding Message, Mode=OneWay}"/></TextBlock>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- ================= ALT DURUM ÇUBUĞU ================= -->
+        <Border Grid.Row="4" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,4">
+            <DockPanel LastChildFill="True">
+                <Border DockPanel.Dock="Left" BorderBrush="{Binding BarModeBrush}" BorderThickness="1" CornerRadius="3" Padding="6,0" Margin="0,0,10,0"
+                        VerticalAlignment="Center" Visibility="{Binding EventVisibility}">
+                    <TextBlock Text="{Binding BarMode}" Foreground="{Binding BarModeBrush}" FontWeight="Bold" FontSize="11"/>
+                </Border>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <StackPanel.Resources>
+                        <Style TargetType="TextBlock" x:Key="K" BasedOn="{StaticResource Small}">
+                            <Setter Property="Margin" Value="14,0,4,0"/>
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                            <Setter Property="FontSize" Value="11.5"/>
+                        </Style>
+                        <Style TargetType="TextBlock" x:Key="V">
+                            <Setter Property="FontFamily" Value="Consolas"/>
+                            <Setter Property="FontWeight" Value="Bold"/>
+                            <Setter Property="VerticalAlignment" Value="Center"/>
+                        </Style>
+                    </StackPanel.Resources>
+                    <TextBlock Style="{StaticResource K}" Text="{l:T Bar.Db}"/>
+                    <TextBlock Style="{StaticResource V}" Text="{Binding BarDb}" Foreground="{Binding BarDbBrush}"/>
+                    <TextBlock Style="{StaticResource K}" Text="{l:T Bar.Athletes}"/>
+                    <TextBlock Style="{StaticResource V}" Text="{Binding BarAthletes}"/>
+                    <TextBlock Style="{StaticResource K}" Text="{l:T Bar.Matched}"/>
+                    <TextBlock Style="{StaticResource V}" Text="{Binding BarMatched}"/>
+                    <TextBlock Style="{StaticResource K}" Text="{l:T Bar.Raw}"/>
+                    <TextBlock Style="{StaticResource V}" Text="{Binding BarRaw}"/>
+                    <TextBlock Style="{StaticResource K}" Text="{l:T Bar.Processed}"/>
+                    <TextBlock Style="{StaticResource V}" Text="{Binding BarProcessed}"/>
+                    <TextBlock Style="{StaticResource K}" Text="{l:T Bar.Results}"/>
+                    <TextBlock Style="{StaticResource V}" Text="{Binding BarResults}" Foreground="{StaticResource AccentBrush}"/>
+                    <TextBlock Style="{StaticResource K}" Text="{l:T Bar.Readers}"/>
+                    <TextBlock Style="{StaticResource V}" Text="{Binding SysReaders}" Foreground="{Binding SysReadersBrush}"/>
+                    <TextBlock Style="{StaticResource K}" Text="{l:T Bar.LastRecord}"/>
+                    <TextBlock Style="{StaticResource V}" Text="{Binding BarLastRecord}"/>
+                    <TextBlock Style="{StaticResource K}" Text="{Binding BarClockLabel}"/>
+                    <TextBlock Style="{StaticResource V}" Text="{Binding BarClock}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding StatusMessage}" Foreground="{Binding StatusBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

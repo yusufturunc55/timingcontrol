@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
+    <!-- Gömülü SQLite kitaplığının bilinen güvenlik açığı (GHSA-2m69-gcr7-jv3q) giderilmiş sürümü. -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Timing.Protocol\Timing.Protocol.csproj" />
+    <ProjectReference Include="..\Timing.Racing\Timing.Racing.csproj" />
+  </ItemGroup>
+</Project>

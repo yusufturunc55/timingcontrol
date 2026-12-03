@@ -1,0 +1,47 @@
+﻿YÜK TESTİ  —  2.000 sporcu, 100.000 ham okuma, 20 reader × 50.000 satır
+Makine: 12 çekirdek, .NET 10.0.15, klasör C:\Users\hazır2\AppData\Local\Temp\tcc-loadtest-e0b76f6f
+------------------------------------------------------------------------------------------
+Örnek sporcu üretimi                                       2 ms
+2.000 sporcunun veritabanına yazılması                     97 ms
+100.011 ham okuma: üret + çözümle + diske yaz + motora uygula 1,1 sn
+  ortalama hız                                             90.521 satır/sn
+  sporcuyla eşleşen okuma                                  100.011
+İlk tam sonuç hesabı ve sıralama (2.000 sporcu)            12 ms
+  finish yapan                                             1.825
+Artımlı hesap (1 yeni geçiş → yeniden sıralama), ortalama  0,03 ms
+Veritabanı dosya boyutu                                    14 MB
+Süreç bellek kullanımı (çalışma kümesi)                    72 MB
+Tek chip'in okumalarını sorgulama (51 kayıt)               1,1 ms
+Veritabanını kapatma (WAL birleştirme)                     16 ms
+Kapalı dosya boyutu                                        11 MB
+Yarışı yeniden açma: 100.011 okumadan sonuçları baştan kurma 0,1 sn
+  yeniden kurulan finish sayısı (beklenen 1,825)           1.825
+  ham kayıt sayısı (beklenen 100,011)                      100.011
+  bütünlük denetimi (quick_check)                          ok, 0,0 sn
+  bellek kullanımı (çalışma kümesi)                        71 MB
+  SONUÇ: BAŞARILI
+------------------------------------------------------------------------------------------
+[Tag Threads = 1] 20 reader × 50.000 = 1.000.000 satır, uçtan uca 18,0 sn
+  ortalama hız                                             55.606 satır/sn
+  kuyrukta en çok bekleyen satır                           998.000
+  diske yazılan / beklenen                                 1.000.000 / 1.000.000
+  reader başına satır (en az – en çok)                     50.000 – 50.000
+  geçersiz satır                                           0
+  reader'lara gönderilen bayt (0 olmalı)                   0
+  SONUÇ: BAŞARILI (kayıp yok)
+[Tag Threads = 3] 20 reader × 50.000 = 1.000.000 satır, uçtan uca 19,6 sn
+  ortalama hız                                             51.087 satır/sn
+  kuyrukta en çok bekleyen satır                           975.893
+  diske yazılan / beklenen                                 1.000.000 / 1.000.000
+  reader başına satır (en az – en çok)                     50.000 – 50.000
+  geçersiz satır                                           0
+  reader'lara gönderilen bayt (0 olmalı)                   0
+  SONUÇ: BAŞARILI (kayıp yok)
+[Tag Threads = 6] 20 reader × 50.000 = 1.000.000 satır, uçtan uca 17,7 sn
+  ortalama hız                                             56.639 satır/sn
+  kuyrukta en çok bekleyen satır                           971.570
+  diske yazılan / beklenen                                 1.000.000 / 1.000.000
+  reader başına satır (en az – en çok)                     50.000 – 50.000
+  geçersiz satır                                           0
+  reader'lara gönderilen bayt (0 olmalı)                   0
+  SONUÇ: BAŞARILI (kayıp yok)

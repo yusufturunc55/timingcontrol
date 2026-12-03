@@ -1,0 +1,436 @@
+﻿using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Timing.App;
+using Timing.Protocol;
+using Timing.Racing;
+using Timing.Reader;
+using Timing.Storage;
+
+namespace Timing.Desktop;
+
+/// <summary>
+/// Revizyon 02 — bağımsız operasyon pencereleri. Bu pencereler ana pencereye bağlı (owned) değildir: ayrı olarak
+/// büyütülüp küçültülebilir, görev çubuğunda ayrı görünür ve başka bir monitöre taşınabilir. Her tür pencereden
+/// (dashboard'larda reader başına) yalnızca bir tane açılır; ana pencere kapanınca hepsi kapanır.
+/// </summary>
+public static class OpsWindows
+{
+    private static readonly Dictionary<string, Window> Open = [];
+    private static readonly Dictionary<string, (Rect Bounds, WindowState State)> LastPlacement = [];
+
+    internal static T ShowSingle<T>(string key, Func<T> create) where T : Window
+    {
+        if (Open.TryGetValue(key, out var existing))
+        {
+            if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+            existing.Activate();
+            return (T)existing;
+        }
+        var w = create();
+        // Aynı oturumda kapatılıp yeniden açılan pencere, son konumunda (ör. ikinci monitörde) açılır.
+        if (LastPlacement.TryGetValue(key, out var p))
+        {
+            w.WindowStartupLocation = WindowStartupLocation.Manual;
+            w.Left = p.Bounds.Left;
+            w.Top = p.Bounds.Top;
+            w.Width = p.Bounds.Width;
+            w.Height = p.Bounds.Height;
+            if (p.State == WindowState.Maximized) w.Loaded += (_, _) => w.WindowState = WindowState.Maximized;
+        }
+        Open[key] = w;
+        w.Closing += (_, _) =>
+        {
+            var bounds = w.WindowState == WindowState.Normal ? new Rect(w.Left, w.Top, w.Width, w.Height) : w.RestoreBounds;
+            if (!bounds.IsEmpty) LastPlacement[key] = (bounds, w.WindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal);
+        };
+        w.Closed += (_, _) => Open.Remove(key);
+        w.Show();
+        return w;
+    }
+
+    public static IReadOnlyList<Window> OpenWindows => [.. Open.Values];
+
+    public static void CloseAll()
+    {
+        foreach (var w in Open.Values.ToList()) w.Close();
+    }
+
+    /// <summary>
+    /// Tanılama (--ops): bağımsız pencereleri açar, canlı veriyle güncellenmelerini bekler, görüntülerini kaydeder ve
+    /// içeriklerini sonuç motoruyla karşılaştırır. Hiçbir veri değiştirmez.
+    /// </summary>
+    internal static async Task<string> RunDiagnosticsAsync(MainWindow main, EventRuntime rt, string dir)
+    {
+        System.IO.Directory.CreateDirectory(dir);
+        var sb = new System.Text.StringBuilder();
+        ShowReaderManager(main);
+        ShowLivePasses(main);
+        ShowAllDashboard(main);
+        var finishReader = rt.Readers.FirstOrDefault(r => rt.Engine.Points.FirstOrDefault(p => p.Id == r.Config.PointId)?.Kind == PointKind.Finish) ?? rt.Readers[0];
+        ShowReaderDashboard(main, finishReader.Config.Id);
+        sb.AppendLine($"Açık bağımsız pencere: {Open.Count} (beklenen 4). Sahipli (owned) değil: {Open.Values.All(w => w.Owner is null)}; görev çubuğunda: {Open.Values.All(w => w.ShowInTaskbar)}; boyutlandırılabilir: {Open.Values.All(w => w.ResizeMode == ResizeMode.CanResize)}.");
+        // İkinci kez açma isteği yeni pencere açmamalı.
+        ShowLivePasses(main);
+        ShowReaderManager(main);
+        sb.AppendLine(Open.Count == 4 ? "[OK] Her pencereden yalnızca bir tane açılıyor." : $"[HATA] Pencere sayısı {Open.Count}.");
+        await Task.Delay(TimeSpan.FromSeconds(4));
+        // Görüntüler veri akarken (reader'lar bağlıyken) alınır.
+        int n = 0;
+        foreach (var (key, w) in Open.ToList())
+        {
+            if (w.WindowState == WindowState.Minimized) continue;
+            MainWindow.SaveWindowImage(w, System.IO.Path.Combine(dir, $"ops{++n}-{key.Replace(':', '-')}.png"));
+        }
+        // Doğrulama için bağlantılar kesilir ve kuyruk boşaltılır; pencereler son durumu gösterir.
+        await rt.DisconnectAllAsync();
+        await rt.FlushAsync(TimeSpan.FromSeconds(10));
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        sb.AppendLine($"{n} pencere görüntüsü kaydedildi.");
+        if (Open.GetValueOrDefault("readers") is ReaderManagerWindow rm)
+        {
+            sb.AppendLine("— Reader Yönetimi");
+            sb.Append(rm.SelfCheck());
+        }
+        if (Open.GetValueOrDefault("live") is LivePassesWindow lp)
+        {
+            sb.AppendLine("— Canlı Geçişler");
+            sb.Append(lp.SelfCheck());
+        }
+        CloseAll();
+        sb.AppendLine(Open.Count == 0 ? "[OK] Pencereler kapatıldı." : "[HATA] Pencere kapanmadı.");
+        return sb.ToString();
+    }
+
+    public static void ShowReaderManager(MainWindow main)
+    {
+        if (main.NeedEvent()) ShowSingle("readers", () => new ReaderManagerWindow(main));
+    }
+
+    public static void ShowLivePasses(MainWindow main)
+    {
+        if (main.NeedEvent()) ShowSingle("live", () => new LivePassesWindow(main));
+    }
+
+    public static void ShowReaderDashboard(MainWindow main, int readerId)
+    {
+        if (main.NeedEvent()) ShowSingle("dash:" + readerId, () => new ReaderDashboardWindow(main, readerId));
+    }
+
+    public static void ShowAllDashboard(MainWindow main)
+    {
+        if (main.NeedEvent()) ShowSingle("dash:all", () => new AllReadersDashboardWindow(main));
+    }
+}
+
+/// <summary>
+/// Reader ve saha bilgisayarı durumları. İki durum birbirinden bağımsızdır.
+/// Doğrulanmamış hiçbir bağlantı "Online" gösterilmez.
+/// </summary>
+internal static class OpsStatus
+{
+    private static HashSet<string>? _localIps;
+
+    private static bool En => Loc.Instance.Language == "en";
+
+    /// <summary>Reader durumu: Online (yeşil) / Offline (kırmızı) / Bağlanıyor (sarı) / Henüz yapılandırılmadı (gri).</summary>
+    public static (string Text, Brush Brush, string Tip) Reader(ReaderRuntime r, bool sim)
+    {
+        var c = r.Config;
+        if (!sim && (string.IsNullOrWhiteSpace(c.Host) || c.Port <= 0))
+        {
+            return (En ? "Not configured" : "Henüz yapılandırılmadı", Theme.Brush("MutedBrush"), En ? "Reader IP / port not entered." : "Reader IP / port girilmedi.");
+        }
+        return r.State switch
+        {
+            ConnectionState.Connected => (sim ? (En ? "Online (virtual)" : "Online (sanal)") : "Online", Theme.Brush("GreenBrush"),
+                sim ? (En ? "Connected to the virtual reader (simulation)." : "Sanal reader'a bağlı (simülasyon).")
+                    : (En ? "TCP connection to the reader is open and verified." : "Reader ile TCP bağlantısı açık ve doğrulandı.")),
+            ConnectionState.Connecting or ConnectionState.Reconnecting => (En ? "Connecting" : "Bağlanıyor", Theme.Brush("AmberBrush"),
+                (En ? "Trying to connect" : "Bağlantı deneniyor") + (r.Detail is { Length: > 0 } d ? $" ({d})" : "")),
+            _ => ("Offline", Theme.Brush("RedBrush"), r.LastError ?? (En ? "Not connected." : "Bağlı değil.")),
+        };
+    }
+
+    /// <summary>
+    /// Saha bilgisayarı durumu. Timing Agent henüz olmadığı için uzak bilgisayar DOĞRULANAMAZ; yalnızca bilgisayar
+    /// bu programın çalıştığı bilgisayarsa "Online" gösterilir.
+    /// </summary>
+    public static (string Text, Brush Brush, string Tip) Computer(ReaderConfig c, bool sim)
+    {
+        if (c.ComputerName.Length == 0 && c.ComputerIp.Length == 0)
+        {
+            return (En ? "Not configured" : "Henüz yapılandırılmadı", Theme.Brush("MutedBrush"), En ? "No computer entered for this reader." : "Bu reader için bilgisayar girilmedi.");
+        }
+        if (sim)
+        {
+            return (En ? "Virtual (simulation)" : "Sanal (simülasyon)", Theme.Brush("MutedBrush"),
+                En ? "Simulation computer name; there is no real device." : "Simülasyon bilgisayar adı; gerçek bir cihaz yoktur.");
+        }
+        if (IsThisComputer(c))
+        {
+            return (En ? "Online (this PC)" : "Online (bu bilgisayar)", Theme.Brush("GreenBrush"),
+                En ? "The program is running on this computer." : "Program bu bilgisayarda çalışıyor.");
+        }
+        return (En ? "Not verified" : "Doğrulanamıyor", Theme.Brush("MutedBrush"),
+            En ? "Timing Agent is not developed yet; the remote computer's status cannot be verified." : "Timing Agent henüz geliştirilmedi; uzak bilgisayarın durumu doğrulanamaz.");
+    }
+
+    public static bool IsThisComputer(ReaderConfig c)
+    {
+        if (c.ComputerName.Length > 0 && string.Equals(c.ComputerName, Environment.MachineName, StringComparison.OrdinalIgnoreCase)) return true;
+        if (c.ComputerIp.Length == 0 || !IPAddress.TryParse(c.ComputerIp, out var ip)) return false;
+        try
+        {
+            _localIps ??= [.. NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Select(a => a.Address.ToString())];
+        }
+        catch
+        {
+            _localIps = [];
+        }
+        return _localIps.Contains(ip.ToString());
+    }
+
+    public static string RaceName(EventRuntime rt, int raceId) =>
+        raceId == 0 ? (En ? "All distances" : "Tüm mesafeler") : rt.Engine.Races.FirstOrDefault(r => r.Id == raceId)?.Name ?? "?";
+}
+
+/// <summary>Operasyon pencerelerinin ortak iskeleti: başlık, veri sınıfı rozeti, araç çubuğu, gövde, durum satırı.</summary>
+public abstract class OpsWindow : Window
+{
+    private readonly DispatcherTimer _timer;
+    private EventRuntime? _bound;
+    private readonly TextBlock _eventText = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+    private readonly TextBlock _badgeText = new() { FontWeight = FontWeights.SemiBold, FontSize = 11 };
+    private readonly Border _badge = new() { CornerRadius = new CornerRadius(3), Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+    protected readonly TextBlock StatusText = new() { Foreground = Theme.Brush("MutedBrush"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+
+    protected OpsWindow(MainWindow main, string title, double width, double height, TimeSpan tick)
+    {
+        Main = main;
+        Heading = title;
+        Title = title + " — Timing Control Center";
+        Width = width;
+        Height = height;
+        MinWidth = 560;
+        MinHeight = 320;
+        ShowInTaskbar = true;
+        ResizeMode = ResizeMode.CanResize;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Background = Theme.Brush("BgBrush");
+        Foreground = Theme.Brush("TextBrush");
+        FontFamily = new FontFamily("Segoe UI");
+        FontSize = 12.5;
+        UseLayoutRounding = true;
+        Icon = main.Icon;
+        Language = main.Language;
+        _timer = new DispatcherTimer(tick, DispatcherPriority.Background, (_, _) => SafeTick(), Dispatcher);
+        Loaded += (_, _) =>
+        {
+            SafeTick();
+            _timer.Start();
+        };
+        Closed += (_, _) =>
+        {
+            _timer.Stop();
+            if (_bound is not null) OnUnbind(_bound);
+            _bound = null;
+        };
+    }
+
+    protected MainWindow Main { get; }
+    protected string Heading { get; }
+    protected MainViewModel Vm => (MainViewModel)Main.DataContext;
+    protected EventRuntime? Rt => _bound;
+    protected bool Sim => _bound?.DataClass == DataClass.Sim;
+    protected static bool En => Loc.Instance.Language == "en";
+    protected static string L(string tr, string en) => En ? en : tr;
+
+    /// <summary>Pencere düzeni: başlık şeridi, (isteğe bağlı) araç çubuğu, gövde, durum satırı.</summary>
+    protected void SetLayout(string glyph, FrameworkElement? toolbar, FrameworkElement body, FrameworkElement? footerExtra = null)
+    {
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition());
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var head = new DockPanel { LastChildFill = true };
+        head.Children.Add(new TextBlock { Text = glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 18, Foreground = Theme.Brush("AccentBrush"), VerticalAlignment = VerticalAlignment.Center });
+        head.Children.Add(new TextBlock { Text = Heading, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        _badge.Child = _badgeText;
+        head.Children.Add(_badge);
+        head.Children.Add(_eventText);
+        foreach (UIElement child in head.Children) DockPanel.SetDock(child, Dock.Left);
+        head.Children.Add(new Border());
+        root.Children.Add(new Border
+        {
+            Background = Theme.Brush("PanelBrush"), BorderBrush = Theme.Brush("BorderBrush"), BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(16, 10, 16, 10), Child = head,
+        });
+
+        if (toolbar is not null)
+        {
+            var bar = new Border { Padding = new Thickness(16, 10, 16, 6), Child = toolbar };
+            Grid.SetRow(bar, 1);
+            root.Children.Add(bar);
+        }
+        var bodyHost = new Border { Padding = new Thickness(16, 6, 16, 8), Child = body };
+        Grid.SetRow(bodyHost, 2);
+        root.Children.Add(bodyHost);
+
+        var foot = new DockPanel { LastChildFill = true };
+        if (footerExtra is not null)
+        {
+            DockPanel.SetDock(footerExtra, Dock.Right);
+            foot.Children.Add(footerExtra);
+        }
+        foot.Children.Add(StatusText);
+        var footer = new Border
+        {
+            Background = Theme.Brush("PanelBrush"), BorderBrush = Theme.Brush("BorderBrush"), BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(16, 6, 16, 6), Child = foot,
+        };
+        Grid.SetRow(footer, 3);
+        root.Children.Add(footer);
+        Content = root;
+    }
+
+    private void SafeTick()
+    {
+        try
+        {
+            var rt = Vm.Runtime;
+            if (!ReferenceEquals(rt, _bound))
+            {
+                if (_bound is not null) OnUnbind(_bound);
+                _bound = rt;
+                (_badgeText.Text, _badge.Background, _badgeText.Foreground) = rt is null
+                    ? (L("YARIŞ AÇIK DEĞİL", "NO EVENT OPEN"), Theme.Brush("Panel2Brush"), Theme.Brush("MutedBrush"))
+                    : rt.DataClass == DataClass.Sim
+                        ? (L("SİMÜLASYON", "SIMULATION"), Theme.Brush("AmberBrush"), (Brush)Brushes.Black)
+                        : (L("GERÇEK VERİ", "REAL DATA"), Theme.Brush("GreenBrush"), (Brush)Brushes.Black);
+                _eventText.Text = rt?.Name ?? "";
+                if (rt is not null) OnBind(rt);
+            }
+            if (rt is { IsBulkUpdating: true }) return; // toplu kayıt sürüyor: kilit bekleyip donmamak için bu tur atlanır
+            OnTick();
+        }
+        catch (Exception ex)
+        {
+            Trace.WriteLine(ex);
+            StatusText.Foreground = Theme.Brush("RedBrush");
+            StatusText.Text = L("Güncelleme hatası: ", "Refresh error: ") + ex.Message;
+        }
+    }
+
+    protected virtual void OnBind(EventRuntime rt)
+    {
+    }
+
+    protected virtual void OnUnbind(EventRuntime rt)
+    {
+    }
+
+    protected abstract void OnTick();
+
+    // ---------------- ortak yardımcılar ----------------
+    protected Button ToolbarButton(string glyph, string text, Action click, bool primary = false)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal };
+        content.Children.Add(new TextBlock { Text = glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = text, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        var b = new Button { Content = content, Margin = new Thickness(0, 0, 8, 4), Padding = new Thickness(12, 5, 12, 5) };
+        if (primary) b.Style = (Style)FindResource("PrimaryButton");
+        b.Click += (_, _) => Run(click);
+        return b;
+    }
+
+    protected void Run(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            FormDialog.Error(this, ex.Message);
+        }
+    }
+
+    protected static DataGrid NewGrid()
+    {
+        var grid = new DataGrid
+        {
+            AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, CanUserDeleteRows = false, SelectionMode = DataGridSelectionMode.Single,
+            HeadersVisibility = DataGridHeadersVisibility.Column, EnableRowVirtualization = true, EnableColumnVirtualization = true,
+            CanUserReorderColumns = true, CanUserResizeColumns = true, CanUserSortColumns = true,
+        };
+        VirtualizingPanel.SetVirtualizationMode(grid, VirtualizationMode.Recycling);
+        return grid;
+    }
+
+    protected static DataGridTextColumn TextColumn(string header, string path, double width, bool mono = false)
+    {
+        var col = new DataGridTextColumn
+        {
+            Header = header, Binding = new Binding(path) { Mode = BindingMode.OneWay }, SortMemberPath = path,
+            Width = double.IsNaN(width) ? new DataGridLength(1, DataGridLengthUnitType.Star) : new DataGridLength(width),
+        };
+        if (mono) col.FontFamily = new FontFamily("Consolas");
+        return col;
+    }
+
+    /// <summary>Renkli nokta + metin (durum sütunu).</summary>
+    protected static DataGridTemplateColumn StatusColumn(string header, string textPath, string brushPath, string tipPath, double width)
+    {
+        var panel = new FrameworkElementFactory(typeof(StackPanel));
+        panel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        panel.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        panel.SetBinding(ToolTipProperty, new Binding(tipPath));
+        var dot = new FrameworkElementFactory(typeof(Ellipse));
+        dot.SetValue(WidthProperty, 9.0);
+        dot.SetValue(HeightProperty, 9.0);
+        dot.SetValue(MarginProperty, new Thickness(2, 0, 7, 0));
+        dot.SetBinding(Shape.FillProperty, new Binding(brushPath));
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetBinding(TextBlock.TextProperty, new Binding(textPath));
+        text.SetBinding(TextBlock.ForegroundProperty, new Binding(brushPath));
+        panel.AppendChild(dot);
+        panel.AppendChild(text);
+        return new DataGridTemplateColumn { Header = header, CellTemplate = new DataTemplate { VisualTree = panel }, Width = width, SortMemberPath = textPath };
+    }
+
+    /// <summary>Satır içi simge düğmesi. Tıklama, ızgaradaki ortak Click işleyicisine Tag ile gelir.</summary>
+    protected static DataGridTemplateColumn IconColumn(string header, string glyph, string tag, string tip, bool enabled)
+    {
+        var button = new FrameworkElementFactory(typeof(Button));
+        button.SetValue(ContentProperty, glyph);
+        button.SetValue(FontFamilyProperty, new FontFamily("Segoe MDL2 Assets"));
+        button.SetValue(FontSizeProperty, 13.0);
+        button.SetValue(TagProperty, tag);
+        button.SetValue(ToolTipProperty, tip);
+        button.SetValue(ToolTipService.ShowOnDisabledProperty, true);
+        button.SetValue(IsEnabledProperty, enabled);
+        button.SetValue(PaddingProperty, new Thickness(6, 2, 6, 2));
+        button.SetValue(MarginProperty, new Thickness(2, 1, 2, 1));
+        button.SetValue(FocusableProperty, false);
+        if (Application.Current.Resources["MiniButton"] is Style style) button.SetValue(StyleProperty, style);
+        return new DataGridTemplateColumn
+        {
+            Header = header, CellTemplate = new DataTemplate { VisualTree = button }, Width = 42, CanUserSort = false, CanUserResize = false,
+        };
+    }
+
+    protected static string Clock(DateTime? value) => value is DateTime v ? TimeFormat.ShowClock(v) : "—";
+}

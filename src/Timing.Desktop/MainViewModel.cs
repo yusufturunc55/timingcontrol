@@ -1,0 +1,1028 @@
+﻿using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Timing.App;
+using Timing.Protocol;
+using Timing.Racing;
+using Timing.Reader;
+using Timing.Storage;
+
+namespace Timing.Desktop;
+
+/// <summary>
+/// Ana pencerenin durumu (MVVM). Yarışın iş kuralları <see cref="EventRuntime"/> içindedir; burada yalnızca gösterim vardır.
+/// Arka plandan gelen sonuç ve okuma bildirimleri kuyruklanır, arayüz iş parçacığında 250 ms'de bir toplu uygulanır.
+/// </summary>
+public sealed class MainViewModel : ObservableObject
+{
+    private const int MaxPasses = 500;
+    private const int MaxLogRows = 2000;
+
+    private readonly AppLog _log;
+    private readonly Dispatcher _dispatcher;
+    private readonly DispatcherTimer _timer;
+    private readonly ConcurrentQueue<AthleteResult> _resultQueue = new();
+    private readonly Dictionary<int, AthleteRow> _rowsById = [];
+    private volatile bool _structureDirty;
+    private volatile bool _readersDirty;
+    private bool _filterDirty;
+    private DateTime _filterDirtySince;
+    private Brush _ok = Theme.Brush("GreenBrush");
+    private Brush _err = Theme.Brush("RedBrush");
+    private DateTime _lastLiveUtc = DateTime.UtcNow;
+    private DateTime _lastBackupUtc = DateTime.UtcNow;
+    private long _rawAtLastBackup = -1;
+    private bool _backupRunning;
+    private TimeZoneInfo _displayZone = TimeZoneInfo.Local;
+    private int? _visibleCount;
+
+    private static Brush Muted => Theme.Brush("MutedBrush");
+    private static Brush Amber => Theme.Brush("AmberBrush");
+    private static Brush Info => Theme.Brush("InfoBrush");
+    private static Brush TextBrush => Theme.Brush("TextBrush");
+    private static bool En => Loc.Instance.Language == "en";
+
+    public MainViewModel(DataPaths paths, AppLog log, Dispatcher dispatcher)
+    {
+        Paths = paths;
+        _log = log;
+        _dispatcher = dispatcher;
+        Settings = AppSettings.Load(paths.SettingsPath);
+        Loc.Instance.SetLanguage(Settings.Language);
+        ApplyDisplayOptions();
+        _rightPanelVisible = Settings.RightPanelVisible;
+        _navExpanded = Settings.NavExpanded;
+        Loc.Instance.LanguageChanged += OnLanguageChanged;
+        _log.EntryAdded += OnLogEntry;
+        _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => Tick(), dispatcher);
+        _timer.Start();
+        BuildStatusFilters();
+        ResetFilterLists();
+        _statusMessage = Loc.T("Msg.Ready");
+        _log.Info($"Uygulama başladı (v{Version}). Veri klasörü: {paths.DataRoot}");
+    }
+
+    public DataPaths Paths { get; }
+    public AppSettings Settings { get; private set; }
+    public EventRuntime? Runtime { get; private set; }
+    public static string Version => Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?";
+
+    // ---- Görünümün dinlediği olaylar ----
+    /// <summary>Satır listesi baştan kuruldu (yarış açıldı ya da yapı değişti); tablo yeniden bağlanmalı.</summary>
+    public event Action? RowsReloaded;
+    /// <summary>Süzgeç ölçütü değişti; tablo görünümü yenilenmeli.</summary>
+    public event Action? FilterChanged;
+    /// <summary>Ayarlar uygulandı; pencere düzeni (ölçek, satır yüksekliği, paneller, tam ekran) yenilenmeli.</summary>
+    public event Action? SettingsApplied;
+
+    // ---- Listeler ----
+    public List<AthleteRow> Rows { get; private set; } = [];
+    public IReadOnlyList<TimingPoint> Checkpoints { get; private set; } = [];
+    public ObservableCollection<RaceCard> Races { get; } = [];
+    /// <summary>Var olan mesafe kimlikleri ("Mesafesi Atanmamış" süzgeci için).</summary>
+    private HashSet<int> _raceIds = [];
+    public ObservableCollection<ReaderRow> Readers { get; } = [];
+    /// <summary>Canlı Geçişler sekmesi (son 500).</summary>
+    public ObservableCollection<PassRow> Passes { get; } = [];
+    /// <summary>Sağ paneldeki Son Chip Geçişleri (Ayarlar → LiveView Items kadar).</summary>
+    public ObservableCollection<PassRow> RecentPasses { get; } = [];
+    public ObservableCollection<LogRow> Warnings { get; } = [];
+    public ObservableCollection<LogRow> LogRows { get; } = [];
+    public ObservableCollection<string> StatusFilters { get; } = [];
+    // Süzgeç listeleri her yüklemede yeni nesne olarak atanır: aynı listeyi temizleyip doldurmak, WPF açılır kutusunda
+    // seçili metnin boş görünmesine yol açıyor (seçim 0 kalıyor ama görüntü yenilenmiyor).
+    public List<string> CategoryOptions { get; private set; } = [];
+    public List<string> GenderOptions { get; private set; } = [];
+    public List<string> CountryOptions { get; private set; } = [];
+
+    // ---- Başlık ----
+    public bool HasEvent => Runtime is not null;
+    public Visibility NoEventVisibility => Runtime is null ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EventVisibility => Runtime is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility SimBannerVisibility => Runtime?.DataClass == DataClass.Sim ? Visibility.Visible : Visibility.Collapsed;
+    public string EventName => Runtime?.Name ?? Loc.T("App.NoEvent");
+    public string ClassText => Runtime is null ? "" : Loc.T(Runtime.DataClass == DataClass.Sim ? "Class.Sim" : "Class.Real")
+        + (Runtime.ReadOnly ? (En ? "  ·  READ ONLY" : "  ·  SALT OKUNUR") : "");
+    public Brush ClassBrush => Runtime?.DataClass == DataClass.Sim ? Amber : Theme.Brush("GreenBrush");
+    public ImageSource? LogoSource { get; private set; }
+    public Visibility LogoVisibility => LogoSource is null ? Visibility.Collapsed : Visibility.Visible;
+
+    // ---- Navigasyon ve sekmeler ----
+    private bool _navExpanded;
+    public bool NavExpanded
+    {
+        get => _navExpanded;
+        set
+        {
+            if (!Set(ref _navExpanded, value)) return;
+            Settings.NavExpanded = value;
+            SaveSettings();
+            Raise(nameof(NavLabelVisibility));
+            Raise(nameof(NavWidth));
+        }
+    }
+
+    public Visibility NavLabelVisibility => _navExpanded ? Visibility.Visible : Visibility.Collapsed;
+    public double NavWidth => _navExpanded ? 176 : 52;
+
+    private int _selectedTab = 1;
+    /// <summary>0 Canlı Geçişler · 1 Sonuçlar · 2 Sporcu Detayı · 3 Ham Chip Verileri · 4 Log Kayıtları.</summary>
+    public int SelectedTab { get => _selectedTab; set => Set(ref _selectedTab, value); }
+
+    // ---- Süzgeç ----
+    private string _searchText = "";
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            if (Set(ref _searchText, value)) MarkFilterDirty();
+        }
+    }
+
+    private int _statusFilter;
+    public int StatusFilter
+    {
+        get => _statusFilter;
+        set
+        {
+            // Liste yenilenirken açılır kutu geçici olarak -1 bildirir; seçimi koru ve kutuyu yeniden eşitle.
+            if (value < 0)
+            {
+                _dispatcher.BeginInvoke(() => Raise(nameof(StatusFilter)), DispatcherPriority.Background);
+                return;
+            }
+            if (Set(ref _statusFilter, value)) MarkFilterDirty(immediate: true);
+        }
+    }
+
+    private RaceCard? _selectedRace;
+    public RaceCard? SelectedRace
+    {
+        get => _selectedRace;
+        set
+        {
+            if (Set(ref _selectedRace, value)) MarkFilterDirty(immediate: true);
+        }
+    }
+
+    private int _categoryFilter;
+    public int CategoryFilter
+    {
+        get => _categoryFilter;
+        set
+        {
+            // Liste yenilenirken açılır kutu geçici olarak -1 bildirir; seçimi koru ve kutuyu yeniden eşitle.
+            if (value < 0)
+            {
+                _dispatcher.BeginInvoke(() => Raise(nameof(CategoryFilter)), DispatcherPriority.Background);
+                return;
+            }
+            if (Set(ref _categoryFilter, value)) MarkFilterDirty(immediate: true);
+        }
+    }
+
+    private int _genderFilter;
+    public int GenderFilter
+    {
+        get => _genderFilter;
+        set
+        {
+            // Liste yenilenirken açılır kutu geçici olarak -1 bildirir; seçimi koru ve kutuyu yeniden eşitle.
+            if (value < 0)
+            {
+                _dispatcher.BeginInvoke(() => Raise(nameof(GenderFilter)), DispatcherPriority.Background);
+                return;
+            }
+            if (Set(ref _genderFilter, value)) MarkFilterDirty(immediate: true);
+        }
+    }
+
+    private int _countryFilter;
+    public int CountryFilter
+    {
+        get => _countryFilter;
+        set
+        {
+            // Liste yenilenirken açılır kutu geçici olarak -1 bildirir; seçimi koru ve kutuyu yeniden eşitle.
+            if (value < 0)
+            {
+                _dispatcher.BeginInvoke(() => Raise(nameof(CountryFilter)), DispatcherPriority.Background);
+                return;
+            }
+            if (Set(ref _countryFilter, value)) MarkFilterDirty(immediate: true);
+        }
+    }
+
+    private string _countText = "";
+    public string CountText { get => _countText; set => Set(ref _countText, value); }
+
+    public bool Matches(AthleteRow row)
+    {
+        if (_selectedRace is { IsGroup: true } groupCard && row.A.GroupId != groupCard.GroupId) return false;
+        switch (_selectedRace?.Id ?? RaceCard.AllId)
+        {
+            case RaceCard.AllId: break;
+            case RaceCard.UnregisteredId when !row.A.IsUnregistered: return false;
+            case RaceCard.UnassignedId when row.A.IsUnregistered || _raceIds.Contains(row.A.RaceId): return false;
+            case > 0 when row.A.RaceId != _selectedRace!.Id: return false;
+        }
+        switch (_statusFilter)
+        {
+            case 1 when row.StatusValue != AthleteStatus.Finished: return false;
+            case 2 when row.StatusValue != AthleteStatus.Started: return false;
+            case 3 when row.StatusValue != AthleteStatus.Registered: return false;
+            case 4 when row.StatusValue != AthleteStatus.Dns: return false;
+            case 5 when row.StatusValue != AthleteStatus.Dnf: return false;
+            case 6 when row.StatusValue != AthleteStatus.Dsq: return false;
+        }
+        if (_categoryFilter > 0 && _categoryFilter < CategoryOptions.Count && row.AgeCategory != CategoryOptions[_categoryFilter]) return false;
+        if (_genderFilter > 0 && _genderFilter < GenderOptions.Count && row.Gender != GenderOptions[_genderFilter]) return false;
+        if (_countryFilter > 0 && _countryFilter < CountryOptions.Count && row.Country != CountryOptions[_countryFilter]) return false;
+        string q = _searchText.Trim();
+        if (q.Length == 0) return true;
+        return row.Bib.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || row.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)
+            || row.ChipId.Contains(q, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void MarkFilterDirty(bool immediate = false)
+    {
+        _filterDirty = true;
+        _filterDirtySince = immediate ? DateTime.MinValue : DateTime.UtcNow;
+    }
+
+    private void BuildStatusFilters()
+    {
+        int keep = _statusFilter;
+        StatusFilters.Clear();
+        foreach (string text in new[] { Loc.T("Filter.All"), "FINISHED", "RUNNING", "WAITING", "DNS", "DNF", "DSQ" }) StatusFilters.Add(text);
+        _statusFilter = keep;
+        Raise(nameof(StatusFilter));
+    }
+
+    private void ResetFilterLists()
+    {
+        List<string> Build(string allKey, IEnumerable<string> values) =>
+            [Loc.T(allKey), .. values.Where(v => v.Length > 0).Distinct().Order(StringComparer.CurrentCulture)];
+        CategoryOptions = Build("Filter.AllCategories", Rows.Select(r => r.AgeCategory));
+        GenderOptions = Build("Filter.AllGenders", Rows.Select(r => r.Gender));
+        CountryOptions = Build("Filter.AllCountries", Rows.Select(r => r.Country));
+        Raise(nameof(CategoryOptions));
+        Raise(nameof(GenderOptions));
+        Raise(nameof(CountryOptions));
+        _categoryFilter = _genderFilter = _countryFilter = 0;
+        RaiseFilterIndexes();
+    }
+
+    private void RaiseFilterIndexes()
+    {
+        // Açılır kutular öğe listesi değiştikten sonra eşitlensin diye bir sonraki turda bildirilir.
+        _dispatcher.BeginInvoke(() =>
+        {
+            Raise(nameof(CategoryFilter));
+            Raise(nameof(GenderFilter));
+            Raise(nameof(CountryFilter));
+        }, DispatcherPriority.Background);
+    }
+
+    // ---- Sağ panel ----
+    private bool _rightPanelVisible;
+    public bool RightPanelVisible
+    {
+        get => _rightPanelVisible;
+        set
+        {
+            if (!Set(ref _rightPanelVisible, value)) return;
+            Settings.RightPanelVisible = value;
+            SaveSettings();
+        }
+    }
+
+    private string _sysReaders = "0 / 0";
+    public string SysReaders { get => _sysReaders; set => Set(ref _sysReaders, value); }
+
+    private Brush _sysReadersBrush = Brushes.Gray;
+    public Brush SysReadersBrush { get => _sysReadersBrush; set => Set(ref _sysReadersBrush, value); }
+
+    private string _sysLastRead = "—";
+    public string SysLastRead { get => _sysLastRead; set => Set(ref _sysLastRead, value); }
+
+    private string _sysQueue = "0";
+    public string SysQueue { get => _sysQueue; set => Set(ref _sysQueue, value); }
+
+    private int _unknownCount;
+    public int UnknownCount
+    {
+        get => _unknownCount;
+        set
+        {
+            if (Set(ref _unknownCount, value)) Raise(nameof(UnknownBadgeVisibility));
+        }
+    }
+
+    public Visibility UnknownBadgeVisibility => _unknownCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    private long _invalidCount;
+    public long InvalidCount { get => _invalidCount; set => Set(ref _invalidCount, value); }
+
+    public Visibility NoReadersVisibility => Runtime is not null && Readers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    // ---- Sol panel: genel istatistik ----
+    private string _totalRegistered = "0";
+    public string TotalRegistered { get => _totalRegistered; set => Set(ref _totalRegistered, value); }
+
+    private string _totalStarted = "0";
+    public string TotalStarted { get => _totalStarted; set => Set(ref _totalStarted, value); }
+
+    private string _totalFinished = "0";
+    public string TotalFinished { get => _totalFinished; set => Set(ref _totalFinished, value); }
+
+    // ---- Durum çubuğu ----
+    private string _barMode = "";
+    public string BarMode { get => _barMode; set => Set(ref _barMode, value); }
+
+    private Brush _barModeBrush = Brushes.Gray;
+    public Brush BarModeBrush { get => _barModeBrush; set => Set(ref _barModeBrush, value); }
+
+    private string _barAthletes = "0";
+    public string BarAthletes { get => _barAthletes; set => Set(ref _barAthletes, value); }
+
+    private string _barMatched = "0";
+    public string BarMatched { get => _barMatched; set => Set(ref _barMatched, value); }
+
+    private string _barRaw = "0";
+    public string BarRaw { get => _barRaw; set => Set(ref _barRaw, value); }
+
+    private string _barProcessed = "0";
+    public string BarProcessed { get => _barProcessed; set => Set(ref _barProcessed, value); }
+
+    private string _barResults = "0";
+    public string BarResults { get => _barResults; set => Set(ref _barResults, value); }
+
+    private string _barLastRecord = "—";
+    public string BarLastRecord { get => _barLastRecord; set => Set(ref _barLastRecord, value); }
+
+    private string _barDb = "—";
+    public string BarDb { get => _barDb; set => Set(ref _barDb, value); }
+
+    private Brush _barDbBrush = Brushes.Gray;
+    public Brush BarDbBrush { get => _barDbBrush; set => Set(ref _barDbBrush, value); }
+
+    private string _barClockLabel = "";
+    public string BarClockLabel { get => _barClockLabel; set => Set(ref _barClockLabel, value); }
+
+    private string _barClock = "";
+    public string BarClock { get => _barClock; set => Set(ref _barClock, value); }
+
+    private string _statusMessage;
+    public string StatusMessage { get => _statusMessage; set => Set(ref _statusMessage, value); }
+
+    private Brush _statusBrush = Brushes.Gray;
+    public Brush StatusBrush { get => _statusBrush; set => Set(ref _statusBrush, value); }
+
+    public void SetStatus(string message, bool isError = false)
+    {
+        StatusMessage = message;
+        StatusBrush = isError ? Theme.Brush("RedBrush") : Muted;
+    }
+
+    // ---- Yarış aç / kapat ----
+    private RuntimeOptions Options => new()
+    {
+        CrossingGap = TimeSpan.FromSeconds(Settings.TagCooldownSeconds),
+        AutoReconnect = true,
+        TagThreads = Settings.TagThreads,
+        ReadOnly = Settings.ReadOnly,
+        SimSpeed = SimSpeed,
+    };
+
+    /// <summary>Simülasyon saat hızı (tanılama seçeneğiyle değiştirilebilir).</summary>
+    public double SimSpeed { get; set; } = 60;
+
+    public async Task NewEventAsync(string name, DataClass dataClass, int sampleAthletes)
+    {
+        await CloseEventAsync();
+        string path = Paths.NewEventPath(name, dataClass);
+        var sample = dataClass == DataClass.Sim ? SampleData.Generate(sampleAthletes) : null;
+        var options = Options;
+        var runtime = await Task.Run(() => EventRuntime.CreateNew(path, name, dataClass, _log, options, sample));
+        Attach(runtime, path);
+    }
+
+    /// <summary>
+    /// Gerçek yarış oluşturur ve (verildiyse) Tag List dosyasını yarışa bağlar. Yarış ve Tag List kaydı aynı yarış dosyasındadır.
+    /// Tag List bağlanamazsa yarış yine oluşturulmuş olur; hata çağırana iletilir.
+    /// </summary>
+    public async Task<(TagListFile File, TagListInspection Inspection)?> NewRaceAsync(string name, string? tagListPath)
+    {
+        await NewEventAsync(name, DataClass.Real, 0);
+        if (string.IsNullOrWhiteSpace(tagListPath) || Runtime is not { } runtime) return null;
+        return await Task.Run(() => runtime.AttachTagList(tagListPath));
+    }
+
+    public async Task OpenEventAsync(string path)
+    {
+        await CloseEventAsync();
+        var options = Options;
+        var runtime = await Task.Run(() => EventRuntime.Open(path, _log, options));
+        Attach(runtime, path);
+    }
+
+    private void Attach(EventRuntime runtime, string path)
+    {
+        Runtime = runtime;
+        runtime.ResultsChanged += changed =>
+        {
+            foreach (var r in changed) _resultQueue.Enqueue(r);
+        };
+        runtime.StructureChanged += () => _structureDirty = true;
+        runtime.ReaderChanged += _ => _readersDirty = true;
+        Settings.LastEventPath = path;
+        SaveSettings();
+        ReloadStructure();
+        RaiseEventProperties();
+        SetStatus(Loc.F("Msg.Opened", runtime.Name));
+    }
+
+    public async Task CloseEventAsync()
+    {
+        var runtime = Runtime;
+        if (runtime is null) return;
+        Runtime = null;
+        await runtime.DisposeAsync();
+        while (_resultQueue.TryDequeue(out _))
+        {
+        }
+        Rows = [];
+        _rowsById.Clear();
+        Races.Clear();
+        Readers.Clear();
+        Passes.Clear();
+        RecentPasses.Clear();
+        Checkpoints = [];
+        ResetFilterLists();
+        RowsReloaded?.Invoke();
+        RaiseEventProperties();
+    }
+
+    /// <summary>Pencere kapanırken çağrılır; bekleyen kayıtların diske yazılmasını bekler.</summary>
+    public void Shutdown()
+    {
+        _timer.Stop();
+        var runtime = Runtime;
+        Runtime = null;
+        try
+        {
+            runtime?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            _log.Error("Kapanış sırasında hata", ex);
+        }
+        _log.Info("Uygulama kapatıldı.");
+    }
+
+    private void RaiseEventProperties()
+    {
+        foreach (string name in new[] { nameof(HasEvent), nameof(NoEventVisibility), nameof(EventVisibility), nameof(SimBannerVisibility),
+                     nameof(EventName), nameof(ClassText), nameof(ClassBrush), nameof(NoReadersVisibility) })
+        {
+            Raise(name);
+        }
+    }
+
+    // ---- Yapı (sporcular, mesafeler, reader'lar) ----
+    private void ReloadStructure()
+    {
+        var runtime = Runtime;
+        if (runtime is null) return;
+        var sw = Stopwatch.StartNew();
+        var engine = runtime.Engine;
+        var races = engine.Races;
+        var raceNames = races.ToDictionary(r => r.Id, r => r.Name);
+        var groups = runtime.Groups;
+        var groupNames = groups.ToDictionary(g => g.Id, g => g.Name);
+        var athletes = engine.Athletes;
+        var checkedIds = Rows.Where(r => r.IsChecked).Select(r => r.A.Id).ToHashSet();
+
+        var rows = new List<AthleteRow>(athletes.Count);
+        _rowsById.Clear();
+        foreach (var a in athletes)
+        {
+            var row = new AthleteRow(a, engine.GetResult(a.Id)!, raceNames.GetValueOrDefault(a.RaceId, ""), groupNames.GetValueOrDefault(a.GroupId, ""));
+            if (checkedIds.Contains(a.Id)) row.IsChecked = true;
+            rows.Add(row);
+            _rowsById[a.Id] = row;
+        }
+        Rows = rows;
+        Checkpoints = engine.Checkpoints;
+
+        int selectedId = _selectedRace?.Id ?? 0;
+        _raceIds = races.Select(r => r.Id).ToHashSet();
+        Races.Clear();
+        Races.Add(new RaceCard { Id = RaceCard.AllId, Name = En ? "All Athletes" : "Tüm Sporcular" });
+        // Parkur mesafeleri, sonra yarış grupları (ayrı alanlar; bir sporcu ikisinde birden sayılır).
+        foreach (var r in races)
+        {
+            string sub = (En ? "course" : "parkur") + (r.DistanceM > 0 ? " · " + r.KmText + " km" : "");
+            var card = new RaceCard { Id = r.Id, Name = r.Name, Sub = sub, IsExpanded = _expandedRaces.Contains(r.Id) };
+            Races.Add(card);
+            if (card.IsExpanded) RefreshCourse(card);
+        }
+        foreach (var g in groups)
+        {
+            Races.Add(new RaceCard { Id = RaceCard.GroupCardId(g.Id), GroupId = g.Id, Name = g.Name, Sub = En ? "race group" : "yarış grubu" });
+        }
+        Races.Add(new RaceCard { Id = RaceCard.UnregisteredId, Name = Athlete.UnregisteredLabel, Sub = En ? "no start-list data yet" : "başlangıç listesinde bilgisi yok" });
+        Races.Add(new RaceCard { Id = RaceCard.UnassignedId, Name = En ? "No Distance Assigned" : "Mesafesi Atanmamış", Sub = En ? "registered, distance empty" : "kayıtlı, mesafe boş" });
+        _selectedRace = Races.FirstOrDefault(c => c.Id == selectedId) ?? Races[0];
+        Raise(nameof(SelectedRace));
+
+        string category = _categoryFilter > 0 && _categoryFilter < CategoryOptions.Count ? CategoryOptions[_categoryFilter] : "";
+        string gender = _genderFilter > 0 && _genderFilter < GenderOptions.Count ? GenderOptions[_genderFilter] : "";
+        string country = _countryFilter > 0 && _countryFilter < CountryOptions.Count ? CountryOptions[_countryFilter] : "";
+        ResetFilterLists();
+        _categoryFilter = Math.Max(0, CategoryOptions.IndexOf(category));
+        _genderFilter = Math.Max(0, GenderOptions.IndexOf(gender));
+        _countryFilter = Math.Max(0, CountryOptions.IndexOf(country));
+        RaiseFilterIndexes();
+
+        ReloadReaders();
+        UpdateRaceCards();
+        RowsReloaded?.Invoke();
+        if (rows.Count >= 20000) _log.Info($"Tablo yüklendi: {rows.Count:N0} satır, {sw.ElapsedMilliseconds} ms.");
+    }
+
+    private void ReloadReaders()
+    {
+        var runtime = Runtime;
+        if (runtime is null) return;
+        Readers.Clear();
+        foreach (var r in runtime.Readers) Readers.Add(new ReaderRow(r));
+        UpdateReaderRows();
+        Raise(nameof(NoReadersVisibility));
+    }
+
+    public string PointName(int pointId) => Runtime?.Engine.Points.FirstOrDefault(p => p.Id == pointId)?.Name ?? "?";
+
+    public IEnumerable<AthleteRow> CheckedRows => Rows.Where(r => r.IsChecked);
+
+    // ---- Periyodik güncelleme ----
+    private void Tick()
+    {
+        var runtime = Runtime;
+        if (runtime is null)
+        {
+            BarMode = "";
+            BarClockLabel = Loc.T("Bar.Clock");
+            BarClock = DateTime.Now.ToString(Settings.DateFormat, CultureInfo.InvariantCulture) + "  " + TimeFormat.ShowClock(DateTime.Now, withFraction: false);
+            return;
+        }
+
+        // Toplu kayıt (sporcu listesi, Tag List onayı, yeniden hesap) sürüyor: veritabanı ve sonuç motoru kilitleri
+        // uzun süre tutulur. Arayüz bu kilitleri bekleyip donmasın diye bu tur atlanır; işlem bitince tablo yenilenir.
+        if (runtime.IsBulkUpdating) return;
+
+        if (_structureDirty)
+        {
+            _structureDirty = false;
+            while (_resultQueue.TryDequeue(out _))
+            {
+            }
+            ReloadStructure();
+        }
+        else
+        {
+            int applied = 0;
+            while (applied < 20000 && _resultQueue.TryDequeue(out var result))
+            {
+                if (_rowsById.TryGetValue(result.AthleteId, out var row)) row.Update(result);
+                applied++;
+            }
+        }
+
+        if (_readersDirty)
+        {
+            _readersDirty = false;
+            if (Readers.Count != runtime.Readers.Count) ReloadReaders();
+        }
+        UpdateReaderRows();
+        UpdateRaceCards();
+        DrainLiveReads(runtime);
+        UpdateStatus(runtime);
+        AutoBackupIfDue(runtime);
+
+        if (_filterDirty && (DateTime.UtcNow - _filterDirtySince).TotalMilliseconds >= 200)
+        {
+            _filterDirty = false;
+            FilterChanged?.Invoke();
+        }
+    }
+
+    // ---- Revizyon 10: mesafe kartlarında açılır parkur ----
+    private readonly HashSet<int> _expandedRaces = [];
+    private DateTime _lastCourseRefresh;
+
+    /// <summary>Mesafe kartının parkur ayrıntısını açar/kapatır. Açık kartlar yeniden yüklemede açık kalır.</summary>
+    public void ToggleCourse(RaceCard card)
+    {
+        if (!card.IsRace) return;
+        card.IsExpanded = !card.IsExpanded;
+        if (card.IsExpanded)
+        {
+            _expandedRaces.Add(card.Id);
+            RefreshCourse(card);
+        }
+        else
+        {
+            _expandedRaces.Remove(card.Id);
+        }
+    }
+
+    /// <summary>Kartın parkur satırlarını (nokta, tür, km, reader ataması, geçiş sayısı) yeniden doldurur.</summary>
+    public void RefreshCourse(RaceCard card)
+    {
+        if (Runtime is not { } rt || !card.IsRace) return;
+        var course = rt.GetCourse(card.Id);
+        var passes = rt.Engine.CountAthletesAtPoints(card.Id);
+        var readers = rt.Readers.Select(r => r.Config).ToList();
+        var rows = course.Points.Select(e =>
+        {
+            var names = readers.Where(r => r.PointId == e.Point.Id).Select(r => r.Name).ToList();
+            string kind = EventRuntime.KindLabel(e.Point.Kind).ToUpperInvariant();
+            return new CoursePointRow(
+                e.Point.Name, kind, e.Point.Kind == PointKind.Checkpoint ? Muted : (Brush)Application.Current.Resources["AccentBrush"],
+                e.DistanceM > 0 ? (e.DistanceM / 1000.0).ToString("0.###", CultureInfo.CurrentCulture) + " km" : "—",
+                names.Count > 0 ? string.Join(", ", names) : (En ? "Not assigned" : "Atanmadı"),
+                names.Count > 0 ? (Brush)Application.Current.Resources["TextBrush"] : Muted,
+                passes.GetValueOrDefault(e.Point.Id).ToString("N0", CultureInfo.CurrentCulture));
+        }).ToList();
+        if (!card.CoursePoints.SequenceEqual(rows))
+        {
+            card.CoursePoints.Clear();
+            foreach (var row in rows) card.CoursePoints.Add(row);
+        }
+        card.CourseNote = course.IsDefault
+            ? (En ? "Course not edited yet: all timing points of the event are shown." : "Parkur henüz düzenlenmedi: yarışın tüm noktaları gösteriliyor.")
+            : "";
+    }
+
+    /// <summary>Açık tüm parkur kartlarını hemen tazeler (düzenleme kaydedildikten sonra).</summary>
+    public void RefreshAllCourses()
+    {
+        foreach (var card in Races)
+        {
+            if (card.IsExpanded) RefreshCourse(card);
+        }
+    }
+
+    private void UpdateRaceCards()
+    {
+        var runtime = Runtime;
+        if (runtime is null) return;
+        // Açık parkur kartlarının geçiş sayıları ve reader atamaları 2 sn'de bir tazelenir (kapalı kartlar hiç hesaplanmaz).
+        if (DateTime.UtcNow - _lastCourseRefresh > TimeSpan.FromSeconds(2))
+        {
+            _lastCourseRefresh = DateTime.UtcNow;
+            foreach (var card in Races)
+            {
+                if (card.IsExpanded) RefreshCourse(card);
+            }
+        }
+        var now = runtime.Now;
+        var races = runtime.Engine.Races.ToDictionary(r => r.Id);
+        foreach (var card in Races)
+        {
+            if (!card.IsRace || !races.TryGetValue(card.Id, out var race)) continue;
+            var s = runtime.Engine.GetSummary(card.Id);
+            card.Registered = s.Registered;
+            card.Started = s.Started;
+            card.Finished = s.Finished;
+            if (race.GunTime is DateTime gun)
+            {
+                card.GunText = Loc.T("Left.Gun") + " " + TimeFormat.ShowClock(gun, withFraction: false);
+                bool done = s.Started > 0 && s.Finished >= s.Started;
+                card.StateText = Loc.T(done ? "RaceState.Done" : "RaceState.Running");
+                card.StateBrush = done ? Muted : _ok;
+                var elapsed = now - gun;
+                card.ClockText = elapsed < TimeSpan.Zero
+                    ? "-" + elapsed.Duration().ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
+                    : $"{(int)elapsed.TotalHours}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+            }
+            else
+            {
+                card.GunText = Loc.T("Left.Gun") + " —";
+                card.StateText = Loc.T("RaceState.Waiting");
+                card.StateBrush = Muted;
+                card.ClockText = "";
+            }
+        }
+        // Tüm Sporcular / Kayıtsız / Mesafesi Atanmamış: sonuç motorundaki (veritabanından yüklenen) kayıtlardan sayılır.
+        var counts = runtime.Engine.GetPanelCounts();
+        foreach (var card in Races)
+        {
+            var s = card.Id switch
+            {
+                RaceCard.AllId => counts.All,
+                RaceCard.UnregisteredId => counts.Unregistered,
+                RaceCard.UnassignedId => counts.Unassigned,
+                _ when card.IsGroup => counts.Groups.GetValueOrDefault(card.GroupId) ?? new RaceSummary(0, 0, 0, 0),
+                _ => null,
+            };
+            if (s is null) continue;
+            card.Registered = s.Registered;
+            card.Started = s.Started;
+            card.Finished = s.Finished;
+        }
+        TotalRegistered = counts.All.Registered.ToString("N0");
+        TotalStarted = counts.All.Started.ToString("N0");
+        TotalFinished = counts.All.Finished.ToString("N0");
+    }
+
+    private void UpdateReaderRows()
+    {
+        var runtime = Runtime;
+        if (runtime is null) return;
+        bool sim = runtime.DataClass == DataClass.Sim;
+        foreach (var row in Readers)
+        {
+            var r = row.Runtime;
+            row.Name = r.Config.Name;
+            string endpoint = sim ? (En ? "simulated" : "sanal") : $"{r.Config.Host}:{r.Config.Port}";
+            row.Sub = $"{PointName(r.Config.PointId)} · {endpoint}";
+            (row.StateText, row.StateBrush) = r.State switch
+            {
+                ConnectionState.Connected => ("ONLINE", _ok),
+                ConnectionState.Connecting => (Loc.T("Conn.Connecting"), Amber),
+                ConnectionState.Reconnecting => (Loc.T("Conn.Reconnecting"), _err),
+                _ => ("OFFLINE", Muted),
+            };
+            string last = r.LastReadUtc is DateTime t ? TimeFormat.ShowClock(ToDisplayZone(t), withFraction: false) : "—";
+            row.Stats = $"{r.Lines:N0} · {last}";
+            row.ActionText = Loc.T(r.State == ConnectionState.Disconnected ? "Right.Connect" : "Right.Disconnect");
+        }
+    }
+
+    private void DrainLiveReads(EventRuntime runtime)
+    {
+        int cap = Settings.LiveViewItems;
+        while (runtime.LiveReads.TryDequeue(out var read))
+        {
+            // Yoğun akışta yalnızca son satırlar gösterilir; hepsi veritabanındadır.
+            if (runtime.LiveReads.Count > MaxPasses) continue;
+            if (read.Parsed.Kind == RecordKind.ReaderReport) continue;
+
+            PassRow row;
+            string point = PointName(read.PointId);
+            if (read.Parsed.Kind == RecordKind.TagRead && read.Parsed.Tag is { } tag)
+            {
+                bool bad = !read.Parsed.LrcOk;
+                bool unknown = !bad && read.Bib is null;
+                row = new PassRow(TimeFormat.ShowClock(tag.ReaderTime), tag.TagId, read.Bib ?? "", read.Name ?? "", point, read.ReaderName,
+                    bad ? Loc.T("Live.BadLrc") : unknown ? Loc.T("Live.Unknown") : "",
+                    bad ? Theme.Brush("RedBrush") : unknown ? Amber : TextBrush);
+                if (!bad) SysLastRead = row.Time;
+            }
+            else
+            {
+                row = new PassRow(TimeFormat.ShowClock(ToDisplayZone(read.PcUtc)), "", "", read.Parsed.Raw.Length > 40 ? read.Parsed.Raw[..40] : read.Parsed.Raw,
+                    point, read.ReaderName, Loc.T("Live.Unrecognized"), Theme.Brush("RedBrush"));
+            }
+            Passes.Insert(0, row);
+            RecentPasses.Insert(0, row);
+            _lastLiveUtc = DateTime.UtcNow;
+        }
+        while (Passes.Count > MaxPasses) Passes.RemoveAt(Passes.Count - 1);
+        while (RecentPasses.Count > cap) RecentPasses.RemoveAt(RecentPasses.Count - 1);
+        if (Settings.AutoClearLiveView && RecentPasses.Count > 0 && (DateTime.UtcNow - _lastLiveUtc).TotalSeconds >= Settings.AutoClearSeconds)
+        {
+            RecentPasses.Clear(); // Yalnızca ekran listesi; kayıtlar veritabanında durur.
+            Passes.Clear();
+        }
+    }
+
+    private void UpdateStatus(EventRuntime runtime)
+    {
+        var engine = runtime.Engine;
+        bool sim = runtime.DataClass == DataClass.Sim;
+        BarMode = sim ? (En ? "SIMULATION MODE" : "SİMÜLASYON MODU") : (En ? "REAL DEVICES" : "GERÇEK CİHAZ");
+        BarModeBrush = sim ? Amber : _ok;
+        BarAthletes = engine.AthleteCount.ToString("N0");
+        BarMatched = engine.MatchedChipCount.ToString("N0");
+        BarRaw = runtime.Db.RawCount.ToString("N0");
+        BarProcessed = engine.ProcessedReads.ToString("N0");
+        BarResults = engine.FinishedCount.ToString("N0");
+        int connected = runtime.ConnectedCount, total = runtime.Readers.Count;
+        SysReaders = $"{connected} / {total}";
+        SysReadersBrush = total == 0 ? Muted : connected == total ? _ok : connected == 0 ? Muted : Amber;
+        SysQueue = runtime.PendingLines.ToString("N0");
+        BarLastRecord = runtime.LastRecordUtc is DateTime t ? TimeFormat.ShowClock(ToDisplayZone(t), withFraction: false) : "—";
+        BarDb = Loc.T(runtime.DatabaseOk ? "Bar.DbOk" : "Bar.DbError");
+        BarDbBrush = runtime.DatabaseOk ? _ok : _err;
+        var now = runtime.Now;
+        BarClockLabel = sim ? Loc.F("Bar.SimClock", runtime.ClockSpeed) : Loc.T("Bar.Clock");
+        BarClock = now.ToString(Settings.DateFormat, CultureInfo.InvariantCulture) + "  " + TimeFormat.ShowClock(now, withFraction: false);
+        UnknownCount = engine.UnknownTagCount;
+        InvalidCount = runtime.InvalidLines;
+        CountText = Loc.F("Table.Count", _visibleCount ?? Rows.Count, Rows.Count);
+        if (!runtime.DatabaseOk) SetStatus("YEREL KAYIT HATASI — veriler diske yazılamıyor! Ayrıntı: Sistem Uyarıları.", isError: true);
+    }
+
+    /// <summary>Görünüm süzüldükten sonra görünen satır sayısını bildirir.</summary>
+    public void ReportVisibleCount(int count) => _visibleCount = count;
+
+    private void OnLogEntry(LogEntry entry)
+    {
+        _dispatcher.BeginInvoke(() =>
+        {
+            string detail = string.IsNullOrEmpty(entry.Detail) ? "" : " — " + entry.Detail.Split('\n')[0].Trim();
+            string time = entry.Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            var (level, brush) = entry.Level switch
+            {
+                LogLevel.Hata => (En ? "ERROR" : "HATA", Theme.Brush("RedBrush")),
+                LogLevel.Uyari => (En ? "WARN" : "UYARI", Amber),
+                _ => (En ? "INFO" : "BİLGİ", TextBrush),
+            };
+            LogRows.Insert(0, new LogRow(time, level, entry.Message + detail, brush));
+            while (LogRows.Count > MaxLogRows) LogRows.RemoveAt(LogRows.Count - 1);
+
+            // Sistem Uyarıları: hata ve uyarılar; ayrıca yeniden bağlanma bilgisi (mavi).
+            bool reconnect = entry.Level == LogLevel.Bilgi && entry.Message.Contains("yeniden bağlandı", StringComparison.Ordinal);
+            if (entry.Level != LogLevel.Bilgi || reconnect)
+            {
+                Warnings.Insert(0, new LogRow(time, level, entry.Message + detail, reconnect ? Info : brush));
+                while (Warnings.Count > 100) Warnings.RemoveAt(Warnings.Count - 1);
+            }
+        });
+    }
+
+    private void OnLanguageChanged()
+    {
+        BuildStatusFilters();
+        RaiseEventProperties();
+        if (Runtime is not null) _structureDirty = true;
+        else RowsReloaded?.Invoke();
+    }
+
+    // ---- Ayarların uygulanması ----
+    /// <summary>Ayarlar penceresinden gelen yeni genel ayarları kaydeder ve çalışan uygulamaya uygular.</summary>
+    public void ApplySettings(AppSettings updated)
+    {
+        var old = Settings;
+        updated.Normalize();
+        // Pencerenin kendi yönettiği alanlar taslakta eskimiş olabilir; güncel olanı koru.
+        updated.LastEventPath = old.LastEventPath;
+        updated.ColumnWidths = old.ColumnWidths;
+        updated.ColumnOrder = old.ColumnOrder;
+        updated.SortKey = old.SortKey;
+        updated.SortDescending = old.SortDescending;
+        updated.NavExpanded = old.NavExpanded;
+        Settings = updated;
+        SaveSettings();
+        LogCriticalChanges(old, updated);
+
+        ApplyDisplayOptions();
+        if (Runtime is { } runtime)
+        {
+            runtime.TagThreads = updated.TagThreads;
+            runtime.ReadOnly = updated.ReadOnly;
+        }
+        _rightPanelVisible = updated.RightPanelVisible;
+        Raise(nameof(RightPanelVisible));
+        Loc.Instance.SetLanguage(updated.Language);
+        RaiseEventProperties();
+        RowsReloaded?.Invoke(); // zaman biçimi, sütunlar ve cinsiyet göstergesi için tabloyu yeniden kur
+        SettingsApplied?.Invoke();
+    }
+
+    private void ApplyDisplayOptions()
+    {
+        TimeFormat.Display = new TimeDisplayOptions
+        {
+            Use24Hour = Settings.Use24Hour, DateFormat = Settings.DateFormat, ClockDecimals = Settings.ClockDecimals,
+            GunDecimals = Settings.GunDecimals, ChipDecimals = Settings.ChipDecimals, LapDecimals = Settings.LapDecimals,
+        };
+        bool colorblind = Settings.StatusColors == "colorblind";
+        _ok = colorblind ? Theme.Brush("InfoBrush") : Theme.Brush("GreenBrush");
+        _err = colorblind ? Theme.Brush("AccentBrush") : Theme.Brush("RedBrush");
+        try
+        {
+            _displayZone = Settings.TimeZoneId.Length == 0 ? TimeZoneInfo.Local : TimeZoneInfo.FindSystemTimeZoneById(Settings.TimeZoneId);
+        }
+        catch (Exception)
+        {
+            _displayZone = TimeZoneInfo.Local;
+        }
+        LoadLogo();
+    }
+
+    /// <summary>Bilgisayarın alış zamanını (UTC) seçilen saat dilimine çevirir. Reader zamanlarına uygulanmaz.</summary>
+    public DateTime ToDisplayZone(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), _displayZone);
+
+    private void LoadLogo()
+    {
+        LogoSource = null;
+        try
+        {
+            if (Settings.CompanyLogoPath is { Length: > 0 } path && System.IO.File.Exists(path))
+            {
+                var image = new System.Windows.Media.Imaging.BitmapImage();
+                image.BeginInit();
+                image.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; // dosyayı kilitleme
+                image.UriSource = new Uri(path);
+                image.DecodePixelHeight = 96;
+                image.EndInit();
+                image.Freeze();
+                LogoSource = image;
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("Şirket logosu yüklenemedi", ex.Message);
+        }
+        Raise(nameof(LogoSource));
+        Raise(nameof(LogoVisibility));
+    }
+
+    private void LogCriticalChanges(AppSettings old, AppSettings now)
+    {
+        void Check<T>(string name, T before, T after)
+        {
+            if (!EqualityComparer<T>.Default.Equals(before, after)) _log.Warn($"AYAR DEĞİŞTİ: {name}: \"{before}\" → \"{after}\"");
+        }
+        Check("Ana veri klasörü", old.BaseFolder ?? "", now.BaseFolder ?? "");
+        Check("Varsayılan tag cooldown (sn)", old.TagCooldownSeconds, now.TagCooldownSeconds);
+        Check("Tag iş parçacığı", old.TagThreads, now.TagThreads);
+        Check("Salt okunur mod", old.ReadOnly, now.ReadOnly);
+        Check("Katı yükleme", old.LoadStrict, now.LoadStrict);
+        Check("Otomatik yedekleme", old.AutoBackup, now.AutoBackup);
+        Check("Yedekleme sıklığı (dk)", old.BackupIntervalMinutes, now.BackupIntervalMinutes);
+        Check("Yedekleme klasörü", old.BackupFolder ?? "", now.BackupFolder ?? "");
+        Check("Saklanacak yedek sayısı", old.BackupKeep, now.BackupKeep);
+        Check("Tema", old.Theme, now.Theme);
+    }
+
+    public string BackupDir => string.IsNullOrWhiteSpace(Settings.BackupFolder) ? Paths.DefaultBackupDir : Settings.BackupFolder!;
+
+    private void AutoBackupIfDue(EventRuntime runtime)
+    {
+        if (!Settings.AutoBackup || _backupRunning) return;
+        if ((DateTime.UtcNow - _lastBackupUtc).TotalMinutes < Settings.BackupIntervalMinutes) return;
+        _lastBackupUtc = DateTime.UtcNow;
+        long raw = runtime.Db.RawCount;
+        if (raw == _rawAtLastBackup) return; // Son yedekten beri yeni veri yok.
+        _rawAtLastBackup = raw;
+        _ = BackupNowAsync();
+    }
+
+    /// <summary>Açık yarışın yedeğini arka planda alır; dosya yolunu (ya da hata olursa null) döner.</summary>
+    public async Task<string?> BackupNowAsync()
+    {
+        var runtime = Runtime;
+        if (runtime is null || _backupRunning) return null;
+        _backupRunning = true;
+        string dir = BackupDir;
+        int keep = Settings.BackupKeep;
+        try
+        {
+            string path = await Task.Run(() => runtime.Backup(dir, keep));
+            SetStatus((En ? "Backup created: " : "Yedek alındı: ") + path);
+            return path;
+        }
+        catch (Exception ex)
+        {
+            _log.Error("Yedekleme başarısız", ex);
+            SetStatus("YEDEKLEME BAŞARISIZ: " + ex.Message, isError: true);
+            return null;
+        }
+        finally
+        {
+            _backupRunning = false;
+        }
+    }
+
+    public void SaveSettings()
+    {
+        try
+        {
+            Settings.Save(Paths.SettingsPath);
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("Ayarlar kaydedilemedi", ex.Message);
+        }
+    }
+
+    public void RequestRefresh()
+    {
+        Runtime?.RecalculateNow();
+        MarkFilterDirty(immediate: true);
+        SetStatus(Loc.T("Msg.Refreshed"));
+    }
+}

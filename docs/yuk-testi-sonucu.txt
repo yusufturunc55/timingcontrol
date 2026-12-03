@@ -1,0 +1,62 @@
+﻿YÜK TESTİ  —  100.000 sporcu, 10.000.000 ham okuma, 20 reader × 50.000 satır
+Makine: 12 çekirdek, .NET 10.0.15, klasör C:\Users\hazır2\AppData\Local\Temp\tcc-loadtest-629750b5
+------------------------------------------------------------------------------------------
+Örnek sporcu üretimi                                       98 ms
+100.000 sporcunun veritabanına yazılması                   631 ms
+    … 730.000 satır, anlık hız 145.323 satır/sn
+    … 1.350.000 satır, anlık hız 123.892 satır/sn
+    … 1.995.000 satır, anlık hız 128.285 satır/sn
+    … 2.715.000 satır, anlık hız 143.635 satır/sn
+    … 3.275.000 satır, anlık hız 111.415 satır/sn
+    … 3.905.000 satır, anlık hız 125.671 satır/sn
+    … 4.560.000 satır, anlık hız 130.576 satır/sn
+    … 5.285.000 satır, anlık hız 143.757 satır/sn
+    … 6.105.000 satır, anlık hız 162.789 satır/sn
+    … 6.935.000 satır, anlık hız 165.763 satır/sn
+    … 7.715.000 satır, anlık hız 155.920 satır/sn
+    … 8.460.000 satır, anlık hız 148.181 satır/sn
+    … 9.190.000 satır, anlık hız 145.359 satır/sn
+    … 9.615.000 satır, anlık hız 83.775 satır/sn
+10.000.000 ham okuma: üret + çözümle + diske yaz + motora uygula 74,9 sn
+  ortalama hız                                             133.582 satır/sn
+  en düşük 5 sn'lik hız                                    83.775 satır/sn
+  sporcuyla eşleşen okuma                                  10.000.000
+İlk tam sonuç hesabı ve sıralama (100.000 sporcu)          422 ms
+  finish yapan                                             96.925
+Artımlı hesap (1 yeni geçiş → yeniden sıralama), ortalama  0,03 ms
+Veritabanı dosya boyutu                                    1,109 MB
+Süreç bellek kullanımı (çalışma kümesi)                    431 MB
+Tek chip'in okumalarını sorgulama (100 kayıt)              2,6 ms
+Veritabanını kapatma (WAL birleştirme)                     45 ms
+Kapalı dosya boyutu                                        1,101 MB
+Yarışı yeniden açma: 10.000.000 okumadan sonuçları baştan kurma 11,3 sn
+  yeniden kurulan finish sayısı (beklenen 96,925)          96.925
+  ham kayıt sayısı (beklenen 10,000,000)                   10.000.000
+  bütünlük denetimi (quick_check)                          ok, 4,6 sn
+  bellek kullanımı (çalışma kümesi)                        393 MB
+  SONUÇ: BAŞARILI
+------------------------------------------------------------------------------------------
+[Tag Threads = 1] 20 reader × 50.000 = 1.000.000 satır, uçtan uca 21,3 sn
+  ortalama hız                                             46.960 satır/sn
+  kuyrukta en çok bekleyen satır                           1.000.000
+  diske yazılan / beklenen                                 1.000.000 / 1.000.000
+  reader başına satır (en az – en çok)                     50.000 – 50.000
+  geçersiz satır                                           0
+  reader'lara gönderilen bayt (0 olmalı)                   0
+  SONUÇ: BAŞARILI (kayıp yok)
+[Tag Threads = 3] 20 reader × 50.000 = 1.000.000 satır, uçtan uca 20,9 sn
+  ortalama hız                                             47.915 satır/sn
+  kuyrukta en çok bekleyen satır                           972.543
+  diske yazılan / beklenen                                 1.000.000 / 1.000.000
+  reader başına satır (en az – en çok)                     50.000 – 50.000
+  geçersiz satır                                           0
+  reader'lara gönderilen bayt (0 olmalı)                   0
+  SONUÇ: BAŞARILI (kayıp yok)
+[Tag Threads = 6] 20 reader × 50.000 = 1.000.000 satır, uçtan uca 20,7 sn
+  ortalama hız                                             48.376 satır/sn
+  kuyrukta en çok bekleyen satır                           975.678
+  diske yazılan / beklenen                                 1.000.000 / 1.000.000
+  reader başına satır (en az – en çok)                     50.000 – 50.000
+  geçersiz satır                                           0
+  reader'lara gönderilen bayt (0 olmalı)                   0
+  SONUÇ: BAŞARILI (kayıp yok)

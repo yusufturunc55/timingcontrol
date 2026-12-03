@@ -1,0 +1,8 @@
+﻿[OK] Kartlar kapalı başlar; aç/kapat ve düzenle düğmeleri yalnızca mesafe kartlarında (5 mesafe, 6 diğer kart).
+[OK] "Marathon" açıldı: 10 nokta (varsayılan parkur notu gösteriliyor); diğer kartlar kapalı; seçili kart/süzgeç değişmedi. Satırlar: Start START — Start-1, Start-2 (yedek) 109 | 5K TP 5 km 5K-1, 5K-2 (yedek) 109 | 10K TP 10 km 10K-1, 10K-2 (yedek) 109 | 15K TP 15 km 15K-1, 15K-2 (yedek) 109 | 20K TP 20 km 20K-1, 20K-2 (yedek) 107 | 25K TP 25 km 25K 75 | 30K TP 30 km 30K-1, 30K-2 (yedek) 31 | 35K TP 35 km 35K 9 | 40K TP 40 km 40K-1, 40K-2 (yedek) 5 | Finish FINISH 42,195 km Finish-1, Finish-2 (yedek), Finish-3, Finish-4 (yedek) 2
+[OK] Düzenleme ekranı: 10 nokta yüklendi; "+ TP Ekle" yeni noktayı 10. sıraya (Finish'in önüne) koydu, km = 40,5.
+[OK] Kaydet: hata yok
+[OK] Parkur kaydedildi ve kart güncellendi: Start → 5K (5 km) → 10K (10 km) → 15K (15 km) → 20K (20 km) → 25K (25 km) → 30K (30 km) → 35K (35 km) → 40K (40 km) → R10 Kontrol (40,5 km) → Finish (42,195 km).
+[OK] Bitirmiş 2 sporcunun Gun/Mat süresi değişmedi (2/2).
+[OK] Ham okumalar silinmedi (8.116 → 8.207, simülasyon sürdükçe artar); reader atamaları aynı (20 reader).
+[OK] Kart yeniden kapatıldı (ayrıntı gizli, kart kompakt).

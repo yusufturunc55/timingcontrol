@@ -1,0 +1,22 @@
+﻿[OK] Yarış açık değilken Veri: menü açılmadı, uyarı gösterildi → "Timing Control Center: Önce bir yarış oluşturun ya da açın."
+[OK] Veri → İçe Aktar: pencere açıldı, görünür ve etkin, sahibi ana pencere (açılırken en uzun bekleme 352 ms).
+[OK] İçe Aktar penceresi açıkken bekleme imleci YOK (önceki sürümde pencere kapanana kadar 'Wait' kalıyordu).
+[OK] Dosya seçimi iptal: dosya okunmadı, işlem başlamadı, pencere kullanılabilir.
+[OK] Boş Excel (yalnızca başlık): 0 kayıt, "Eşleştir" kapalı, hata yok.
+[OK] Bozuk Excel: yüklenmedi, hata iletisi gösterildi, pencere açık → "Hata: Dosya okunamadı.  End of Central Directory record could not be found.  Ayrıntılar hata kayıtlarına yazıldı. Yarış verileri ve ham okum…"
+[OK] 100.000 kayıt okuma %11'de iptal edildi; önceki durum korundu → "İçe Aktar — Sporcu Kayıt Listesi — Timing Control Center: Dosya okuma iptal edildi. Hiçbir kayıt değiştirilmedi."
+[OK] 100.000 kayıt okundu ve denetlendi: 2294 ms, ilerleme %100; okuma sırasında en uzun arayüz beklemesi 0 ms, sonuçların ekrana çizimi 303 ms; toplam en uzun bekleme 242 ms.
+[OK] Eşleştirme raporu açıldı: 100.000 kayıt, 559 ms; eşleştirme sırasında en uzun arayüz beklemesi 0 ms, rapor tablolarının çizimi 78 ms, arayüz tablosu güncellemesi 27 ms; toplam en uzun bekleme 82 ms.
+[OK] Kaydedildi: 100.000 yeni sporcu, 2378 ms (onay dahil); kayıt + yeniden hesap sırasında en uzun arayüz beklemesi 0 ms; pencere kapandı.
+[BİLGİ] Kayıttan sonra ana sonuç tablosunun 100.300 satırla bir kez yeniden yüklenmesi: en uzun arayüz beklemesi 543 ms (mevcut tablo yükleme davranışı; yarış açılışıyla aynı).
+[OK] İşlemler sırasında reader verisi gelmeye devam etti ve kaydedildi: ham kayıt 1.442 → 1.456, bekleyen 0, veritabanı sağlıklı.
+[OK] Art arda ikinci içe aktarma: aynı liste yeniden okundu; tüm kayıtlar 'güncelleme' olarak eşleşti (çift kayıt yok).
+[OK] Veri → Dışa Aktar: biçim/kapsam penceresi açıldı, bekleme imleci yok.
+[OK] Kaydetme yeri iptal edildi: dosya oluşturulmadı (en uzun arayüz beklemesi 159 ms).
+[OK] XLSX çıktısı (100.300 sporcu): toplam 1972 ms (iletişim kutuları dahil), ilerleme %100, dosya yazılırken en uzun arayüz beklemesi 0 ms (Windows kaydet penceresi dahil tüm süreçte 451 ms), başarı bildirildi → "Dışa Aktar: Dosya oluşturuldu (100.300 sporcu, Tüm yarış sonuçları): C:\Users\hazır2\AppData\Local\Temp\tcc-r04-d7\disa-aktarim\Demo_300_son…"
+[OK] PDF çıktısı (100.300 sporcu): toplam 3875 ms (iletişim kutuları dahil), ilerleme %100, dosya yazılırken en uzun arayüz beklemesi 78 ms (Windows kaydet penceresi dahil tüm süreçte 2070 ms), başarı bildirildi → "Dışa Aktar: Dosya oluşturuldu (100.300 sporcu, Tüm yarış sonuçları): C:\Users\hazır2\AppData\Local\Temp\tcc-r04-d7\disa-aktarim\Demo_300_son…"
+[OK] PDF çıktısı iptal edildi: dosya oluşmadı, yarım/geçici dosya kalmadı → "Dışa Aktar: Dışa aktarma iptal edildi. Dosya oluşturulmadı; aynı adlı mevcut dosya değiştirilmedi."
+[OK] Yazma hatası yakalandı, uygulama çalışıyor: IOException
+[OK] Ham kayıtlar korunarak arttı: 1.026 → 2.011.
+[OK] Tüm işlemlerden sonra imleç normal, Veri menüsü yeniden kullanılabilir.
+Tüm tanılama boyunca 200 ms üstü arayüz beklemeleri: 11

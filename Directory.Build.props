@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.1.0</Version>
+    <Product>Timing Control Center</Product>
+    <!-- Derleme çıktıları tek klasörde toplanır. Uzun klasör yollarında sorun çıkmaması için
+         TCC_ARTIFACTS ortam değişkeniyle kısa bir yola yönlendirilebilir. -->
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath Condition="'$(TCC_ARTIFACTS)' != ''">$(TCC_ARTIFACTS)</ArtifactsPath>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,27 @@
+﻿[BİLGİ] Başlangıç: 300 demo sporcu, 5 parkur mesafesi (Marathon, Half Marathon, 15.5K, 10K, Unused), 3 yarış grubu (Genel, Elite, Wheelchair), 880 ham okuma.
+[OK] Temiz Tag List (Revizyon 08): toplam okuma = benzersiz chip = 6.000; sütunlar otomatik algılandı; onay ek soru sormadan yapılır.
+[OK] Temiz Tag List onayında ek soru sorulmadı (iletiler: Tag List — Veri Kontrolü — Timing Control Center: Koşu listesi oluşturuldu: 6.00…).
+[OK] Tag List onayı: 6.000 Kayıtsız satır; hiçbirine mesafe atanmadı (race_id = 0).
+[OK] Sütun eşleştirme (üç ayrı alan): "Parkur mesafesi (Course Distance)" → [6: Mesafe, 5]; "Yarış grubu (Race Group)" → [7: Yarış Grubu, 6]; "Kategori (yaş kategorisi)" → [5: Kategori, 4] (otomatik önerildi, kullanıcı değiştirebilir).
+[OK] İçe aktarma: 5.000 Kayıtsız satır güncellendi, 0 yeni; 2160 ms; kayıt sırasında en uzun arayüz beklemesi 0 ms (toplam 730 ms).
+[OK] Parkur mesafeleri: yalnızca eksik olanlar oluşturuldu (15K, Mile); "half  marathon" yazımı mevcut "Half Marathon" ile birleşti. Toplam 7 mesafe.
+[OK] Yarış grupları: yalnızca eksik olan oluşturuldu (Masters); " elite " yazımı mevcut "Elite" ile birleşti. Toplam 4 grup.
+[OK] Bağımsız alanlar: Marathon parkurunda 4 farklı yarış grubu; Elite grubu 6 farklı parkurda; grubu boş 500 sporcuya grup atanmadı.
+[OK] Mesafesi boş 100 kayıtlı sporcuya mesafe kendiliğinden ATANMADI (Mesafesi Atanmamış).
+[OK] 40001: mesafe "Marathon", chip bağlantısı korundu, kategori boş (Excel'de boştu; yaş kategorisi hesaplanmadı).
+[OK] Aynı liste ikinci kez: 0 yeni sporcu, 0 yeni mesafe, 0 yeni grup; mesafe sayısı 7, grup sayısı 4.
+[OK] Sol panel sayıları veritabanındaki kayıtlarla aynı: Tüm Sporcular 6.300 · Marathon 1.091 · Half Marathon 1.166 · 15.5K 29 · 10K 1.052 · Unused 0 · 15K 882 · Mile 980 · Genel 2.111 · Elite 947 · Wheelchair 903 · Masters 839 · Kayıtsız 1.000 · Mesafesi Atanmamış 100
+[OK] Yeni mesafelerde başlayan/bitiren 0 (başlangıç yapılmadı): Mile 980/0/0.
+[OK] Kart tıklaması süzüyor: Marathon 1.091 satır, Elite (yarış grubu) 947, Kayıtsız 1.000, Mesafesi Atanmamış 100, Tüm Sporcular 6.300 (kart sayılarıyla aynı).
+[OK] Süzme sırasında en uzun arayüz beklemesi 141 ms (6.300 satır).
+[OK] Kategori süzgeci K35-39: 1.667 satır (beklenen 1.667); Cinsiyet E + Marathon: 564 (beklenen 564).
+[OK] Elle: parkur mesafesi oluşturuldu → "Five Mile", 8,046 km; yarış grubu oluşturuldu → "Veterans"; aynı adla ikinci mesafe (" mile ") ve grup (" ELITE ") reddedildi.
+[OK] Toplu mesafe atama: 100 sporcu → Five Mile (veritabanında); chip bağlantıları korundu; en uzun arayüz beklemesi 95 ms.
+[OK] Toplu atama 1.000 satır: 78 ms, en uzun arayüz beklemesi 0 ms (sonra geri alındı).
+[OK] Toplu yarış grubu ataması: 500 Marathon sporcusu → Veterans (veritabanında); parkur mesafesi, yaş kategorisi, chip ve sonuçlar değişmedi; 14 ms, en uzun arayüz beklemesi 0 ms.
+[OK] "Veterans" grubu silindi: 500 sporcu silinmedi, grubu boş kaldı; parkur mesafeleri (Marathon) korundu.
+[OK] "Mile" silindi: 980 sporcu Mesafesi Atanmamış'a geçti; sporcu 6.300 (değişmedi), chip bağlantıları 6.000, ham okuma 1.442 → 1.442.
+[OK] Liste tekrar içe aktarıldı: "Mile" bir kez yeniden oluştu (1 yeni mesafe); sporcu sayısı değişmedi.
+[OK] İşlemlerden sonra sol panel = veritabanı: Tüm Sporcular 6.300 · Marathon 1.091 · Half Marathon 1.166 · 15.5K 29 · 10K 1.052 · Unused 0 · 15K 882 · Five Mile 100 · Mile 980 · Genel 2.005 · Elite 944 · Wheelchair 901 · Masters 839 · Kayıtsız 1.000 · Mesafesi Atanmamış 0
+[OK] Ham okumalar silinmedi: 880 → 1.442.
+200 ms üstü arayüz beklemeleri: 7
