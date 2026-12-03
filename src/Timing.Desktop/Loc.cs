@@ -307,6 +307,8 @@ public sealed class Loc : INotifyPropertyChanged
             "For testing only: creates a SIMULATION event with sample athletes and 20 virtual readers. Kept in a separate folder from real events and cannot connect to real readers. (Shortcut: Ctrl+Shift+T)"),
         ["Msg.NeedEvent"] = ("Önce bir yarış oluşturun ya da açın.", "Create or open an event first."),
         ["Msg.Opened"] = ("Yarış açıldı: {0}", "Event opened: {0}"),
+        ["Msg.LastEventMissing"] = ("Son açık yarış dosyası bulunamadı: {0}. Yarışı \"Yarış Aç\" ile seçin.", "Last event file not found: {0}. Choose it with \"Open Event\"."),
+        ["Msg.LastEventFailed"] = ("Son açık yarış açılamadı ({0}). Ayrıntılar günlükte; dosya değiştirilmedi.", "Last event could not be opened ({0}). See the log; the file was not changed."),
         ["Msg.Refreshed"] = ("Yenilendi.", "Refreshed."),
         ["Msg.Ready"] = ("Hazır.", "Ready."),
     };

@@ -424,6 +424,40 @@ public sealed class MainViewModel : ObservableObject
         Attach(runtime, path);
     }
 
+    /// <summary>
+    /// Revizyon 13: program açılışında son açık yarışı diskteki yarış dosyasından yükler. Yarış verileri her işlemde
+    /// yarış dosyasına (SQLite) yazılır; önceki sürümler açılışta bu dosyayı açmadığı için program boş başlıyordu.
+    /// Dosya yoksa ya da açılamazsa yeni / boş veritabanı OLUŞTURULMAZ, mevcut dosya silinmez veya değiştirilmez;
+    /// durum ayrıntılı olarak günlüğe yazılır ve program boş ekranla başlar. Sonuç: açıldıysa true.
+    /// </summary>
+    public async Task<bool> OpenLastEventAsync()
+    {
+        string? path = Settings.LastEventPath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            _log.Info("Açılış: son açık yarış kaydı yok; yarış seçilmeden başlandı.");
+            return false;
+        }
+        if (!System.IO.File.Exists(path))
+        {
+            _log.Warn($"Açılış: son açık yarış dosyası bulunamadı: {path}. Yeni veritabanı oluşturulmadı; yarışı \"Yarış Aç\" ile seçebilirsiniz.");
+            SetStatus(Loc.F("Msg.LastEventMissing", path), isError: true);
+            return false;
+        }
+        _log.Info($"Açılış: son açık yarış otomatik açılıyor: {path}");
+        try
+        {
+            await OpenEventAsync(path);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _log.Error($"Açılış: son açık yarış açılamadı: {path}. Dosya silinmedi ve değiştirilmedi.", ex);
+            SetStatus(Loc.F("Msg.LastEventFailed", System.IO.Path.GetFileName(path)), isError: true);
+            throw;
+        }
+    }
+
     private void Attach(EventRuntime runtime, string path)
     {
         Runtime = runtime;

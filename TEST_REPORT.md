@@ -1,13 +1,14 @@
 ﻿# TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-03 · Sürüm 0.6.7
+Son güncelleme: 2026-12-03 · Sürüm 0.7.0
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **301 / 301 geçti** (son: T-027) |
+| Otomatik testler | **303 / 303 geçti** (son: T-028) |
+| Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
 | "Tag Threads" değerlendirmesi | Ölçüldü; hız farkı yok (T-012) |
@@ -188,6 +189,28 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-028 — Revizyon 13: kritik veri kalıcılığı hatası, sürüm 0.7.0 (2026-12-03)
+
+**Neden incelemesi:** kullanıcının günlüğü (`tcc-20261203.log`) ve yarış dosyaları incelendi. Her "Yeni Yarış" ayrı dosya oluşturmuş (`test (6)`, `test (7)`, `test (8)`…); program her açılışta yarış açmadan başlamış (günlükte "Uygulama başladı" satırından sonra "Yarış açıldı" yok). `ayarlar.json` içindeki `LastEventPath` doğru dosyayı gösteriyor ama kodda yalnızca yazılıyor, hiç okunmuyordu. Dosyaların KOPYALARI bağımsız bir okuyucuyla (`EventDatabase.Open`) açıldı: `test (8)`, `test (7)`, `test (6)` = 200 sporcu, 200 chip, 5K / 10K / 21K; `test (5)` = 23.711 satır. Veri kaybı yok; özgün dosyalara dokunulmadı.
+
+Otomatik testler: **303 / 303 geçti** (Protocol 35, Racing 114, Storage 38, Reader 15, App 101; Release). Yeni: `Revizyon13AppTests` (App: gerçek yarış — Tag List onayı, StartList, 3 mesafe, grup, kategori, parkur / TP, reader + bilgisayar ataması, Gun Time, manuel zaman, elle düzeltme — kapatılıp dosyadan açılınca aynı; mükerrer göğüs no / chip yok); `Revizyon13StorageTests` (Storage: son yarış yolu Türkçe karakter ve boşlukla kaydedilip okunur; yalnızca bu alanı içeren ayar dosyası okunur).
+
+Uçtan uca (Release EXE 0.7.0; her adım AYRI SÜREÇ, ayrı `--data-root`; `docs/r13-kalicilik-sonucu.txt`):
+
+| Senaryo | Sonuç |
+|---|---|
+| Boş veri klasöründe açılış | Yarış açılmadı, veritabanı oluşturulmadı |
+| Süreç A: yeni gerçek yarış, 200 Tag List, 200 StartList (Excel), 3 mesafe, 2 grup, 6 nokta / parkur, 3 reader + bilgisayar, Gun Time, 27 manuel zaman, 1 elle düzeltme, 2 ayar → pencere normal kapatıldı | 6/6 [OK] |
+| Süreç B (farklı PID): açılışta son yarış otomatik yüklendi; 461 satırlık durum özeti (yarış, mesafe, grup, nokta, parkur, reader, Tag List, sporcu, manuel zaman, sonuç / Gun / Mat Time, kart sayaçları, tablo, ayarlar) beklenenle aynı | 18/18 [OK] |
+| Zorla kapatma: süreç A açıkken `Stop-Process -Force` (veriler o anda `.tcc-wal` içinde, 638.632 bayt) → yeni süreç | 18/18 [OK] |
+| Sürüm geçişi: 0.6.9 ile elle oluşturulan `test (8)` kopyası 0.7.0'da otomatik açıldı (200 sporcu, 3 mesafe; özgün dosyanın SHA-256'sı değişmedi). 0.6.7 dosyası (`test (5)`, 23.711 satır) da açıldı (Debug) | [OK] |
+| Simülasyon yarışı ham okuma alırken zorla kapatıldı → 6.619 ham okumanın tamamı geri yüklendi, sayaçlar yeniden hesaplandı (Debug) | [OK] |
+| Son yarış dosyası yok → yeni dosya oluşturulmadı, ayar silinmedi, günlüğe uyarı (Debug) | [OK] |
+
+Önceki revizyonlar (Release 0.7.0): `--r12` 6/6, `--r10` 8/8, `--r03` 15/15, `--r05` 24/24, `--r06` 25/25, `--scenarios` 12/12 GEÇTİ.
+
+Doğrulanmamış: kullanıcının kendi bilgisayarında 0.7.0'ın elle açılması (`test (8)` otomatik gelmeli). Gerçek reader'dan gelen ham okumaların kalıcılığı yalnızca simülasyon reader'ı ile sınandı (aynı yazma yolu). Elektrik kesintisi (işletim sistemi çökmesi) sınanmadı; `synchronous=FULL` ile tamamlanan her işlem diske yazılmış olur.
 
 ## T-027 — Revizyon 12: mesafe kartlarının sadeleştirilmesi, sürüm 0.6.9 (2026-12-03)
 

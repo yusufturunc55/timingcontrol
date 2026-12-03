@@ -150,6 +150,17 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 13 — Kritik veri kalıcılığı hatası (sürüm 0.7.0)
+
+| No | Görev | Durum |
+|---|---|---|
+| R13-01 | Nedeni bul: veriler diskte (SQLite, her işlemde yazılıyor); açılışta son açık yarış (`LastEventPath`) okunmuyordu | ✅ günlük + yarış dosyaları incelendi |
+| R13-02 | Önceki verilerin kurtarılması: `test (5)`…`test (8)` dosyaları eksiksiz, hiçbir dosya silinmedi / değiştirilmedi | ✅ |
+| R13-03 | Açılışta son açık yarışın otomatik yüklenmesi; dosya yoksa / açılamazsa yeni veritabanı oluşturmadan bildirme | ✅ |
+| R13-04 | Otomatik testler (yarışı kapatıp diskten açınca tüm veriler aynı; son yarış yolu ayarı) | ✅ |
+| R13-05 | Uçtan uca test: ayrı süreçler, normal kapanış, zorla kapatma, sürüm geçişi, ham okumalar | ✅ Release EXE |
+| R13-06 | **Kullanıcı:** 0.7.0'ı açınca son yarışın (`test (8)`) otomatik geldiğini elle doğrulama | ⏳ |
+
 ## Revizyon 12 — Mesafe kartlarının sadeleştirilmesi (sürüm 0.6.9)
 
 Not: Revizyon 11 iletilmedi.

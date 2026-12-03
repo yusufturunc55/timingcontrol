@@ -37,7 +37,7 @@ $env:DOTNET_ROOT="$env:LOCALAPPDATA\Microsoft\dotnet"; $env:PATH="$env:DOTNET_RO
 - Sürüm EXE: `powershell -ExecutionPolicy Bypass -File .\derle.ps1` → çıktıda "Tamam:" varsa `dist\TimingControlCenter.exe` dosyasını `dist\TimingControlCenter-<sürüm>.exe` olarak kopyala.
 - Sürüm numarası: `src\Timing.Desktop\Timing.Desktop.csproj` içindeki `<Version>` (UTF-8, BOM'suz yaz).
 - Debug EXE: `%LOCALAPPDATA%\tcc-vs\bin\Timing.Desktop\debug_win-x64\TimingControlCenter.exe`
-- Tanılama (yalnızca simülasyon): `--demo 300 --seconds 25 --speed 400 --data-root <klasör>` ile birlikte `--r03 / --r05 / --r06 / --r10 / --r12 <klasör>` (sonuc.txt'de `[OK]` / `[HATA]` satırları), `--scenarios <dosya.txt>` (`GEÇTİ` satırları), `--ops <klasör>`, `--tabs <klasör>`, `--screenshot <png>`. `--scenarios` ile `--ops` birlikte çalıştırılmaz.
+- Tanılama (yalnızca simülasyon): `--demo 300 --seconds 25 --speed 400 --data-root <klasör>` ile birlikte `--r03 / --r05 / --r06 / --r10 / --r12 <klasör>` (sonuc.txt'de `[OK]` / `[HATA]` satırları), `--scenarios <dosya.txt>` (`GEÇTİ` satırları). Kalıcılık (Revizyon 13, `--demo` OLMADAN, ayrı `--data-root` zorunlu): `--r13-create <klasör>` (gerçek yarış oluşturur, `beklenen.txt` yazar, normal kapanır; `--r13-keep-open` ile açık bekler → dış betik zorla kapatır) ve yeni süreçte `--r13-verify <klasör>` (`dogrulama.txt`). `--ops <klasör>`, `--tabs <klasör>`, `--screenshot <png>`. `--scenarios` ile `--ops` birlikte çalıştırılmaz.
 
 ## Git
 - Uzak depo: https://github.com/yusufturunc55/timingcontrol (dal `main`).
@@ -46,4 +46,5 @@ $env:DOTNET_ROOT="$env:LOCALAPPDATA\Microsoft\dotnet"; $env:PATH="$env:DOTNET_RO
 
 ## Teknik notlar
 - Örtük DataGridColumnHeader / DataGridCell stilleri `DataGrid.ColumnHeaderStyle` / `CellStyle`'ı bastırır; stil sütun düzeyinde verilir (`GridLook.Apply`).
+- Veri: yarış dosyaları `%LOCALAPPDATA%\TimingControlCenter\yarislar\gercek|simulasyon\*.tcc` (SQLite, WAL); açılışta `ayarlar.json` → `LastEventPath` otomatik açılır (Revizyon 13). Araç kabuğunda LOCALAPPDATA sanallaştırılmış olabilir; kullanıcının gerçek verisi için tam yolu kullan. Kullanıcı yarış dosyalarını yalnızca KOPYA üzerinde incele.
 - Parkur (Revizyon 10, şema 8 `course_points`): mesafe başına nokta sırası ve km; nokta adı/türü fiziksel noktada (ortak). Sonuç motoru parkuru henüz kullanmaz (nokta türleri tüm mesafelere uygulanır).

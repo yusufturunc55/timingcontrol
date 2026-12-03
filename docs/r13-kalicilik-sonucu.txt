@@ -1,0 +1,53 @@
+Revizyon 13 — uçtan uca kalıcılık testi (Release EXE 0.7.0, her adım ayrı süreç, ayrı --data-root klasörü)
+
+== 1) Normal kapanış: oluşturma (süreç A) ==
+[OK] Boş veri klasöründe açılış: açık yarış yok, yeni veritabanı oluşturulmadı.
+[OK] Tag List onaylandı: 200 Kayıtsız satır.
+[OK] StartList kaydedildi: 0 yeni, 200 güncellendi; mesafeler: 10K, 21K, 5K; gruplar: Elite, Genel.
+[OK] Parkurlar kaydedildi: 6 nokta.
+[OK] Gun Time 3 mesafeye verildi; 10 sporcuya manuel start / TP / finish zamanı girildi; #7 elle düzeltildi.
+[OK] Durum özeti yazıldı: 461 satır (beklenen.txt). Yarış dosyası: C:\Users\hazır2\AppData\Local\Temp\tcc-r13rel\normal\data\yarislar\gercek\Kalıcılık Testi.tcc
+== 1) Yeniden açılış (süreç B) ==
+[OK] Açılışta son yarış otomatik yüklendi: "Kalıcılık Testi" ← C:\Users\hazır2\AppData\Local\Temp\tcc-r13rel\normal\data\yarislar\gercek\Kalıcılık Testi.tcc
+[OK] Diskten yüklenen durum beklenenle aynı: 461 satır karşılaştırıldı.
+[OK] YARIS: 1 satır (beklenen 1).
+[OK] MESAFE: 3 satır (beklenen 3).
+[OK] GRUP: 2 satır (beklenen 2).
+[OK] NOKTA: 6 satır (beklenen 6).
+[OK] PARKUR: 11 satır (beklenen 11).
+[OK] READER: 3 satır (beklenen 3).
+[OK] TAGLIST: 1 satır (beklenen 1).
+[OK] SPORCU: 200 satır (beklenen 200).
+[OK] MANUEL: 27 satır (beklenen 27).
+[OK] SONUC: 200 satır (beklenen 200).
+[OK] HAM: 1 satır (beklenen 1).
+[OK] KART: 4 satır (beklenen 4).
+[OK] TABLO: 1 satır (beklenen 1).
+[OK] AYAR: 1 satır (beklenen 1).
+[OK] Mükerrer kayıt yok: 200 sporcu, yinelenen göğüs no 0, yinelenen chip 0.
+[OK] Sporcu tablosu dolu: 200 satır.
+
+== 2) Zorla kapatma (Stop-Process -Force; o anda veriler .tcc-wal dosyasında, 638.632 bayt) → yeniden açılış ==
+[OK] Açılışta son yarış otomatik yüklendi: "Kalıcılık Testi" ← C:\Users\hazır2\AppData\Local\Temp\tcc-r13rel\kill\data\yarislar\gercek\Kalıcılık Testi.tcc
+[OK] Diskten yüklenen durum beklenenle aynı: 461 satır karşılaştırıldı.
+[OK] YARIS: 1 satır (beklenen 1).
+[OK] MESAFE: 3 satır (beklenen 3).
+[OK] GRUP: 2 satır (beklenen 2).
+[OK] NOKTA: 6 satır (beklenen 6).
+[OK] PARKUR: 11 satır (beklenen 11).
+[OK] READER: 3 satır (beklenen 3).
+[OK] TAGLIST: 1 satır (beklenen 1).
+[OK] SPORCU: 200 satır (beklenen 200).
+[OK] MANUEL: 27 satır (beklenen 27).
+[OK] SONUC: 200 satır (beklenen 200).
+[OK] HAM: 1 satır (beklenen 1).
+[OK] KART: 4 satır (beklenen 4).
+[OK] TABLO: 1 satır (beklenen 1).
+[OK] AYAR: 1 satır (beklenen 1).
+[OK] Mükerrer kayıt yok: 200 sporcu, yinelenen göğüs no 0, yinelenen chip 0.
+[OK] Sporcu tablosu dolu: 200 satır.
+
+== 3) Sürüm geçişi: 0.6.9 EXE ile elle oluşturulmuş yarışın KOPYASI 0.7.0 ile açıldı (özgün dosya değişmedi) ==
+[OK] Açılışta son yarış otomatik yüklendi: "test" ← C:\Users\hazır2\AppData\Local\Temp\tcc-r13rel\upgrade\data\yarislar\gercek\test (8).tcc
+[OK] Mükerrer kayıt yok: 200 sporcu, yinelenen göğüs no 0, yinelenen chip 0.
+[OK] Sporcu tablosu dolu: 200 satır.

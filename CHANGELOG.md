@@ -1,5 +1,19 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-03 — Sürüm 0.7.0: Revizyon 13 — Kritik veri kalıcılığı hatası
+
+Kullanıcı bildirimi: 0.6.9'da yeni yarış oluşturulup Tag List ve StartList yüklendikten sonra program kapatılıp açıldığında veriler kayboluyordu.
+
+**Gerçek neden:** veriler kaybolmuyordu. Her işlem zaten anında yarış dosyasına (SQLite, `journal_mode=WAL`, `synchronous=FULL`) yazılıyor ve son açık yarışın yolu `ayarlar.json` içine (`LastEventPath`) kaydediliyordu; ancak program açılışta bu ayarı **hiç okumuyordu**. Bu yüzden program her açılışta yarış seçilmemiş boş ekranla başlıyordu; kullanıcı "Yeni Yarış" ile tekrar başladığında aynı ad için yeni dosya oluşuyordu (`test (6)`, `test (7)`, `test (8)`…). Önceki veriler diskte eksiksiz duruyor (kurtarılabilir; "Yarış Aç" ile ya da 0.7.0 ile otomatik açılır).
+
+Değişti:
+- **Açılışta son açık yarış otomatik yüklenir** (`MainViewModel.OpenLastEventAsync`, `App.StartupAsync`): Tag List, StartList, sporcu tablosu, mesafeler, gruplar, kategoriler, parkur / TP, reader ve bilgisayar atamaları, Gun Time, manuel zamanlar, ham okumalar; sonuçlar ve kart sayaçları ham okumalardan yeniden hesaplanır. Yeniden içe aktarma yapılmadığı için mükerrer sporcu / chip oluşmaz.
+- Son yarış dosyası bulunamazsa ya da açılamazsa **yeni / boş veritabanı oluşturulmaz**, mevcut dosya silinmez veya değiştirilmez, ayar silinmez; durum günlüğe ayrıntılı yazılır, durum çubuğunda ve (açılamadıysa) pencerede bildirilir. Program boş ekranla başlar; yarış "Yarış Aç" ile seçilebilir.
+- Veri konumu değişmedi; EXE'den bağımsız kalıcı klasör: `%LOCALAPPDATA%\TimingControlCenter\yarislar\gercek\<yarış adı>.tcc` (bu bilgisayarda `C:\Users\hazır2\AppData\Local\TimingControlCenter\yarislar\gercek\`; simülasyon yarışları `...\yarislar\simulasyon\`), ayarlar `%LOCALAPPDATA%\TimingControlCenter\ayarlar.json`. Yeni EXE sürümleri bu klasördeki yarışları kullanır.
+- Yeni tanılama: `--r13-create` / `--r13-verify` (ayrı süreçlerle uçtan uca kalıcılık; yalnızca ayrı `--data-root` klasöründe çalışır, kullanıcının gerçek verisine dokunmaz).
+
+Sınandı: 303/303 otomatik test (Release; Protocol 35, Racing 114, Storage 38, Reader 15, App 101). Release EXE ile uçtan uca: normal kapanış → yeni süreçte açılış (461 satırlık durum özeti aynen), zorla kapatma (`Stop-Process -Force`) → yeni süreçte açılış (aynen), 0.6.9 ile oluşturulmuş gerçek yarış dosyasının kopyası 0.7.0'da otomatik açıldı (200 sporcu, 3 mesafe). Simülasyon yarışı zorla kapatıldıktan sonra 6.619 ham okumanın tamamı geri yüklendi. Önceki revizyon tanılamaları: R12 6/6, R10 8/8, R03 15/15, R05 24/24, R06 25/25, senaryolar 12/12.
+
 ## 2026-12-03 — Sürüm 0.6.9: Revizyon 12 — Mesafe kartlarının sadeleştirilmesi
 
 Kullanıcı talebi: ana ekrandaki sol Mesafeler paneli sade ve kompakt olsun; kartta bağlantı göstergesi, geçen süre, açılır TP satırları ve TP sporcu sayaçları. Yalnızca Mesafeler panelinin görünümü, bağlantı göstergeleri ve TP sayaçları değişti. (Revizyon 11 iletilmedi; bu sürüm 0.6.8'in üzerine yapıldı.)

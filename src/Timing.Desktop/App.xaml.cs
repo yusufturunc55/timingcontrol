@@ -35,6 +35,10 @@ namespace Timing.Desktop;
 ///                              pencereleriyle sürer; arayüz beklemelerini ölçer, sonuc.txt ve olaylar.txt yazar.
 ///   --r05 &lt;klasör&gt;           (--demo ile) Revizyon 05: 25.000 numaralı Tag List → Kayıtsız satırlar, Excel başlangıç listesi
 ///                              eşleştirmesi, Kayıtsız chip geçişi, Chip ID sütununun gizlenmesi; sonuc.txt ve olaylar.txt yazar.
+///   --r13-create &lt;klasör&gt;   (--demo OLMADAN, ayrı --data-root ile) Revizyon 13: gerçek yarış + 200 Tag List + 200 StartList,
+///                            mesafe, parkur, reader, Gun, manuel zaman, ayar; beklenen.txt yazar, normal kapanır
+///                            (--r13-keep-open: açık bekler, dış betik zorla kapatır).
+///   --r13-verify &lt;klasör&gt;   (ayrı --data-root ile) Yeni süreçte son yarışın otomatik yüklendiğini ve beklenen.txt ile aynı olduğunu doğrular.
 ///   --r12 &lt;klasör&gt;           (--demo ile) Revizyon 12: sade Mesafeler paneli, gösterge, süre, TP sayaçları, Düzenle penceresi
     ///   --r10 &lt;klasör&gt;           (--demo ile) Revizyon 10: açılır parkur kartı, parkur düzenleme ve kayıt denetimi
     ///   --r06 &lt;klasör&gt;           (--demo ile) Revizyon 06: Excel'den mesafe oluşturma, sol panel sayıları/süzme, elle mesafe
@@ -54,7 +58,16 @@ public partial class App : Application
 
         string? dataRoot = GetArg(e.Args, "--data-root");
         string? demo = GetArg(e.Args, "--demo");
-        bool automated = demo is not null;
+        string? r13Create = GetArg(e.Args, "--r13-create");
+        string? r13Verify = GetArg(e.Args, "--r13-verify");
+        bool r13 = r13Create is not null || r13Verify is not null;
+        bool automated = demo is not null || r13;
+        // Revizyon 13 tanılaması gerçek (simülasyon olmayan) yarış oluşturur: yalnızca ayrı bir --data-root klasöründe çalışır.
+        if (r13 && (dataRoot is null || Path.GetFullPath(dataRoot).TrimEnd('\\').Equals(Path.GetFullPath(DataPaths.DefaultRoot).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))
+        {
+            Shutdown(3);
+            return;
+        }
 
         string root = dataRoot ?? DataPaths.DefaultRoot;
         _log = new AppLog(Path.Combine(root, "kayitlar"));
@@ -112,6 +125,54 @@ public partial class App : Application
             _ = RunDemoAsync(window, vm, int.Parse(demo, CultureInfo.InvariantCulture),
                 int.TryParse(GetArg(e.Args, "--seconds"), out int s) ? s : 8,
                 GetArg(e.Args, "--screenshot"), GetArg(e.Args, "--perf"));
+        }
+        else
+        {
+            _ = StartupAsync(window, vm, r13Create, r13Verify, e.Args.Contains("--r13-keep-open"));
+        }
+    }
+
+    /// <summary>
+    /// Revizyon 13: normal açılışta son açık yarış diskteki yarış dosyasından otomatik yüklenir. Açılamazsa kullanıcıya
+    /// bildirilir; yeni / boş veritabanı oluşturulmaz, dosya değiştirilmez.
+    /// </summary>
+    private async Task StartupAsync(MainWindow window, MainViewModel vm, string? r13Create, string? r13Verify, bool keepOpen)
+    {
+        bool opened = false;
+        try
+        {
+            opened = await vm.OpenLastEventAsync();
+        }
+        catch (Exception ex)
+        {
+            if (r13Create is null && r13Verify is null)
+            {
+                FormDialog.Error(window, "Son açık yarış açılamadı:\n" + (vm.Settings.LastEventPath ?? "") + "\n\n" + ex.Message +
+                                         "\n\nDosya silinmedi ve değiştirilmedi. Ayrıntılar hata kayıtlarına yazıldı. Yarışı \"Yarış Aç\" ile yeniden deneyebilirsiniz.");
+            }
+        }
+        if (r13Create is null && r13Verify is null) return;
+
+        string dir = (r13Create ?? r13Verify)!;
+        try
+        {
+            string report = r13Create is not null
+                ? await window.RunRevision13CreateAsync(dir, opened)
+                : await window.RunRevision13VerifyAsync(dir, opened);
+            File.WriteAllText(Path.Combine(dir, r13Create is not null ? "olusturma.txt" : "dogrulama.txt"), report, Encoding.UTF8);
+            if (r13Create is not null && keepOpen)
+            {
+                // Zorla kapatma senaryosu: dış betik bu dosyayı görünce süreci sonlandırır (normal kapanış yolu çalışmaz).
+                File.WriteAllText(Path.Combine(dir, "hazir.txt"), "hazir", Encoding.UTF8);
+                return;
+            }
+            window.Close(); // normal kapanış yolu (kullanıcının pencereyi kapatması gibi)
+        }
+        catch (Exception ex)
+        {
+            _log?.Error("Revizyon 13 tanılaması", ex);
+            File.WriteAllText(Path.Combine(dir, "hata.txt"), ex.ToString(), Encoding.UTF8);
+            Shutdown(2);
         }
     }
 
