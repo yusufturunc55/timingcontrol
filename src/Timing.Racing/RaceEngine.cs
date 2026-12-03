@@ -530,8 +530,11 @@ public sealed class RaceEngine(TimeSpan crossingGap)
     }
 
     /// <summary>
-    /// Revizyon 10: bir parkur mesafesindeki sporculardan her noktada en az bir geçişi olanların sayısı (anahtar: nokta no).
-    /// Tekrar okumalar sayıyı artırmaz (sporcu başına bir kez sayılır). Mesafe kartının açılan nokta listesi için.
+    /// Revizyon 12: bir parkur mesafesindeki sporculardan her noktada GEÇERLİ geçişi olanların sayısı (anahtar: nokta no).
+    /// Sonuç hesabıyla aynı kurallar: Start = geçerli start matı geçişi (Mat Time'da kullanılan); TP = resmi starttan sonraki
+    /// geçiş (ara süre); Finish = geçerli finish (gerekli tur sayısı tamamlanmış; sporcu bitişini yaptığı noktada sayılır).
+    /// Resmi start verilmemişse geçerli geçiş yoktur (0). Tekrar okumalar sayıyı artırmaz; sporcu her noktada bir kez sayılır.
+    /// Ham okumalardan beslendiği için sonradan eklenen okumalar (ör. içe aktarılan ara nokta kayıtları) da sayıya yansır.
     /// </summary>
     public Dictionary<int, int> CountAthletesAtPoints(int raceId)
     {
@@ -541,9 +544,17 @@ public sealed class RaceEngine(TimeSpan crossingGap)
             if (!_byRace.TryGetValue(raceId, out var list)) return counts;
             foreach (var s in list)
             {
+                if (OfficialStartOf(s.A) is not DateTime gun) continue;
                 for (int i = 0; i < s.ByPoint.Length; i++)
                 {
-                    if (s.ByPoint[i] is { Count: > 0 }) counts[_points[i].Id] = counts.GetValueOrDefault(_points[i].Id) + 1;
+                    if (s.ByPoint[i] is not { Count: > 0 } crossings) continue;
+                    bool valid = _points[i].Kind switch
+                    {
+                        PointKind.Start => crossings.Any(c => !(c.Last < gun.AddSeconds(-2) || c.First > gun.AddHours(1))),
+                        PointKind.Finish => s.Result.FinishTime is DateTime f && crossings.Any(c => c.First == f),
+                        _ => crossings.Any(c => c.First >= gun),
+                    };
+                    if (valid) counts[_points[i].Id] = counts.GetValueOrDefault(_points[i].Id) + 1;
                 }
             }
             return counts;

@@ -30,17 +30,17 @@ public partial class MainWindow
         var other = Vm.Races.Where(c => c.IsRace).Skip(1).FirstOrDefault();
         var race = rt.Engine.Races.Single(r => r.Id == card.Id);
         var selectedBefore = Vm.SelectedRace;
-        Ok(!card.IsExpanded && card.DetailVisibility == Visibility.Collapsed && card.CourseButtonsVisibility == Visibility.Visible
-           && Vm.Races.Where(c => !c.IsRace).All(c => c.CourseButtonsVisibility == Visibility.Collapsed),
-            $"Kartlar kapalı başlar; aç/kapat ve düzenle düğmeleri yalnızca mesafe kartlarında ({Vm.Races.Count(c => c.IsRace)} mesafe, {Vm.Races.Count(c => !c.IsRace)} diğer kart).");
+        Ok(!card.IsExpanded && card.DetailVisibility == Visibility.Collapsed && card.RaceOnlyVisibility == Visibility.Visible
+           && Vm.Races.Where(c => !c.IsRace).All(c => c.RaceOnlyVisibility == Visibility.Collapsed),
+            $"Kartlar kapalı başlar; aç/kapat oku, bağlantı göstergesi ve süre yalnızca mesafe kartlarında ({Vm.Races.Count(c => c.IsRace)} mesafe, {Vm.Races.Count(c => !c.IsRace)} diğer kart).");
 
         Vm.ToggleCourse(card);
         Pump();
         var points = rt.Engine.Points;
-        Ok(card.IsExpanded && card.DetailVisibility == Visibility.Visible && card.CoursePoints.Count == points.Count && card.CourseNote.Length > 0
+        Ok(card.IsExpanded && card.DetailVisibility == Visibility.Visible && card.CoursePoints.Count == points.Count && card.CourseIsDefault
            && (other is null || !other.IsExpanded) && ReferenceEquals(selectedBefore, Vm.SelectedRace),
-            $"\"{card.Name}\" açıldı: {card.CoursePoints.Count} nokta (varsayılan parkur notu gösteriliyor); diğer kartlar kapalı; seçili kart/süzgeç değişmedi. " +
-            $"Satırlar: {string.Join(" | ", card.CoursePoints.Select(p => $"{p.Name} {p.Kind} {p.Km} {p.Readers} {p.Passes}"))}");
+            $"\"{card.Name}\" açıldı: {card.CoursePoints.Count} nokta (varsayılan parkur); diğer kartlar kapalı; seçili kart/süzgeç değişmedi. " +
+            $"Satırlar: {string.Join(" | ", card.CoursePoints.Select(p => $"{p.Name} {p.Kind} {p.PassesText}"))}");
         SaveWindowImage(this, Path.Combine(outDir, "r10-01-kart-acik.png"));
 
         // ---- Bitirmiş sporcuların sonuçları, ham okumalar ve reader atamaları (kayıttan sonra karşılaştırılır)
@@ -75,7 +75,7 @@ public partial class MainWindow
         await Task.Delay(300);
         Pump();
         Ok(!course.IsDefault && course.Points.Any(e => e.Point.Name == "R10 Kontrol" && e.Point.Kind == PointKind.Checkpoint)
-           && card.CoursePoints.Any(p => p.Name == "R10 Kontrol" && p.Kind == "TP") && card.CourseNote.Length == 0,
+           && card.CoursePoints.Any(p => p.Name == "R10 Kontrol" && p.Kind == "TP") && !card.CourseIsDefault,
             $"Parkur kaydedildi ve kart güncellendi: {string.Join(" → ", course.Points.Select(e => e.Point.Name + (e.DistanceM > 0 ? $" ({e.DistanceM / 1000.0:0.###} km)" : "")))}.");
         var stillFinished = finishedBefore.Count(kv => rt.Engine.GetResult(kv.Key) is { Status: AthleteStatus.Finished } r && r.GunTime == kv.Value.GunTime && r.MatTime == kv.Value.MatTime);
         Ok(stillFinished == finishedBefore.Count,

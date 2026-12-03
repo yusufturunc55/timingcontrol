@@ -684,18 +684,7 @@ public partial class MainWindow
         return grid;
     }
 
-    // ================================================================== mesafeler
-    private void AddRace_Click(object sender, RoutedEventArgs e)
-    {
-        if (NeedEvent()) EditRace(null);
-    }
-
-    private void EditRace_Click(object sender, RoutedEventArgs e)
-    {
-        if (!NeedEvent()) return;
-        if (!EditSelectedCard()) FormDialog.Error(this, Loc.T("Race.SelectFirst"));
-    }
-
+    // ================================================================== mesafeler (Düzenle penceresi: MainWindow.Revision12.cs)
     private void RaceList_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (Rt is not null) EditSelectedCard();
@@ -814,25 +803,6 @@ public partial class MainWindow
         return true;
     }
 
-    private void DeleteRace_Click(object sender, RoutedEventArgs e)
-    {
-        if (!NeedEvent()) return;
-        if (Vm.SelectedRace is { IsGroup: true } gcard)
-        {
-            string gm = En
-                ? $"Delete race group \"{gcard.Name}\"?\n\nThe {gcard.Registered:N0} athletes in it are NOT deleted; their course distance, bib numbers, chips and raw reads stay. Only the group becomes empty."
-                : $"\"{gcard.Name}\" yarış grubu silinsin mi?\n\nBu gruptaki {gcard.Registered:N0} sporcu SİLİNMEZ; parkur mesafesi, göğüs no, chip ve ham okumaları korunur. Yalnızca grupları boş kalır.";
-            if (FormDialog.Confirm(this, gm)) DeleteGroupCore(gcard.GroupId, gcard.Name);
-            return;
-        }
-        if (Vm.SelectedRace is not { IsRace: true } card)
-        {
-            FormDialog.Error(this, Loc.T("Race.SelectFirst"));
-            return;
-        }
-        DeleteRace(card.Id, card.Name, this);
-    }
-
     /// <summary>Onaydan sonraki grup silme adımı (tanılama da bunu kullanır). Grubu boşalan sporcu sayısı; hata olursa -1.</summary>
     internal int DeleteGroupCore(int groupId, string name)
     {
@@ -884,18 +854,14 @@ public partial class MainWindow
         }
     }
 
-    private void AssignRace_Click(object sender, RoutedEventArgs e)
-    {
-        if (NeedEvent()) _ = AssignRaceAsync(TargetRows());
-    }
 
     /// <summary>İşaretli (yoksa seçili) sporculara mesafe atar. Göğüs no, chip ve ham okumalar değişmez.</summary>
-    internal async Task<int> AssignRaceAsync(IReadOnlyList<AthleteRow> targets, int? preselect = null)
+    internal async Task<int> AssignRaceAsync(IReadOnlyList<AthleteRow> targets, int? preselect = null, Window? owner = null)
     {
         var rt = Rt!;
         if (targets.Count == 0)
         {
-            FormDialog.Error(this, En ? "Check or select athletes in the table first." : "Önce tabloda sporcuları işaretleyin ya da seçin.");
+            FormDialog.Error(owner ?? this, En ? "Check or select athletes in the table first." : "Önce tabloda sporcuları işaretleyin ya da seçin.");
             return 0;
         }
         // Parkur mesafesi ve yarış grubu ayrı ayrı atanır; "değiştirme" seçilen alan olduğu gibi kalır.
@@ -914,7 +880,7 @@ public partial class MainWindow
         groupOptions.AddRange(rt.Groups.Select(g => (g.Name, (object?)g.Id)));
         int initialRace = preselect ?? (Vm.SelectedRace is { IsRace: true } sel ? sel.Id : Keep);
         int initialGroup = Vm.SelectedRace is { IsGroup: true } gsel ? gsel.GroupId : Keep;
-        var d = new FormDialog(En ? "Assign course distance / race group" : "Parkur Mesafesi / Yarış Grubu Ata", this, 460, En ? "Assign" : "Ata");
+        var d = new FormDialog(En ? "Assign course distance / race group" : "Parkur Mesafesi / Yarış Grubu Ata", owner ?? this, 460, En ? "Assign" : "Ata");
         d.AddElement(new TextBlock
         {
             Text = En ? $"{targets.Count:N0} athletes selected. Age category is not changed." : $"{targets.Count:N0} sporcu seçildi. Yaş kategorisi değişmez.", Margin = new Thickness(0, 0, 0, 8),
@@ -970,71 +936,6 @@ public partial class MainWindow
             FormDialog.Error(this, ex.Message);
             return 0;
         }
-    }
-
-    /// <summary>Yarışlar: mesafe tablosu ve işlemler.</summary>
-    private void ShowRaceManager()
-    {
-        if (!NeedEvent()) return;
-        var rt = Rt!;
-        var d = new FormDialog(Loc.T("Nav.Races"), this, 820, Loc.T("Dlg.Close"), showCancel: false);
-        var grid = d.AddElement(new DataGrid { MaxHeight = 380, MinHeight = 160, SelectionMode = DataGridSelectionMode.Single });
-        foreach (var (header, path, width) in new (string, string, double)[]
-                 {
-                     (Loc.T("Race.Name"), "Name", 170), (En ? "LENGTH (km)" : "UZUNLUK (km)", "Distance", 90), (Loc.T("Race.Laps"), "Laps", 60),
-                     (En ? "GUN" : "START", "Gun", 100), (Loc.T("Left.Registered"), "Registered", 80), (Loc.T("Left.Started"), "Started", 70),
-                     (Loc.T("Left.Finished"), "Finished", 70), (En ? "STATE" : "DURUM", "State", double.NaN),
-                 })
-        {
-            grid.Columns.Add(new DataGridTextColumn
-            {
-                Header = header, Binding = new System.Windows.Data.Binding(path),
-                Width = double.IsNaN(width) ? new DataGridLength(1, DataGridLengthUnitType.Star) : width,
-            });
-        }
-        void Refresh() => grid.ItemsSource = rt.Engine.Races.Select(r =>
-        {
-            var s = rt.Engine.GetSummary(r.Id);
-            return new
-            {
-                r.Id, r.Name, Distance = r.KmText, r.Laps, Gun = TimeFormat.ShowClock(r.GunTime, withFraction: false),
-                Registered = s.Registered.ToString("N0"), Started = s.Started.ToString("N0"), Finished = s.Finished.ToString("N0"),
-                State = Loc.T(r.GunTime is null ? "RaceState.Waiting" : s.Started > 0 && s.Finished >= s.Started ? "RaceState.Done" : "RaceState.Running"),
-            };
-        }).ToList();
-        Refresh();
-        Race? Selected() => grid.SelectedItem?.GetType().GetProperty("Id")?.GetValue(grid.SelectedItem) is int id ? rt.Engine.Races.FirstOrDefault(r => r.Id == id) : null;
-        var buttons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-        void Add(string text, Action click)
-        {
-            var b = new Button { Content = text, Margin = new Thickness(0, 0, 6, 0) };
-            b.Click += (_, _) =>
-            {
-                click();
-                Refresh();
-            };
-            buttons.Children.Add(b);
-        }
-        Add(Loc.T("Left.Add"), () => EditRace(null, d));
-        Add(Loc.T("Left.Edit"), () =>
-        {
-            if (Selected() is { } r) EditRace(r, d);
-        });
-        Add(Loc.T("Left.Delete"), () =>
-        {
-            if (Selected() is { } r) DeleteRace(r.Id, r.Name, d);
-        });
-        Add(Loc.T("Menu.ManualStart") + "…", () => ShowManualStart(Selected()?.Id ?? 0));
-        grid.MouseDoubleClick += (_, _) =>
-        {
-            if (Selected() is { } r)
-            {
-                EditRace(r, d);
-                Refresh();
-            }
-        };
-        d.AddElement(buttons);
-        d.ShowDialog();
     }
 
     // ================================================================== sporcu düzenleme

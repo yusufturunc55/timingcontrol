@@ -7,7 +7,7 @@ Son güncelleme: 2026-12-03 · Sürüm 0.6.7
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **294 / 294 geçti** (son: T-026) |
+| Otomatik testler | **301 / 301 geçti** (son: T-027) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
 | "Tag Threads" değerlendirmesi | Ölçüldü; hız farkı yok (T-012) |
@@ -188,6 +188,16 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-027 — Revizyon 12: mesafe kartlarının sadeleştirilmesi, sürüm 0.6.9 (2026-12-03)
+
+Otomatik testler: **301 / 301 geçti** (Protocol 35, Racing 114, Storage 37, Reader 15, App 100; Release). Yeni: `Revizyon12StorageTests` (Storage, 1 durum: parkur bellek kopyası her değişiklikten sonra yenilenir); `Revizyon12Tests` (Racing, 3 durum: Start / TP / Finish sayaçları yalnızca geçerli geçiş — tekrar okuma, starttan önceki ısınma okuması ve resmi starttan önceki TP okuması sayılmaz, Finish = finish yapan; 2 turlu yarışta tur tamamlanmadan Finish sayılmaz; resmi start yoksa 0; sonradan eklenen okumalar sayaca yansır); `Revizyon12AppTests` (App, 3 durum: gösterge durumu — tümü bağlı = yeşil, biri bağlı değil / bağlanıyor / IP-port yok = kırmızı, reader yok = doğrulanamaz, simülasyon ayrı; gerekli reader'lar parkur noktalarından ve mesafeden belirlenir, etkin olmayan ve başka mesafeye bağlı reader sayılmaz, parkurdan çıkan noktanın reader'ı gerekmez; simülasyon yarışında gösterge simülasyon durumunda).
+
+Uygulama içi tanılama (Release EXE 0.6.9, simülasyon): `--r12` 6/6 [OK] (`docs/r12-tanilama-sonucu.txt`, ekran görüntüleri `docs/ekran-mesafeler-paneli.png`, `docs/ekran-duzenle-penceresi.png`), `--r10` 8/8, `--r03` 15/15, `--r05` 24/24, `--r06` 25/25 (iki çalıştırma; süzme 146 / 214 ms), `--scenarios` 12/12 GEÇTİ.
+Bulunan ve düzeltilen: (1) İlk 0.6.9 derlemesinde R06 süzme beklemesi 1.025 / 503 ms (0.6.8: 140 / 208 ms) — neden: kart bağlantı göstergesinin her 2 sn'de veritabanı kilidini beklemesi; parkur satırları bellekte tutuldu (yeni test `Revizyon12StorageTests`). (2) R12 tanılamasının sayaç karşılaştırması simülasyon akarken iki ayrı anda okuyordu; artık kart değeri tazelemeden önceki ve sonraki motor sayıları arasında olmalı. (3) `ScenarioTests.Bilinmeyen_chip_senaryosu…` ara sıra başarısız oluyordu (ikinci okumayı beklemiyordu); bekleme koşulu düzeltildi.
+Doğrulanmamış: gerçek reader ile yeşil / kırmızı gösterge (yalnızca birim testi), fareyle elle kullanım, offline TP dosyası içe aktarma (böyle bir işlev henüz yok; sayaçlar ham okumalardan güncellenir).
+
+Doğrulanmayanlar: gerçek reader'larla yeşil / kırmızı gösterge (yalnızca birim testi; simülasyonda gösterge bilinçli olarak gri); fareyle elle deneme (ok, Düzenle penceresindeki düğmeler, ipuçları); çevrimdışı ara nokta dosyası içe aktarma (programda yok).
 
 ## T-026 — Revizyon 10: mesafe kartlarında açılır parkur ve parkur düzenleme, sürüm 0.6.8 (2026-12-03)
 

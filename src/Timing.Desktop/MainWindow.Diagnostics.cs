@@ -269,7 +269,7 @@ public partial class MainWindow
             var finisher = rt.Engine.Athletes.FirstOrDefault(a => rt.Engine.GetResult(a.Id)?.Status == AthleteStatus.Finished) ?? rt.Engine.Athletes[0];
             ShowAthleteDialog(finisher);
             ShowAthleteDialog(null);
-            ShowRaceManager();
+            ShowDistanceManager();
             ShowReports();
             EditReader(rt.Readers[0]);
             NewEvent_Click(this, args);

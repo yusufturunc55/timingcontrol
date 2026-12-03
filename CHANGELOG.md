@@ -1,5 +1,25 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-03 — Sürüm 0.6.9: Revizyon 12 — Mesafe kartlarının sadeleştirilmesi
+
+Kullanıcı talebi: ana ekrandaki sol Mesafeler paneli sade ve kompakt olsun; kartta bağlantı göstergesi, geçen süre, açılır TP satırları ve TP sporcu sayaçları. Yalnızca Mesafeler panelinin görünümü, bağlantı göstergeleri ve TP sayaçları değişti. (Revizyon 11 iletilmedi; bu sürüm 0.6.8'in üzerine yapıldı.)
+
+Değişti:
+- **Panel**: yalnızca Tüm Sporcular ve parkur mesafesi kartları görünür. Üstte yalnızca **Düzenle** düğmesi; Ekle, Sil ve "Mesafe / Grup…" düğmeleri ile alttaki "Genel Yarış İstatistiği" bloğu kaldırıldı. Yarış grubu, Kayıtsız ve Mesafesi Atanmamış kartları panelde gösterilmiyor; süzgeç altyapısı ve verileri değişmedi.
+- **Düzenle penceresi** ("Mesafeler"): mesafe ve yarış grubu listesi (tür, ad, uzunluk, sporcu sayısı); + Yeni Mesafe / Grup, Düzenle (parkur; mevcut Mesafe ve Parkur ekranı, grup için ad), Sil (sporcu ve chip silinmez), Sporculara Mesafe / Grup Ata (tablodaki işaretli sporculara). Hiçbir menüden açılmayan eski "Yarışlar" penceresinin yerini aldı (kod tekrarı yok). Karta çift tıklamak o mesafenin parkur ekranını açmaya devam eder.
+- **Mesafe kartı**: solda yuvarlak bağlantı göstergesi, mesafe adı, sağda aç/kapat oku; başlığın altında ince turuncu çizgi; ortada resmi starttan beri geçen süre (ss:dd:sn; yarış başlamadıysa `--:--:--`, resmi start saati ipucunda); en altta üç ikon ve sayı: kayıtlı sporcu, start alan, finish yapan. "YARIŞTA" etiketi, "parkur · km" satırı ve "Start: …" satırı kaldırıldı. Kartın kalem düğmesi kaldırıldı (parkur Düzenle penceresinden ya da çift tıklamayla).
+- **Bağlantı göstergesi**: gerekli reader'lar = mesafenin parkur noktalarına atanmış, etkin ve bu mesafeye (ya da tüm mesafelere) bağlı reader'lar (yedekler dahil). Hepsi doğrulanmış bağlantıdaysa yeşil; biri bile bağlı değil / bağlanıyor / IP-port girilmemişse ya da parkura hiç reader atanmamışsa kırmızı. Durum reader'ların gerçek bağlantı durumundan alınır. Simülasyon yarışında gösterge gri ("Simülasyon: sanal reader'lar, gerçek bağlantı değil").
+- **Açılır TP satırları**: ok açılınca parkur noktaları ince kenarlıklı satırlar olarak alt alta; solda nokta ikonu (Start / TP / Finish) ve adı, sağda sayı. Noktalar mesafenin parkur tanımından gelir; sabit km noktası üretilmez. Tür, km ve reader ataması satırın ipucunda. Açık kartlar 2 sn'de bir, yalnızca değişen satırlar yerinde güncellenir.
+- **TP sporcu sayaçları** artık yalnızca **geçerli** geçişleri sayar (sonuç hesabıyla aynı kurallar): Start = geçerli start matı geçişi (Mat Time'da kullanılan; starttan çok önceki ısınma okumaları sayılmaz); ara TP = resmi starttan sonraki geçiş; Finish = geçerli finish yapan (gerekli tur tamamlanmış; Finish satırı = kartın finish sayısı). Resmi start yoksa geçerli geçiş yoktur (0). Tekrar okumalar sayıyı artırmaz; her sporcu bir noktada bir kez sayılır. Sayaçlar ham okumalardan beslendiği için sonradan eklenen okumalar da yansır. 0.6.8'de sayaç "en az bir okuma" sayıyordu.
+- `derle.ps1`: PATH'te yalnızca .NET çalışma zamanı (SDK'sız) varsa kullanıcı klasöründeki .NET 10 SDK'sını kullanır (VS Code terminalinde "No .NET SDKs were found" hatası).
+
+Değişmedi: Tag List, başlangıç listesi, sporcu eşleştirme, Gun Time, Mat Time, sonuç ve sıralama hesabı, parkur düzenleme ekranı.
+
+Not: çevrimdışı ara nokta dosyalarını içe aktaran bir işlev programda henüz yok; bu revizyonda eklenmedi. Böyle kayıtlar ham okuma olarak işlendiğinde sayaçlar kendiliğinden güncellenir (otomatik testle sınandı).
+
+Performans: mesafe kartlarının bağlantı göstergesi parkuru 2 sn'de bir okur; parkur satırları artık bellekte tutulur (`EventDatabase.GetCoursePoints`, parkura yazan her işlemde yenilenir). İlk derlemede her okuma veritabanı kilidini beklediği için kart süzme 500–1.000 ms donuyordu (R06 tanılaması yakaladı); düzeltmeden sonra 146 / 214 ms (0.6.8 ile aynı).
+Test düzeltmesi: `Bilinmeyen_chip_senaryosu…` testi her chip'in ikinci okumasını beklemeden denetliyordu (yük altında ara sıra başarısız); bekleme koşulu düzeltildi (yalnızca test kodu).
+Sınandı: 301/301 otomatik test (Release; Protocol 35, Racing 114, Storage 37, Reader 15, App 100). Release EXE tanılamaları: R12 6/6, R10 8/8, R03 15/15, R05 24/24, R06 25/25, senaryolar 12/12 GEÇTİ. Gerçek reader ile yeşil gösterge yalnızca birim testleriyle doğrulandı.
 ## 2026-12-03 — Sürüm 0.6.8: Revizyon 10 — Mesafe kartlarında açılır TP / kontrol noktası yapısı
 
 Kullanıcı talebi: sol paneldeki mesafe kartları açılıp kapanabilsin, içinde Start / TP / Finish noktaları görünsün; her mesafenin parkuru (noktalar, km, sıra, tür) ayrı bir ekranda düzenlenebilsin. Yalnızca sol mesafe kartları ve mesafe bazlı parkur düzenleme akışı değişti.

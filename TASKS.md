@@ -150,6 +150,23 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 12 — Mesafe kartlarının sadeleştirilmesi (sürüm 0.6.9)
+
+Not: Revizyon 11 iletilmedi.
+
+| No | Görev | Durum |
+|---|---|---|
+| R12-01 | Panelde yalnızca Tüm Sporcular ve mesafe kartları; üstte yalnızca Düzenle; Ekle / Sil / Mesafe-Grup ve genel istatistik bloğu kaldırıldı | ✅ tanılama + ekran görüntüsü |
+| R12-02 | Düzenle penceresi: yeni mesafe / grup, parkur düzenleme, silme, sporculara atama (eski "Yarışlar" penceresinin yerine) | ✅ tanılama + ekran görüntüsü |
+| R12-03 | Yarış grubu / Kayıtsız / Mesafesi Atanmamış süzgeç altyapısı korunur (kartlar yalnızca gizli) | ✅ tanılama |
+| R12-04 | Kart: gösterge, ad, ok, turuncu çizgi, geçen süre (`--:--:--`), alt satırda kayıtlı / start / finish | ✅ tanılama + ekran görüntüsü |
+| R12-05 | Bağlantı göstergesi gerçek reader durumundan; simülasyon gri | ✅ testli (yeşil durum yalnızca birim testinde; gerçek reader'la denenmedi) |
+| R12-06 | Açılır TP satırları (ince kenarlık, ikon + ad, sayı), noktalar parkur tanımından | ✅ tanılama + ekran görüntüsü |
+| R12-07 | TP sayaçları yalnızca geçerli geçiş; tekrar okuma sayılmaz; Finish = geçerli finish | ✅ testli |
+| R12-08 | Çevrimdışı ara nokta dosyası içe aktarma | ⬜ programda yok; eklenmedi. Okumalar işlendiğinde sayaçlar güncellenir |
+| R12-09 | **Kullanıcı:** fareyle elle deneme, gerçek reader'larla gösterge kontrolü | ⏳ |
+| R12-10 | Kart göstergesinin süzmeyi yavaşlatması (R06 tanılaması yakaladı) | ✅ parkur satırları bellekte; süzme 146 / 214 ms |
+
 ## Revizyon 10 — Mesafe kartlarında açılır TP / kontrol noktası yapısı (sürüm 0.6.8)
 
 | No | Görev | Durum |

@@ -6,8 +6,13 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-# .NET SDK'yi bul: once PATH, sonra kullanici klasorundeki kurulum.
-if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+# .NET SDK'yi bul: once PATH, sonra kullanici klasorundeki kurulum. PATH'teki dotnet yalnizca calisma zamani
+# (SDK'siz) olabilir; bu yuzden SDK listesine bakilir.
+$hasSdk = $false
+if (Get-Command dotnet -ErrorAction SilentlyContinue) {
+    $hasSdk = [bool](& dotnet --list-sdks 2>$null | Select-String '^10\.')
+}
+if (-not $hasSdk) {
     $userDotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet'
     if (Test-Path (Join-Path $userDotnet 'dotnet.exe')) {
         $env:DOTNET_ROOT = $userDotnet

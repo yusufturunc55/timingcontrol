@@ -187,9 +187,20 @@ public sealed class RaceCard : ObservableObject
     public int GroupId { get; init; }
     public bool IsGroup => GroupId > 0;
 
-    /// <summary>Parkur uzunluğu ya da "yarış grubu" gibi kısa açıklama; boş olabilir.</summary>
-    public string Sub { get; init; } = "";
-    public System.Windows.Visibility SubVisibility => Sub.Length > 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+    /// <summary>
+    /// Revizyon 12: sol panelde yalnızca Tüm Sporcular ve parkur mesafesi kartları görünür. Yarış grubu, Kayıtsız ve
+    /// Mesafesi Atanmamış kartları (süzgeç altyapısı) listede kalır ama panelde gösterilmez.
+    /// </summary>
+    public System.Windows.Visibility PanelVisibility => IsAll || IsRace ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+    /// <summary>Bağlantı göstergesi ve yarış süresi yalnızca parkur mesafesi kartlarında.</summary>
+    public System.Windows.Visibility RaceOnlyVisibility => IsRace ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+
+    private Brush _linkBrush = Brushes.Gray;
+    /// <summary>Bağlantı göstergesi rengi: yeşil (tüm gerekli reader'lar online), kırmızı (biri bile değil), gri (simülasyon).</summary>
+    public Brush LinkBrush { get => _linkBrush; set => Set(ref _linkBrush, value); }
+
+    private string _linkTip = "";
+    public string LinkTip { get => _linkTip; set => Set(ref _linkTip, value); }
 
     private string _name = "";
     public string Name { get => _name; set => Set(ref _name, value); }
@@ -203,17 +214,13 @@ public sealed class RaceCard : ObservableObject
     private int _finished;
     public int Finished { get => _finished; set => Set(ref _finished, value); }
 
-    private string _gunText = "";
-    public string GunText { get => _gunText; set => Set(ref _gunText, value); }
-
-    private string _stateText = "";
-    public string StateText { get => _stateText; set => Set(ref _stateText, value); }
-
-    private Brush _stateBrush = Brushes.Gray;
-    public Brush StateBrush { get => _stateBrush; set => Set(ref _stateBrush, value); }
-
-    private string _clockText = "";
+    private string _clockText = "--:--:--";
+    /// <summary>Resmi starttan beri geçen süre (ss:dd:sn); yarış başlamadıysa "--:--:--".</summary>
     public string ClockText { get => _clockText; set => Set(ref _clockText, value); }
+
+    private string _clockTip = "";
+    /// <summary>Resmi start saati (ipucu olarak).</summary>
+    public string ClockTip { get => _clockTip; set => Set(ref _clockTip, value); }
 
     // ---- Revizyon 10: açılır parkur (Start / TP / Finish) ----
     private bool _isExpanded;
@@ -230,20 +237,24 @@ public sealed class RaceCard : ObservableObject
         }
     }
     public System.Windows.Visibility DetailVisibility => _isExpanded && IsRace ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
-    public System.Windows.Visibility CourseButtonsVisibility => IsRace ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
     /// <summary>Segoe MDL2: aşağı (kapalı) / yukarı (açık) ok.</summary>
     public string ChevronGlyph => _isExpanded ? "" : "";
 
     public System.Collections.ObjectModel.ObservableCollection<CoursePointRow> CoursePoints { get; } = [];
 
-    private string _courseNote = "";
-    /// <summary>Parkur düzenlenmemişse "varsayılan" açıklaması; düzenlenmişse boş.</summary>
-    public string CourseNote { get => _courseNote; set { Set(ref _courseNote, value); Raise(nameof(CourseNoteVisibility)); } }
-    public System.Windows.Visibility CourseNoteVisibility => _courseNote.Length > 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+    private bool _courseIsDefault;
+    /// <summary>Parkur henüz düzenlenmemiş (yarışın tüm noktaları gösteriliyor); ipucunda belirtilir.</summary>
+    public bool CourseIsDefault { get => _courseIsDefault; set => Set(ref _courseIsDefault, value); }
 }
 
-/// <summary>Mesafe kartında açılan parkur satırı: nokta adı, türü, km, reader ataması, geçiş sayısı.</summary>
-public sealed record CoursePointRow(string Name, string Kind, Brush KindBrush, string Km, string Readers, Brush ReadersBrush, string Passes);
+/// <summary>
+/// Mesafe kartında açılan parkur satırı (Revizyon 12): nokta ikonu ve adı solda, geçerli geçiş yapan sporcu sayısı sağda.
+/// Tür, km ve reader ataması ipucunda (Tip).
+/// </summary>
+public sealed record CoursePointRow(string Name, string Kind, string Icon, Brush IconBrush, int Passes, string Tip)
+{
+    public string PassesText => Passes.ToString("N0", System.Globalization.CultureInfo.CurrentCulture);
+}
 
 public sealed class ReaderRow(ReaderRuntime runtime) : ObservableObject
 {

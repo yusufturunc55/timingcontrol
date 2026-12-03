@@ -333,16 +333,6 @@ public sealed class MainViewModel : ObservableObject
 
     public Visibility NoReadersVisibility => Runtime is not null && Readers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    // ---- Sol panel: genel istatistik ----
-    private string _totalRegistered = "0";
-    public string TotalRegistered { get => _totalRegistered; set => Set(ref _totalRegistered, value); }
-
-    private string _totalStarted = "0";
-    public string TotalStarted { get => _totalStarted; set => Set(ref _totalStarted, value); }
-
-    private string _totalFinished = "0";
-    public string TotalFinished { get => _totalFinished; set => Set(ref _totalFinished, value); }
-
     // ---- Durum çubuğu ----
     private string _barMode = "";
     public string BarMode { get => _barMode; set => Set(ref _barMode, value); }
@@ -530,17 +520,17 @@ public sealed class MainViewModel : ObservableObject
         // Parkur mesafeleri, sonra yarış grupları (ayrı alanlar; bir sporcu ikisinde birden sayılır).
         foreach (var r in races)
         {
-            string sub = (En ? "course" : "parkur") + (r.DistanceM > 0 ? " · " + r.KmText + " km" : "");
-            var card = new RaceCard { Id = r.Id, Name = r.Name, Sub = sub, IsExpanded = _expandedRaces.Contains(r.Id) };
+            var card = new RaceCard { Id = r.Id, Name = r.Name, IsExpanded = _expandedRaces.Contains(r.Id) };
             Races.Add(card);
             if (card.IsExpanded) RefreshCourse(card);
         }
         foreach (var g in groups)
         {
-            Races.Add(new RaceCard { Id = RaceCard.GroupCardId(g.Id), GroupId = g.Id, Name = g.Name, Sub = En ? "race group" : "yarış grubu" });
+            Races.Add(new RaceCard { Id = RaceCard.GroupCardId(g.Id), GroupId = g.Id, Name = g.Name });
         }
-        Races.Add(new RaceCard { Id = RaceCard.UnregisteredId, Name = Athlete.UnregisteredLabel, Sub = En ? "no start-list data yet" : "başlangıç listesinde bilgisi yok" });
-        Races.Add(new RaceCard { Id = RaceCard.UnassignedId, Name = En ? "No Distance Assigned" : "Mesafesi Atanmamış", Sub = En ? "registered, distance empty" : "kayıtlı, mesafe boş" });
+        // Revizyon 12: grup, Kayıtsız ve Mesafesi Atanmamış kartları panelde gösterilmez (PanelVisibility); süzgeç altyapısı korunur.
+        Races.Add(new RaceCard { Id = RaceCard.UnregisteredId, Name = Athlete.UnregisteredLabel });
+        Races.Add(new RaceCard { Id = RaceCard.UnassignedId, Name = En ? "No Distance Assigned" : "Mesafesi Atanmamış" });
         _selectedRace = Races.FirstOrDefault(c => c.Id == selectedId) ?? Races[0];
         Raise(nameof(SelectedRace));
 
@@ -645,32 +635,64 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Kartın parkur satırlarını (nokta, tür, km, reader ataması, geçiş sayısı) yeniden doldurur.</summary>
+    /// <summary>
+    /// Kartın parkur satırlarını yeniden doldurur (Revizyon 12): nokta ikonu ve adı, geçerli geçiş yapan sporcu sayısı.
+    /// Noktalar mesafenin parkur tanımından gelir (sabit km noktası üretilmez); tür, km ve reader ataması ipucundadır.
+    /// </summary>
     public void RefreshCourse(RaceCard card)
     {
         if (Runtime is not { } rt || !card.IsRace) return;
         var course = rt.GetCourse(card.Id);
         var passes = rt.Engine.CountAthletesAtPoints(card.Id);
         var readers = rt.Readers.Select(r => r.Config).ToList();
+        var accent = (Brush)Application.Current.Resources["AccentBrush"];
         var rows = course.Points.Select(e =>
         {
             var names = readers.Where(r => r.PointId == e.Point.Id).Select(r => r.Name).ToList();
-            string kind = EventRuntime.KindLabel(e.Point.Kind).ToUpperInvariant();
-            return new CoursePointRow(
-                e.Point.Name, kind, e.Point.Kind == PointKind.Checkpoint ? Muted : (Brush)Application.Current.Resources["AccentBrush"],
-                e.DistanceM > 0 ? (e.DistanceM / 1000.0).ToString("0.###", CultureInfo.CurrentCulture) + " km" : "—",
-                names.Count > 0 ? string.Join(", ", names) : (En ? "Not assigned" : "Atanmadı"),
-                names.Count > 0 ? (Brush)Application.Current.Resources["TextBrush"] : Muted,
-                passes.GetValueOrDefault(e.Point.Id).ToString("N0", CultureInfo.CurrentCulture));
+            string kind = EventRuntime.KindLabel(e.Point.Kind);
+            string km = e.DistanceM > 0 ? (e.DistanceM / 1000.0).ToString("0.###", CultureInfo.CurrentCulture) + " km" : "—";
+            string reader = names.Count > 0 ? string.Join(", ", names) : (En ? "Not assigned" : "Atanmadı");
+            string tip = $"{e.Point.Name} · {kind} · {km}\nReader: {reader}"
+                         + (course.IsDefault ? (En ? "\nCourse not edited yet: all event points shown." : "\nParkur henüz düzenlenmedi: yarışın tüm noktaları gösteriliyor.") : "");
+            // Segoe MDL2: Start = oynat, TP = konum, Finish = bayrak.
+            var (icon, brush) = e.Point.Kind switch
+            {
+                PointKind.Start => ("", accent),
+                PointKind.Finish => ("", accent),
+                _ => ("", Muted),
+            };
+            return new CoursePointRow(e.Point.Name, kind, icon, brush, passes.GetValueOrDefault(e.Point.Id), tip);
         }).ToList();
-        if (!card.CoursePoints.SequenceEqual(rows))
+        // Canlı akışta yalnızca değişen satırlar yerinde güncellenir (liste baştan kurulmaz, titreme olmaz).
+        if (card.CoursePoints.Count != rows.Count)
         {
             card.CoursePoints.Clear();
             foreach (var row in rows) card.CoursePoints.Add(row);
         }
-        card.CourseNote = course.IsDefault
-            ? (En ? "Course not edited yet: all timing points of the event are shown." : "Parkur henüz düzenlenmedi: yarışın tüm noktaları gösteriliyor.")
-            : "";
+        else
+        {
+            for (int i = 0; i < rows.Count; i++)
+            {
+                if (card.CoursePoints[i] != rows[i]) card.CoursePoints[i] = rows[i];
+            }
+        }
+        card.CourseIsDefault = course.IsDefault;
+    }
+
+    /// <summary>
+    /// Revizyon 12: bağlantı göstergesi. Yeşil = gerekli tüm reader'lar doğrulanmış bağlantıda; kırmızı = biri bile değil
+    /// ya da hiç reader atanmamış; gri = simülasyon (sanal bağlantılar gerçek gibi gösterilmez).
+    /// </summary>
+    private void RefreshLink(RaceCard card, EventRuntime rt)
+    {
+        var s = rt.GetRaceLinkStatus(card.Id);
+        (card.LinkBrush, card.LinkTip) = s.State switch
+        {
+            RaceLinkState.Online => (_ok, En ? $"All required readers online ({s.Online}/{s.Total})" : $"Gerekli tüm reader'lar online ({s.Online}/{s.Total})"),
+            RaceLinkState.Offline => (Theme.Brush("RedBrush"), En ? $"A reader is offline or not verified ({s.Online}/{s.Total} online)" : $"Reader offline ya da doğrulanmamış ({s.Online}/{s.Total} online)"),
+            RaceLinkState.NoReaders => (Theme.Brush("RedBrush"), En ? "No reader assigned to the course points" : "Parkur noktalarına reader atanmadı"),
+            _ => (Muted, En ? $"Simulation: virtual readers, not a real connection ({s.Online}/{s.Total})" : $"Simülasyon: sanal reader'lar, gerçek bağlantı değil ({s.Online}/{s.Total})"),
+        };
     }
 
     /// <summary>Açık tüm parkur kartlarını hemen tazeler (düzenleme kaydedildikten sonra).</summary>
@@ -693,6 +715,7 @@ public sealed class MainViewModel : ObservableObject
             foreach (var card in Races)
             {
                 if (card.IsExpanded) RefreshCourse(card);
+                if (card.IsRace) RefreshLink(card, runtime);
             }
         }
         var now = runtime.Now;
@@ -704,24 +727,14 @@ public sealed class MainViewModel : ObservableObject
             card.Registered = s.Registered;
             card.Started = s.Started;
             card.Finished = s.Finished;
-            if (race.GunTime is DateTime gun)
-            {
-                card.GunText = Loc.T("Left.Gun") + " " + TimeFormat.ShowClock(gun, withFraction: false);
-                bool done = s.Started > 0 && s.Finished >= s.Started;
-                card.StateText = Loc.T(done ? "RaceState.Done" : "RaceState.Running");
-                card.StateBrush = done ? Muted : _ok;
-                var elapsed = now - gun;
-                card.ClockText = elapsed < TimeSpan.Zero
-                    ? "-" + elapsed.Duration().ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture)
-                    : $"{(int)elapsed.TotalHours}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
-            }
-            else
-            {
-                card.GunText = Loc.T("Left.Gun") + " —";
-                card.StateText = Loc.T("RaceState.Waiting");
-                card.StateBrush = Muted;
-                card.ClockText = "";
-            }
+            // Revizyon 12: kartın ortasında resmi starttan beri geçen süre; yarış başlamadıysa --:--:--.
+            TimeSpan? elapsed = race.GunTime is DateTime gun ? now - gun : null;
+            card.ClockText = elapsed is { } el && el >= TimeSpan.Zero
+                ? $"{(int)el.TotalHours:00}:{el.Minutes:00}:{el.Seconds:00}"
+                : "--:--:--";
+            card.ClockTip = race.GunTime is DateTime g
+                ? Loc.T("Left.Gun") + " " + TimeFormat.ShowClock(g, withFraction: false)
+                : (En ? "Race not started" : "Yarış başlamadı");
         }
         // Tüm Sporcular / Kayıtsız / Mesafesi Atanmamış: sonuç motorundaki (veritabanından yüklenen) kayıtlardan sayılır.
         var counts = runtime.Engine.GetPanelCounts();
@@ -740,9 +753,6 @@ public sealed class MainViewModel : ObservableObject
             card.Started = s.Started;
             card.Finished = s.Finished;
         }
-        TotalRegistered = counts.All.Registered.ToString("N0");
-        TotalStarted = counts.All.Started.ToString("N0");
-        TotalFinished = counts.All.Finished.ToString("N0");
     }
 
     private void UpdateReaderRows()

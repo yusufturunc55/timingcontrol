@@ -14,6 +14,32 @@ public sealed record CourseView(int RaceId, IReadOnlyList<CourseEntry> Points, b
 /// <summary>Mesafe düzenleme ekranından gelen satır (sıra = listedeki konum). PointId 0 = yeni nokta.</summary>
 public sealed record CourseEditItem(int PointId, string Name, PointKind Kind, int DistanceM);
 
+/// <summary>Mesafe kartındaki bağlantı göstergesi.</summary>
+public enum RaceLinkState
+{
+    /// <summary>Gerekli tüm reader'lar doğrulanmış bağlantıda (yeşil).</summary>
+    Online,
+    /// <summary>Gerekli reader'lardan en az biri bağlı değil, bağlanıyor ya da yapılandırılmamış (kırmızı).</summary>
+    Offline,
+    /// <summary>Parkur noktalarına hiç reader atanmamış: bağlantı doğrulanamaz (kırmızı).</summary>
+    NoReaders,
+    /// <summary>Simülasyon yarışı: sanal reader'lar gerçek bağlantı gibi gösterilmez (gri).</summary>
+    Simulation,
+}
+
+/// <summary>Mesafenin bağlantı durumu ve bağlı / gerekli reader sayıları.</summary>
+public sealed record RaceLinkStatus(RaceLinkState State, int Online, int Total)
+{
+    /// <summary>Gerekli reader'ların durumlarından mesafe durumunu çıkarır. Yalnızca doğrulanmış (Connected) bağlantı online sayılır.</summary>
+    public static RaceLinkStatus Evaluate(IReadOnlyCollection<(Timing.Reader.ConnectionState State, bool Configured)> required, bool simulation)
+    {
+        int online = required.Count(r => r.State == Timing.Reader.ConnectionState.Connected && (simulation || r.Configured));
+        if (simulation) return new RaceLinkStatus(RaceLinkState.Simulation, online, required.Count);
+        if (required.Count == 0) return new RaceLinkStatus(RaceLinkState.NoReaders, 0, 0);
+        return new RaceLinkStatus(online == required.Count ? RaceLinkState.Online : RaceLinkState.Offline, online, required.Count);
+    }
+}
+
 public sealed partial class EventRuntime
 {
     /// <summary>Mesafenin parkuru. Düzenlenmemişse yarışın tüm noktaları (nokta sırası ve noktanın kendi mesafe değeriyle; Finish için mesafe uzunluğu).</summary>
@@ -129,6 +155,18 @@ public sealed partial class EventRuntime
                   ". Ham okumalar ve reader atamaları değişmedi.");
         StructureChanged?.Invoke();
         return GetCourse(raceId);
+    }
+
+    /// <summary>
+    /// Revizyon 12: mesafenin bağlantı durumu. Gerekli reader'lar = parkurdaki noktalara atanmış, etkin ve bu mesafeye
+    /// (ya da tüm mesafelere) bağlı reader'lar (yedekler dahil). Durum reader'ların gerçek bağlantı durumundan alınır.
+    /// </summary>
+    public RaceLinkStatus GetRaceLinkStatus(int raceId)
+    {
+        var pointIds = GetCourse(raceId).Points.Select(e => e.Point.Id).ToHashSet();
+        var required = Readers.Where(r => r.Config.Enabled && pointIds.Contains(r.Config.PointId) && (r.Config.RaceId == 0 || r.Config.RaceId == raceId))
+            .Select(r => (r.State, Configured: !string.IsNullOrWhiteSpace(r.Config.Host) && r.Config.Port > 0)).ToList();
+        return RaceLinkStatus.Evaluate(required, DataClass == Timing.Protocol.DataClass.Sim);
     }
 
     public static string KindLabel(PointKind kind) => kind switch { PointKind.Start => "Start", PointKind.Finish => "Finish", _ => "TP" };

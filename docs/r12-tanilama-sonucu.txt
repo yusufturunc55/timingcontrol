@@ -1,0 +1,6 @@
+﻿[OK] Panelde yalnızca Tüm Sporcular ve 6 mesafe kartı; grup / Kayıtsız / Mesafesi Atanmamış kartları gizli ama süzgeç altyapısı duruyor (12 kart listede).
+[OK] Panelin üstünde yalnızca Düzenle düğmesi; Ekle, Sil ve Mesafe / Grup düğmeleri kaldırıldı.
+[OK] Bağlantı göstergesi simülasyonda gri, gerçek bağlantı gibi gösterilmiyor: "Simülasyon: sanal reader'lar, gerçek bağlantı değil (20/20)".
+[OK] Süre: başlamamış mesafe "--:--:--", "Marathon" "03:05:10".
+[OK] "Marathon" açıldı: Start 109 | 5K 109 | 10K 109 | 15K 109 | 20K 108 | 25K 98 | 30K 58 | 35K 24 | 40K 9 | Finish 7; Finish satırı = finish yapan (7); kart altı: kayıtlı 111, start 109, finish 7.
+[OK] Düzenle penceresi: 9 satır (6 mesafe + 3 yarış grubu); yeni, düzenle (parkur), sil ve sporculara ata işlemleri burada.

@@ -367,6 +367,7 @@ public sealed class EventDatabase : IDisposable
         {
             if (Scalar("SELECT COUNT(*) FROM athletes WHERE race_id=$a;", raceId) > 0) return false;
             Exec("DELETE FROM course_points WHERE race_id=$a; DELETE FROM races WHERE id=$a;", raceId);
+            _courseCache = null;
             return true;
         }
     }
@@ -393,6 +394,7 @@ public sealed class EventDatabase : IDisposable
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
+            _courseCache = null;
             return moved;
         }
     }
@@ -481,22 +483,33 @@ public sealed class EventDatabase : IDisposable
         {
             if (Scalar("SELECT COUNT(*) FROM readers WHERE point_id=$a;", pointId) > 0) return false;
             Exec("BEGIN; DELETE FROM course_points WHERE point_id=$a; DELETE FROM points WHERE id=$a; COMMIT;", pointId);
+            _courseCache = null;
             return true;
         }
     }
 
     // ---------------- mesafe parkurları (Revizyon 10) ----------------
+    /// <summary>
+    /// Parkur satırlarının bellek kopyası. Mesafe kartları bağlantı göstergesi için parkuru 2 sn'de bir okur; her okuma
+    /// veritabanı kilidini beklemesin (canlı okuma yazılırken arayüz donmasın) diye yalnızca parkur değişince yenilenir.
+    /// course_points tablosuna yazan her metot kilit içinde null yapar.
+    /// </summary>
+    private volatile CoursePoint[]? _courseCache;
+
     /// <summary>Tüm mesafelerin parkur noktaları (mesafe, sonra sıra).</summary>
     public List<CoursePoint> GetCoursePoints()
     {
-        var list = new List<CoursePoint>();
+        if (_courseCache is { } cached) return [.. cached];
         lock (_gate)
         {
+            if (_courseCache is { } again) return [.. again];
+            var list = new List<CoursePoint>();
             using var cmd = Cmd("SELECT race_id,point_id,sort_order,distance_m FROM course_points ORDER BY race_id,sort_order,point_id;");
             using var r = cmd.ExecuteReader();
             while (r.Read()) list.Add(new CoursePoint(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3)));
+            _courseCache = [.. list];
+            return list;
         }
-        return list;
     }
 
     /// <summary>Mesafenin parkurunu verilen noktalarla değiştirir (tek işlem). Zaman noktaları, reader'lar ve ham okumalar değişmez.</summary>
@@ -517,6 +530,7 @@ public sealed class EventDatabase : IDisposable
                 Run("INSERT INTO course_points(race_id,point_id,sort_order,distance_m) VALUES ($a,$b,$c,$d);", raceId, p.PointId, p.SortOrder, p.DistanceM);
             }
             tx.Commit();
+            _courseCache = null;
         }
     }
 

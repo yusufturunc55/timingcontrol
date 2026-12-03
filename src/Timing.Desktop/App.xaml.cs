@@ -35,7 +35,8 @@ namespace Timing.Desktop;
 ///                              pencereleriyle sürer; arayüz beklemelerini ölçer, sonuc.txt ve olaylar.txt yazar.
 ///   --r05 &lt;klasör&gt;           (--demo ile) Revizyon 05: 25.000 numaralı Tag List → Kayıtsız satırlar, Excel başlangıç listesi
 ///                              eşleştirmesi, Kayıtsız chip geçişi, Chip ID sütununun gizlenmesi; sonuc.txt ve olaylar.txt yazar.
-///   --r10 &lt;klasör&gt;           (--demo ile) Revizyon 10: açılır parkur kartı, parkur düzenleme ve kayıt denetimi
+///   --r12 &lt;klasör&gt;           (--demo ile) Revizyon 12: sade Mesafeler paneli, gösterge, süre, TP sayaçları, Düzenle penceresi
+    ///   --r10 &lt;klasör&gt;           (--demo ile) Revizyon 10: açılır parkur kartı, parkur düzenleme ve kayıt denetimi
     ///   --r06 &lt;klasör&gt;           (--demo ile) Revizyon 06: Excel'den mesafe oluşturma, sol panel sayıları/süzme, elle mesafe
 ///                              düzenleme, toplu atama ve mesafe silme; sonuc.txt ve olaylar.txt yazar.
 /// </summary>
@@ -191,6 +192,12 @@ public partial class App : Application
             {
                 string report = await window.RunRevision06DiagnosticsAsync(r06Dir);
                 File.WriteAllText(Path.Combine(r06Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r12") is { } r12Dir)
+            {
+                string report = await window.RunRevision12DiagnosticsAsync(r12Dir);
+                File.WriteAllText(Path.Combine(r12Dir, "sonuc.txt"), report, Encoding.UTF8);
             }
 
             if (GetArg(Environment.GetCommandLineArgs(), "--r10") is { } r10Dir)

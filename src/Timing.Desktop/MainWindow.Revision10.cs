@@ -13,17 +13,6 @@ public partial class MainWindow
         if (((FrameworkElement)sender).DataContext is RaceCard card) Vm.ToggleCourse(card);
     }
 
-    /// <summary>Kartın sağındaki kalem: o mesafenin parkur düzenleme ekranını açar.</summary>
-    private void RaceCourseEdit_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (!NeedEvent()) return;
-        if (((FrameworkElement)sender).DataContext is RaceCard { IsRace: true } card
-            && Rt!.Engine.Races.FirstOrDefault(r => r.Id == card.Id) is { } race)
-        {
-            EditCourse(race);
-        }
-    }
 
     /// <summary>Mesafe adı, uzunluk, tur ve parkur noktalarını (ad, tür, km, sıra) düzenleyen pencere.</summary>
     private void EditCourse(Race race, Window? owner = null)

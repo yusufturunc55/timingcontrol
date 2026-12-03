@@ -69,7 +69,9 @@ public class ScenarioTests
         var reader = rt.Readers.First();
 
         rt.InjectUnknownChips(reader.Config.Id, 4);
-        await WaitUntil(() => rt.Engine.UnknownTagCount == 4, "4 bilinmeyen chip");
+        // Her chip iki kez okunur; ikinci okuma ve veritabanı kaydı ilk sayımdan biraz sonra gelebilir (yük altında).
+        await WaitUntil(() => rt.Engine.UnknownTagCount == 4
+            && rt.Engine.GetUnknownTags().All(u => u.Count == 2 && rt.Db.ReadsForTag(u.TagId).Count == 2), "4 bilinmeyen chip, ikişer okuma");
 
         var unknown = rt.Engine.GetUnknownTags();
         Assert.All(unknown, u =>
