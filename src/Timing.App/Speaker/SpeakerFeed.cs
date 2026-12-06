@@ -309,7 +309,12 @@ public sealed class SpeakerFeed
         foreach (var race in races)
         {
             var map = new Dictionary<int, PointKind>();
-            foreach (var slot in _engine.GetCourseSlots(race.Id)) map.TryAdd(slot.Point.Id, slot.Role);
+            foreach (var slot in _engine.GetCourseSlots(race.Id))
+            {
+                // Revizyon 50: ortak Start / Finish halısında aynı nokta hem Start hem Finish yuvasıdır; spiker için Finish rolü geçerlidir
+                // (geçişin finiş olup olmadığına motorun geçerli finişi karar verir — start geçişi finiş olarak gösterilmez).
+                if (!map.TryAdd(slot.Point.Id, slot.Role) && slot.Role == PointKind.Finish) map[slot.Point.Id] = PointKind.Finish;
+            }
             roles[race.Id] = map;
         }
         _roles = roles;

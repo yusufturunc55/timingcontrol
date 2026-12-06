@@ -317,6 +317,17 @@ public sealed class RaceEngine(TimeSpan crossingGap)
         return mask is null || mask[k];
     }
 
+    /// <summary>
+    /// Revizyon 50: "Start / Finish Aynı Yer" (ortak halı) işaretli ve parkurunda ayrı Start noktası olmayan mesafenin start halısı = kendi
+    /// Finish noktası (dizin). Değilse null. Eski program yarışlarında parkurda ayrı Start bulunduğundan bu yol kullanılmaz (davranış aynı).
+    /// </summary>
+    private int? SharedMatIndex(int raceId)
+    {
+        if (!_races.TryGetValue(raceId, out var race) || race.Layout != StartFinishLayout.Shared) return null;
+        var (start, finish) = EndsOf(raceId);
+        return start.Length == 0 && finish.Length > 0 ? finish[0] : null;
+    }
+
     /// <summary>Revizyon 15-B: mesafenin Start ve Finish nokta numaraları (sonuç hesabında kullanılanlar).</summary>
     public (IReadOnlyList<int> Start, IReadOnlyList<int> Finish) GetEndPoints(int raceId)
     {
@@ -346,6 +357,7 @@ public sealed class RaceEngine(TimeSpan crossingGap)
             var (start, finish) = EndsOf(raceId);
             var list = new List<CourseLayoutSlot>();
             if (start.Length > 0) list.Add(new(_points[start[0]], PointKind.Start));
+            else if (SharedMatIndex(raceId) is int mat) list.Add(new(_points[mat], PointKind.Start)); // Revizyon 50: ortak halıda Start = Finish noktası
             foreach (var stop in StopsOf(raceId))
             {
                 if (!stop.IsFinish) list.Add(new(_points[StopPoint(stop.CheckIndex)], PointKind.Checkpoint));
@@ -803,7 +815,9 @@ public sealed class RaceEngine(TimeSpan crossingGap)
                     break;
                 }
             }
-            bool courseHasStart = EndsOf(race.Id).Start.Length > 0;
+            // Revizyon 50: ortak Start / Finish halısında (parkurda ayrı Start yok) start geçişi Finish noktasındadır; Geçiş Süreleri'nde
+            // Start ve Finish iki ayrı mantıksal geçiş olarak gösterilir (start = StartOf'un seçtiği geçiş, finish = sonraki geçerli geçiş).
+            bool courseHasStart = EndsOf(race.Id).Start.Length > 0 || SharedMatIndex(race.Id) is not null;
             view = LapCalculator.Compute(race, gun, chipStart, pass, fin is { Count: > 0 } ? fin[0] : null, laps, stops,
                 courseHasStart: courseHasStart, finish: finishTime);
             if (extra > 0) view = view with { Splits = view.Splits[..splits.Length], Suspicious = view.Suspicious[..splits.Length] };

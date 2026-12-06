@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-06 · Güncel sürüm: 0.10.8
+Son güncelleme: 2026-12-07 · Güncel sürüm: 0.10.9
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -149,6 +149,21 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 50 — Ortak Start / Finish ve otomatik cihaz ataması (sürüm 0.10.9)
+
+| No | İş | Durum |
+|---|---|---|
+| R50-01 | Mesafeler tablosunda "Start / Finish Aynı Yer" onay kutusu (mesafe başına, YBT.db `Race.Layout`) | ✅ `--r50` |
+| R50-02 | Reader adımında fiziksel nokta başına tek "Ortak Start / Finish" alanı, kullanan mesafeler listesi | ✅ `--r50` + `Revizyon50OrtakStartFinishTests` |
+| R50-03 | Varsayılan Ana Makine (yalnızca ana Finish, cihaz yoksa); uzak noktaya bağlanmaz | ✅ test |
+| R50-04 | Reader bir kez seçilir, bütün mesafelere uygulanır; Reader Yönetimi / bağlantı planında mükerrer yok | ✅ test |
+| R50-05 | İşaret kaldırma: yeniden değerlendirme, ortak cihazlar silinmez | ✅ test + `--r50` |
+| R50-06 | Geçişli ayrı Start varsa reddedilir; geçişsiz Start yalnızca bu parkurdan çıkar | ✅ test |
+| R50-07 | Motor: ortak halıda Start yuvası (Geçiş Süreleri), Gun / Mat Time, belirsiz geçiş finiş sayılmaz | ✅ test (eski motorda 3 test başarısız) |
+| R50-08 | Ortak halıda Min Lap zorunlu (kurulum adımı engellenir) | ✅ test + `--r50` |
+| R50-09 | Manuel Derece satır eşleşmesi, Spiker rolü, YBT Kontrol / ipucu rolleri | ✅ manuel test · Spiker yalnızca mevcut `--r33` ile ⏳ ayrı test yok |
+| R50-10 | **Kullanıcı:** gerçek fare, gerçek reader ve gerçek ortak halıyla deneme | ⏳ |
 
 ## Revizyon 49 — Genel yazılım denetimi, mimari güçlendirme, kalıcı kalite kontrolü (sürüm 0.10.8)
 

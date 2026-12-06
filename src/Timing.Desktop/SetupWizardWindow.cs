@@ -523,7 +523,7 @@ public sealed class SetupWizardWindow : ToolWindow
     // ===================================================================== 4) mesafeler ve parkurlar
 
     /// <summary>Revizyon 43: Mesafeler tablosunun satırı (Mesafe, Uzunluk, Sporcu, Parkur; düzenle simgesi).</summary>
-    internal sealed record RaceRow(int Id, string Name, string Length, string Athletes, string Course, string Status = "", bool Ok = true);
+    internal sealed record RaceRow(int Id, string Name, string Length, string Athletes, string Course, string Status = "", bool Ok = true, bool Shared = false);
 
     private DataGrid? _distanceGrid;
     private bool _reloading;
@@ -558,15 +558,33 @@ public sealed class SetupWizardWindow : ToolWindow
 
         var grid = NewGrid();
         grid.Margin = new Thickness(0, 8, 0, 0);
-        grid.Columns.Add(Col("MESAFE", nameof(RaceRow.Name), 150));
+        grid.Columns.Add(Col("MESAFE", nameof(RaceRow.Name), 120));
         grid.Columns.Add(Col("UZUNLUK", nameof(RaceRow.Length), 120));
         grid.Columns.Add(Col("SPORCU", nameof(RaceRow.Athletes), 75));
         var courseCol = Col("PARKUR", nameof(RaceRow.Course), double.NaN);
         courseCol.ElementStyle = new Style(typeof(TextBlock)) { Setters = { new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap) } };
         courseCol.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
+        courseCol.MinWidth = 180;   // Revizyon 50: yeni sütunla daralıp harf harf sarılmasın
         grid.Columns.Add(courseCol);
+        // Revizyon 50: mesafe başına bağımsız onay kutusu — Start ve Finish aynı fiziksel ölçüm noktası (ortak halı).
+        var sharedBox = new FrameworkElementFactory(typeof(CheckBox));
+        sharedBox.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,
+            new System.Windows.Data.Binding(nameof(RaceRow.Shared)) { Mode = System.Windows.Data.BindingMode.OneWay });
+        sharedBox.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        sharedBox.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        sharedBox.SetValue(TagProperty, "shared");
+        sharedBox.SetValue(IsEnabledProperty, !_rt.ReadOnly);
+        sharedBox.SetValue(ToolTipProperty, "İşaretli: bu mesafenin Start ve Finish'i aynı ölçüm noktası (ortak halı). Cihazlar Reader adımında bir kez seçilir.");
+        var sharedHead = new FrameworkElementFactory(typeof(TextBlock));
+        sharedHead.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding());
+        sharedHead.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+        sharedHead.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Center);
+        grid.Columns.Add(new DataGridTemplateColumn
+        {
+            Header = SharedColumnHeader, HeaderTemplate = new DataTemplate { VisualTree = sharedHead }, CellTemplate = new DataTemplate { VisualTree = sharedBox }, Width = 96,
+        });
         // Revizyon 43-C: hatalı / eksik parkur kırmızı, kısa açıklamayla.
-        var statusCol = Col("DURUM", nameof(RaceRow.Status), 210);
+        var statusCol = Col("DURUM", nameof(RaceRow.Status), 180);
         var statusStyle = new Style(typeof(TextBlock));
         statusStyle.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap));
         statusStyle.Setters.Add(new Setter(TextBlock.ForegroundProperty, Theme.Brush("GreenBrush")));
@@ -586,6 +604,12 @@ public sealed class SetupWizardWindow : ToolWindow
         grid.MaxHeight = 360;
         grid.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, new RoutedEventHandler((_, e) =>
         {
+            if (e.OriginalSource is CheckBox { Tag: "shared", DataContext: RaceRow sharedRow } box)
+            {
+                e.Handled = true;
+                SetShared(sharedRow.Id, box.IsChecked == true);
+                return;
+            }
             if (e.OriginalSource is not Button { Tag: "edit", DataContext: RaceRow row }) return;
             e.Handled = true;
             EditCourse(row.Id);
@@ -617,12 +641,17 @@ public sealed class SetupWizardWindow : ToolWindow
             string? problem = _rt.DistanceSetupProblem(r.Id);
             return new RaceRow(r.Id, r.Name, r.DistanceM > 0 ? MetreInput.Display(r.DistanceM) : "— doğrulanmalı",
                 athletes.Count(a => a.RaceId == r.Id).ToString("N0", CultureInfo.CurrentCulture),
-                string.Join(" → ", course.Points.Select(e => e.Point.Name + (e.DistanceM > 0 || e.Point.Kind == PointKind.Start ? $" ({MetreInput.Display(e.DistanceM).Replace("—", "0 m")})" : " (metre yok)"))),
-                problem ?? "Tamam", problem is null);
+                (r.Layout == StartFinishLayout.Shared ? "Start (Finish ile aynı yer, 0 m) → " : "") + string.Join(" → ", course.Points.Select(e => e.Point.Name + (e.DistanceM > 0 || e.Point.Kind == PointKind.Start ? $" ({MetreInput.Display(e.DistanceM).Replace("—", "0 m")})" : " (metre yok)"))),
+                problem ?? "Tamam", problem is null, r.Layout == StartFinishLayout.Shared);
         })];
     }
 
     private static T? FindParent<T>(DependencyObject child) where T : DependencyObject => UiTree.FindAncestor<T>(child, d => d is DataGridRow); // Revizyon 49: ortak güvenli yürüyüş
+
+    internal const string SharedColumnHeader = "START / FINISH AYNI YER";
+
+    /// <summary>Revizyon 50: "Start / Finish Aynı Yer" seçimi kaydedilir; reddedilirse (ör. ayrı Start'ta geçiş var) neden gösterilir, tablo yenilenir.</summary>
+    internal void SetShared(int raceId, bool shared) => Act("Start / Finish aynı yer seçimi", () => _rt.SetSharedStartFinish(raceId, shared));
 
     /// <summary>Kurulum düzeninde Mesafe Düzenle: uzunluk, tur ve en kısa geçerli derece üstte; parkur sağda.</summary>
     private void EditCourse(int raceId) => Act("parkur düzenleme", () =>
@@ -686,6 +715,14 @@ public sealed class SetupWizardWindow : ToolWindow
             return panel;
         }
         panel.Children.Add(Note("Ortak noktalar her mesafede aynı cihazları gösterir. Çevrimdışı kurulumda bağlantı gerekmez."));
+        // Revizyon 50: "Start / Finish Aynı Yer" mesafeleri fiziksel nokta başına TEK alanda; cihazlar bir kez seçilir, bütün mesafelere uygulanır.
+        _sharedGroups = _rt.GetSharedStartFinishGroups();
+        foreach (var g in _sharedGroups)
+        {
+            var pd = tree.Races.SelectMany(r => r.Points).FirstOrDefault(p => p.Point.Id == g.Point.Id);
+            var race = tree.Races.FirstOrDefault(r => r.Points.Any(p => p.Point.Id == g.Point.Id))?.Race;
+            if (pd is not null && race is not null) panel.Children.Add(PointBox(race, pd, sim, g));
+        }
         foreach (var race in tree.Races) panel.Children.Add(RaceDevicesBox(race, sim, tree.Races.Count));
         if (tree.Outside.Count > 0)
         {
@@ -719,7 +756,22 @@ public sealed class SetupWizardWindow : ToolWindow
             Foreground = Theme.Brush(problems == 0 ? "GreenBrush" : "RedBrush"),
         });
         var content = new StackPanel { Margin = new Thickness(8, 2, 0, 4) };
-        foreach (var p in race.Points) content.Children.Add(PointBox(race.Race, p, sim));
+        foreach (var p in race.Points)
+        {
+            // Revizyon 50: ortak Start / Finish noktası yukarıdaki tek alanda seçilir; burada yalnızca durum ve yönlendirme (tekrar seçim alanı yok).
+            if (_sharedGroups.FirstOrDefault(g => g.Point.Id == p.Point.Id) is { } g)
+            {
+                content.Children.Add(new TextBlock
+                {
+                    Text = $"{(g.Races.Any(r => r.Id == race.Race.Id) ? "Start / Finish" : "Finish")} · {p.Point.Name} — cihazlar \"Ortak Start / Finish\" alanında seçilir" +
+                           (p.Problems.Count == 0 ? "  ● Tamam" : "  ● " + string.Join("; ", p.Problems)),
+                    Foreground = Theme.Brush(p.Problems.Count == 0 ? "MutedBrush" : "AmberBrush"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+                    Tag = "sharedref:" + p.Point.Id,
+                });
+                continue;
+            }
+            content.Children.Add(PointBox(race.Race, p, sim));
+        }
         var box = new Expander { Header = header, Content = content, IsExpanded = expanded, Margin = new Thickness(0, 10, 0, 0), Tag = "race:" + race.Race.Id };
         box.Expanded += (_, _) => _raceExpanded[race.Race.Id] = true;
         box.Collapsed += (_, _) => _raceExpanded[race.Race.Id] = false;
@@ -765,7 +817,12 @@ public sealed class SetupWizardWindow : ToolWindow
         return _inventory!.Computers.FirstOrDefault(x => string.Equals(x.Name.Trim(), c.Name.Trim(), StringComparison.OrdinalIgnoreCase))?.Key ?? "elle:" + c.Name;
     }
 
-    private Border PointBox(Race race, PointDevices p, bool sim)
+    private IReadOnlyList<SharedStartFinishGroup> _sharedGroups = [];
+
+    /// <summary>Revizyon 50: tanılama — ortak Start / Finish alanları (nokta no → kullanan mesafeler).</summary>
+    internal IReadOnlyList<SharedStartFinishGroup> SharedGroups => _sharedGroups;
+
+    private Border PointBox(Race race, PointDevices p, bool sim, SharedStartFinishGroup? group = null)
     {
         _inventory ??= Vm.LoadInventory();
         _rt.Inventory = _inventory;
@@ -779,8 +836,22 @@ public sealed class SetupWizardWindow : ToolWindow
         var left = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
         var title = new StackPanel { Orientation = Orientation.Horizontal };
         string metres = p.Point.Kind == PointKind.Start ? "0 m" : MetreInput.Display(p.Metres);
-        title.Children.Add(new TextBlock { Text = $"{EventRuntime.KindLabel(p.Point.Kind)} · {p.Point.Name} — {metres}", FontWeight = FontWeights.SemiBold, Foreground = Theme.Brush("TextBrush") });
-        if (p.OtherRaces.Count > 0)
+        if (group is not null)
+        {
+            // Revizyon 50: tek ortak alan — başlık, kullanan mesafeler (metre her mesafede ayrı olduğundan burada yazılmaz).
+            card.Tag = "sharedsf:" + p.Point.Id;
+            card.BorderBrush = Theme.Brush("AccentBrush");
+            title.Children.Add(new TextBlock { Text = $"Ortak Start / Finish · {p.Point.Name}", FontWeight = FontWeights.SemiBold, FontSize = 14, Foreground = Theme.Brush("TextBrush") });
+            left.Children.Add(title);
+            left.Children.Add(new TextBlock
+            {
+                Text = "Kullanan mesafeler: " + string.Join(", ", group.Races.Select(r => r.Name)) +
+                       (group.FinishOnly.Count > 0 ? "  ·  yalnızca Finish olarak: " + string.Join(", ", group.FinishOnly.Select(r => r.Name)) : ""),
+                Foreground = Theme.Brush("AccentBrush"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Tag = "sharedraces:" + p.Point.Id,
+            });
+        }
+        else title.Children.Add(new TextBlock { Text = $"{EventRuntime.KindLabel(p.Point.Kind)} · {p.Point.Name} — {metres}", FontWeight = FontWeights.SemiBold, Foreground = Theme.Brush("TextBrush") });
+        if (group is null && p.OtherRaces.Count > 0)
         {
             title.Children.Add(new TextBlock
             {
@@ -788,7 +859,7 @@ public sealed class SetupWizardWindow : ToolWindow
                 ToolTip = "Bu nokta ve cihazları bu mesafelerde de kullanılıyor (aynı kayıtlar). Metre her mesafede ayrıdır.",
             });
         }
-        left.Children.Add(title);
+        if (group is null) left.Children.Add(title);
         var summary = new TextBlock { Text = DeviceSummary(p, sim), Foreground = Theme.Brush("MutedBrush"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), FontSize = 12 };
         left.Children.Add(summary);
         var status = new TextBlock

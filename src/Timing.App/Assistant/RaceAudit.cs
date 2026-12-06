@@ -77,7 +77,7 @@ public static class RaceAudit
                     seen[pid] = seen.GetValueOrDefault(pid) + 1;
                     if (!lastAt.TryGetValue(pid, out var l) || at > l) lastAt[pid] = at;
                 }
-                if (later && layout[i].Kind != PointKind.Start)
+                if (later && roles[a.RaceId][i] != PointKind.Start) // Revizyon 50: rol (ortak halıda Start yuvası Finish noktasıdır)
                 {
                     expected[pid] = expected.GetValueOrDefault(pid) + 1;
                     if (t[i] is null) missedAt[pid] = missedAt.GetValueOrDefault(pid) + 1;

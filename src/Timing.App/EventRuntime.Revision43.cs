@@ -43,6 +43,8 @@ public sealed partial class EventRuntime
         if (MetreInput.CheckRaceLength(race.DistanceM, required: true) is { } lengthError) return lengthError;
         var course = GetCourse(raceId);
         if (course.Points.Count == 0 || course.Points[^1].Point.Kind != PointKind.Finish) return "parkur Finish ile bitmiyor";
+        // Revizyon 50: aynı halıda start ve finiş ayrımı En Kısa Geçerli Derece olmadan güvenilir yapılamaz (start tekrar okuması finiş sayılabilir).
+        if (race.Layout == StartFinishLayout.Shared && race.MinLapSeconds <= 0) return "Start / Finish aynı yerde: En Kısa Geçerli Derece girin (kalemle)";
         return ValidateDistanceCourse(raceId, [.. course.Points.Select(e => new CourseEditItem(e.Point.Id, e.Point.Name, e.Point.Kind, e.DistanceM))], race.DistanceM);
     }
 

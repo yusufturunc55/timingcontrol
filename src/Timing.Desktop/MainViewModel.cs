@@ -681,14 +681,17 @@ public sealed partial class MainViewModel : ObservableObject
             string mode = race.LapType == LapType.LapTime
                 ? (En ? "Lap Time (from the previous point)" : "Lap Time (önceki noktadan)")
                 : race.SplitBase == SplitBase.Mat ? (En ? "Cumulative from the start mat" : "Cumulative — start halısından") : (En ? "Cumulative from the official start" : "Cumulative — resmi starttan");
-            result[race.Id] = [.. runtime.Engine.GetCourseLayout(race.Id).Select(p =>
+            result[race.Id] = [.. runtime.Engine.GetCourseSlots(race.Id).Select(slot =>
             {
-                string kind = p.Kind switch { PointKind.Start => "Start", PointKind.Finish when p.Id == runtime.MainFinish?.Id => En ? "Finish · main PC" : "Finish · Ana Makine", PointKind.Finish => "Finish", _ => "TP" };
-                string dist = km.TryGetValue(p.Id, out double m) && (m > 0 || p.Kind == PointKind.Start) ? " · " + (m > 0 ? MetreInput.Display(m) : "0 m") : "";
-                string what = p.Kind == PointKind.Start && race.SplitBase == SplitBase.Gun
+                var p = slot.Point;
+                bool startSlot = slot.Role == PointKind.Start; // Revizyon 50: ortak halıda Start yuvası Finish noktasıdır
+                string kind = startSlot ? (p.Kind == PointKind.Start ? "Start" : En ? "Start · shared mat" : "Start · ortak halı") : p.Kind switch { PointKind.Start => "Start", PointKind.Finish when p.Id == runtime.MainFinish?.Id => En ? "Finish · main PC" : "Finish · Ana Makine", PointKind.Finish => "Finish", _ => "TP" };
+                string dist = startSlot ? " · 0 m" : km.TryGetValue(p.Id, out double m) && m > 0 ? " · " + MetreInput.Display(m) : "";
+                string what = startSlot && race.SplitBase == SplitBase.Gun
                     ? (En ? "time from the official start to the start mat" : "resmi starttan start halısına geçen süre")
                     : mode;
-                return new PassSlot(p.Id, p.Name, $"{p.Name} ({kind}{dist}) — {what}");
+                string name = startSlot && p.Kind != PointKind.Start ? "Start" : p.Name;
+                return new PassSlot(p.Id, name, $"{name} ({kind}{dist}) — {what}");
             })];
         }
         return result;

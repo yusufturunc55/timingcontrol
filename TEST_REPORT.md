@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-06 · Sürüm 0.10.7
+Son güncelleme: 2026-12-07 · Sürüm 0.10.9
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **806 / 806 geçti** (son: T-066 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **12 / 12 geçti** (T-066) |
+| Otomatik testler | **815 / 815 geçti** (son: T-067 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-067) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,30 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-067 — Revizyon 50: ortak Start / Finish ve otomatik cihaz ataması, sürüm 0.10.9 (2026-12-07)
+
+**Kalite kapısı (`derle.ps1`, 01:28–01:40, git 182044f + kaydedilmemiş Revizyon 50 değişiklikleri):** 9 / 9 aşama GEÇTİ, `dist\YBT-0.10.9.exe` (61,5 MB, ürün sürümü 0.10.9; `YBT.exe` ile aynı boyut).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | uyarı = hata · mimari kural testleri 9 / 9 |
+| 2 Derleme | Release, bütün projeler |
+| 3 Birim | 309 / 309 |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 360 / 360 (yeni `Revizyon50OrtakStartFinishTests` 7 test dahil) |
+| 6 Arayüz | 13 / 13 WPF tanılaması (yeni `--r50` 15 [OK]; r49 30, r47 100, r46 25, r43 45, r41 45, r44 23, r37 16, r34 18, r35 19, r33 30, r24 14, r27 14; 0 [HATA]) |
+| 7 Veri güvenliği | 90 / 90 (C:\YBT ve Masaüstündeki yarışların geçici kopyası) |
+| 8 Paketleme | tek dosya, bağımsız x64 |
+| 9 Sürüm denetimi | csproj 0.10.9 / Revizyon 50 = EXE = CHANGELOG üst başlığı |
+
+Toplam çalışan otomatik test: **815, başarısız 0**.
+
+**Eski kodda başarısız olduğu gösterilen:** `RaceEngine.cs` HEAD (0.10.8) sürümüne alınınca Revizyon 50 testlerinden 3'ü BAŞARISIZ (Start yuvası yok, Gun / Mat ve geçiş düzeni, yeniden açılışta Start yuvası); dosya geri yüklendi, 7 / 7 geçti.
+
+**Ekran görüntüsüyle kontrol edildi:** Mesafeler tablosu (yeni sütun ilk denemede PARKUR sütununu daraltıyordu; sütun genişlikleri düzeltildi) ve tek "Ortak Start / Finish" alanı (`--r50` görüntüleri).
+
+**Doğrulanmadı:** gerçek fareyle tıklama (olaylar WPF yönlendirmesiyle), gerçek reader ve gerçek ortak halı verisi, Spiker ekranında ortak halı geçişi için ayrı test yok (yalnızca mevcut `--r33`).
 
 ## T-066 — Revizyon 49: genel denetim, mimari güçlendirme, kalite kapısı, sürüm 0.10.8 (2026-12-06)
 

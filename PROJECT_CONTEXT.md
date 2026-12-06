@@ -109,7 +109,22 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.10.8)
+## Mevcut yazılım durumu (v0.10.9)
+
+### Revizyon 50 (0.10.9): Ortak Start / Finish ve otomatik cihaz ataması
+
+- Mesafe başına "Start / Finish Aynı Yer" = `Race.Layout` (`StartFinishLayout.Shared`, YBT.db `races`; şema değişmedi). Servis `EventRuntime.Revision50.cs`:
+  - `SetSharedStartFinish(raceId, bool)`: ayrı Start yalnızca o parkurdan çıkar; o Start'ta bu mesafenin geçişi varsa red; ana Finish'te cihaz yoksa Ana Makine bağlanır.
+  - `GetSharedStartFinishGroups()`: Finish PointId'sine göre gruplar; yalnızca Finish olarak kullananlar `FinishOnly`.
+- Motor:
+  - `RaceEngine.SharedMatIndex`: ortak halıda parkurda ayrı Start yoksa Start yuvası = mesafenin Finish noktası (`GetCourseSlots`, `courseHasStart`).
+  - Start / finish ayrımı mevcut `StartOf` kuralı (Revizyon 36). Eski program yarışlarında parkurda ayrı Start olduğundan davranış aynı.
+  - Aynı nokta iki yuvada görünebilir: tüketiciler noktaya değil yuva sırası / rolüne bakmalı (`ManualInput.Slot`, Spiker rol haritasında Finish öncelikli, `RaceAudit` rolü).
+- Sihirbaz:
+  - Mesafeler tablosunda onay kutusu sütunu (`SetupWizardWindow.SharedColumnHeader`).
+  - Reader adımında grup başına tek kart: `PointBox(..., group)`; mesafe kutularında yalnızca yönlendirme satırı.
+  - Ortak halıda Min Lap yoksa `DistanceSetupProblem` engeller.
+- Tanılama `--r50` (`--demo` OLMADAN). Doğrulanmadı: gerçek fare, gerçek reader ve gerçek ortak halı verisi.
 
 ### Revizyon 49 (0.10.8): Genel denetim, mimari güçlendirme, kalite kapısı
 

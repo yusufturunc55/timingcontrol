@@ -1,5 +1,42 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-07 — Sürüm 0.10.9: Revizyon 50 — Ortak Start / Finish ve otomatik cihaz ataması
+
+Kullanıcı isteği: Kurulumun "Mesafeler ve Parkurlar" adımında her mesafe için "Start / Finish Aynı Yer" seçimi olsun. Aynı fiziksel noktayı kullanan mesafeler için cihazlar tek alanda bir kez seçilsin ve bütün ilgili mesafelere uygulansın. Start ile Finish aynı noktada olsa da iki ayrı geçiş olarak hesaplansın.
+
+- **Mesafeler tablosu:** yeni "START / FINISH AYNI YER" onay kutusu sütunu; her mesafe bağımsız.
+  - İşaretsiz: Start ve Finish ayrı noktalar (önceki davranış).
+  - İşaretli: Start ve Finish aynı ölçüm noktası. Kayıt yarışın YBT.db'sindeki mesafe kaydındadır (`Race.Layout = Shared`; şema değişmedi).
+  - Parkur sütunu "Start (Finish ile aynı yer, 0 m) → … → Finish" gösterir.
+  - İşaretli mesafede En Kısa Geçerli Derece girilmemişse durum kırmızıdır ve İleri kapalıdır. Aynı halıda start'ın tekrar okumasının finiş sayılmaması için bu değer gerekir.
+- **Bilgisayarlar ve Reader'lar adımı:** aynı fiziksel noktayı Start / Finish olarak kullanan mesafeler için TEK "Ortak Start / Finish" alanı gösterilir. Alanda şunlar vardır:
+  - bilgisayar açılır listesi;
+  - reader çoklu seçimi (üç ve daha fazla reader);
+  - noktayı kullanan mesafelerin listesi; noktayı yalnızca Finish olarak kullanan mesafeler ayrıca yazılır.
+  - Mesafe kutularında bu nokta için ikinci seçim alanı yoktur; yalnızca durum ve yönlendirme satırı vardır.
+  - Gruplama fiziksel nokta kimliğiyle yapılır: aynı adlı farklı noktalar birleştirilmez. Başka lokasyondaki ortak Start / Finish (ek Finish noktası) ayrı bir alandır.
+- **Varsayılan ve atama:**
+  - Ortak nokta ana Finish ise ve noktada henüz cihaz yoksa Ana Makine kendiliğinden bağlanır (reader seçilmez).
+  - Uzak noktaya ana makine bağlanmaz.
+  - Seçilen reader'lar nokta başına TEK kayıttır; bütün ilgili mesafeler aynı kayıtları kullanır (mesafe başına kopya yok, Reader Yönetimi'nde tek satır, tek bağlantı).
+  - Eksik atama uyarılır ve İleri'yi engeller.
+- **İşaret kaldırılınca:** mesafe ayrı Start / Finish düzenine döner. Ortak cihazlar ve noktalar silinmez; diğer mesafeler kullanmaya devam eder. Start isteğe bağlıdır (Mesafe Düzenle → Start Ekle).
+- **Ayrı Start noktası olan mesafe işaretlenirse:** Start noktası yalnızca bu mesafenin parkurundan çıkar. Nokta, reader'ı ve ham okumaları silinmez.
+  - O Start noktasında bu mesafenin sporcularına ait geçiş varsa değişiklik yapılmaz; açık mesajla reddedilir, sonuç sessizce değişmez.
+  - Değişiklik öncesi ham okuma varsa güvenlik yedeği alınır.
+- **Zamanlama:** ortak halıda Start ve Finish iki ayrı mantıksal geçiştir. Geçiş Süreleri'nde Start (0 m) ve Finish ayrı gösterilir; Gun Time ve Mat Time korunur.
+  - Start / finish ayrımı mevcut motor kuralıyladır: resmi start, Start Geçiş Penceresi, ilk TP geçişi, En Kısa Geçerli Derece ve mevcut start kaydı. Yalnızca zaman penceresine bakılmaz.
+  - Min Lap dolmadan gelen tek geçiş finiş sayılmaz.
+  - Eski program yarışlarında parkurda ayrı Start bulunduğundan sonuçları değişmez.
+- **Bağlı düzeltmeler** (aynı nokta artık iki satırda görünebildiği için):
+  - Manuel Derece girişi satır numarasıyla eşleşir (Start satırına yazılan değer Finish satırına gitmez).
+  - Spiker ekranı ortak noktadaki geçişi Finish olarak değerlendirir (finiş kararı motorun).
+  - YBT Kontrol ve sonuç tablosu ipuçları noktanın türüne değil parkurdaki rolüne bakar.
+- **Testler:**
+  - `Revizyon50OrtakStartFinishTests` (7 test): ortak alan, üç reader, bütün mesafelere uygulama, ayrı Start / Finish, uzak Finish, aynı yarışta ortak ve bağımsız nokta, mükerrer bağlantı yok, Gun / Mat Time, belirsiz geçiş, manuel satır, yeniden açılışta kalıcılık, yeni yarışın devralmaması, geçişli Start'ın reddi.
+  - Motor değişikliğine bağlı 3 test eski motorda BAŞARISIZ.
+  - Tanılama `--r50` (`--demo` OLMADAN, ayrı `--data-root`) kalite kapısının arayüz aşamasına eklendi.
+
 ## 2026-12-06 — Sürüm 0.10.8: Revizyon 49 — Genel yazılım denetimi, mimari güçlendirme ve kalıcı kalite kontrolü
 
 Kullanıcı isteği: Yeni özellik eklenmeden bütün yazılım denetlensin; tekrarlayan hataların kök nedeni bulunsun, her doğrulanmış hataya regresyon testi yazılsın; gerçek WPF arayüz testleri, gerçek yarış kopyalarında veri güvenliği testleri, her EXE'den önce zorunlu kalite kapısı kurulsun. (Revizyon 48 tarafımıza ulaşmadı; bu revizyon 47'nin ardından gelir.)

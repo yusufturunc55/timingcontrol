@@ -323,8 +323,8 @@ public sealed class ManualEntryWindow : OpsWindow
                 errors.Add($"{i.Row.Point.Name}: geçiş saati ile geçiş derecesi birlikte girilemez (birini silin).");
                 continue;
             }
-            if (clock.Length > 0) list.Add(new ManualInput(i.Row.Point.Id, ManualInputMode.Clock, clock));
-            else if (degree.Length > 0) list.Add(new ManualInput(i.Row.Point.Id, DegreeMode, degree));
+            if (clock.Length > 0) list.Add(new ManualInput(i.Row.Point.Id, ManualInputMode.Clock, clock, i.Row.Index));
+            else if (degree.Length > 0) list.Add(new ManualInput(i.Row.Point.Id, DegreeMode, degree, i.Row.Index));
         }
         return (list, errors);
     }
@@ -423,13 +423,13 @@ public sealed class ManualEntryWindow : OpsWindow
         d.Validate = () =>
         {
             if (sure.IsChecked != true) return "Düzeltme için onay kutusunu işaretleyin.";
-            var res = rt.CorrectPass(new ManualCorrectionRequest(sh.Athlete.Bib, new ManualInput(row.Point.Id, (ManualInputMode)mode.SelectedValue!, value.Text),
+            var res = rt.CorrectPass(new ManualCorrectionRequest(sh.Athlete.Bib, new ManualInput(row.Point.Id, (ManualInputMode)mode.SelectedValue!, value.Text, row.Index),
                 source.Text, reason.Text, approver.Text, acceptWarnings));
             if (!res.Saved && res.HasWarnings && !res.HasErrors && !acceptWarnings)
             {
                 if (!FormDialog.Confirm(d, string.Join("\n", res.Issues.Select(i => i.Message)) + "\n\nUyarıya rağmen düzeltilsin mi?")) return "Vazgeçildi.";
                 acceptWarnings = true;
-                res = rt.CorrectPass(new ManualCorrectionRequest(sh.Athlete.Bib, new ManualInput(row.Point.Id, (ManualInputMode)mode.SelectedValue!, value.Text),
+                res = rt.CorrectPass(new ManualCorrectionRequest(sh.Athlete.Bib, new ManualInput(row.Point.Id, (ManualInputMode)mode.SelectedValue!, value.Text, row.Index),
                     source.Text, reason.Text, approver.Text, true));
             }
             if (!res.Saved) return string.Join("\n", res.Issues.Select(i => i.Message).Prepend(res.Message).Distinct());

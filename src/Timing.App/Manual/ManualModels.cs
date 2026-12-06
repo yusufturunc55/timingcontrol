@@ -32,7 +32,8 @@ public sealed record ManualSheet(Athlete Athlete, Race Race, AthleteResult Resul
 }
 
 /// <summary>Ekrandan gelen ham giriş: nokta, biçim (mutlak saat / Gun derecesi / Mat derecesi) ve metin.</summary>
-public sealed record ManualInput(int PointId, ManualInputMode Mode, string Text);
+/// <param name="Slot">Revizyon 50: satır numarası (<see cref="ManualSheetRow.Index"/>); ortak Start / Finish halısında aynı nokta iki satırdır. -1 = noktanın ilk satırı.</param>
+public sealed record ManualInput(int PointId, ManualInputMode Mode, string Text, int Slot = -1);
 
 /// <summary>Manuel derece kaydetme isteği. Neden zorunlu; kesinleşmiş sonuçta yetkili onayı (<paramref name="ApprovedBy"/>) zorunlu.</summary>
 public sealed record ManualSaveRequest(string Bib, IReadOnlyList<ManualInput> Inputs, string Source, string Reason, bool AcceptWarnings, string ApprovedBy = "");

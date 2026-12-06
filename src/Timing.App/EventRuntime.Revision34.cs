@@ -122,7 +122,8 @@ public sealed partial class EventRuntime
         var day = (sheet.OfficialStart ?? Now).Date;
         foreach (var input in inputs)
         {
-            var row = sheet.Rows.FirstOrDefault(r => r.Point.Id == input.PointId);
+            var row = input.Slot >= 0 ? sheet.Rows.FirstOrDefault(r => r.Index == input.Slot && r.Point.Id == input.PointId)
+                : sheet.Rows.FirstOrDefault(r => r.Point.Id == input.PointId);
             if (row is null)
             {
                 issues.Add(new(-1, IssueLevel.Error, "slot", "Nokta sporcunun parkurunda değil."));

@@ -108,7 +108,7 @@ public partial class MainWindow
         Pump();
         Ok(wb.Step == SetupStep.Distances, $"StartList yüklendikten sonra Mesafeler adımına geçildi (adım: {wb.Step}; mesaj: {wb.MessageText}).");
         var heads = wb.DistanceHeaders();
-        Ok(heads.SequenceEqual(["MESAFE", "UZUNLUK", "SPORCU", "PARKUR", "DURUM", "DÜZENLE"]), "Tablo sütunları (silme yok): " + string.Join(" | ", heads));
+        Ok(heads.SequenceEqual(["MESAFE", "UZUNLUK", "SPORCU", "PARKUR", SetupWizardWindow.SharedColumnHeader, "DURUM", "DÜZENLE"]), "Tablo sütunları (silme yok): " + string.Join(" | ", heads));
         Ok(wb.PageButtons().Where(x => x.Length > 1).ToList() is { Count: 0 }, "Mesafe Ekle düğmesi yok.");
         var gridRows = wb.DistanceGridRows();
         string len10 = MetreInput.Display(10000);
