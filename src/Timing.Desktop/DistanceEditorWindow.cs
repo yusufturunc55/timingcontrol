@@ -20,6 +20,12 @@ public sealed class DistancePointRow : ObservableObject
     /// <summary>Parkurun sabit noktası: en alttaki Finish. Silinemez, taşınamaz, türü değişmez.</summary>
     public bool IsFixed { get; set; }
 
+    /// <summary>
+    /// Revizyon 53: "Start / Finish Aynı Yer" mesafesinin Start satırı — fiziksel nokta Finish'tir (<see cref="PointId"/> = Finish noktası),
+    /// 0 m. Kaydedilmez (ayrı nokta oluşturmaz), silinmez; işaret kaldırılınca kaybolur.
+    /// </summary>
+    public bool IsSharedMat { get; init; }
+
     private string _name = "";
     public string Name { get => _name; set => Set(ref _name, value); }
 
@@ -395,9 +401,9 @@ public sealed class DistanceEditorWindow : FormDialog
             : L("Başlamadı", "Not started");
         _status.Foreground = race.GunTime is null ? Theme.Brush("MutedBrush") : Theme.Brush("AccentBrush");
 
-        var course = _rt.GetCourse(race.Id);
+        // Revizyon 53: satırlar motorla aynı parkur görünümünden — ortak halıda en üstte Start (0 m, Finish ile aynı fiziksel nokta).
         var readers = _rt.Readers.Select(r => r.Config).ToList();
-        var rows = course.Points.Select(e => NewRow(e.Point, e.DistanceM, readers, race.Id)).ToList();
+        var rows = _rt.GetCourseRows(race.Id).Select(e => e.SharedMat ? SharedMatRow(e.Point, readers, race.Id) : NewRow(e.Point, e.DistanceM, readers, race.Id)).ToList();
         // Yalnızca Finish sabittir (en altta; eksikse ana Finish eklenir). Start kendiliğinden eklenmez — kullanıcı "Start Ekle" ile ekler.
         if (rows.Count == 0 || rows[^1].Kind != PointKind.Finish)
         {
@@ -406,7 +412,7 @@ public sealed class DistanceEditorWindow : FormDialog
         }
         rows[^1].IsFixed = true;
         if (rows[0].Kind == PointKind.Start) rows[0].Km = "0";
-        _courseStartId = rows[0].Kind == PointKind.Start ? rows[0].PointId : 0;
+        _courseStartId = rows[0] is { Kind: PointKind.Start, IsSharedMat: false } ? rows[0].PointId : 0;
         _suppress = true;
         Rows.Clear();
         foreach (var r in rows) Rows.Add(r);
@@ -440,6 +446,17 @@ public sealed class DistanceEditorWindow : FormDialog
             Readers = names.Count > 0 ? string.Join(", ", names) : L("Atanmadı", "Not assigned"),
             Shared = string.Join(", ", _rt.RacesUsingPoint(p.Id, raceId, includeDefault: true)),
         };
+    }
+
+    private string SharedMatTip => L("Start / Finish aynı yerde: Start (0 m) ve Finish aynı fiziksel nokta ve aynı cihazlardır; iki ayrı geçiş olarak hesaplanır. " +
+                                     "Kaldırmak için kurulumdaki \"Start / Finish Aynı Yer\" işaretini kaldırın.",
+                                     "Start and Finish share one mat: same point and devices, two separate passes.");
+
+    /// <summary>Revizyon 53: ortak halının Start satırı — Finish noktasının cihazları, 0 m, ad "Start".</summary>
+    private DistancePointRow SharedMatRow(TimingPoint finish, List<ReaderConfig> readers, int raceId)
+    {
+        var f = NewRow(finish, 0, readers, raceId);
+        return new DistancePointRow { PointId = finish.Id, Kind = PointKind.Start, IsSharedMat = true, Name = "Start", Km = "0", Readers = f.Readers };
     }
 
     /// <summary>Finish km'si mesafe uzunluğudur (soldaki Uzunluk alanından değişir).</summary>
@@ -512,6 +529,18 @@ public sealed class DistanceEditorWindow : FormDialog
                 name.Foreground = Theme.Brush("MutedBrush");
                 name.ToolTip = L("Finish ölçüm noktası: adı Reader Yönetimi'nde değiştirilir", "Finish point: rename it in Reader Management");
             }
+            // Revizyon 53: ortak halının Start satırı Finish ile aynı fiziksel nokta ve cihazlardır; adı / yeri buradan değişmez.
+            if (row.IsSharedMat)
+            {
+                name.IsReadOnly = true;
+                name.Foreground = Theme.Brush("MutedBrush");
+                name.ToolTip = SharedMatTip;
+                Put(g, 2, new TextBlock
+                {
+                    Text = L("Finish ile aynı yer", "Same mat as Finish"), Style = (Style)res["Small"], FontWeight = FontWeights.SemiBold, Foreground = Theme.Brush("AccentBrush"),
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0), ToolTip = SharedMatTip,
+                });
+            }
 
             if (isFinish)
             {
@@ -551,9 +580,9 @@ public sealed class DistanceEditorWindow : FormDialog
             kmPanel.Children.Add(km);
             Put(g, 3, kmPanel);
 
-            Put(g, 4, isFinish
+            Put(g, 4, isFinish || row.IsSharedMat
                 ? new TextBlock { Text = "", FontFamily = icon, FontSize = 12, Foreground = Theme.Brush("MutedBrush"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                                  ToolTip = L("Finish sabittir: silinemez", "Finish is fixed: cannot be removed") }
+                                  ToolTip = row.IsSharedMat ? SharedMatTip : L("Finish sabittir: silinemez", "Finish is fixed: cannot be removed") }
                 : IconButton("", L("Sil", "Remove"), () => Remove(row)));
 
             _rowsPanel.Children.Add(new Border
@@ -752,7 +781,7 @@ public sealed class DistanceEditorWindow : FormDialog
     /// <summary>Start ya da ara noktayı parkurdan çıkarır (yarıştan silinmez). Sabit Finish çıkarılamaz (false).</summary>
     public bool Remove(DistancePointRow row)
     {
-        if (row.IsFixed) return false;
+        if (row.IsFixed || row.IsSharedMat) return false; // Revizyon 53: ortak halının Start satırı silinmez
         Rows.Remove(row);
         return true;
     }
@@ -766,6 +795,7 @@ public sealed class DistanceEditorWindow : FormDialog
         for (int i = 0; i < Rows.Count; i++)
         {
             var r = Rows[i];
+            if (r.IsSharedMat) continue; // Revizyon 53: ortak halının Start satırı Finish noktasıdır, ayrı nokta kaydı yok
             double m;
             if (r.Kind == PointKind.Start) m = 0;
             else if (r.IsFixed && r.Kind == PointKind.Finish && lengthM > 0) m = lengthM;

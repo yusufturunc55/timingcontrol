@@ -68,8 +68,16 @@ public partial class MainWindow
         Pump();
         Ok(!ed.AddStartEnabled && ed.AddStart() is null && rt.Engine.Points.All(p => p.Kind != PointKind.Start),
             "Ortak Start / Finish işaretli 5K'da \"Start Ekle\" kapalı; ayrı Start noktası oluşmadı.");
+        // Revizyon 53: Mesafe Düzenle'de Start (0 m) en üstte, Finish en altta — ikisi ayrı satır, Start'ın noktası Finish noktası.
+        Ok(ed.Rows.Count == 2 && ed.Rows[0] is { Kind: PointKind.Start, IsSharedMat: true, Km: "0" } s0 && s0.PointId == main.Id
+           && ed.Rows[1] is { Kind: PointKind.Finish, IsFixed: true } f1 && f1.PointId == main.Id && !ed.Remove(ed.Rows[0]),
+            $"Mesafe Düzenle: Start (0 m) ve Finish ayrı satırlarda ({string.Join(" | ", ed.Rows.Select(r => $"{r.KindText} {r.Km}"))}); Start silinemez.");
+        SaveWindowImage(ed, Path.Combine(outDir, "r50-01b-mesafe-duzenle.png"));
+        ed.AddPoint("TP 3000", "3000");
+        Ok(ed.Save() && ed.Rows.Count == 3 && ed.Rows[0].IsSharedMat && ed.Rows[1].Name == "TP 3000" && ed.Rows[2].Kind == PointKind.Finish
+           && rt.Engine.Points.All(p => p.Kind != PointKind.Start),
+            "Ara TP eklenip kaydedildi: Start → TP 3000 → Finish; ayrı Start noktası oluşmadı.");
         if (ed.IsLoaded) ed.Close();
-        rt.SaveCourse(k5race.Id, [new CourseEditItem(0, "TP 3000", PointKind.Checkpoint, 3000), new CourseEditItem(main.Id, main.Name, PointKind.Finish, 5000)]);
         var tp = rt.Engine.Points.Single(p => p.Name == "TP 3000");
 
         // ---- 2) Reader adımı: tek ortak alan, Ana Makine varsayılan

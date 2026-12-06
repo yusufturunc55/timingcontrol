@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-07 · Güncel sürüm: 0.11.0
+Son güncelleme: 2026-12-07 · Güncel sürüm: 0.11.1
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -149,6 +149,18 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 53 — Ortak Start / Finish'te eksik Start satırı (sürüm 0.11.1)
+
+| No | İş | Durum |
+|---|---|---|
+| R53-01 | Kök neden: Mesafe Düzenle yalnızca kayıtlı parkuru okuyordu; ortak halının Start'ı yalnızca motorda vardı | ✅ |
+| R53-02 | Ortak kaynak `GetCourseRows` (motor yuvalarından): Start 0 m ilk, TP'ler, Finish son | ✅ test |
+| R53-03 | Mesafe Düzenle: Start satırı kilitli, silinemez, kayıtta ayrı nokta oluşturmaz; TP eklenebilir | ✅ test + `--r50` (ekran görüntüsü) |
+| R53-04 | Mükerrer Start yok (geçişli ayrı Start korunmuşsa tek satır) | ✅ test |
+| R53-05 | Mevcut yarışlar: açılış denetimi `AuditSharedCourses`; veri yazılmaz, sahte zaman yok | ✅ test + C:\YBT kopyaları |
+| R53-06 | Mat Time / Start Penceresi / En Kısa Geçerli Derece aynı halıda | ✅ test |
+| R53-07 | **Kullanıcı:** yeni EXE ile Mesafe Düzenle'yi kontrol | ⏳ |
 
 ## Revizyon 52 — Ortak Start / Finish'te mükerrer cihaz ataması hatası (sürüm 0.11.0)
 

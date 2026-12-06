@@ -637,11 +637,11 @@ public sealed class SetupWizardWindow : ToolWindow
         var athletes = _rt.Engine.Athletes;
         return [.. _rt.Engine.Races.Select(r =>
         {
-            var course = _rt.GetCourse(r.Id);
+            var course = _rt.GetCourseRows(r.Id); // Revizyon 53: ortak halıda Start satırı motorun Start yuvasından (mükerrer Start yazılmaz)
             string? problem = _rt.DistanceSetupProblem(r.Id);
             return new RaceRow(r.Id, r.Name, r.DistanceM > 0 ? MetreInput.Display(r.DistanceM) : "— doğrulanmalı",
                 athletes.Count(a => a.RaceId == r.Id).ToString("N0", CultureInfo.CurrentCulture),
-                (r.Layout == StartFinishLayout.Shared ? "Start (Finish ile aynı yer, 0 m) → " : "") + string.Join(" → ", course.Points.Select(e => e.Point.Name + (e.DistanceM > 0 || e.Point.Kind == PointKind.Start ? $" ({MetreInput.Display(e.DistanceM).Replace("—", "0 m")})" : " (metre yok)"))),
+                string.Join(" → ", course.Select(e => e.SharedMat ? "Start (Finish ile aynı yer, 0 m)" : e.Point.Name + (e.DistanceM > 0 || e.Role == PointKind.Start ? $" ({MetreInput.Display(e.DistanceM).Replace("—", "0 m")})" : " (metre yok)"))),
                 problem ?? "Tamam", problem is null, r.Layout == StartFinishLayout.Shared);
         })];
     }

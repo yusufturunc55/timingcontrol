@@ -7,8 +7,8 @@ Son güncelleme: 2026-12-07 · Sürüm 0.10.9
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **831 / 831 geçti** (son: T-068 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-068) |
+| Otomatik testler | **836 / 836 geçti** (son: T-069 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-069) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,30 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-069 — Revizyon 53: ortak Start / Finish'te eksik Start satırı, sürüm 0.11.1 (2026-12-07)
+
+**Kalite kapısı (`derle.ps1`, 02:36–02:45, git 2b7d09c + kaydedilmemiş Revizyon 53 değişiklikleri):** 9 / 9 aşama GEÇTİ, `dist\YBT-0.11.1.exe` (61,6 MB, ürün sürümü 0.11.1; `YBT.exe` ile aynı boyut).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | uyarı = hata · mimari kural testleri 9 / 9 |
+| 2 Derleme | Release, bütün projeler |
+| 3 Birim | 309 / 309 |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 369 / 369 (yeni `Revizyon53OrtakStartSatiriTests` 5 test dahil) |
+| 6 Arayüz | 13 / 13 WPF tanılaması (`--r50` 23 [OK]: Mesafe Düzenle'de Start 0 m + Finish ayrı satır, Start silinemez, TP eklenip kaydedilince ayrı Start noktası yok; diğerleri değişmedi; 0 [HATA]) |
+| 7 Veri güvenliği | 102 / 102 (`Revizyon52GercekYarisTests` artık satır denetimi ve `AuditSharedCourses` da yapıyor; C:\YBT yarışlarının geçici kopyası) |
+| 8 Paketleme | tek dosya, bağımsız x64 |
+| 9 Sürüm denetimi | csproj 0.11.1 / Revizyon 53 = EXE = CHANGELOG üst başlığı |
+
+Toplam çalışan otomatik test: **836, başarısız 0**.
+
+**Gerçek yarış kopyası:** kullanıcının ortak işaretli yarışının kopyasında üç mesafe Start → (TP) → Finish satırlarıyla geldi; ham okuma / nokta / reader sayısı değişmedi, özgün klasöre yazılmadı.
+
+**Ekran görüntüsüyle kontrol edildi:** Mesafe Düzenle (`r50-01b-mesafe-duzenle.png`): Start "Finish ile aynı yer" 0 m kilitli, Finish "Ana Makine" kilitli.
+
+**Doğrulanmadı:** gerçek fareyle tıklama (olaylar WPF yönlendirmesiyle), gerçek reader ve gerçek ortak halı verisi, yarışın özgün klasöründe yeni EXE ile açılış. Yeni API (`GetCourseRows`) önceki sürümde olmadığından "eski kodda başarısız" denemesi yapılmadı; eski davranış (yalnızca Finish satırı) `--r50` denetimiyle yakalanır.
 
 ## T-068 — Revizyon 52: ortak Start / Finish'te mükerrer cihaz ataması hatası, sürüm 0.11.0 (2026-12-07)
 

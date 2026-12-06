@@ -109,7 +109,15 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.11.0)
+## Mevcut yazılım durumu (v0.11.1)
+
+### Revizyon 53 (0.11.1): Ortak Start / Finish'te eksik Start satırı
+
+- `EventRuntime.GetCourseRows(raceId)` → `CourseRow(Point, Role, DistanceM, SharedMat)`: motorun `GetCourseSlots`'u ile aynı sıra; ortak halıda ilk satır Start (Finish noktası, 0 m, `SharedMat`). `SharedStartOf(raceId)`.
+- `DistanceEditorWindow`: `DistancePointRow.IsSharedMat` satırı kilitli, `Remove` reddeder, `BuildItems` atlar (ayrı nokta kaydı yok). Sihirbaz parkur metni aynı satırlardan.
+- Açılış `AuditSharedCourses` (yalnızca denetler, günlüğe yazar). Testler `Revizyon53OrtakStartSatiriTests`, `Revizyon52GercekYarisTests` genişletildi, `--r50` 23 [OK].
+
+### Önceki: v0.11.0
 
 ### Revizyon 52 (0.11.0): Ortak Start / Finish'te mükerrer cihaz ataması
 

@@ -44,12 +44,21 @@ public class Revizyon52GercekYarisTests(ITestOutputHelper output)
         Assert.Equal(raw, rt.Db.RawCount);
         Assert.Equal(points, rt.Db.GetPoints().Count);
         Assert.Equal(readers, rt.Db.GetReaders().Count);
+        Assert.Empty(rt.AuditSharedCourses()); // Revizyon 53
         foreach (var race in rt.Engine.Races)
         {
             var course = rt.GetCourse(race.Id).Points;
             output.WriteLine($"{race.Name}: düzen {race.Layout}, parkur {string.Join(" → ", course.Select(e => e.Point.Name))}");
             var slots = rt.Engine.GetCourseSlots(race.Id);
-            if (race.Layout == StartFinishLayout.Shared) Assert.Equal(PointKind.Start, slots[0].Role);
+            if (race.Layout == StartFinishLayout.Shared)
+            {
+                Assert.Equal(PointKind.Start, slots[0].Role);
+                // Revizyon 53: parkur satırlarında tek Start (ilk) ve Finish (son); Mesafe Düzenle bunları gösterir.
+                var rows = rt.GetCourseRows(race.Id);
+                Assert.Equal(PointKind.Start, rows[0].Role);
+                Assert.Equal(PointKind.Finish, rows[^1].Role);
+                Assert.Single(rows, r => r.Role == PointKind.Start);
+            }
             if (!rt.ForbidsSeparateStart(race) || course.All(e => e.Point.Kind != PointKind.Start)) continue;
             // Kalan ayrı Start yalnızca geçişi olduğu için korunmuş olabilir; kurulumda sorun olarak görünür.
             Assert.Contains("ayrı Start eklenemez", rt.DistanceSetupProblem(race.Id));

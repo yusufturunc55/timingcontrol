@@ -1,5 +1,32 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-07 — Sürüm 0.11.1: Revizyon 53 — Ortak Start / Finish'te eksik Start satırı
+
+Kullanıcı bildirimi: "Start / Finish Aynı Yer" işaretli mesafelerin Mesafe Düzenle ekranında yalnızca Finish görünüyordu, Start satırı yoktu.
+
+- **Kök neden:** ortak halının Start'ı sonuç motorunda Finish noktasından türetiliyordu (Revizyon 50, Start yuvası), ama Mesafe Düzenle ve kurulum tablosu yalnızca kayıtlı parkur noktalarını okuyordu. Kayıtlı parkurda Start bilerek yok: ayrı bir Start noktası, Revizyon 52'deki mükerrer cihaz seçimine yol açıyordu.
+- **Tek kaynak:** yeni `EventRuntime.GetCourseRows(raceId)` motorun parkur yuvalarından (`GetCourseSlots`) üretilir. Ortak halıda sıra şöyledir:
+  1. Start (0 m, Finish ile aynı fiziksel nokta ve cihazlar);
+  2. ara kontrol noktaları;
+  3. Finish.
+  Mesafe Düzenle, kurulumdaki parkur metni ve denetimler aynı satırları kullanır. Görünüm ile sonuç hesabı ayrışamaz.
+- **Mesafe Düzenle:**
+  - Start satırı en üstte, Finish en altta, ayrı satırlardadır.
+  - Start satırı "Finish ile aynı yer" etiketini taşır, 0 m'de kilitlidir ve silinemez.
+  - Ara kontrol noktaları "+ TP Ekle" ile eklenir.
+  - Kayıtta Start satırı ayrı nokta OLUŞTURMAZ (Revizyon 52 kuralı korunur).
+  - İşaret kaldırılınca Start satırı kalkar; nokta ve cihaz silinmez.
+- **Mükerrer Start yok:** parkurda ayrı Start kalmışsa (önceki sürümden, geçiş kayıtlı olduğu için korunmuş) yalnızca o Start görünür, ikinci satır eklenmez.
+- **Mevcut yarışlar:** ortak Start önceden işaretlenmiş her mesafede kayıtlı Finish'ten türetildiği için ek kayıt yazılmadan tamamlanır. Açılışta `AuditSharedCourses` her ortak mesafede tek Start + Finish olduğunu denetler ve sorunu günlüğe yazar.
+  - Ham okuma, derece ve elle düzeltme değişmez.
+  - Sahte start zamanı üretilmez.
+- **Değişmeyenler:** cihaz seçimi ortak alanda bir kez yapılır (Revizyon 50 / 52). Gun Time, Mat Time, Start Geçiş Penceresi ve En Kısa Geçerli Derece kuralları değişmedi; Geçiş Süreleri'nde Start ve Finish ayrı sütundur.
+- **Testler:**
+  - `Revizyon53OrtakStartSatiriTests` (5): üç mesafede Start + Finish, mükerrer Start yok, TP ekleme ve yeniden açılış, ayrı Start ve uzak Finish, geçişli ayrı Start'ta tek Start satırı.
+  - Mat Time + Start Penceresi + En Kısa Geçerli Derece aynı halıda: start okuması yoksa Mat Time boş kalır.
+  - `Revizyon52GercekYarisTests` gerçek yarış kopyalarında satır denetimi.
+  - `--r50` tanılamasına Mesafe Düzenle satırları ve TP ekleyip kaydetme eklendi.
+
 ## 2026-12-07 — Sürüm 0.11.0: Revizyon 52 — Ortak Start / Finish'te mükerrer cihaz ataması hatası
 
 Kullanıcı bildirimi: 5K, 10K ve 21K'da "Start / Finish Aynı Yer" işaretliyken Reader adımında üstteki "Ortak Start / Finish" alanına ek olarak her mesafe için ayrı Start bilgisayarı / reader'ı hâlâ isteniyordu. (Revizyon 51 tarafımıza ulaşmadı.)
