@@ -1,0 +1,19 @@
+﻿[OK] Varsayılan: Start ve Finish farklı lokasyonlarda; uç noktalar: Start: Start-1 · SIM-PC-START, Start-2 (yedek) · SIM-PC-START / Finish (Ana Makine): Finish-1 · Ana Makine, Finish-2 (yedek) · Ana Makine, Finish-3 · Ana Makine, Finish-4 (yedek) · Ana Makine
+[OK] Finish satırı: sabit (kilit), en sonda, ana Finish noktası; reader'lar: Finish-1 (Ana Makine), Finish-2 (yedek) (Ana Makine), Finish-3 (Ana Makine), Finish-4 (yedek) (Ana Makine)
+[OK] Saat durumu satırı: "Saat: simülasyon — sanal reader'lar ortak saat kullanır (ölçülmez)."
+[OK] Aynı lokasyon + Min Lap Time yok → kaydedilmedi: "Start ve Finish aynı lokasyondaysa Min Lap Time zorunludur (start halısındaki tekrar okumaların finish sayılmaması için). Ör. 00:05:00."
+[OK] Aynı lokasyon kaydedildi (Min Lap 00:05:00): Start = Finish halısı (Ana Makine): Finish-1 · Ana Makine, Finish-2 (yedek) · Ana Makine, Finish-3 · Ana Makine, Finish-4 (yedek) · Ana Makine / Start noktası reader'ları da start sayılır: Start-1 · SIM-PC-START, Start-2 (yedek) · SIM-PC-START
+[OK] Farklı lokasyona geri alındı (önceki değerler).
+[OK] Finish + TP dosyası önce: #1015 Gun Time 0:49:59.99, Mat Time boş, F.Lap boş (Start bekleniyor).
+[OK] Start dosyası sonradan (çevrimdışı reader, Saha PC 1): Mat Time 0:49:15.00, F.Lap 0:23:15.00, Gun Time değişmedi. Uyarılar: 
+[OK] Aynı Start dosyası ikinci kez: 1 mükerrer atlandı, ham kayıt sayısı değişmedi, sonuç aynı.
+[OK] İçe aktarma özeti: start.txt: 1 yeni okuma eklendi, 0 mükerrer atlandı, 0 satır chip okuması değil.
+[OK] Saat penceresi: 21/21 reader listelendi (simülasyon: ölçülmez).
+[OK] Elle doğrulama kaydedildi: Start-Saha fark +0,12 sn; okuma zamanları değişmedi (Mat 0:49:15.00).
+[OK] Finish silinemez / türü değişmez / başka nokta Finish yapılamaz / ikinci Finish eklenemez: ""Finish" Finish noktasıdır (Ana Makine); silinemez."
+[OK] Finish reader'ı bilgisayar: "Ana Makine" (Ana Makine (simülasyon)); Start-Saha bilgisayarı: "Saha PC 1"
+[OK] Çevrimdışı içe aktarma listesi yalnızca Start / TP reader'ları: 17 reader (Finish yok).
+[OK] Tüm mesafeler (Marathon, Half Marathon, 15.5K, 10K) aynı ana Finish noktasıyla biter: Finish
+[OK] Yeni mesafe "R15B 8K": yalnızca Finish (Ana Makine, kilitli); Start / TP kendiliğinden eklenmedi; "Start Ekle" etkin.
+[OK] Start Ekle + TP Ekle kaydedildi: Start (0 km) → R15B 4K (4 km) → Finish (8 km); "Start Ekle" artık pasif.
+[OK] Start parkurdan çıkarıldı ve kaydedildi; Start noktası yarıştan silinmedi (diğer mesafeler ve reader'lar etkilenmez).

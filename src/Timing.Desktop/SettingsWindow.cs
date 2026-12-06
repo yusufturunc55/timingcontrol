@@ -32,6 +32,7 @@ public sealed class SettingsWindow : Window
     private readonly List<FrameworkElement> _pages = [];
     private AppSettings _draft;
     private int _eventCooldown;
+    private int _eventStartWindow;
     private readonly Dictionary<int, int> _raceCooldown = [];
     private readonly Dictionary<int, int> _pointCooldown = [];
     private StackPanel _page = new();
@@ -62,6 +63,7 @@ public sealed class SettingsWindow : Window
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 12.5;
         UseLayoutRounding = true;
+        WindowFrame.Apply(this); // Revizyon 47: ortak özel başlık çubuğu
 
         var root = new Grid();
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(232) });
@@ -121,6 +123,7 @@ public sealed class SettingsWindow : Window
         _pointCooldown.Clear();
         if (Rt is not { } rt) return;
         _eventCooldown = rt.CooldownSeconds;
+        _eventStartWindow = rt.StartWindowSeconds;
         foreach (var r in rt.Engine.Races) _raceCooldown[r.Id] = r.CooldownSeconds;
         foreach (var p in rt.Engine.Points) _pointCooldown[p.Id] = p.CooldownSeconds;
     }
@@ -233,6 +236,22 @@ public sealed class SettingsWindow : Window
                 return L($"{label}: {min} ile {max} arasında bir sayı girin.", $"{label}: enter a number between {min} and {max}.");
             }
             set(value);
+            return null;
+        });
+    }
+
+    /// <summary>Revizyon 36: dakika:saniye süre kutusu (ör. 15:00).</summary>
+    private void Duration(string label, Func<int> get, Action<int> set, string? hint = null)
+    {
+        var box = new TextBox { Text = EventRuntime.StartWindowText(get()), Width = 80, FontFamily = new FontFamily("Consolas") };
+        Row(label, box, hint);
+        AddCommit(() =>
+        {
+            if (!EventRuntime.TryParseStartWindow(box.Text, out int seconds))
+            {
+                return L($"{label}: dakika:saniye yazın (ör. 15:00); 00:01 ile 360:00 arası.", $"{label}: enter minutes:seconds (e.g. 15:00); 00:01 to 360:00.");
+            }
+            set(seconds);
             return null;
         });
     }
@@ -354,14 +373,17 @@ public sealed class SettingsWindow : Window
     private void BuildGeneral()
     {
         Header(L("Genel Ayarlar", "General Settings"), Scope.General);
-        Folder(L("Ana veri klasörü (Base Folder)", "Base folder"), () => _draft.BaseFolder, v => _draft.BaseFolder = v, L("varsayılan konum", "default location"),
-            L("Yarış dosyaları, yedekler ve dışa aktarım buraya yazılır. Değişiklik program yeniden başlatılınca geçerli olur; mevcut dosyalar taşınmaz.",
-              "Event files, backups and exports go here. Takes effect after restart; existing files are not moved."));
+        Folder(L("Yarış klasörü (Base Folder)", "Race folder (Base Folder)"), () => _draft.BaseFolder, v => _draft.BaseFolder = v, L(@"varsayılan: C:\YBT", @"default: C:\YBT"),
+            L("Her yarış bu klasörde kendi alt klasöründe tutulur (YBT.db, ReaderData, Export, Import, Backup). Bu klasöre yalnızca yarış klasörleri yazılır. Değişiklik program yeniden başlatılınca geçerli olur; mevcut yarışlar taşınmaz.",
+              "Each race is kept in its own sub-folder here (YBT.db, ReaderData, Export, Import, Backup). Only race folders are written here. Takes effect after restart; existing races are not moved."));
         Combo(L("Dil (Language)", "Language"), [("Türkçe", "tr"), ("English", "en")], () => _draft.Language, v => _draft.Language = v);
         Int(L("Canlı geçiş listesi kayıt sayısı (LiveView Items)", "LiveView items"), () => _draft.LiveViewItems, v => _draft.LiveViewItems = v, 5, 500);
         Int(L("Tag cooldown — yeni yarışlar için varsayılan (sn)", "Tag cooldown — default for new events (s)"), () => _draft.TagCooldownSeconds, v => _draft.TagCooldownSeconds = v, 1, 3600,
             L("Aynı noktada bu süreden yakın okumalar tek geçiş sayılır. Ham chip kayıtları silinmez; yalnızca işlenmiş geçişler ve sonuç hesabı etkilenir.",
               "Reads at the same point closer than this count as one crossing. Raw chip records are never deleted; only processed crossings and results are affected."));
+        Duration(L("Start Geçiş Penceresi — yeni yarışlar için varsayılan (dd:ss)", "Start window — default for new events (mm:ss)"), () => _draft.StartWindowSeconds, v => _draft.StartWindowSeconds = v,
+            L("Start halısındaki okuma, her grubun resmi startından bu süre sonuna kadar başlıyorsa geçerli start sayılır. Yeni yarış bu değeri alır; mesafeye özel süre Mesafe Düzenle'de.",
+              "A start-mat read counts as the start if it begins between the group's official start and the end of this window. New events take this value; per-distance times are set in Edit Distance."));
         Int(L("Veri işleme iş parçacığı (Tag Threads)", "Tag threads"), () => _draft.TagThreads, v => _draft.TagThreads = v, 1, 16,
             L("Satır çözümleme için. Diske yazma her zaman tek ve sıralıdır. Ölçüm: TEST_REPORT.md.", "For line parsing. Disk writes are always single and ordered. See TEST_REPORT.md."));
         Check(L("Salt okunur mod (Read Only)", "Read only"), () => _draft.ReadOnly, v => _draft.ReadOnly = v,
@@ -429,6 +451,14 @@ public sealed class SettingsWindow : Window
             }
             Note(L("0 = üstteki varsayılan kullanılır. Öncelik: kontrol noktası → mesafe → yarış varsayılanı. Değişiklikte sonuçlar ham okumalardan yeniden hesaplanır; ham kayıtlar değişmez. Reader bağlıyken değiştirilemez.",
                    "0 = use the default above. Priority: checkpoint → distance → event default. Results are recalculated from raw reads; raw records are unchanged. Cannot be changed while readers are connected."));
+
+            // Revizyon 36: yarışın genel Start Geçiş Penceresi (YBT.db). Yarış sürerken de değiştirilebilir.
+            Header(L("Start Geçiş Penceresi — bu yarış", "Start window — this event") + $": {rt.Name}", Scope.Event);
+            Duration(L("Yarışın genel Start Geçiş Penceresi (dd:ss)", "Event start window (mm:ss)"), () => _eventStartWindow, v => _eventStartWindow = v);
+            var specific = rt.Engine.Races.Where(r => r.StartWindowSeconds > 0).Select(r => $"{r.Name} {EventRuntime.StartWindowText(r.StartWindowSeconds)}").ToList();
+            Note(L("Mesafeye özel süresi olmayan mesafeler bu değeri kullanır" + (specific.Count > 0 ? $" (mesafeye özel: {string.Join(", ", specific)})" : "") +
+                   ". Değişiklik yarış sürerken de yapılabilir: start okumaları yeniden değerlendirilir, Gun / Mat Time ve geçiş süreleri gerekirse güncellenir; ham okumalar ve elle düzeltmeler değişmez. Kesinleşmiş sonuçta onay istenir.",
+                   "Distances without their own time use this value. Can be changed during the race; start reads are re-evaluated, raw reads and manual corrections are kept. Final results require confirmation."));
         }
     }
 
@@ -480,7 +510,7 @@ public sealed class SettingsWindow : Window
 
         var columns = new WrapPanel { MaxWidth = 460 };
         var boxes = new List<(string Key, CheckBox Box)>();
-        foreach (var def in ColumnDef.Build(_vm.Checkpoints))
+        foreach (var def in ColumnDef.Build())
         {
             var box = new CheckBox { Content = def.Header, IsChecked = !_draft.HiddenColumns.Contains(def.Key), Width = 150, Margin = new Thickness(0, 3, 0, 3) };
             boxes.Add((def.Key, box));
@@ -571,7 +601,7 @@ public sealed class SettingsWindow : Window
         var assembly = Assembly.GetExecutingAssembly();
         string exe = Environment.ProcessPath ?? "";
         string build = File.Exists(exe) ? File.GetLastWriteTime(exe).ToString("yyyyMMdd.HHmm", CultureInfo.InvariantCulture) : "?";
-        ReadOnlyRow(L("Yazılım", "Software"), "Timing Control Center");
+        ReadOnlyRow(L("Yazılım", "Software"), "YBT");
         ReadOnlyRow(L("Sürüm", "Version"), MainViewModel.Version);
         ReadOnlyRow(L("Build numarası", "Build number"), build);
         ReadOnlyRow(L("Kurulum kimliği", "Installation ID"), _draft.InstallationId, copy: true);
@@ -775,6 +805,12 @@ public sealed class SettingsWindow : Window
         return true;
     }
 
+    /// <summary>Tanılama (--r36): Uygula düğmesiyle aynı yol.</summary>
+    internal bool ApplyForDiagnostics() => Apply();
+
+    /// <summary>Tanılama (--r36): alt satırdaki ileti.</summary>
+    internal string MessageForDiagnostics => _message.Text;
+
     private bool Apply()
     {
         if (!Commit(reportErrors: true)) return false;
@@ -794,6 +830,7 @@ public sealed class SettingsWindow : Window
             return false;
         }
 
+        string windowNote = "";
         try
         {
             if (rt is not null && cooldownChanged)
@@ -812,6 +849,26 @@ public sealed class SettingsWindow : Window
                 rt.Rebuild();
                 rt.RecalculateNow();
             }
+            // Revizyon 36: Start Geçiş Penceresi reader bağlıyken de değişebilir (yalnızca sonuç hesabı); kesinleşmiş sonuçta açık onay.
+            if (rt is not null && _eventStartWindow != rt.StartWindowSeconds)
+            {
+                bool approve = false;
+                if (rt.ResultsFinal)
+                {
+                    if (!FormDialog.Confirm(this, L($"Sonuçlar KESİNLEŞTİRİLMİŞ. Start Geçiş Penceresi {EventRuntime.StartWindowText(rt.StartWindowSeconds)} → {EventRuntime.StartWindowText(_eventStartWindow)} olacak; " +
+                                                    "start okumaları yeniden değerlendirilir, Mat Time ve geçiş süreleri değişebilir. Ham okumalar ve elle düzeltmeler değişmez. Onaylıyor musunuz?",
+                                                    "Results are FINAL. The start window will change and Mat Time may change. Raw reads are kept. Confirm?")))
+                    {
+                        _categories.SelectedIndex = 0;
+                        ShowMessage(L("Start Geçiş Penceresi değişikliği onaylanmadı; ayarlar kaydedilmedi.", "Start window change not confirmed; settings not saved."), error: true);
+                        return false;
+                    }
+                    approve = true;
+                }
+                var change = rt.SetStartWindow(_eventStartWindow, approve);
+                windowNote = L($" Start Geçiş Penceresi: {change.Athletes:N0} sporcu yeniden değerlendirildi; start yeni bulunan {change.Gained:N0}, startı kalmayan {change.Lost:N0}, start zamanı değişen {change.Moved:N0}.",
+                               $" Start window: {change.Athletes:N0} athletes re-evaluated; gained {change.Gained:N0}, lost {change.Lost:N0}, moved {change.Moved:N0}.");
+            }
         }
         catch (Exception ex)
         {
@@ -824,7 +881,7 @@ public sealed class SettingsWindow : Window
         _vm.ApplySettings(_draft.Clone());
         ShowMessage(restart
             ? L("Ayarlar kaydedildi. Ana veri klasörü ve tema değişikliği program yeniden başlatılınca geçerli olur.", "Settings saved. Base folder and theme changes take effect after restart.")
-            : L("Ayarlar kaydedildi ve uygulandı.", "Settings saved and applied."));
+            : L("Ayarlar kaydedildi ve uygulandı.", "Settings saved and applied.") + windowNote);
         return true;
     }
 
@@ -907,7 +964,7 @@ public sealed class SettingsWindow : Window
 
     private static readonly string[][] CategoryProperties =
     [
-        [nameof(AppSettings.BaseFolder), nameof(AppSettings.Language), nameof(AppSettings.LiveViewItems), nameof(AppSettings.TagCooldownSeconds), nameof(AppSettings.TagThreads),
+        [nameof(AppSettings.BaseFolder), nameof(AppSettings.Language), nameof(AppSettings.LiveViewItems), nameof(AppSettings.TagCooldownSeconds), nameof(AppSettings.StartWindowSeconds), nameof(AppSettings.TagThreads),
          nameof(AppSettings.ReadOnly), nameof(AppSettings.LoadStrict), nameof(AppSettings.AutoClearLiveView), nameof(AppSettings.AutoClearSeconds), nameof(AppSettings.DisplayGender),
          nameof(AppSettings.CompanyLogoPath)],
         [nameof(AppSettings.Use24Hour), nameof(AppSettings.DateFormat), nameof(AppSettings.ClockDecimals), nameof(AppSettings.GunDecimals), nameof(AppSettings.ChipDecimals),

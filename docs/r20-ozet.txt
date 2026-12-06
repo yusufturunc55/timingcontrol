@@ -1,0 +1,13 @@
+﻿Klasör: <data-root>\yarislar\Ornek Eski Yaris
+
+Mesafe 2, nokta 3, sporcu 40, Tag List chip 40, durum (DNS / DNF / DQ) 2.
+Ham reader verisi: 3 dosya, 101 okuma, 101 eklendi, 0 mükerrer atlandı, 0 bilinmeyen chip.
+
+Bulunan: EventData.txt, Contestants.txt, TagMap.txt, ReaderData (3 TXT dosyası, alt klasörler dahil)
+EKSİK: EventSettings.txt, QuickExport.csv
+Ham veri olarak işlenmeyen: Export\
+
+Notlar:
+• EventData Status ve NoLaps alanlarının YBT karşılığı doğrulanmadığı için kullanılmadı (tur sayısı 1).
+
+Eski program dosyaları değiştirilmedi. Sonraki açılışlarda YBT yarış dosyası kullanılır.

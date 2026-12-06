@@ -9,19 +9,27 @@ using Timing.App;
 using Timing.Protocol;
 using Timing.Racing;
 using Timing.Reader;
+using Timing.Storage;
 
 namespace Timing.Desktop;
 
-/// <summary>Reader Yönetimi tablosunun bir satırı (saniyede bir yerinde güncellenir; kaydırma ve seçim korunur).</summary>
-public sealed class ReaderManagerRow(ReaderRuntime runtime) : ObservableObject
+/// <summary>
+/// Reader Yönetimi tablosunun bir satırı (saniyede bir yerinde güncellenir; kaydırma ve seçim korunur).
+/// Revizyon 25: satır bir ölçüm noktası grubudur (<see cref="ReaderGroup"/>): her Finish noktası tek satır (Revizyon 31); dosya kaynakları noktanın satırında
+/// toplanır. Bilinmeyen IP / port / bilgisayar "—"; toplam okuma mükerrersiz; son chip okuma gerçek geçiş (reader) zamanı.
+/// </summary>
+public sealed class ReaderManagerRow(ReaderGroup group) : ObservableObject
 {
     private string _name = "", _race = "", _point = "", _pcName = "", _pcIp = "", _readerIp = "", _port = "";
-    private string _pcStatus = "", _pcTip = "", _readerStatus = "", _readerTip = "", _lastRead = "", _total = "";
+    private string _pcStatus = "", _pcTip = "", _readerStatus = "", _readerTip = "", _lastRead = "", _total = "", _totalTip = "", _nameTip = "";
     private Brush _pcBrush = Brushes.Gray, _readerBrush = Brushes.Gray;
 
-    public ReaderRuntime Runtime { get; set; } = runtime;
-    public int Id => Runtime.Config.Id;
+    public ReaderGroup Group { get; set; } = group;
+    /// <summary>Bağlantı / ayar için fiziksel reader (yalnızca dosya kaynağıysa null).</summary>
+    public ReaderRuntime? Runtime => Group.Primary;
+    public string Id => Group.Primary?.Config.Id.ToString(CultureInfo.InvariantCulture) ?? "—";
     public string Name { get => _name; private set => Set(ref _name, value); }
+    public string NameTip { get => _nameTip; private set => Set(ref _nameTip, value); }
     public string Race { get => _race; private set => Set(ref _race, value); }
     public string Point { get => _point; private set => Set(ref _point, value); }
     public string PcName { get => _pcName; private set => Set(ref _pcName, value); }
@@ -36,23 +44,95 @@ public sealed class ReaderManagerRow(ReaderRuntime runtime) : ObservableObject
     public string ReaderTip { get => _readerTip; private set => Set(ref _readerTip, value); }
     public string LastRead { get => _lastRead; private set => Set(ref _lastRead, value); }
     public string Total { get => _total; private set => Set(ref _total, value); }
+    public string TotalTip { get => _totalTip; private set => Set(ref _totalTip, value); }
 
     public void Update(EventRuntime rt, MainViewModel vm)
     {
         bool sim = rt.DataClass == DataClass.Sim;
-        var c = Runtime.Config;
-        Name = c.Name;
-        Race = OpsStatus.RaceName(rt, c.RaceId);
-        Point = vm.PointName(c.PointId);
-        PcName = c.ComputerName.Length > 0 ? c.ComputerName : "—";
-        PcIp = c.ComputerIp.Length > 0 ? c.ComputerIp : "—";
-        ReaderIp = sim ? (Loc.Instance.Language == "en" ? "virtual" : "sanal") : c.Host.Length > 0 ? c.Host : "—";
-        Port = sim || c.Port <= 0 ? "—" : c.Port.ToString(CultureInfo.InvariantCulture);
-        (PcStatus, PcBrush, PcTip) = OpsStatus.Computer(c, sim);
-        (ReaderStatus, ReaderBrush, ReaderTip) = OpsStatus.Reader(Runtime, sim);
-        LastRead = Runtime.LastTagPcUtc is DateTime t ? TimeFormat.ShowClock(vm.ToDisplayZone(t)) : "—";
-        Total = Runtime.TagReads.ToString("N0", CultureInfo.CurrentCulture);
+        var g = Group;
+        var primary = g.Primary;
+        Name = g.Name;
+        NameTip = ReaderGroupText.SourcesTip(g, sim);
+        int raceId = primary?.Config.RaceId ?? g.Members[0].Config.RaceId;
+        // Revizyon 44: kayıtta mesafe yoksa (0) noktanın parkurlarda kullanıldığı mesafeler gösterilir (yalnızca görünüm).
+        var usedBy = raceId == 0 && g.Point is { } gp ? rt.RacesUsingPoint(gp.Id) : [];
+        Race = usedBy.Count > 0 ? string.Join(", ", usedBy) : OpsStatus.RaceName(rt, raceId);
+        Point = g.Point?.Name ?? vm.PointName(g.Members[0].Config.PointId);
+        if (primary is { } p)
+        {
+            var c = p.Config;
+            bool main = rt.IsMainMachineReader(c);
+            PcName = OpsStatus.ComputerLabel(rt, c) is { Length: > 0 } pcLabel ? pcLabel : "—";
+            PcIp = !main && c.ComputerIp.Length > 0 ? c.ComputerIp : "—";
+            int more = g.Physical.Count - 1;
+            ReaderIp = sim ? (Loc.Instance.Language == "en" ? "virtual" : "sanal") : (EventRuntime.KnownHost(c) ?? "—") + (more > 0 ? $" +{more}" : "");
+            Port = sim ? "—" : EventRuntime.KnownPort(c)?.ToString(CultureInfo.InvariantCulture) ?? "—";
+            (PcStatus, PcBrush, PcTip) = OpsStatus.Computer(c, sim, main);
+            var state = g.Physical.OrderBy(x => x.State switch { ConnectionState.Connected => 0, ConnectionState.Connecting or ConnectionState.Reconnecting => 1, _ => 2 }).First();
+            (ReaderStatus, ReaderBrush, ReaderTip) = OpsStatus.Reader(state, sim);
+        }
+        else
+        {
+            bool main = g.IsFinish && g.Point?.Id == rt.MainFinish?.Id;   // Revizyon 31: yalnızca ana Finish ana makinedir
+            PcName = main ? (Loc.Instance.Language == "en" ? "Main PC" : "Ana Makine") : "—";
+            PcIp = ReaderIp = Port = "—";
+            (PcStatus, PcBrush, PcTip) = main
+                ? OpsStatus.Computer(g.Members[0].Config, sim, mainMachine: true)
+                : (ReaderGroupText.L("Bilinmiyor", "Unknown"), Theme.Brush("MutedBrush"),
+                   ReaderGroupText.L("Veri ham veri dosyasından geldi; bilgisayar adı / IP kaynakta yok (doğrulanmadı).",
+                                     "Data came from a raw data file; computer name / IP is not in the source (not verified)."));
+            (ReaderStatus, ReaderBrush, ReaderTip) = (ReaderGroupText.L("Dosya kaynağı", "File source"), Theme.Brush("MutedBrush"),
+                ReaderGroupText.L("Bu satırın verisi ham veri dosyalarından geldi; bağlanılacak cihaz yok, Online gösterilmez.",
+                                  "This row's data came from raw data files; there is no device to connect to, never shown Online."));
+        }
+        var stats = rt.GetGroupStats(g);
+        LastRead = ReaderGroupText.LastRead(stats.LastReaderTime, rt.Now);
+        Total = stats.DistinctReads.ToString("N0", CultureInfo.CurrentCulture);
+        TotalTip = ReaderGroupText.TotalTip(stats);
     }
+}
+
+/// <summary>Revizyon 25: reader / kaynak grubu metinleri (Reader Yönetimi tablosu, sağ panel, nokta dashboard'u ortak kullanır).</summary>
+internal static class ReaderGroupText
+{
+    private static bool En => Loc.Instance.Language == "en";
+    public static string L(string tr, string en) => En ? en : tr;
+
+    public static string SourceLabel(ReaderSourceKind kind) => kind switch
+    {
+        ReaderSourceKind.LiveReader => L("Canlı reader bağlantısı", "Live reader connection"),
+        ReaderSourceKind.ReaderDataFile => L("ReaderData dosyası (çevrimdışı aktarım)", "ReaderData file (offline import)"),
+        _ => L("Eski program ham veri dosyası", "Legacy program raw data file"),
+    };
+
+    /// <summary>Kaynak dosya ve IPICO reader numarası (dosya kaynağında; DeviceId'den), yoksa boş.</summary>
+    public static (string File, string Ipico) FileOf(ReaderConfig c)
+    {
+        if (c.DeviceId is not { } id || !id.StartsWith(EventRuntime.SourceReaderPrefix, StringComparison.Ordinal)) return ("", "");
+        string rest = id[EventRuntime.SourceReaderPrefix.Length..];
+        int hash = rest.LastIndexOf("#R", StringComparison.Ordinal);
+        return (hash > 0 ? rest[..hash] : rest, hash > 0 ? rest[(hash + 1)..] : "");
+    }
+
+    public static string SourcesTip(ReaderGroup g, bool sim)
+    {
+        if (g.Members.Count == 1 && !sim && EventRuntime.SourceKindOf(g.Members[0].Config) == ReaderSourceKind.LiveReader) return EventRuntime.DisplayName(g.Members[0].Config);
+        var lines = g.Members.Select(m =>
+        {
+            var (file, ipico) = FileOf(m.Config);
+            string what = sim ? L("sanal reader", "virtual reader") : SourceLabel(EventRuntime.SourceKindOf(m.Config));
+            return $"• {EventRuntime.DisplayName(m.Config)} — {what}{(file.Length > 0 ? $" · {System.IO.Path.GetFileName(file)}" : "")}{(ipico.Length > 0 ? $" · IPICO {ipico}" : "")}";
+        });
+        return L($"{g.Members.Count} kaynak (ayrıntı: Dashboard)", $"{g.Members.Count} sources (details: Dashboard)") + "\n" + string.Join("\n", lines);
+    }
+
+    /// <summary>Son gerçek chip geçişi (reader saati); bugün değilse tarihiyle.</summary>
+    public static string LastRead(DateTime? readerTime, DateTime now) => readerTime is not DateTime t ? "—"
+        : t.Date == now.Date ? TimeFormat.ShowClock(t) : TimeFormat.ShowDateClock(t);
+
+    public static string TotalTip(ReaderReadStats s) => L(
+        $"Mükerrersiz chip okuması: {s.DistinctReads:N0} (aynı chip ve aynı reader zamanı bir kez)\nHam chip satırı: {s.RawRows:N0}\nBenzersiz chip: {s.DistinctChips:N0} — sporcu / finish sayısı değildir",
+        $"Distinct chip reads: {s.DistinctReads:N0} (same chip and reader time counted once)\nRaw chip rows: {s.RawRows:N0}\nDistinct chips: {s.DistinctChips:N0} — not the athlete / finisher count");
 }
 
 /// <summary>
@@ -71,7 +151,7 @@ public sealed class ReaderManagerWindow : OpsWindow
         _grid.ItemsSource = _rows;
         _grid.RowHeight = 32;
         _grid.Columns.Add(TextColumn("ID", "Id", 44, mono: true));
-        _grid.Columns.Add(TextColumn(L("READER ADI", "READER NAME"), "Name", 140));
+        _grid.Columns.Add(WithTip(TextColumn(L("READER ADI", "READER NAME"), "Name", 140), "NameTip"));
         _grid.Columns.Add(TextColumn(L("ATANAN YARIŞ", "ASSIGNED RACE"), "Race", 110));
         _grid.Columns.Add(TextColumn(L("KM / KONTROL N.", "KM / CHECKPOINT"), "Point", 100));
         _grid.Columns.Add(TextColumn(L("BİLGİSAYAR ADI", "COMPUTER NAME"), "PcName", 120));
@@ -81,7 +161,7 @@ public sealed class ReaderManagerWindow : OpsWindow
         _grid.Columns.Add(StatusColumn(L("BİLGİSAYAR DURUMU", "COMPUTER STATUS"), "PcStatus", "PcBrush", "PcTip", 150));
         _grid.Columns.Add(StatusColumn(L("READER DURUMU", "READER STATUS"), "ReaderStatus", "ReaderBrush", "ReaderTip", 125));
         _grid.Columns.Add(TextColumn(L("SON CHIP OKUMA", "LAST CHIP READ"), "LastRead", 125, mono: true));
-        _grid.Columns.Add(TextColumn(L("TOPLAM OKUMA", "TOTAL READS"), "Total", 105, mono: true));
+        _grid.Columns.Add(WithTip(TextColumn(L("TOPLAM OKUMA", "TOTAL READS"), "Total", 105, mono: true), "TotalTip"));
         _grid.Columns.Add(IconColumn(L("UZAK", "RDP"), "", "remote",
             L("Uzak masaüstü: henüz geliştirilmedi (Timing Agent / güvenli uzak erişim altyapısı yok). Pasif.",
               "Remote desktop: not developed yet (no Timing Agent / secure remote access). Inactive."), enabled: false));
@@ -92,7 +172,7 @@ public sealed class ReaderManagerWindow : OpsWindow
         {
             if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(_grid, d) is DataGridRow { Item: ReaderManagerRow row })
             {
-                OpsWindows.ShowReaderDashboard(Main, row.Id);
+                OpenDashboard(row);
             }
         };
 
@@ -137,17 +217,25 @@ public sealed class ReaderManagerWindow : OpsWindow
             StatusText.Text = L("Yarış açık değil.", "No event is open.");
             return;
         }
-        var readers = rt.Readers;
-        if (readers.Count != _rows.Count || readers.Where((r, i) => !ReferenceEquals(_rows[i].Runtime, r)).Any())
+        // Revizyon 25: satır = ölçüm noktası grubu (Finish tek satır; dosya kaynakları noktanın satırında). Sayaçlar yalnızca fiziksel reader'ları sayar.
+        var groups = rt.GetReaderGroups();
+        if (groups.Count != _rows.Count || groups.Where((g, i) => _rows[i].Group.Key != g.Key).Any())
         {
             _rows.Clear();
-            foreach (var r in readers) _rows.Add(new ReaderManagerRow(r));
+            foreach (var g in groups) _rows.Add(new ReaderManagerRow(g));
+        }
+        else
+        {
+            for (int i = 0; i < groups.Count; i++) _rows[i].Group = groups[i];
         }
         foreach (var row in _rows) row.Update(rt, Vm);
+        var readers = rt.Readers.Where(r => Sim || EventRuntime.SourceKindOf(r.Config) == ReaderSourceKind.LiveReader).ToList();
+        int files = rt.Readers.Count - readers.Count;
         int online = readers.Count(r => r.State == ConnectionState.Connected);
         int connecting = readers.Count(r => r.State is ConnectionState.Connecting or ConnectionState.Reconnecting);
-        _summary.Text = L($"{readers.Count} reader · {online} online · {connecting} bağlanıyor · {readers.Count - online - connecting} offline",
-                          $"{readers.Count} readers · {online} online · {connecting} connecting · {readers.Count - online - connecting} offline");
+        _summary.Text = L($"{groups.Count} satır · {readers.Count} reader · {online} online · {connecting} bağlanıyor · {readers.Count - online - connecting} offline",
+                          $"{groups.Count} rows · {readers.Count} readers · {online} online · {connecting} connecting · {readers.Count - online - connecting} offline")
+                        + (files > 0 ? L($" · {files} dosya kaynağı", $" · {files} file sources") : "");
         StatusText.Foreground = Theme.Brush("MutedBrush");
         StatusText.Text = Sim
             ? L("Simülasyon: reader'lar ve bilgisayar adları sanaldır; IP adresi yoktur.", "Simulation: readers and computer names are virtual; there are no IP addresses.")
@@ -156,18 +244,29 @@ public sealed class ReaderManagerWindow : OpsWindow
     }
 
     /// <summary>Tanılama: tablo içeriğini reader çalışma durumlarıyla karşılaştırır.</summary>
+    /// <summary>Revizyon 44 tanılama: tablodaki satırlar.</summary>
+    internal IReadOnlyList<ReaderManagerRow> RowsForDiagnostics => [.. _rows];
+
     internal string SelfCheck()
     {
         var sb = new System.Text.StringBuilder();
         if (Rt is not { } rt) return "Yarış açık değil.";
+        rt.InvalidateGroupStats();   // özet önbelleği (en fazla 2 sn) atlanır: veritabanıyla birebir karşılaştırma
         OnTick();
-        sb.AppendLine($"Reader satırı: {_rows.Count} (tanımlı: {rt.Readers.Count})");
-        sb.AppendLine(_rows.Count == rt.Readers.Count ? "[OK] Tüm reader'lar tabloda." : "[HATA] Reader sayısı tutmuyor.");
-        bool falseOnline = _rows.Any(r => r.ReaderStatus.StartsWith("Online", StringComparison.Ordinal) && r.Runtime.State != ConnectionState.Connected);
+        var groups = rt.GetReaderGroups();
+        sb.AppendLine($"Reader satırı: {_rows.Count} (tanımlı reader / kaynak kaydı: {rt.Readers.Count}, nokta grubu: {groups.Count})");
+        bool all = _rows.Count == groups.Count && rt.Readers.All(r => groups.Count(g => g.Members.Contains(r)) == 1);
+        sb.AppendLine(all ? "[OK] Her reader / kaynak kaydı tabloda tam bir satırda." : "[HATA] Reader satırları tutmuyor.");
+        // Revizyon 31: her Finish ölçüm noktası TEK satırdır (aynı noktanın reader / anten / dosya kaynakları ayrı satır oluşturmaz).
+        var finishRowPoints = _rows.Where(r => r.Group.IsFinish).Select(r => r.Group.Point?.Id ?? 0).ToList();
+        bool finishOk = finishRowPoints.Count == finishRowPoints.Distinct().Count() && finishRowPoints.Count <= rt.FinishPoints.Count;
+        sb.AppendLine(finishOk ? $"[OK] Her Finish noktası tek satır ({finishRowPoints.Count} satır, {rt.FinishPoints.Count} Finish noktası)."
+                               : $"[HATA] Finish satırları tutmuyor ({finishRowPoints.Count} satır, {rt.FinishPoints.Count} Finish noktası).");
+        bool falseOnline = _rows.Any(r => r.ReaderStatus.StartsWith("Online", StringComparison.Ordinal) && r.Group.Physical.All(p => p.State != ConnectionState.Connected));
         sb.AppendLine(!falseOnline ? "[OK] Bağlı olmayan reader Online gösterilmiyor." : "[HATA] Bağlı olmayan reader Online görünüyor!");
-        bool pcOnline = _rows.Any(r => r.PcStatus.StartsWith("Online", StringComparison.Ordinal) && !OpsStatus.IsThisComputer(r.Runtime.Config));
+        bool pcOnline = _rows.Any(r => r.PcStatus.StartsWith("Online", StringComparison.Ordinal) && (r.Runtime is null || !OpsStatus.IsThisComputer(r.Runtime.Config)));
         sb.AppendLine(!pcOnline ? "[OK] Doğrulanmamış bilgisayar Online gösterilmiyor." : "[HATA] Doğrulanmamış bilgisayar Online görünüyor!");
-        bool totals = _rows.All(r => r.Total == r.Runtime.TagReads.ToString("N0", CultureInfo.CurrentCulture));
+        bool totals = _rows.All(r => r.Total == rt.Db.ReadStatsForReaders([.. r.Group.Members.Select(m => m.Config.Id)]).DistinctReads.ToString("N0", CultureInfo.CurrentCulture));
         sb.AppendLine(totals ? "[OK] Toplam okuma sayıları güncel." : "[HATA] Toplam okuma sayısı tutmuyor.");
         long db = rt.Readers.Sum(r => rt.Db.CountTagReadsForReader(r.Config.Id));
         long mem = rt.Readers.Sum(r => r.TagReads);
@@ -182,17 +281,39 @@ public sealed class ReaderManagerWindow : OpsWindow
         switch (tag)
         {
             case "dash":
-                OpsWindows.ShowReaderDashboard(Main, row.Id);
+                OpenDashboard(row);
                 break;
             case "settings":
                 Run(() =>
                 {
-                    if (row.Runtime.State != ConnectionState.Disconnected) throw new InvalidOperationException(Loc.T("Reader.BusyEdit"));
-                    Main.EditReader(row.Runtime, this);
+                    if (row.Runtime is not { } reader)
+                    {
+                        FormDialog.Info(this, Title, L("Bu satırın verisi ham veri dosyalarından geldi; ayarlanacak bir cihaz yok. Kaynaklar Dashboard'da görünür.",
+                            "This row's data came from raw data files; there is no device to configure. Sources are shown in the Dashboard."));
+                        return;
+                    }
+                    if (reader.State != ConnectionState.Disconnected) throw new InvalidOperationException(Loc.T("Reader.BusyEdit"));
+                    Main.EditReader(reader, this);
                     OnTick();
                 });
                 break;
         }
+    }
+
+    /// <summary>Tek kaynaklı fiziksel reader: o reader'ın dashboard'u; birden çok kaynak / dosya kaynağı: nokta dashboard'u (alt kaynaklar ayrı ayrı).</summary>
+    private void OpenDashboard(ReaderManagerRow row)
+    {
+        if (row.Group.Members.Count == 1 && row.Runtime is { } single) OpsWindows.ShowReaderDashboard(Main, single.Config.Id);
+        else OpsWindows.ShowPointDashboard(Main, row.Group.Key);
+    }
+
+    /// <summary>Hücre ipucu (bağlama yolundan).</summary>
+    private static DataGridTextColumn WithTip(DataGridTextColumn column, string tipPath)
+    {
+        var style = new Style(typeof(TextBlock), column.ElementStyle);
+        style.Setters.Add(new Setter(ToolTipProperty, new System.Windows.Data.Binding(tipPath)));
+        column.ElementStyle = style;
+        return column;
     }
 
     // ================================================================== kontrol noktaları
@@ -218,7 +339,7 @@ public sealed class ReaderManagerWindow : OpsWindow
             var readers = rt.Readers;
             var list = Ordered().Select((p, i) => new
             {
-                p.Id, Order = (i + 1).ToString(CultureInfo.InvariantCulture), p.Name, Kind = KindText(p.Kind),
+                p.Id, Order = (i + 1).ToString(CultureInfo.InvariantCulture), p.Name, Kind = FinishKindText(rt, p),
                 Distance = p.DistanceM > 0 ? p.DistanceM.ToString("N0", CultureInfo.CurrentCulture) : "—",
                 Readers = string.Join(", ", readers.Where(r => r.Config.PointId == p.Id).Select(r => r.Config.Name)),
             }).ToList();
@@ -246,6 +367,11 @@ public sealed class ReaderManagerWindow : OpsWindow
             if (i < 0 || j < 0 || j >= ordered.Count) return;
             var a = ordered[i];
             var b = ordered[j];
+            if (a.Kind == PointKind.Finish || b.Kind == PointKind.Finish)
+            {
+                throw new InvalidOperationException(L("Finish noktaları her zaman listenin sonunda kalır; taşınamaz. Mesafenin Finish'i Mesafe Düzenle'den seçilir.",
+                                                      "Finish points always stay at the end; they cannot be moved. A distance's Finish is chosen in Edit Distance."));
+            }
             rt.SavePoint(a with { SortOrder = b.SortOrder });
             rt.SavePoint(b with { SortOrder = a.SortOrder });
             Refresh(p.Id);
@@ -279,6 +405,11 @@ public sealed class ReaderManagerWindow : OpsWindow
         Add(L("Sil", "Delete"), () =>
         {
             if (Selected() is not { } p) return;
+            // Revizyon 31: ana Finish ve bir mesafede kullanılan Finish noktası silinemez (çalışma katmanı gerekçeyle reddeder).
+            if (p.Kind == PointKind.Finish && p.Id == rt.MainFinish?.Id)
+            {
+                throw new InvalidOperationException(L("Ana Finish noktası (Ana Makine) silinemez.", "The main Finish (main PC) cannot be deleted."));
+            }
             if (!FormDialog.Confirm(d, L($"\"{p.Name}\" kontrol noktası silinsin mi? Ham okumalar silinmez.", $"Delete checkpoint \"{p.Name}\"? Raw reads are not deleted."))) return;
             if (!rt.DeletePoint(p.Id))
             {
@@ -309,13 +440,28 @@ public sealed class ReaderManagerWindow : OpsWindow
         _ => L("Kontrol noktası", "Checkpoint"),
     };
 
-    private static TimingPoint? EditPoint(EventRuntime rt, TimingPoint? existing, Window owner)
+    /// <summary>Revizyon 31: nokta türü metni; ana Finish "Ana Makine (kilitli)", diğer Finish noktaları onu Finish olarak kullanan mesafelerle.</summary>
+    private static string FinishKindText(EventRuntime rt, TimingPoint p)
+    {
+        if (p.Kind != PointKind.Finish) return KindText(p.Kind);
+        if (p.Id == rt.MainFinish?.Id) return L("FINISH · Ana Makine (kilitli)", "FINISH · Main PC (locked)");
+        var races = rt.RacesFinishingAt(p.Id);
+        return races.Count > 0 ? "FINISH · " + string.Join(", ", races.Select(r => r.Name)) : L("FINISH · kullanılmıyor", "FINISH · unused");
+    }
+
+    internal static TimingPoint? EditPoint(EventRuntime rt, TimingPoint? existing, Window owner)
     {
         var d = new FormDialog(existing is null ? L("Kontrol Noktası Ekle", "Add Checkpoint") : L("Kontrol Noktasını Düzenle", "Edit Checkpoint"), owner, 420, Loc.T("Dlg.Save"));
         var name = d.AddText(L("Nokta adı (ör. 5 KM)", "Point name (e.g. 5 KM)"), existing?.Name ?? "");
-        var kind = d.AddCombo(L("Tür", "Type"),
-            [("START", (object?)PointKind.Start), (L("Kontrol noktası (ara süre)", "Checkpoint (split)"), PointKind.Checkpoint), ("FINISH", PointKind.Finish)],
-            existing?.Kind ?? PointKind.Checkpoint);
+        // Revizyon 15-B / 31: Finish noktasının türü değişmez; mevcut nokta Finish yapılamaz. Yeni nokta ayrı bir Finish ölçüm noktası
+        // olarak tanımlanabilir (farklı mesafelerin farklı Finish alanları; kendi reader'ı / bilgisayarı olabilir).
+        bool isFinish = existing?.Kind == PointKind.Finish;
+        var kinds = isFinish
+            ? new List<(string, object?)> { (FinishKindText(rt, existing!), PointKind.Finish) }
+            : new List<(string, object?)> { ("START", PointKind.Start), (L("Kontrol noktası (ara süre)", "Checkpoint (split)"), PointKind.Checkpoint) };
+        if (existing is null) kinds.Add((rt.MainFinish is null ? "FINISH" : L("FINISH (ayrı Finish ölçüm noktası)", "FINISH (separate finish point)"), PointKind.Finish));
+        var kind = d.AddCombo(L("Tür", "Type"), kinds, existing?.Kind ?? PointKind.Checkpoint);
+        kind.IsEnabled = !isFinish;
         var distance = d.AddText(L("Mesafe (metre, isteğe bağlı)", "Distance (metres, optional)"), (existing?.DistanceM ?? 0).ToString(CultureInfo.InvariantCulture));
         TimingPoint? saved = null;
         d.Validate = () =>

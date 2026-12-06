@@ -35,7 +35,7 @@ public class Revizyon05Tests
     {
         var dir = new TempDir();
         string path = dir.File("r05.tcc");
-        var rt = EventRuntime.CreateNew(path, "Revizyon 05 Koşusu", DataClass.Real, new AppLog(dir.File("log")), new RuntimeOptions());
+        var rt = TestEvents.CreateNew(path, "Revizyon 05 Koşusu", DataClass.Real, new AppLog(dir.File("log")), new RuntimeOptions());
         var race = rt.SaveRace(new Race(0, "10K", 1, 10000, 1, null, 0));
         rt.SaveRace(new Race(0, "5K", 2, 5000, 1, null, 0));
         var points = rt.Engine.Points;
@@ -194,6 +194,8 @@ public class Revizyon05Tests
 
         var raw = s.Rt.Db.RawCount;
         s.Rt.ApplyAthleteMatch(s.Rt.PlanAthleteMatch(Sheet("Bib;Ad;Soyad;Mesafe\n1;Deniz;Ak;10K\n")));
+        TestEvents.AddStartToCourses(s.Rt); // kullanıcı yeni mesafeye "Start Ekle" yaptı
+        s.Rt.Engine.Recalculate();
         var a = s.Rt.Engine.FindByChip(Chip(1))!;
         Assert.Equal(("1", "Deniz Ak"), (a.Bib, a.FullName));
         var res = s.Rt.Engine.GetResult(a.Id)!;
@@ -213,7 +215,7 @@ public class Revizyon05Tests
         {
             string path = dir.File("r05.tcc");
             var log = new AppLog(dir.File("log"));
-            await using (var rt = EventRuntime.CreateNew(path, "Kalıcılık", DataClass.Real, log, new RuntimeOptions()))
+            await using (var rt = TestEvents.CreateNew(path, "Kalıcılık", DataClass.Real, log, new RuntimeOptions()))
             {
                 rt.SaveRace(new Race(0, "10K", 1, 10000, 1, null, 0));
                 string tl = dir.File("tl.csv");

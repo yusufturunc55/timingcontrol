@@ -1,13 +1,13 @@
-﻿# TEST_REPORT.md — Test Kayıtları
+# TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-03 · Sürüm 0.7.0
+Son güncelleme: 2026-12-06 · Sürüm 0.10.7
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **303 / 303 geçti** (son: T-028) |
+| Otomatik testler | **779 / 779 geçti** (son: T-065; gerçek yarışların geçici kopyası dahil) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -189,6 +189,1060 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-065 — Revizyon 47: özel pencere başlığı, sürüm 0.10.7 (2026-12-06)
+
+- Debug derleme: 0 hata; 2 uyarı bu revizyonda değişmeyen dosyalarda. Tüm testler **761 / 761** — Protocol 58, Racing 173, Storage 63, Reader 15, App 452.
+- `Revizyon47PencereTests` (8, yeni): içerideki pencere değişmez; görev çubuğuna taşan pencere yukarı kaydırılır; ekrandan büyük pencere çalışma alanına küçülür; en küçük boyut korunur; çoklu monitörde en çok örtüşen alana sığdırılır; bağlı olmayan ekrandaki konum birincil alana alınır; ekranı kaplarken taşma payı; geçersiz girdi.
+- Tanılama `--r47` **100 [OK]**, 0 [HATA] — 16 pencere türü (ana pencere, Reader Yönetimi, Reader / genel dashboard, Canlı Geçişler, Spiker, Manuel Derece, Toplu Derece, YBT Asistan, YBT Kontrol, Ayarlar, Sporcu İçe Aktar, Mesafe Düzenle, iletişim kutusu, Saat Senkronizasyonu, ilerleme penceresi): özel başlık + simge + başlık metni, beklenen düğmeler (küçük pencerede yalnızca Kapat), Windows isabet testi (başlık HTCAPTION, düğme tıklanabilir, kenar yalnızca boyutlandırılabilirde HTLEFT), açılışta çalışma alanı içinde, Ekranı Kapla (görünen alan = çalışma alanı, görev çubuğu örtülmüyor) / Önceki Boyut, Küçült / geri, Kapat; iletişim kutusu Windows kapatma komutuyla (Alt+F4 yolu) kapandı; ana pencerede tam ekran başlığı gizliyor ve monitörü kaplıyor, çıkışta geri geliyor; sürüm numarası ana ekranda.
+- Etkilenebilecek diğer tanılamalar ([HATA] yok): `--r46` 25, `--r33` 30 (Spiker tam ekran), `--r26` 15, `--r34` 18, `--r35` 19, `--r36` 16, `--r37` 16, `--r38` 14, `--r39` 11, `--r24` 14, `--r27` 14, `--r32` 15, `--r44` 23, `--r43` 45, `--r41` 45, `--r42` 15, `--r12` 6, `--r14` 21, `--r10` 8, `--r15b` 19, `--r16` 14, `--r18` 14, `--r31` 19, `--r29` 10 [OK].
+- Sürüm derlemesi (`derle.ps1`, Release; gerçek yarışların Masaüstü'ndeki geçici kopyası): **779 / 779** — Protocol 58, Racing 173, Storage 63, Reader 15, App 470 → `dist\YBT-0.10.7.exe` (61,5 MB).
+- Doğrulanmadı: gerçek fareyle sürükleme / çift tık (isabet testiyle yapısal olarak doğrulandı), ikinci monitör (bu bilgisayarda 1 monitör; tanılama ikinci monitör varsa kendisi denetler), farklı DPI ölçeği, açık tema görünümü.
+
+## T-064 — Revizyon 46: filtreli ve basit bilgisayar / reader seçimi, sürüm 0.10.6 (2026-12-06)
+
+- Debug derleme: 0 hata; 2 uyarı bu revizyonda değişmeyen dosyalarda. Tüm testler **753 / 753** — Protocol 58, Racing 173, Storage 63, Reader 15, App 444.
+- Yeni metinlere göre güncellenen test: `Revizyon44CihazAtamaTests` ("bilgisayar ve reader seçilmedi", "reader seçilmedi").
+- `Revizyon46CihazSecimTests` (13, yeni):
+  - envanter süzgeci: seçilen bilgisayarın reader'ları başta, bağsız reader'lar her listede, başka bilgisayara bağlı reader listede yok; bağlar boşsa 20 reader; bilinmeyen bilgisayar kimliği dosya hatası (dosyaya yazılmaz);
+  - başka bilgisayara bağlı reader atanamaz; envanter sonradan değişirse ağaçta sorun görünür;
+  - tek bilgisayar + tek reader; bir bilgisayar + üç reader; iki mesafede ortak Finish (tek kayıt, çakışan reader reddedilir);
+  - uzak Finish (PC 11, ana makine kendiliğinden bağlanmaz, sorun yok); ana makinede Finish; Start ve Finish farklı bilgisayarlarda;
+  - bilgisayar değişince eski reader'lar noktadan kaldırılır; ham okumalı reader ve elle eklenmiş reader varken değişiklik reddedilir (ham okuma korunur).
+- Tanılamalar (gerçek pencereler, [HATA] yok): `--r46` **25 [OK]** (22 seçenekli Bilgisayar listesi, bilgisayar seçilmeden reader listesi kapalı, PC 04'te süzülmüş 19 reader, CP2 özeti, Start PC 02 / uzak Finish PC 11, Finish Ana Makine'ye taşındı, PC 05 / PC 06 değişiminde liste değişti, kullanılan reader seçilemez, İleri etkin, Online yok, Reader Yönetimi, yeniden açılış), `--r44` 23 (ilk koşuda 2 [HATA]: bağlantı kimliği özette görünmüyordu → özet IP ya da bağlantı kimliğini gösteriyor, yeniden koşuda temiz), `--r43` 45, `--r41` 45, `--r42` 15, `--r12` 6, `--r14` 21, `--r10` 8, `--r15b` 19, `--r16` 14, `--r18` 14, `--r31` 19, `--r29` 10 [OK].
+- Sürüm derlemesi (`derle.ps1`, Release): ilk denemede gerçek yarış kopyası testleri (14) "klasör bulunamadı" ile durdu — yarış klasörleri derleme sırasında `C:\YBT`'den Masaüstü'ne taşınmıştı (kod hatası değil; silinmedi). Testler Masaüstü'ndeki aynı 7 yarışın geçici kopyasıyla (`YBT_R29_REAL` / `YBT_R35_REAL`) yeniden çalıştırıldı: **771 / 771** — Protocol 58, Racing 173, Storage 63, Reader 15, App 462 → `dist\YBT-0.10.6.exe` (61,5 MB).
+- Doğrulanmadı: açılır listelerin fareyle kullanımı (tanılama kodla seçti); envanterde gerçek reader → bilgisayar bağları ve gerçek IP'ler (dosyada boş).
+
+## T-063 — Revizyon 45: hazır bilgisayar ve reader seçim sistemi, sürüm 0.10.5 (2026-12-06)
+
+- Debug derleme: 0 hata; 2 uyarı bu revizyonda değişmeyen dosyalarda. Tüm testler **740 / 740** — Protocol 58, Racing 173, Storage 63, Reader 15, App 431.
+- `Revizyon45CihazEnvanteriTests` (13, yeni):
+  - envanter: ilk açılışta 20 + 20, adresler boş; dosyadaki adres ve ek cihazlar korunur, kapasite 25 / 30'a çıkar; bozuk ya da kimliği tekrarlı dosyaya yazılmaz;
+  - tek bilgisayar + tek reader (IP'siz kayıt, bağlanılmaz, bağlantı testinde "test edilmedi");
+  - envanterdeki IP / port ve bilgisayar adresi kayda geçer;
+  - tek bilgisayara üç reader; aynı seçim tekrar kaydedilince mükerrer yok; işaret kaldırılınca çıkar; Reader Yönetimi grupları;
+  - aynı reader başka bilgisayara / noktaya atanamaz, nerede kullanıldığı yazar; `SaveReader` de reddeder; kaldırınca başka yerde kullanılır;
+  - ortak Start ve Finish (Ana Makine, ikinci ana makine yok); farklı mesafelerde ortak cihaz, aynı bilgisayar başka noktada;
+  - yeni yarış boş atamayla başlar, envanter kullanılabilir; doğrudan ağ reader'ı atanamaz; ham okumalı reader işaret kaldırılınca silinmez; yeniden açılışta atamalar ve kurulum özeti notu;
+  - regresyon (tanılama bulgusu): ana Finish'teki saha bilgisayarı reader'ı "Ana Makine" gösterilmez.
+- Tanılamalar (gerçek pencereler, [HATA] yok): `--r45` **24 [OK]** (envanter ayrı klasörde, 21 bilgisayar kutucuğu, bilgisayar seçilmeden reader bölümü kapalı, PC 04 + Reader 03 / 07 / 12, ortak Start / Finish, kullanılan reader soluk ve konumu yazılı, ortak cihaz, Online yok, "Reader Seç", Reader Yönetimi, önceki yarış ayrı), `--r44` 23, `--r43` 45, `--r41` 45, `--r42` 15, `--r12` 6, `--r14` 21, `--r10` 8, `--r15b` 19, `--r16` 14, `--r18` 14, `--r31` 19, `--r29` 10 [OK].
+- Sürüm derlemesi (`derle.ps1`, Release): **770 / 770** — Protocol 58, Racing 173, Storage 63, Reader 15, App 461 (`C:\YBT` yarışlarının geçici kopyası dahil) → `dist\YBT-0.10.5.exe` (61,5 MB); ürün 0.10.5, dosya 0.10.5.0.
+- Doğrulanmadı: seçim penceresinin fareyle kullanımı (tanılama kutucukları kodla seçti); gerçek IP'li envanterle reader bağlantısı; envanter düzenleme ekranı yok (dosya / ileride merkezi sunucu).
+
+## T-062 — Revizyon 44: kurulumda bilgisayar ve reader atamaları, sürüm 0.10.4 (2026-12-06)
+
+- Debug derleme: 0 hata; 2 uyarı bu revizyonda değişmeyen dosyalarda (`MainWindow.Revision06.cs` CS8604, `Revizyon21KlasorTests.cs` xUnit2029). Tüm testler **727 / 727** — Protocol 58, Racing 173, Storage 63, Reader 15, App 418.
+- Yeni kurala göre güncellenen testler: `Revizyon43CMetreKurulumTests` (TP reader'ları artık bir saha bilgisayarında, her reader ayrı port — aynı bilgisayarda aynı IP:port reddediliyor).
+- `Revizyon44CihazAtamaTests` (16 durum, yeni):
+  - ağaç yalnızca aktif yarışın parkurlarından; önceki yarışın bilgisayar / reader'ı yeni yarışa gelmez; parkura eklenen TP ağaçta kendiliğinden;
+  - bir bilgisayara 3 ve 5 reader (adlar benzersiz, nokta / bilgisayar kutudan); Reader Yönetimi grupları aynı reader'ları içerir;
+  - aynı bilgisayarda aynı IP:port reddi, farklı saha bilgisayarında aynı yerel IP kabul;
+  - aynı adrese ikinci bağlantı açılmaz (yerel TCP dinleyicisiyle);
+  - ortak cihaz: 10K KM5'in 3 reader'ı 21K'da kullanıldı — reader / bilgisayar sayısı değişmedi, 21K 5200 m, 10K 5000 m; ortak noktayı tek parkurdan çıkarmak cihazları silmedi;
+  - üç farklı Finish (ana / B / C): bağımsız bilgisayarlar, ortak Finish adayı ve seçimi;
+  - eksik bilgisayar / reader ve bilgisayarsız reader kurulumu engeller; bağlantı kimliği (AnyDesk) saklanır; çevrimdışı kurulum tamamlanır, bağlantı yok;
+  - reader'ı olan bilgisayar noktadan kaldırılamaz, sonra kaldırılır, kayıt silinmez; ikinci noktaya bağ yeniden açılışta korunur;
+  - adres ayrıştırma (IP / boş / bağlantı kimliği; geçersiz IPv4 reddi); ikinci ana makine reddi.
+- Tanılamalar (gerçek pencereler, [HATA] yok): `--r44` **23 [OK]** (önceki yarışın cihazı yok; 2 mesafe kutusu; 6 noktada "Bilgisayar Ekle / Seç"; eksikte İleri kapalı + sorun kutuda; aynı noktada 3 reader; aynı IP:port reddi; "Ortak Cihaz Kullan" ile yeni kayıt yok; farklı Start / Finish; "ortak" etiketi; Online yok; yalnızca Geri / İleri; Reader Yönetimi satırları ve "Atanan yarış"; yeniden açılışta atamalar), `--r43` 45, `--r41` 45 (yeni kutu düzenine uyarlandı), `--r42` 15, `--r12` 6, `--r14` 21, `--r10` 8, `--r15b` 19, `--r16` 14, `--r18` 14, `--r31` 19, `--r29` 10 [OK].
+- Ekran görüntüsüyle bulunan ve düzeltilen: koyu temada mesafe adı, nokta başlığı ve bilgisayar adı siyah kalıyordu; Reader Yönetimi "Atanan yarış" her satırda "Tüm mesafeler" yazıyordu.
+- Sürüm derlemesi (`derle.ps1`, Release): **754 / 754** — Protocol 58, Racing 173, Storage 63, Reader 15, App 445 (`C:\YBT` yarışlarının geçici kopyası dahil) → `dist\YBT-0.10.4.exe` (61,5 MB); dosya özellikleri: ürün 0.10.4, dosya 0.10.4.0.
+- Doğrulanmadı: "Bilgisayar Ekle / Seç", "Reader Ekle", düzenle / sil ve "Ortak Cihaz Kullan" pencerelerinin fareyle kullanımı (tanılama servisleri doğrudan çağırdı, pencereler açılmadı); gerçek reader ve saha bilgisayarıyla bağlantı testi.
+
+## T-061 — Revizyon 43-C: zorunlu kurulum kontrolü ve metre bazlı mesafe, sürüm 0.10.3 (2026-12-06)
+
+- Debug derleme: 0 hata; 2 uyarı bu revizyonda değişmeyen dosyalarda (`MainWindow.Revision06.cs` CS8604, `Revizyon21KlasorTests.cs` xUnit2029). Tüm testler **711 / 711** — Protocol 58, Racing 173, Storage 63, Reader 15, App 402.
+- Yeni kurallara göre güncellenen testler (7): `Revizyon14AppTests.Km_kurallari` (Finish = uzunluk mesajı), `Revizyon41KurulumTests` (StartList / Reader'lar / Ödül zorunlu, tarih eksikse Eksik, çevrimdışı yarış reader kaydı + "ödül yok" ile tamamlanır, kayıt yokken `CompleteSetup` reddedilir).
+- `Revizyon43CMetreKurulumTests` (38 durum, yeni):
+  - metre girişi: 350, 750, 1500, 5000, 10000, "21097,5", "21097.5", "21 097,5 m", 42195, "42195 m", "42,195" (= 42,195 m); reddedilen: negatif, "abc", "5km", "21.097,5", "10.000", "42.195", 4 ondalık, üst sınır;
+  - `CheckRaceLength` (0 zorunlu, 42,195 m → "METRE" uyarısı); `Text` ↔ `TryParse` tr-TR / en-US / de-DE kültürlerinde kayıpsız;
+  - parkurlar kaydedilip yeniden açıldı ve kurulum tamamlandı: Çocuk 350 m, Çocuk 750 m, 5K (TP 2500), 10K (TP 5000), yarı maraton 21097,5 (TP 5000 / 10000 / 15000 / 20000), maraton 42195 (TP 5000 / 10000 / 21097,5 / 30000 / 40000) — uzunluk ve TP metreleri aynen;
+  - mevcut tam sayı uzunluklar (42195, 10000) yeniden açılışta değişmedi;
+  - parkur kuralları: Start 0 m, Finish = uzunluk, TP ≤ uzunluk, sıra, TP metresi zorunlu, negatif;
+  - engelleme: StartList yok, chip eşleşmesi olmayan sporcu, uzunluk 0 ya da km ile karıştırılmış (42,195), parkur noktasında reader kaydı yok, ödül seçimi yok; eksiksiz çevrimdışı kurulum (bağlantısız) tamamlanır; önceki adım bozulunca yeniden kilit;
+  - oransal tahmin ondalıklı metreyle: 21097,5 m'lik parkurun 10548,75 m'si → tam yarı süre; maratonun 21097,5 m'si → tam yarı süre.
+- Testin bulduğu kök neden: `EventDatabase` uzunluk / nokta metresini `GetInt32` ile okuyordu → 21097,5 yeniden açılışta 21097 oluyordu ve uzunluk değişince Finish metresi eşleşmediği için güncellenmiyordu. `GetDouble` ile düzeltildi (şema değişmedi).
+- Tanılamalar (gerçek pencereler, [HATA] yok): `--r43` **45 [OK]** (Tag List / StartList yokken Mesafeler'e atlanamaz, İleri pasif + kırmızı neden, sol listede ilerideki adımlar pasif, yalnızca Geri / İleri, hatalı mesafeli StartList ile ilerlenemez, DURUM sütunu, "10.000 m" gösterimi, Düzenle'de "42,195" reddi ve 42195 kaydı, mesafe silinince StartList yeniden kilit, eksikte Özet'e geçilmez, çevrimdışı reader kaydı + "Ödül yok" ile Tamamla etkin), `--r41` **45 [OK]** ("Daha Sonra Yap" yok, StartList yüklenmeden İleri pasif, 21K "Ödül yok" kutusu kaydı, pencere kapanınca adım kaydı), `--r42` 15, `--r12` 6, `--r14` 21, `--r10` 8, `--r15b` 19, `--r16` 14, `--r18` 14, `--r31` 19 [OK].
+- Sürüm derlemesi (`derle.ps1`, Release): **738 / 738** — Protocol 58, Racing 173, Storage 63, Reader 15, App 429 (`C:\YBT` yarışlarının geçici kopyası dahil) → `dist\YBT-0.10.3.exe` (61,5 MB); dosya özellikleri: ürün 0.10.3, dosya 0.10.3.0.
+- Doğrulanmadı: fareyle elle deneme (İleri pasifken kırmızı nedenin okunabilirliği, sol listede pasif adımlar); Toplu Derece penceresinde ondalıklı metreli gerçek parkurla deneme (hesap motoru testli, pencere denenmedi); program beklenmedik kapanırken (süreç öldürme) son adımın kaydı ayrı süreçle denenmedi — adım her geçişte yazılıyor.
+
+## T-060 — Revizyon 43-B: StartList'ten otomatik mesafe, sürüm 0.10.2 (2026-12-06)
+
+- Debug derleme: 0 hata; tüm testler **673 / 673** — Protocol 58, Racing 173, Storage 63, Reader 15, App 364.
+- `Revizyon43BStartListMesafeTests` (27 durum, yeni):
+  - addan kesin uzunluk: "10K", "5 km", "15,5K", "21.1 KM", " 42,195 k " → metre; "Maraton", "Half Marathon", "10M", "10K Elite", "Trail 7,5", "0K", boş → çıkarılmaz;
+  - değer sınıflandırma: boş / #N/A / #REF! / "-" / "?" / geçerli ad;
+  - StartList yokken Mesafeler adımı NotConfigured (zorunlu, kurulumu engeller);
+  - yalnızca geçerli mesafeler oluşur (yalnızca Finish, Finish km = uzunluk); hatalı ve boş satırlar göğüs no ile kaydedilir; uzunluğu doğrulanmamış mesafe → Missing, doğrulanınca kalkar;
+  - geçerli mesafesi olmayan liste mesafe oluşturmaz;
+  - yeniden yükleme: sayılar güncellenir, sorun bildirimi kalkar; parkur, doğrulanmış uzunluk, resmi start, reader ve ham okuma korunur; listede olmayan mesafe silinmez; önceki yarışın mesafesi gelmez; eski CSV aktarımı da hatalı değerden mesafe oluşturmaz.
+- Tanılamalar (gerçek pencereler): `--r43` **34 [OK]** (Mesafe Ekle yok, sütunlarda SİL yok, "— doğrulanmalı", #N/A / boş bildirimi, Düzenle penceresinde Uzunluk / Tur / En Kısa Geçerli Derece, StartList yeniden yükleme), `--r41` **42 [OK]**, `--r42` 15, `--r12` 6, `--r14` 21 [OK]; [HATA] yok.
+- Sürüm derlemesi (`derle.ps1`, Release): **700 / 700** — Protocol 58, Racing 173, Storage 63, Reader 15, App 391 (`C:\YBT` yarışlarının geçici kopyası dahil) → `dist\YBT-0.10.2.exe` (61,5 MB); dosya özellikleri: ürün 0.10.2, dosya 0.10.2.0.
+- Doğrulanmadı: gerçek StartList dosyasıyla ve fareyle elle deneme (kalem / çift tık, Düzenle'de uzunluk girme); ana ekrandan StartList yüklendikten sonra sihirbaza dönünce tablonun yenilenmesi yalnızca kod yoluyla (pencere etkinleşmesi tanılamada tetiklenmedi, `Go` ile yeniden kuruldu).
+## T-059 — Revizyon 43: bağımsız yeni yarış, sade Mesafeler adımı, sürüm 0.10.1 (2026-12-06)
+
+- Kök neden: yeni yarışta önceki yarışa bağlı sihirbaz penceresi yeniden kullanılıyordu (veri kopyalanmıyordu). Düzeltmeden sonra `--r43` ile doğrulandı: A yarışının sihirbazı açıkken B oluşturulunca eski pencere kapandı, B'nin yeni penceresi B'ye bağlı.
+- Debug derleme: tüm testler **646 / 646** — Protocol 58, Racing 173, Storage 63, Reader 15, App 337.
+- `Revizyon43BagimsizKurulumTests` (7, yeni):
+  - tamamen yapılandırılmış önceki yarıştan sonra yeni yarış: mesafe, grup, sporcu, reader, bilgisayar, ham okuma, Tag List yok; tek nokta Finish;
+  - StartList yalnızca 5K / 10K / 21K oluşturur, her biri yalnızca Finish ile, resmi start yok;
+  - iki bağımsız yarış yeniden açılınca kendi parkur / reader / bilgisayar / resmi start / yarım kurulum adımını korur, birbirine karışmaz;
+  - mesafe silme: uyarı sayıları (6 sporcu, 6 chip, 1 reader, 2 ham okuma); sporcu, chip eşleşmesi, ham okuma ve reader korunur; ilişkisiz mesafe uyarısız silinir;
+  - reader paylaşımı: yeni reader kaydı yok, 10K parkuru aynı, 21K km'leri korunur, boş nokta kalkar; reader'lı nokta ve Finish aday olmaz.
+- Tanılamalar (gerçek pencereler): `--r43` **24 [OK]**, `--r41` **42 [OK]** (yeni düğmelere güncellendi), `--r42` 15, `--r12` 6, `--r14` 21 [OK]; [HATA] yok.
+- Sürüm derlemesi (`derle.ps1`, Release): **667 / 667** — Protocol 58, Racing 173, Storage 63, Reader 15, App 358 (`C:\YBT` yarışlarının geçici kopyası dahil) → `dist\YBT-0.10.1.exe` (61,5 MB); dosya özellikleri: ürün 0.10.1, dosya 0.10.1.0.
+- Doğrulanmadı:
+  - kalem / çöp kutusu / satır çift tıklaması fareyle elle denenmedi (tıklama işleyicisi ve onay pencereleri tanılamada açılmadı; silme ve paylaşım servis düzeyinde sınandı);
+  - "Başka Mesafede de Kullan" penceresi açılıp elle seçim yapılmadı (düğmenin görünmesi ve servis sınandı);
+  - gerçek StartList ve gerçek reader ile denenmedi.
+
+## T-058 — Revizyon 42-B: erken finish okuması uyarısı, sürüm 0.10.0 (2026-12-06)
+
+- Debug derleme: tüm testler **639 / 639** — Protocol 58, Racing 173, Storage 63, Reader 15, App 330.
+- `Revizyon42DereceTests` +2 (toplam 25):
+  - 15 dk sınırla:
+    - resmi starttan 10 dk ÖNCE finish okuması → uyarı yok;
+    - 10. dakika okuması → 1 uyarı, Gun Time boş, "Uyarılar" kritik 1;
+    - 48. dakika → Gun Time 48:00, genel sıra 1, uyarı kalır, 3 ham okuma;
+    - Asistan denetiminde "En Kısa Geçerli Derece altında finish okuması" bulgusu (1 sporcu);
+    - 00:00:00 yapılınca uyarı kalkar ve 10. dakika finiş olur (önceki davranış).
+  - Ortak halı:
+    - start geçişi ve 2. dakikadaki tekrar (ara nokta kanıtı yok) → uyarı yok;
+    - 5K geçişinden sonra 12. dakika → 1 uyarı;
+    - 48. dakika geçerli finiş; 5 ham okuma.
+- Tanılama `--r42` (`--demo`): **15 [OK], 0 [HATA]**. 10K'da değer en hızlı finişerin süresi + 1 dk yapıldı: 3 sporcu işaretlendi, ana tablodaki Gun Time ⚠ satırı 3 (süre metni aynı), ham okuma sayısı azalmadı.
+- Sürüm derlemesi (`derle.ps1`, Release): **660 / 660** — Protocol 58, Racing 173, Storage 63, Reader 15, App 351 (`C:\YBT` yarışlarının geçici kopyası dahil) → `dist\YBT-0.10.0.exe` (61,5 MB); dosya özellikleri: ürün 0.10.0, dosya 0.10.0.0.
+- Regresyon tanılamaları: `--r15` 10, `--r24` 14, `--r26` 15, `--r29` 10 [OK]; [HATA] yok.
+- Doğrulanmadı:
+  - ⚠ ekran görüntüsünde görülmedi (Gun Time sütunu görüntünün dışında kaldı; denetim tablo satır metnini okudu);
+  - Sporcu Detayı'ndaki açıklama satırı yalnızca derlendi, pencerede açılıp görülmedi;
+  - gerçek reader verisiyle denenmedi.
+
+## T-057 — Revizyon 42: En Kısa Geçerli Derece girişi, sürüm 0.9.9 (2026-12-06)
+
+- Debug derleme: tüm testler **637 / 637** — Protocol 58, Racing 173, Storage 63, Reader 15, App 328. Yeni uyarı yok.
+- `Revizyon42DereceTests` (23, yeni):
+  - kutucuk → saniye (saat 0 / boş, uzun mesafe, 00:00:00, kenar değerler);
+  - hatalı kutucuk (dakika / saniye 60, saat 100, eksi, ondalık, harf) reddedilir ve kutucuk adı söylenir;
+  - kayıtlı saniye kutucuklara kayıpsız bölünür ve geri birleşir.
+  - Motor davranışı (değişmedi):
+    - 15 dk sınırla 10. dakikadaki finish okuması finiş sayılmaz ama ham kaydı saklanır; 48. dakikadaki okuma finiş olur, erken okuma değişmeden durur;
+    - 00:00:00 ile aynı okuma finiş sayılır;
+    - 10 dakikalık Start → 5K etabı ⚠ işaretlenir, Gun Time değişmez;
+    - iki mesafenin değeri bağımsız ve yeniden açılınca korunur.
+- Tanılama `--r42` (`--demo`): **13 [OK], 0 [HATA]**.
+  - Yeni Parkur Mesafesi penceresinde alan adı, Saat / Dakika / Saniye ve varsayılan 00:00:00.
+  - Dakika 60 kaydedilmedi; 5K 0:18:30 → 1110 sn; maraton 2:05:07 → 7507 sn; düzenleme penceresinde kayıpsız; 5K etkilenmedi.
+  - Mesafe Düzenle: kutucuklar dolu, saniye 75 kaydedilmedi, 01:50:00 → 6600.
+  - Sihirbaz: 7 mesafede kutucuklar, maraton 01:45:30 → 6330 sn, 5K değişmedi.
+- Tanılamada bulunup düzeltilen: dar alanlarda (Mesafe Düzenle yarım genişlik, sihirbaz) tema iç boşluğu rakamları gizliyordu. Kutucuk en az 40 px, yatay iç boşluk küçültüldü; Mesafe Düzenle'de alan tam genişlikte kendi satırına alındı (ekran görüntüsüyle denetlendi).
+- Sürüm derlemesi (`derle.ps1`, Release): **658 / 658** — Protocol 58, Racing 173, Storage 63, Reader 15, App 349 (`C:\YBT` yarışlarının geçici kopyası dahil) → `dist\YBT-0.9.9.exe` (61,5 MB); dosya özellikleri: ürün 0.9.9, dosya 0.9.9.0.
+- Regresyon tanılamaları: `--r14` 21, `--r15` 10, `--r15b` 19, `--r18` 14, `--r41` 41 [OK]; [HATA] yok.
+- Doğrulanmadı: pencereler fareyle / klavyeyle elle kullanılmadı (tanılama kutucuklara programdan yazar); gerçek reader verisiyle denenmedi.
+
+## T-056 — Revizyon 41: adım adım yarış kurulum sihirbazı, sürüm 0.9.8 (2026-12-06)
+
+- Debug derleme: tüm testler **614 / 614** — Protocol 58, Racing 173, Storage 63, Reader 15, App 305.
+- Yeni testler (20):
+  - `Revizyon41StorageTests` (2): şema 15 okuma / yazma; şema 14 → 15 yükseltmesinde mevcut veri korunur ve `setup_state` yazılmaz.
+  - `Revizyon41KurulumTests` (18):
+    - yeni yarış; yarım kurulumun sürdürülmesi; kurulum kaydı olmayan eski yarış;
+    - çevrimdışı tamamlama; planlanan start (resmi start değişmez);
+    - çok mesafe + çok Finish + ortak nokta; çok bilgisayar ve her birinde çok reader; reader'dan türeyen bilgisayar;
+    - noktayı parkurdan çıkarma uyarısı; ödül kuralları; zamanlama sorunları; bozuk kurulum kaydı;
+    - yerel TcpListener ile bağlantı testi; simülasyon yarışı; boş klasör algılama ve yerinde yarış;
+    - yarış bilgisi doğrulama; yeniden tamamlama.
+- Tanılama `--r41` (`--demo` OLMADAN, ayrı `--data-root`): **41 [OK], 0 [HATA]**.
+  - Gerçek pencerelerle: Yeni Yarış alanları, standart klasör, aynı adlı yarış engeli.
+  - 8 adım ve alt düğmeler; Tag List boş → Eksik → onay (60 chip); StartList "daha sonra" ve içe aktarma.
+  - 2 mesafe, ortak Start + ortak Köprü, ek Finish B, planlanan start (Gun Time boş).
+  - 3 bilgisayar, 6 reader: Online yok; bağlantı testi reader durumunu değiştirmedi.
+  - Zamanlama: mesafeye özel pencere. Ödül: 10K tanımlı, 21K Uyarı. Özet.
+  - Kaydet ve Daha Sonra → yarış kapat / aç → sihirbaz Ödül adımından kendiliğinden açıldı.
+  - Tamamla: resmi start yok, bağlantı yok. Yeniden açılışta sihirbaz açılmadı; menüden özet adımıyla açıldı.
+  - Reader'lı nokta çıkarma sorusu ("Hayır" → kayıt yok); kurulum kaydı olmayan yarış; "[Kurulmamış]" boş klasör → 1. adım.
+- Tanılama sırasında bulunan ve düzeltilen hatalar:
+  - tamamlanmış yarışta menüden açılan sihirbaz özet yerine son adımı gösteriyordu (`--r41` denetimi regresyon testi);
+  - özet ve mesafe tablolarında iki satırlık metin kırpılıyordu (sabit 24 px satır);
+  - zamanlama sayfasında "Başlangıç" kutusu dar, "Gelişmiş ayarlar" başlığı koyu temada okunmuyordu;
+  - ödül sayfasında "Tanımlı (Windows kullanıcı adı)" yazıyordu; ad yalnızca ipucunda.
+- Sürüm derlemesi (`derle.ps1`, Release): **632 / 632** — Protocol 58, Racing 173, Storage 63, Reader 15, App 323 (`C:\YBT` yarışlarının geçici kopyası dahil) → `dist\YBT-0.9.8.exe` (61,5 MB); dosya özellikleri: ürün 0.9.8, dosya 0.9.8.0.
+- Regresyon tanılamaları: `--r12` 6, `--r31` 19, `--r36` 16, `--r39` 11, `--r21` 14, `--r13` kalıcılık 18 [OK]; [HATA] yok.
+- Doğrulanmadı:
+  - gerçek reader ve uzak saha bilgisayarıyla bağlantı testi (yalnızca yerel kapalı port ve yerel TcpListener);
+  - sihirbaz fareyle elle kullanılmadı (tanılama düğmeleri programdan tıklar);
+  - yeni gerçek yarışta YBT Kontrol penceresiyle aynı anda açılma etkileşimi ayrıca denenmedi.
+
+## T-055 — Revizyon 39: YBT program simgesi, sürüm 0.9.7 (2026-12-06)
+
+- Debug derleme: tüm testler **594 / 594** — Protocol 58, Racing 173, Storage 61, Reader 15, App 287.
+- `Revizyon39SimgeTests` (3, yeni):
+  - özgün görselin SHA-256 özeti sabit, 256 × 256;
+  - ICO 10 boyut (16 – 256), her kare bildirilen boyutta ve 32 bit RGBA PNG;
+  - csproj `ApplicationIcon` + `Resource`, açılışta `AppIcon.ApplyToAllWindows()`.
+- Bulunan ve düzeltilen hata: kullanıcının ICO'sundaki 256 px kare 24 bit RGB PNG. WPF / WIC simge okuyucusu bu kareyi atladı (ilk `--r39`: "ICO boyutları: 16 … 128" [HATA]). Kare 32 bit RGBA olarak yeniden yazıldı; betik ve `--r39` her pikselin özgünle aynı olduğunu doğruladı. Regresyon testi: kare biçimi denetimi.
+- Tanılama `--r39` (`--demo`): **11 [OK], 0 [HATA]**
+  - ICO 16 – 256 ve kare biçimli kareler; 256 px kare özgün görselle piksel piksel aynı;
+  - EXE kaynağında 1 simge grubu, 16 – 256 px;
+  - ana pencere, Hakkında, Spiker Ekranı ve Mesafe Düzenle simgesi = program simgesi;
+  - Hakkında'da 64 px simge ve önceki metin.
+- `--r38` yeniden: 14 [OK] (sürüm v0.9.7, revizyon 39).
+- Sürüm derlemesi (`derle.ps1`, Release): **612 / 612** — Protocol 58, Racing 173, Storage 61, Reader 15, App 305 (`C:\YBT` yarışlarının geçici kopyası dahil) → `dist\YBT-0.9.7.exe` (61,4 MB); dosya özellikleri: ürün 0.9.7, dosya 0.9.7.0; Windows'un EXE'den çıkardığı simge programın simgesi.
+- Doğrulanmadı:
+  - masaüstü kısayolu, görev çubuğu ve Başlat menüsü gözle denetlenmedi (EXE kaynağı API ile okundu);
+  - pencere başlık çubuğundaki simge ekran görüntüsüyle değil, pencere özelliğiyle denetlendi;
+  - kurulum programı yok.
+
+## T-054 — Revizyon 38: Program sürüm numarası, sürüm 0.9.6 (2026-12-06)
+
+- Debug derleme: tüm testler **591 / 591** — Protocol 58, Racing 173, Storage 61, Reader 15, App 284.
+- `Revizyon38SurumTests` (6, yeni): "+commit" eki atılır, revizyon / derleme tarihi okunur; eksik / bozuk bilgi uydurulmaz ("?" / boş); gerçek derlemeden okuma; csproj ayarları (`Version`, `YbtRevision`, `IncludeSourceRevisionInInformationalVersion=false`, meta veri); `src` altında hiçbir .cs / .xaml dosyasında güncel sürüm metni yok; CHANGELOG en üst kaydı = csproj sürüm + revizyon ve numaralandırma düzeni (önceki sürümden bir sonraki).
+- `Revizyon38LogTests` (2, yeni): HATA satırında "Program: …", bilgi / uyarı satırları ve ekrandaki olay kaydı değişmez; sürüm atanmamışsa satır eskisi gibi.
+- Tanılama `--r38` (`--demo`): **14 [OK], 0 [HATA]** — etiket "v0.9.6" = Windows ürün sürümü 0.9.6, dosya sürümü 0.9.6.0; etiket görünür, küçük, gri; Hakkında sürüm / revizyon 38 / derleme tarihi; günlükteki HATA ve açılış satırında sürüm; YBT Kontrol raporunda sürüm. Ekran görüntüsünde başlık düzeni değişmedi.
+- Sürüm derlemesi (`derle.ps1`, Release): **609 / 609** — Protocol 58, Racing 173, Storage 61, Reader 15, App 302 (`C:\YBT` yarışlarının geçici kopyası dahil) → `dist\YBT-0.9.6.exe` (60,9 MB); dosya özellikleri: ürün 0.9.6, dosya 0.9.6.0.
+- Doğrulanmadı: Release EXE'nin Windows Özellikler penceresi elle açılmadı (aynı bilgi `FileVersionInfo` ile okundu); beklenmeyen hata penceresi gerçek bir çökme ile denenmedi.
+
+## T-053 — Revizyon 36: Start Geçiş Penceresi (Start Window Time), sürüm 0.9.5 (2026-12-06)
+
+- Debug derleme: tüm testler **583 / 583** — Protocol 58, Racing 173, Storage 59, Reader 15, App 278.
+- `Revizyon36StartPenceresiTests` (9, yeni):
+  - dakika:saniye doğrulaması ve sınırlar (1 sn – 6 saat);
+  - yeni yarışa genel ayar, kapat / aç sonrası kalıcılık (YBT.db meta + `races.start_window_seconds`);
+  - değeri olmayan önceki sürüm yarışı 60:00 açılır;
+  - yoğun 5K (30:00) / 10K (25:00) / maraton (genel 10:00), yarış öncesi okuma start sayılmaz, pencere dışı okuma silinmez, Mat Time boş kalır;
+  - farklı resmi startlı gruplar (pencere her grubun kendi startından);
+  - ortak halı: pencere açıkken finish start sayılmaz, ara nokta kanıtıyla geç start kabul, pencere dışı sayacı;
+  - yarış sürerken uzatma / kısaltma / geri alma: ham okuma ve elle düzeltme sayısı değişmez, 40. dakikadaki elle start korunur, Mat Time doğru;
+  - kesinleşmiş sonuçta onaysız değişiklik reddedilir;
+  - manuel start doğrulaması mesafenin penceresini kullanır.
+- `Revizyon36GercekYarisTests` (C:\YBT'deki 7 yarışın GEÇİCİ kopyası, `YBT_R35_REAL`): pencere 6 saate uzatılınca start kaybı / değişimi 0, 1 dakikaya kısaltılınca yeni start 0, ham ve manuel kayıt sayıları aynı, eski değere dönünce startlar aynı. Tüm kopyalar 60:00 ile açıldı; ara nokta kanıtıyla kabul edilen geç ortak halı startı 0 (sonuçlar değişmedi).
+- `Revizyon34StorageTests`: şema numarası sabit 13 yerine `SchemaVersion` ile karşılaştırılır (şema 14).
+- Bulunan ve düzeltilen hata: ortak halıda pencere dışındaki elle finish start sayılıyordu (Revizyon 23 eski yarış testi yakaladı) → elle start istisnası yalnızca ayrı Start noktasında.
+- Tanılama `--r36` (`--demo`): Mesafe Düzenle (Genel ayar / Mesafeye özel, kutu etkinliği, bilgi satırı, kaydet → motor) ve Ayarlar (yeni yarış varsayılanı, bu yarışın değeri, yeniden hesap mesajı) — **16 [OK], 0 [HATA]**; ekran görüntüleri r36-01/02/03.
+- Gerileme tanılamaları (`--demo`): `--r15b` 19, `--r26` 15, `--r31` 19, `--r32` 15, `--r33` 30, `--r34` 18, `--r35` 19, `--r37` 16 [OK]; hiçbirinde [HATA] yok.
+  - Not: toplu çalıştırmada `--r31` ilk denemede rapor yazmadan ~2 sn içinde normal kapandı (günlükte hata yok). Tek başına yeniden çalıştırınca 19 [OK]. Neden bulunamadı, kayıt altında.
+- Sürüm derlemesi (`derle.ps1`, Release): **601 / 601** — Protocol 58, Racing 173, Storage 59, Reader 15, App 296 (`C:\YBT` yarışlarının geçici kopyası dahil) → `dist\YBT-0.9.5.exe` (60,9 MB).
+- Doğrulanmadı: gerçek reader / gerçek yarış günü denemesi; fareyle elle kullanım (tanılama pencereleri kodla sürer).
+
+## T-052 — Revizyon 37: Dışa Aktar ekranı mesafe ve kategori seçim hatası, sürüm 0.9.4 (2026-12-06)
+
+### Kök neden
+
+- `ExportDialog` Mesafe kutusunu yalnızca kapsam "Mesafe", Kategori kutusunu yalnızca kapsam "Kategori" iken etkinleştiriyordu. Varsayılan "Tüm yarış sonuçları"nda ikisi de kapalıydı; kapsam tek seçimliydi; kategori listesi yarış genelindendi.
+
+### Otomatik testler (`Revizyon37DisaAktarTests`, 5 test, yapay yarış)
+
+- Tüm sonuçlar / yalnızca mesafe / yalnızca kategori / mesafe + kategori: Excel'e yazılan göğüs numaraları seçimle birebir, sayı eşit.
+- Kategori listesi mesafeye göre değişir; cinsiyet değeri listede yok; boş kategori listelenmez.
+- Finish yapanlar ve filtrelenmiş liste, mesafe + kategori süzgeçleriyle.
+- Eski Mesafe / Kategori kapsamları (asistan) aynı sonuç.
+- PDF dikey ve yatay: yazılan sporcu sayısı = seçim; tablo göğüs numaraları = seçim (PDF metni kodlu olduğundan dosyadan değil tablodan doğrulandı).
+
+### Tanılama `--r37` (`--demo 300`, simülasyon): 16 [OK], 0 [HATA]
+
+- Varsayılan kapsamda Mesafe ve Kategori kutuları etkin.
+- Mesafe + kategori seçimiyle canlı kapsam satırı ve sayı; Excel'e yazılan sayı eşit.
+- Mesafe değişince kategori listesi yenilenir; seçim yeni listede yoksa "Tüm kategoriler".
+- "Sadece finish yapan" kapsamında kutular etkin; PDF sayfa yönü yalnızca PDF'te görünür; PDF yazılan sayı eşit.
+
+### Sürüm derlemesi
+
+- Debug: 573 / 573 (gerçek yarış kopyası ortam değişkenleri olmadan).
+- Sürüm derlemesi (`derle.ps1`, Release): **585 / 585** — Protocol 58, Racing 173, Storage 59, Reader 15, App 280 (`C:\YBT` yarışlarının geçici kopyası dahil; özgün klasörlere yazılmadı). `dist\YBT-0.9.4.exe` (60,9 MB). Derleme uyarısı: önceki sürümlerde de bulunan `MainWindow.Revision06.cs` CS8604 (tanılama kodu, değişmedi).
+
+### Doğrulanmamış
+
+- Dışa Aktar ekranı fareyle elle denenmedi (tanılama pencereyi kodla sürdü).
+- Gerçek yarış kopyasında mesafe / kategori dışa aktarma sayıları ayrıca karşılaştırılmadı (motor aynı; yapay yarışla test edildi).
+
+## T-051 — Revizyon 35: Toplu Derece Hesaplama otomatik analiz ve aksiyon hatası, sürüm 0.9.3 (2026-12-06)
+
+### Kök neden
+
+- Ödül kuralı tanımlı değilse (yeni ve eski yarışlarda başlangıçta hep tanımsız) `BatchEstimator.Preview` sporcuları incelemeden boş önizleme döndürüyordu.
+- Pencere yalnızca "Önizle" düğmesiyle analiz ediyordu ve engel metni sönük bir satırdaydı.
+- Marathon + 10K seçilince bu yüzden tüm sekmeler 0 görünüyordu. Veri ve hesaplama doğruydu; ekrana gelmeyen analizdi.
+
+### Otomatik testler
+
+- Debug (gerçek yarış değişkeni olmadan): **566 / 566 geçti** (Protocol 58, Racing 173, Storage 59, Reader 15, App 261).
+- Sürüm derlemesi (`derle.ps1`, Release): **580 / 580** — Protocol 58, Racing 173, Storage 59, Reader 15, App 275. App, `C:\YBT` eski yarışlarının (`YBT_R29_REAL`) ve YBT.db içeren 7 yarışın (`YBT_R35_REAL`) geçici kopyası üzerindeki testleri de içerir; özgün klasörlere yazılmadı. `dist\YBT-0.9.3.exe` (60,9 MB).
+
+**Yeni testler**
+- `Revizyon35TopluAnalizTests` (11, sentetik; Revizyon 34 kurgusu: 10K'da CP2 reader'ı çalışmadı):
+  - kural tanımsızken analiz dolu (21 sporcu: 1 mevcut, 19 eksik, hepsi hesaplanabilir, 1 değerlendirilemeyen); uygulama "ödül kuralları tanımlanmamış" ile reddedilir, hiçbir şey yazılmaz;
+  - neden boşken analiz var, uygulama "Hesaplama nedeni zorunludur." ile reddedilir;
+  - boş göğüs no aralığı = mesafedeki tüm kayıtlı sporcular; yalnızca başlangıç / yalnızca bitiş; eşleşmeyen aralık ve başka mesafenin numaraları → "Göğüs numarası aralığında…";
+  - eksik geçiş yok → "Seçilen kontrol noktasında eksik geçiş bulunamadı.";
+  - hesaplanabilir satırda önceki / sonraki nokta adı ve gerçek geçiş; CP1'i olmayan sporcuda önceki = start matı; tahmin her zaman ikisinin arasında; sayaçlar tekil;
+  - CP metresi 0 → tümü hesaplanamayan, neden "metre bilgileri eksik";
+  - hiç okuma yok → "Yarış verileri henüz işlenmemiş";
+  - yalnızca Finish okuması olan sporcular → "Önceki gerçek geçiş yok…";
+  - geçersiz seçim (Finish, başka mesafenin noktası, yarım arıza aralığı, olmayan mesafe / nokta) → analiz hatası, boş ekran nedeni;
+  - analizden sonra gelen gerçek okuma onayda tahminin önüne geçer; tahmin ham okuma olmaz; yeniden analizde "tahmini mevcut"; geri alma;
+  - ödül adayları hesaplanacaklardan ayrı sayılır, tahmin almaz.
+- `Revizyon35GercekYarisTests` (`YBT_R35_REAL`; yalnızca `YBT.db*` geçici klasöre kopyalanır, özgün klasöre yazılmaz):
+  - C:\YBT'deki 7 yarış kopyasının her mesafesinin her ara noktası analiz edildi (2 + 33 + 33 + 33 + 32 + 0 + 4 = 137 mesafe / nokta, nokta başına 4–200 ms).
+  - Analiz hatası yok, sayaçlar tekil, toplam = mesafenin kayıtlı sporcusu, tahminler önceki ile sonraki gerçek geçişin arasında, kural tanımsızsa uygulama engeli var, eksik yoksa boş ekran nedeni var.
+  - Hesaplanabilir eksiği olan her noktada sırasıyla denendi: kural tanımsız → engellendi; neden boş → engellendi; eşleşmeyen aralık → neden yazıldı; uygulandı → resmi Gun Time ve ham okuma değişmedi, ödül adaylarına yazılmadı → geri alındı. Toplam 13 + 12 + 12 + 12 = 49 mesafe / nokta.
+  - Ayrıca küçük bir mesafede kural tanımlanınca eksiği olan 5 sporcunun tümü ödül adayı oldu. Uygulama doğru olarak "Uygulanacak tahmin yok." dedi (2 kopyada).
+  - **istanbul marathon 2026, Marathon / 10K** (bildirilen seçim):
+    - 7.439 sporcu: geçişi mevcut 6.613, eksik 85 (hesaplanabilir 32, hesaplanamayan 53), henüz değerlendirilemeyen 741.
+    - Hesaplanamayan 53 sporcunun hepsinde start matı ve 5K okuması yok, yani önceki gerçek geçiş yok. Resmi start sporcunun ölçümü sayılmaz; bu kural değişmedi.
+    - Kopyada uygulama: 32 tahmin yazıldı, sonra geri alındı.
+- Gerileme: Revizyon 34 / 26 testleri değişmeden geçti (`Blocker` = analiz hatası ∪ uygulama engeli).
+- **Geliştirmede bulunan sorunlar:**
+  - İlk gerçek kopya testi küçük mesafede "kural tanımlanınca hepsi ödül adayı" durumunu hata saydı. Yazılım doğru davranıyordu; test bu durumu ayrıca denetleyecek şekilde düzeltildi.
+  - Sürüm derlemesinde `EventRuntimeTests.Reader_sayaci_olay_kaydi_ve_canli_gecisler_simulasyonda_tutarli` iki kez aralıklı başarısız oldu ("18 finiş satırı, 16 farklı sporcu"); tek başına ve bir tam turda geçiyordu.
+  - Kök neden deterministik bir testle doğrulandı: sırasız gelen erken Finish okuması aynı geçişle birleşip finiş zamanını öne çekince `LivePassTracker` aynı sporcu için ikinci geçerli finiş satırı üretiyordu (Canlı Geçişler'de mükerrer satır; sonuçlar etkilenmiyordu).
+  - Düzeltildi: yeni satır eskisinin yerine geçer.
+  - Regresyon testleri `LivePassTrackerTests` (+2): sırasız erken okuma, ardışık düzeltmeler, aynı güncellemede geç + erken okuma, açılışta yüklenen satırın yerine geçme.
+  - Simülasyon testi düzeltmeden sonra art arda 15 / 15 geçti.
+  - `derle.ps1` artık başarısız testin iletisini yazar ve trx kaydı tutar.
+
+### Tanılama (EXE içinde, simülasyon, `--demo 300 --seconds 25 --speed 400`)
+
+- `--r35`: **19 / 19 [OK]**.
+  - Marathon 40K reader'ları kesildi; kural tanımsız, neden boş, aralık boş.
+  - Mesafe / nokta seçilince düğmeye basılmadan analiz edildi: 111 sporcu, 9 eksik, 9 hesaplanabilir.
+  - Satır: önceki 35K → tahmini geçiş / Gun / Mat → sonraki Finish.
+  - Uyarı şeridi görünür, Onayla ve Uygula kapalı. 7 sayaç kutusu. Analiz hiçbir şey yazmadı.
+  - Kural tanımlanınca: 5 ödül adayı ayrı sekmede, 4 hesaplanacak, uygulama yalnızca nedeni bekledi; neden yazılınca açıldı.
+  - Eşleşmeyen göğüs no aralığı nedeni yazıldı; aralık boşaltılınca 111 sporcuya dönüldü.
+  - Nokta 5K seçilince analiz yenilendi ("eksik geçiş bulunamadı").
+  - Uygulama: 4 tahmin, ödül adaylarına yazılmadı, ham okuma değişmedi; yeniden analizde "tahmini mevcut 4"; geri alındı.
+  - Ekran görüntüleri: kural tanımsız / aralık boş / diğer nokta / uygulanmaya hazır.
+- Gerileme:
+  - `--r34` 18 / 18, `--r26` 15 / 15, `--r31` 19 / 19, `--r32` 15 / 15 [OK].
+  - `--r33` 30 [OK], 0 [HATA] ve 1 [--] (tek monitör).
+  - `--r33` satır sayısı Revizyon 34'te 34'tü. O tanılamanın bazı denetimleri simülasyon anındaki duruma bağlı koşullu satırlardır; spiker koduna bu revizyonda dokunulmadı.
+
+### Doğrulanmayanlar
+
+- Pencere fareyle elle kullanılmadı: uyarı şeridindeki "Ödül Kurallarını tanımla…" düğmesi, Ödül Kuralları penceresi kapanınca yenileme, alanlara klavyeyle yazma. Tanılama pencere yöntemlerini doğrudan çağırdı.
+- Teknik hata yolu ("Analiz sırasında teknik hata oluştu") yalnızca kod incelemesiyle; hata oluşturan bir test kurgusu yok.
+- Gerçek reader ile kullanılmadı. Gerçek yarış denetimi yalnızca geçici kopyada yapıldı; kullanıcının C:\YBT yarışlarına tahmin yazılmadı.
+
+## T-050 — Revizyon 34: Manuel Derece Girişi, Toplu Derece Hesaplama, ödül koruması, sürüm 0.9.2 (2026-12-04)
+
+### Otomatik testler
+
+- Debug (gerçek yarış değişkeni olmadan): **554 / 554 geçti** (Protocol 58, Racing 173, Storage 59, Reader 15, App 249).
+- Sürüm derlemesi (`derle.ps1`, Release): **560 / 560** — Protocol 58, Racing 173, Storage 59, Reader 15, App 255 (App içinde `C:\YBT` eski yarış klasörlerinin geçici kopyası üzerinde gerçek yarış testleri; özgün klasörlere yazılmadı). `dist\YBT-0.9.2.exe` (60,9 MB).
+
+**Yeni testler** (sentetik: 10K = Start · CP1 3 km · CP2 6 km · ana Finish; 5K = Start · CP1 2,5 km · CP2 4 km · ayrı "Finish B"; 10K'da CP2 reader'ı çalışmadı)
+- `Revizyon34ManuelDereceTests` (10):
+  - tek sporcuda iki eksik satır (saat + Gun derecesi) tek işlemde; sonuç, `CourseManual`, Gun Time ve ham okuma sayısı; kayıtlı manuel satır kilitli; yeniden açılışta korunur;
+  - Mat derecesi referansı; önceki / sonraki sıra, geçersiz saat, negatif derece, parkur dışı nokta hataları; olağan dışı etap uyarısı ayrı onaysız kaydedilmez; neden zorunlu;
+  - gerçek ölçüm kilidi; düzeltme onaylayan olmadan reddedilir, onayla sonuca girer; ham okuma ve ham geçiş değişmez; geri alınınca ham ölçüm geçerli, kayıt iptal görünür;
+  - toplu önizleme sayaçları (19 eksik), önizleme yazmaz, göğüs no / arıza aralığı, Start / Finish ve başka mesafenin noktası engellenir; uygulama tek işlem; Gun / Mat / sayaç / ham okuma değişmez; tekrar istek üzerine yazmaz; grup geri alma geçmişi korur; kural kaldırılınca engellenir;
+  - ödül koruması: genel ilk 3 + ilk 3'te parkuru eksik 2 sporcu → 2, 3, 4, 5 korunur, 15 hesaplanır; koşan sporcu, kadın, yaş kategorisi, erkek sırası; koruma yetkili onayı olmadan kapanmaz;
+  - farklı mesafe / ayrı Finish noktası: satırlar mesafenin kendi parkuru, ana Finish'e giriş reddedilir, manuel Finish B girişi sporcuyu bitirmiş yapar;
+  - geç gelen gerçek veri tahmini geçmişe alır; tahmini satıra manuel giriş; farklı zamanlı gerçek okuma çakışma bildirir (bir kez); manuel işlemin geri alınması gerçek okumayı silmez;
+  - kesinleşmiş sonuçta onaylayan zorunlu, toplu tahmin uygulanmaz;
+  - asistan örnek komutu ("…ödül alabilecek sporculara dokunma"): kural yokken uygulanmaz; kural tanımlıyken ödül adayları hariç 15 tahmin; yalnızca 10K'nın CP2'si; geri alma;
+  - dışa aktarma tablosunda " (M)" ve "~" işaretleri ve 2 açıklama satırı.
+- `Revizyon34StorageTests` (3): tek işlem yazımı ve bilgiler; `manual_times` / `manual_time_info` silinemez, bilgi değiştirilemez; geri alma iptal eder; ödül kuralları ekle / güncelle / kaldır, negatif reddedilir; şema 12 → 13 (eski manuel zaman korunur).
+- `Revizyon34ValidatorTests` (4): doğrulayıcı hata / uyarı kodları, metre yoksa uyarı yok, giriş metni ayrıştırma (saat, Gun / Mat derecesi, geçersiz değerler).
+- Güncellenen: `Revizyon26AssistantTests` kurgusu ve `--r26` tanılaması ödül kuralı 0 tanımlar (tanımsız kuralda toplu tahmin artık bilerek engelleniyor); `Revizyon26StorageTests` şema sürümünü sabit "12" yerine "≥ 12" denetler.
+- **Geliştirmede bulunan sorunlar:**
+  - Ödül riskindeki "üst sıralarda parkuru eksik sporcu" sayacı tüm sıralamaya yayılıyordu; reader arızasında herkes korunuyordu. Artık yalnızca ödül sınırı içindeki eksikler sayılıyor (test: 15 hesaplanabilir).
+  - Toplu Derece penceresinde ödül kuralı etiketi başka yoldan tanımlanan kuralı göstermiyordu ("TANIMLANMAMIŞ" kalıyordu); her önizlemede yenileniyor.
+
+### Tanılama (EXE içinde, simülasyon, `--demo 300 --seconds 25 --speed 400`)
+
+- `--r34`: **18 / 18 [OK]**.
+  - Marathon 40K reader'ları kesildi.
+  - Manuel Derece Girişi penceresi: 10 parkur satırı, gerçek satırlar kilitli; erken değer reddedildi ve satırda açıklandı; Gun derecesiyle kayıt; Geçiş Süreleri'nde mavi hücre ve ipucu.
+  - Toplu Derece Hesaplama: yalnızca ara noktalar listelendi; kural tanımsızken engellendi; önizleme (8 eksik: 3 hesaplanabilir, 5 ödül adayı); uygulama ödül adaylarına yazmadı; grup geri alma.
+  - Manuel işlemin geri alınması. Ham okumalar tüm adımlarda değişmedi.
+  - Ekran görüntüleri: yüklendi / kaydedildi / önizleme / uygulandı.
+- Gerileme: `--r26` 15 / 15, `--r31` 19 / 19, `--r32` 15 / 15, `--r33` 34 / 34 [OK].
+
+### Doğrulanmayanlar
+
+- Pencereler fareyle elle kullanılmadı: Manuel Zaman bağlam menüsünün açılması, "Düzelt…" penceresi, Ödül Kuralları penceresi, onay kutuları. Tanılama, pencere yöntemlerini doğrudan çağırdı.
+- Oluşturulan Excel / PDF dosyası gözle incelenmedi (işaretler tablo düzeyinde testli).
+- Gerçek reader ve gerçek yarışta kullanılmadı.
+- "Yetkili onayı" parola / rol doğrulaması değildir: onaylayanın adı, neden ve onay kutusu kaydedilir.
+
+## T-049 — Revizyon 33: Canlı Spiker Ekranı, sürüm 0.9.1 (2026-12-04)
+
+### Otomatik testler
+
+- Debug (gerçek yarış değişkeni olmadan): **537 / 537 geçti** (Protocol 58, Racing 169, Storage 56, Reader 15, App 239).
+- Sürüm derlemesi (`derle.ps1`, Release): **543 / 543** — Protocol 58, Racing 169, Storage 56, Reader 15, App 245 (App içinde `C:\YBT` eski program yarış klasörlerinin geçici kopyası üzerinde gerçek yarış testleri; özgün klasörlere yazılmadı). `dist\YBT-0.9.1.exe` (60,8 MB).
+
+**Yeni testler** (`Revizyon33SpikerTests`, 14; sentetik veri: 10K = Start, 5 KM, Finish 10K; 21K = Start, 5 KM, 15 KM, Finish 10K (ara nokta), Finish 21K)
+- Akış kurulmadan önce var olan 15 finiş canlı akışta yok, geçmiş incelemede 15 (en yeni önce).
+- Pencere açıkken içe aktarılan (akışa bildirilmeyen) 10 finiş canlı akışa düşmez; aynı anda gelen 1 canlı finiş düşer.
+- Aynı geçişin 8 tekrar okuması ve 5 dk sonra aynı halıdan yeniden geçiş: tek finiş kaydı, süre ilk geçişten.
+- Okumaların geliş sırası ≠ geçiş sırası; Mat Time sırası farklı: sıra gerçek geçiş zamanına göre.
+- Yoğun finiş: 400 sporcu × 5 okuma karışık sırayla, arada rastgele hesap. Sonuç:
+  - 400 tekil kayıt;
+  - geçiş zamanına göre sıralı;
+  - son 10 doğru;
+  - kuyruk boş;
+  - işleme < 2 sn.
+- İki Finish noktası (Revizyon 31):
+  - Finish 10K süzgecinde yalnızca 10K, Finish 21K süzgecinde yalnızca 21K finişleri görünür.
+  - "Finish 10K" kontrol noktası olarak seçilince yalnızca 21K geçişleri görünür.
+  - 15 KM halısında okunan 10K sporcusu gösterilmez (parkurunda yok).
+  - Kontrol noktası kutucuğu o noktanın süresini, Finish kutucuğu resmi sonucu gösterir.
+- Durdurma: 7 yeni geçiş sayılır, ekran sabit; devamda son 10 doğru.
+- Sonuç henüz hesaplanmadan gösterilmez. Resmi start yokken finiş gösterilmez; start sonradan verilince finiş gelir ve süre doğrudur.
+- Start matı yoksa Mat Time boş; sonradan DSQ olan finişte süre yerine durum.
+- Yalnızca okuma: akış işlemlerinden sonra motor yeniden hesap istemez, sonuçlar ve işlenen okuma sayısı aynı.
+- Göğüs no arama: geçmiş dahil; bitirmemiş sporcuda kayıt yok; bilinmeyen numara null.
+- **Regresyon (geliştirmede bulundu):** aynı geçişin okumaları karışık sırayla gelince kayıt ilk işlenen okumanın zamanında kalıyordu. Artık ilk görülme zamanına taşınıyor.
+- **Uçtan uca (gerçek TCP reader simülatörü + Çevrimdışı Dosya):**
+  - pencere açılmadan önceki finiş canlı değil;
+  - açıkken gelen canlı finiş (tekrar okumasıyla) tek kayıt;
+  - aynı anda USB dosyasından içe aktarılan finiş canlı akışta yok, sonuçta var (3 finişer), geçmişte 3.
+
+**Aralıklı test düzeltmesi:** `EventRuntimeTests.Reader_sayaci_olay_kaydi_ve_canli_gecisler_simulasyonda_tutarli`.
+- 0.7.7'den beri "yüke bağlı aralıklı" olarak kayıtlıydı; bu turda tek başına 5 denemede 2 kez başarısız oldu (beklenen 17 / 18, gerçek 16).
+- Kök neden testteydi. `ResultsChanged` arka plandaki hesap döngüsünden çağrılıyor. Döngü değişiklikleri motordan alıp dinleyiciye henüz iletmemişken test `RecalculateNow()` çağırıp hemen anlık görüntü alıyordu.
+- Ürün kodunda karşılığı yok: Canlı Geçişler kuyrukla çalışır ve bir sonraki turda tamamlanır.
+- Düzeltme: uçuştaki bildirim koşulla beklenir. Finiş gerçekten kaybolursa test yine başarısız olur.
+- Düzeltmeden sonra tek başına 8 / 8 geçti.
+
+### Tanılama `--r33` (EXE içinde, `--demo 300 --seconds 25 --speed 400`)
+
+34 [OK], 0 [HATA] (bu bilgisayarda iki monitör var):
+- **Pencere:** bağımsız (sahipsiz, görev çubuğunda, boyutlandırılabilir); ana pencere kullanılabilir; varsayılan süzgeç Tüm mesafeler + Tüm Finish.
+- **Açılış:** açılışta var olan 174 finiş canlı akışta gösterilmedi.
+- **Canlı finişler:**
+  - en çok 10 kutucuk;
+  - mükerrer yok;
+  - geçiş zamanına göre sıralı;
+  - hepsi pencere açıldıktan sonra bitiren ve motorda geçerli finiş;
+  - yalnızca en yeni turuncu;
+  - göğüs no / ad ve büyük süre motorla aynı.
+- **İkinci pencere:** en çok canlı geçişi olan kontrol noktası ("25K") süzgeci. Birinci pencere etkilenmedi; yalnızca 25K geçişleri (5); kutucuk o noktanın süresini gösteriyor.
+- **Güncelleme süresi:** iki pencerenin güncelleme turu canlı akış sırasında ortalama 1,02 ms, en çok 1,60 ms.
+- **Durdur / devam:** durdurulmuşken ekran sabit, 14 yeni geçiş sayıldı; devamda son 10.
+- **Diğer kontroller:**
+  - geçmiş inceleme (turuncu "yeni" yok);
+  - Son 10 (canlı);
+  - göğüs no arama;
+  - Gun Time büyük;
+  - yazı ×1,2;
+  - tam ekran ve geri dönüş.
+- **İkinci monitör (Windows API ile denetlendi):** spiker penceresi ana pencerenin bulunmadığı monitöre taşındı (spiker DISPLAY1, ana pencere DISPLAY2); ana pencere kendi monitöründe kaldı ve kullanılabilir; ikinci monitörde tam ekran monitörü tam kaplıyor (1920 × 1080); tam ekrandan çıkınca pencere o monitörde kaldı.
+- **Yalnızca görüntüleme:** spiker işlemleri ham kayıt sayısını ve sonuçları değiştirmedi.
+- **Çevrimdışı dosya:** 5 Finish okuması içe aktarıldı, 5 sporcu sonuçta bitirdi, canlı akışa düşmedi.
+- **Kapanış:** pencereler kapatıldı, abonelikler kaldırıldı.
+
+Ekran görüntüleri (geçici klasörde, depoya konmadı): canlı, durdurulmuş, tam ekran, ikinci monitörde tam ekran (1920 × 1080) ve kontrol noktası penceresi. Görsel denetim:
+- koyu zemin;
+- turuncu göğüs no;
+- beyaz ad;
+- yeşil büyük süre;
+- en yeni kutucuk turuncu çerçeveli;
+- ince kenarlıklar.
+
+### Regresyon tanılamaları (Debug EXE)
+
+- `--ops`: 14 [OK], 0 [HATA]
+- `--r31`: 19 [OK], 0 [HATA]
+- `--r32`: 15 [OK], 0 [HATA]
+- `--r17`: 6 [OK], 0 [HATA]
+
+### Doğrulanmadı
+
+- Gerçek IPICO reader ile sahada canlı spiker ekranı.
+- Fareyle elle kullanım (düğmeler ve pencere taşıma tanılamada kodla tetiklendi).
+- Uzun yarış boyunca (saatlerce) bellek kullanımı. Akış en çok 20.000 canlı kayıt tutar, eskileri atar; ham kayıtlar etkilenmez.
+- **Kullanıcı kararı bekliyor:** elle zaman girişi ve yarış sırasında ReaderData klasörüne gelen dosyalar canlı spiker akışına girmiyor.
+
+## T-048 — Revizyon 32: mesafeye özel geçiş süreleri, sürüm 0.9.0 (2026-12-04)
+
+### Otomatik testler
+
+- Debug (gerçek yarış değişkeni olmadan): **523 / 523** — Protocol 58, Racing 169, Storage 56, Reader 15, App 225.
+- Sürüm derlemesi (`derle.ps1`, Release): **529 / 529** — Protocol 58, Racing 169, Storage 56, Reader 15, App 231 (App içinde `C:\YBT` eski program yarış klasörlerinin geçici kopyası üzerinde gerçek yarış testleri; özgün klasörlere yazılmadı). `dist\YBT-0.9.0.exe` (60,8 MB).
+
+**Yeni testler** (`Revizyon32ParkurTests`, sentetik veri; 5K = 3 nokta, 10K = 4 nokta, 50K = 12 nokta)
+- Tek tabloda (Tüm Sporcular) her satır kendi parkur uzunluğunda (`CoursePasses`, `CourseSplits`, `CourseReached`); 5K sporcusunun başka mesafenin CP2'sindeki gerçek okuması hiçbir alana girmez, ham kaydı saklanır.
+- Tanımlı ama geçilmemiş nokta: değer boş, sıra kaymaz, "Eksik Kontrol Noktaları" 1, kritik uyarı 1. Tanımsız nokta: eksik değil, uyarı yok, YBT Asistan'da yok, tahmin önerilmez. Kontrol denetiminin "Eksik kontrol noktası" bulgusunda yalnızca gerçekten eksik olanlar.
+- Bir mesafeye TP eklemek (Mesafe Düzenle) ve Reader Yönetimi'nden yeni nokta eklemek / km değiştirmek diğer mesafeleri değiştirmez (parkuru kaydedilmemiş mesafe dahil — kök neden 2).
+- Excel (mesafe başına sayfa; tek mesafede tek sayfa), PDF (bölüm sütunları), CSV (mesafe başına başlık) ve seçili sporcu dışa aktarma yalnızca kendi noktaları.
+- Eski yarış: her mesafe kendi EventData tanımıyla; kaydı silinmiş (varsayılan) parkur Kontrol'de güvenli düzeltme olarak görünür ve yeniden işlemede özgün tanıma göre kaydedilir; kullanıcının düzenlediği parkur korunur; ham kayıt sayısı değişmez.
+- Gerçek kopya denetimlerine eklendi: `YBT_R27_REAL` (`CourseSplits` uzunluğu), `YBT_R29_REAL` (her sporcunun ara süre dizileri parkur uzunluğunda; kaydedilmemiş eski parkur kalmadı).
+
+**Uyarlanan testler** (yeni kurala göre; gizlenmedi)
+- `Revizyon03RuntimeTests.Excel_ciktisi_gercek_xlsx_ve_istenen_sutunlarla_olusur`: "5 km" noktası `SavePoint` ile eklenip mesafenin parkurunda olmadığı halde Excel'de sütun bekleniyordu (bildirilen hatanın ta kendisi). Nokta artık parkura Mesafe Düzenle yoluyla eklenir, sonra sütun beklenir.
+- `Revizyon31FinishTests.Parkuru_kaydedilmemis_mesafe_ek_Finish_noktasini_kendiliginden_almaz`: yeni Finish eklenince parkur önce sabitlenir (yeni kural); Revizyon 31'in "varsayılan parkur yalnızca ana Finish" kuralı parkur kaydı ek Finish'ten sonra silinerek ayrıca denetlenir.
+
+### Masaüstü tanılamaları (simülasyon, 300 sporcu)
+- `--r32`: **15 / 15 [OK]** — her mesafeden bir sporcunun Sporcu Detayı ARA SÜRELER alanı kendi parkuru (10K: Start, 5K, Finish; önceden organizasyonun 8 ara noktasının hepsi), değerler Geçiş Süreleri ile aynı; Excel 4 mesafe = 4 sayfa, her sayfa kendi TP'leri; PDF.
+- `--r31` 19 / 19, `--r27` 14 / 14, `--r26` 15 / 15, `--r24` 14 / 14, `--r03` 15 / 15, `--r15` 10 / 10 [OK]. `--r16` 14 / 14, `--r17` 6 / 6 [OK].
+- `--r15b`: ilk çalıştırmada 1 [HATA] ("Aynı Start dosyası ikinci kez"), aynı derlemeyle ikinci denemede geçti, üçüncüde yine hata → zamanlamaya bağlı. Neden: simülasyon reader'ları denetim sırasında okuma yazmaya devam ediyor, ham kayıt sayısı iki içe aktarma arasında değişiyordu (program davranışı değil; `--r31`'de de aynısı bulunmuştu). Tanılama düzeltildi: ölçümden önce simülasyon akışı durdurulur ve ölçülen değerler satıra yazılır; düzeltmeden sonra 2 / 2 çalıştırmada **19 / 19 [OK]** (ham kayıt 8.274 → 8.274, dosya satırı +4).
+
+### Doğrulanmayanlar
+- Sporcu Detayı ve dışa aktarma pencereleri fareyle elle denenmedi (tanılama aynı kodu programdan çağırdı); Excel dosyası Microsoft Excel'de açılmadı (yapı XML olarak denetlendi), PDF görsel olarak incelenmedi.
+- Gerçek eski yarışlarda düzeltilecek parkur yoktu: güvenli düzeltme yalnızca sentetik testte uygulandı.
+
+### Gerçek yarış kopyası (yalnızca geçici kopyada; ad / göğüs no yazılmadı)
+- `YBT_R27_REAL`: 2026 IK Asya Etabı — 10K Start, CP1, CP2, Finish (4.000 sporcu, uyumsuz 0); 5K Start, CP1, CP3, Finish (1.350 sporcu, uyumsuz 0; CP2 yok). 2026 Avrupa Etabı — 10K Start, 10K TP, Finish; 5K Start, 5K TP, Finish (uyumsuz 0).
+- Bulgu (hata değil): Asya 5K'nın özgün EventData tanımında CP1 vardır, ama 5K'da yalnızca 68 sporcu CP1'de okunmuş (CP3 816, Finish 775). Bu sporcuların çoğunda CP1 `--:--:--` görünmesi doğrudur: nokta parkurda tanımlı, geçiş yok.
+
+
+## T-047 — Revizyon 31: çoklu Finish noktası, sürüm 0.8.9 (2026-12-04)
+
+### Otomatik testler
+
+- Debug (gerçek yarış değişkeni olmadan): **518 / 518** — Protocol 58, Racing 169, Storage 56, Reader 15, App 220.
+- Sürüm derlemesi (`derle.ps1`, Release): **522 / 522** — `C:\YBT` altındaki 5 eski program yarış klasörü (Avrupa Etabı, Asya Etabı, maraton 2025, maraton 2026, test) geçici kopyada denetlendi. `dist\YBT-0.8.9.exe` (60,8 MB).
+
+**Yeni testler** (`Revizyon31FinishTests`, sentetik veri)
+- Tüm mesafeler ortak Finish: önceki davranış değişmez, tek Finish satırı, yanlış Finish uyarısı yok.
+- 15K / 21K farklı Finish: geçerli finish yalnızca kendi noktasından; yanlış Finish'teki okuma silinmez, sonuca girmez, `WrongFinishReads` ve YBT Kontrol uyarısı; sayaçlar mesafe bazlı; ayrı Finish reader'ı ana makine değil.
+- Üç fiziksel Finish: Reader Yönetimi'nde 3 Finish satırı (4 mesafe), aynı noktanın 2 reader'ı tek satır; silme ve tür kuralları.
+- Finish başka mesafede TP: Geçiş Süreleri ve sayaçta görünür, finish sayılmaz, resmi Splits değişmez; parkurun ortasında yeni / tekrar Finish reddedilir.
+- Çevrimdışı ReaderData: satırdaki Finish adıyla tanıma (dosya adı nokta söylemiyor), yanlış Finish fiziksel noktasında saklanır, aynı dosyanın kopyası mükerrer değil, tanımsız ad atanmaz ve nokta oluşturmaz.
+- Parkuru kaydedilmemiş mesafe ek Finish noktasını almaz (--r31'de bulunan hata).
+- Yeniden açılışta Finish atamaları korunur.
+- Eski yarış: farklı adlı Finish istasyonları ayrı Finish noktası; tek Finish'li yarış değişmez; tanınmayan TagMap aktarımı durdurmaz (NRE düzeltmesi).
+- `Revizyon15BSabitFinishTests` yeni kurala uyarlandı: "ikinci Finish eklenemez" yerine "aynı adda Finish eklenemez" ve "parkurun ortasında yeni Finish oluşturulamaz".
+
+### Masaüstü tanılamaları (simülasyon, 300 sporcu)
+- `--r31`: **20 / 20 [OK]** (Finish seçimi, Finish'i TP ekleme, kayıt, Reader Yönetimi satırları, silme kuralları). İlk çalıştırmada 2 [HATA]: varsayılan parkur hatası (düzeltildi) ve simülasyon akışı sürerken sayaç karşılaştırması (tanılama düzeltildi: önce bağlantılar kesilir).
+- `--r15b` 19 / 19, `--r18` 14 / 14, `--r14` 21 / 21 [OK].
+
+### Doğrulanmayanlar
+- Gerçek donanımla iki ayrı Finish bilgisayarı / reader denenmedi.
+- Mesafe Düzenle'deki Finish seçimi ve "+ TP Ekle" menüsü fareyle elle denenmedi (tanılama aynı yöntemleri programdan çağırdı).
+- C:\YBT'deki gerçek yarışların hepsi tek Finish'li; gerçek çoklu Finish verisi yok.
+
+## T-046 — Revizyon 29: kalıcı veri işleme motoru, sürüm 0.8.8 (2026-12-04)
+
+### Otomatik testler
+
+- Debug (gerçek yarış değişkeni olmadan): **508 / 508** — Protocol 58, Racing 169, Storage 56, Reader 15, App 210.
+- Sürüm derlemesi (`derle.ps1`, Release): **511 / 511** — `C:\YBT` altındaki 4 eski program yarış klasörü (Avrupa Etabı, Asya Etabı, maraton, test) geçici kopyada denetlendi. `dist\YBT-0.8.8.exe` (60,8 MB).
+
+**Yeni testler**
+- `Protocol.Tests/Revizyon29ProtocolTests` (7): `;` `:` `,` sekme ayırıcılar; yalnızca ham satır; boşluk ayırıcı değil; mesafe listesi (`:` `|`, virgül ondalık); elle kayıt + nokta adı geçiş olarak çözülmez.
+- `Storage.Tests/Revizyon29StorageTests` (1): aynı saniyede ikinci / üçüncü yedek `_2` / `_3` ekiyle; var olan yedek değişmez; seyreltme en yenisini tutar.
+- `App.Tests/Revizyon29IslemeMotoruTests` (21, sentetik veri):
+  - Başlıksız TagMap yalnızca eski yarış okuyucusunda tanınır; etkileşimli Tag List ekranı tahmin etmez (Revizyon 08 testi de geçiyor).
+  - Çelişkili TagMap kısmi bağlanır (çakışan numaraya chip yok); mesafe listesi ve `:` ayırıcı okunur; 3 / 3 Gun ve Mat Time; atanamayan 0; "Tag List kısmi" bulgusu; KRİTİK yok.
+  - Önceki sürüm veritabanı (Tag List bağlanmamış, "mesafe yok" atanamayanı, sürüm 0): açılışta yedek → 4 chip, 4 Gun Time, atanamayan 0, ham kayıt azalmadı; ikinci açılışta yeniden işleme ve bildirim yok.
+  - Kesinleşmiş sonuç: açılışta hiçbir şey değişmez ("onay bekliyor"); onayla uygulanır, kesinleştirme işareti kalır.
+  - Adsız yerel reader dosyaları içerikle ortak halı doğrulanır (start / finish ayrılır); ara nokta kopyası olan adsız kaynak doğrulanmaz, okuma atanamayan kalır.
+  - Elle kayıt biçimi + nokta adı geçiş üretmez, "anlamı doğrulanmadı" nedeniyle saklanır.
+  - QuickExport karşılaştırması: Gun farkı, durum farkı, sıra, ara geçiş farkı raporlanır; YBT değeri eşitlenmez.
+  - 9 yeni asistan komutu + 3 eski komut doğru sınıflanır; "neden gelmedi" yanıtı gerçek nedeni söyler; önizleme veri değiştirmez, onay uygular, ham kayıt değişmez.
+  - Denetim yalnızca okur; 18 aşama, 12 sayaç; sorunsuz yarışta `NeedsAttention` yok.
+- `App.Tests/Revizyon29GercekYarisTests` (gerçek klasör başına): kopyada açılış (kurtarma) + özgün dosyalardan sıfırdan aktarım; ham kayıt azalmaz, yedek var, KRİTİK bulgu yok, satır dengesi tutar.
+- Uyarlanan eski testler: `Revizyon20Tests` (QuickExport kaydı Pl / ara geçiş alanları taşıdığı için alan alan karşılaştırma). `Revizyon23EskiYarisTests` yeni yarışa sürüm yazılınca değişmeden geçti.
+
+### Gerçek yarış kopyaları (yalnızca geçici kopya; özgünlere yazılmadı)
+
+| | Maraton — eski DB kurtarma | Maraton — sıfırdan | Avrupa — kurtarma | Avrupa — sıfırdan |
+|---|---|---|---|---|
+| Açılış / aktarım | 5,2 sn | 9,3 sn | 7,1 sn | 6,2 sn |
+| Bağlanan chip | 0 → 20.215 | 20.215 | 0 → 7.500 | 7.500 |
+| Gun Time | 0 → 15.164 | 15.164 | 0 → 5.265 | 5.265 |
+| Mat Time | 15.091 | 15.091 | 5.227 | 5.227 |
+| Atanamayan | 5.108 | 5.148 | 55 | 77 |
+| Çözülemeyen hata | 0 | 0 | 0 | 0 |
+
+- Asya Etabı (kopya): açılış 0,5 sn, çözülemeyen hata 0; 5.350 chip, Gun Time 3.541, Mat Time 3.519. Atanamayan 27.741 — bunun 27.703'ü `ttyS0` / `ttyS1` seri port kayıtları (satırda nokta yok; içerik ortak halıyı doğrulamadı: 0 / 484 sporcu; Revizyon 23 kararı gereği dosya adından nokta atanmaz), 26 ManualTags, 12 parkurda olmayan CP. Sıfırdan aktarım satır dengesi tutarlı (142.571 = 27.573 + 87.257 + 27.741). Bu okumaların anlamı doğrulanmadı; sonuca alınmadı.
+- Maraton: 2 çelişkili göğüs numarasına chip bağlanmadı (raporlanıyor). Atanamayanların çoğu NotManualTags (elle kayıt biçimi + "35KM") ve ManualTags — anlamı doğrulanmadığı için sonuca alınmadı.
+- Eski programla karşılaştırma (maraton): finişer eski 13.391 / YBT 15.164; Gun Time 13.285 aynı / 99 farklı; Mat Time 106 aynı / 13.244 farklı (yaklaşık 2 sn sistematik — FS / LS seçimi doğrulanmadı, yalnızca raporlanır); sıra 27 / 14.919 aynı (neden belirlenmedi); ara geçiş 53.449 / 68.051 aynı. Avrupa QuickExport'unda süre yok.
+
+### Masaüstü tanılaması `--r29` (simülasyon, 300 sporcu): 10 / 10 [OK]
+- Açılışta simülasyon yarışında pencere açılmadı; Veri menüsünde YBT Kontrol; 12 sayaç (Gun Time motorla aynı 174 / 174), 18 aşama, Detaylar; rapor metni; denetim sonrası ham / atanamayan / sonuç değişmedi.
+
+### Doğrulanmadı
+- Gerçek yarış açılınca YBT Kontrol penceresinin kendiliğinden açılması ekranda denenmedi (karar mantığı `NeedsAttention` testli).
+- Pencere fareyle kullanılmadı; "Güvenli Düzeltmeleri Uygula" yalnızca motor ve asistan testleriyle sınandı.
+
+## T-045 — Revizyon 26: YBT Asistan ve eksik geçiş tahmini, sürüm 0.8.7 (2026-12-04)
+
+### Otomatik testler: 477 / 477 geçti
+
+Debug derleme, tüm projeler birlikte: Protocol 51, Racing 169, Storage 55, Reader 15, App 187. Yeni: 22 test.
+
+**`Racing.Tests/Revizyon26InterpolationTests` (10).**
+- Kullanıcının örneği: CP1 5000 m 00:25:00, CP3 15000 m 01:20:00 → CP2 10000 m **00:52:30**.
+- Eşit olmayan mesafeler (3 km → 4 km → 10 km) metre oranıyla; aynı girdi aynı sonuç.
+- Önceki TP de eksikse en yakın gerçek geçiş (Start) kullanılır.
+- Hesaplanamadı:
+  - sonraki / önceki gerçek geçiş yok;
+  - metre eksik;
+  - Start / Finish;
+  - metre ya da zaman sırası hatalı;
+  - güvenilmez saatli nokta;
+  - kesinti aralığı dışı;
+  - gerçek geçiş zaten var.
+- Motor: `CourseTimes` yalnızca gerçek geçişleri parkur sırasıyla taşıyor; eksik TP null.
+
+**`Storage.Tests/Revizyon26StorageTests` (2).**
+- Şema 11 → 12 yükseltmesi; mevcut veri korunuyor.
+- Tahmin tek işlemde eklenir; aynı sporcu + nokta için ikinci etkin tahmin atlanır; gerçek veriyle değiştirme ve geri alma durum alanıyla.
+- İkinci geri alma reddedilir.
+- Ham SQL ile silme ve değer değiştirme tetikleyicilerle engelleniyor.
+- Geçmiş yeniden açılışta duruyor.
+
+**`App.Tests/Revizyon26AssistantTests` (10).** Ayrı test yarışı: 10K (Start · CP1 3 km · CP2 6 km · Finish) ve 5K (Start · CP1 2,5 km · CP2 4 km · Finish); aynı adlı ayrı noktalar; 10K'da CP2 reader'ı çalışmadı.
+- 11 örnek komutun hepsi doğru isteğe çözümleniyor; "bugün hava nasıl olacak" → "anlayamadım", işlem yok.
+- CP2 tahmini:
+  - 19 sporcu, önizleme hiçbir şey yazmıyor;
+  - onaydan sonra 19 kayıt; 2 numara 30:02 (15:02 + 35:00 × 3/7);
+  - ham okuma, Gun / Mat, geçiş dizileri ve okuma sayısı değişmedi;
+  - tekrar komut mükerrer üretmedi;
+  - sporcu sorgusunda "~09:30:02 (TAHMİNİ".
+- Aynı adlı TP: "5K yarışındaki CP1" yalnızca 5K'nın CP1'ine, kendi metresiyle; 10K'nın CP1'i etkilenmedi. Finish tahmini reddedildi.
+- Gerçek veri önceliği ve geri alma:
+  - Tahminden sonra gelen 2 gerçek CP2 okuması → 2 tahmin "gerçek veriyle değiştirildi", bildirim, ekranda gerçek değer.
+  - Geri al → kalan 17 "geri alındı"; gerçek veri korunuyor; ikinci geri alma "işlem yok".
+- İptal hiçbir şey yazmıyor; kesinleştirilmiş sonuçta tahmin uygulanmıyor.
+- Kapat → başka klasöre kopyala → yeniden aç: 19 tahmin, işlem, sohbet geçmişi korunuyor; yeniden açılışta geri alınabiliyor.
+- Onay sırasında başka iş parçacığından canlı okumalar yazıldı: hepsi kaydedildi, 399 tahmin eklendi.
+- **Performans (4.000 sporcu):**
+  - Test bütünü yaklaşık 0,6 sn: önizleme, uygulama, denetim, gerçek veri kontrolü dahil.
+  - Ayrı sınırlar: her biri < 20 sn, gerçek veri kontrolü < 10 sn.
+  - Denetim CP2'yi "Eksik geçiş yoğunluğu" olarak buldu.
+- Sorgular ve denetim yalnızca okuyor:
+  - Start'sız finişer (77) bulundu;
+  - CP2 eksik 20;
+  - mükerrer ham satır sayıldı;
+  - "elektrik kesintisi oldu" ifadesi yok;
+  - ham okuma ve Gun Time değişmedi;
+  - işlem kaydı oluşmadı.
+- Excel: önizleme dosya yazmıyor; onayla Export klasörüne bir `.xlsx`.
+
+### EXE içi tanılama
+
+`--r26` (demo 300): 15 [OK], 0 [HATA].
+- Demo süresinin sonunda en uzak TP'nin (40K) 2 sanal reader'ı kesildi → 6 sporcu 40K'da okunmadan Finish yaptı.
+- Sağ altta turuncu düğme. Panel bağımsız pencere (sahipsiz, görev çubuğunda, boyutlandırılabilir); ana pencere etkin.
+- Tanımsız komut işlem yapmadı. Eksik geçiş sorgusu 6 sporcu. Denetim raporu `r26-denetim.txt`.
+- Önizleme: 6 tahmin, 0 hesaplanamayan, hiçbir şey yazılmadı. Onay → 6 kayıt.
+- Geçiş Süreleri hücresi `~02:52:56`:
+  - turuncu, ipucunda TAHMİNİ GEÇİŞ ve onaylayan;
+  - değer mesafenin Cumulative hesabıyla;
+  - diğer hücreler gerçek, sıra kaymadı.
+- Gun / Mat, okuma sayısı, 8.676 ham okuma değişmedi; motorda yer boş kaldı.
+- Geri al → "~" kalktı, 6 kayıt "geri alındı". Sohbet geçmişi 11 mesaj.
+
+Görüntüler `r26-onizleme.png`, `r26-asistan.png`, `r26-sonuclar.png` alındı. Sonuçlar görüntüsünde Geçiş Süreleri sütunu açık, ancak maraton satırında 40K değeri sütun genişliğinin dışında kaldı. "~" değeri görüntüde değil, hücre içeriği denetimiyle doğrulandı.
+
+Önceki tanılamalar: `--r27` 14/14, `--r24` 14/14, `--r17` 6/6, `--r03` 15/15, `--ops` 14/14 — 0 [HATA].
+
+### Sürüm derlemesi
+`derle.ps1`: Release testleri 477 / 477 geçti → `dist\YBT-0.8.7.exe` (60,7 MB).
+
+### Doğrulanmayanlar
+- Fareyle elle kullanım: paneli açma / küçültme / boyutlandırma, Enter ile gönderme, Onayla / İptal / Geri Al düğmeleri. Tanılama aynı yolları kod içinden çalıştırdı.
+- Gerçek yarış verisinde asistan ve tahmin denenmedi (gerçek kesinti verisi yok).
+- Tahminlerin dışa aktarmada işaretli sütunu: yapılmadı (kullanıcı kararı bekleniyor).
+- Serbest yazımın kapsamı: yalnızca tanımlı anahtar sözcük kurallarıyla; farklı ifadeler "anlayamadım" yanıtı alabilir.
+
+## T-044 — Revizyon 27: mesafe bazlı Geçiş Süreleri ve Sıra sütunu, sürüm 0.8.6 (2026-12-04)
+
+### Otomatik testler: 455 / 455 geçti
+
+Debug derleme, tüm projeler birlikte: Protocol 51, Racing 159, Storage 53, Reader 15, App 177.
+
+**`Racing.Tests/Revizyon27Tests` (6).** Senaryo: 5K, 10K ve Marathon aynı yarışta; 10K'nın kendi "5K" noktası, Marathon'un 5K … 40K + HM noktaları.
+- 5K sporcusu yalnızca Start, Finish. Başka mesafelerin 5K noktalarındaki okumalar diziyi uzatmadı.
+- 10K sporcusu yalnızca Start, 5K, Finish. Marathon'un 10K / 15K okumaları eklenmedi; Gun Time aynı.
+- Marathon: 11 nokta. Eksik 15K ve HM kendi yerinde boş, sonrakiler kaymadı. Koşan sporcunun dizisi parkur uzunluğunda. Start'ı olmayan 10K sporcusunda ilk yer boş.
+- Parkuru kaydedilmemiş mesafe km kuralıyla kendi noktalarını kullanıyor; 15K okuması 10K sporcusuna ara süre üretmedi; uzunluk değişince parkur yenilendi.
+- Km kuralı: bilinmeyen km / uzunlukta nokta dahil; mesafe sonundaki TP dahil değil.
+- Mat Time sıralamasında süzgeçli listede sıra numarası en iyi süreden başlıyor; Mat Time'ı olmayanlar altta.
+
+**`App.Tests/Revizyon27AppTests` (3).**
+- Simülasyon mesafelerinde kart / Mesafe Düzenle görünümü ile Geçiş Süreleri düzeni aynı: 10K Start, 5K, Finish; Marathon 10 nokta.
+- Başka mesafeye nokta eklenince sabitlenen parkur aynı kalıyor (HM 10K'ya eklenmedi).
+- Gerçek yarış KOPYASI (`YBT_R27_REAL`, geçici klasörde):
+  - 10K: Start, CP1, CP2, Finish — 4.000 sporcu.
+  - 5K: Start, CP1, CP3, Finish — 1.350 sporcu.
+  - Uyumsuz dizi 0. Değişken yoksa test denetimsiz geçer.
+
+### EXE içi tanılama
+
+`--r27` (demo 300): 14 [OK], 0 [HATA].
+- Seçim kutusu sütunu yok; en solda "Sıra" (46 px, sıralanamaz).
+- Mesafe başına Geçiş Süreleri: Marathon 10, Half Marathon 6, 15.5K 5, 10K 3 nokta.
+- Mat Time ve Gun Time sıralamasında Sıra 1 en iyi süre, numaralar 1…300 kesintisiz, süresizler altta.
+- 10K + FINISHED süzgecinde Sıra 1…67, kadınlar süzgecinde yeniden 1'den.
+- Gun / Mat Time motorla aynı.
+
+Ekran görüntüsü alındı. İlk denemede görüntü, süzgeç sıfırlandıktan hemen sonra alındığı için tablo boş çıktı; tanılama tablo çizilene kadar bekleyecek şekilde düzeltildi.
+
+Önceki tanılamalar: `--r24` 14/14, `--r17` 6/6, `--r03` 15/15, `--ops` 14/14 — 0 [HATA].
+
+### Doğrulanmayanlar
+- Fareyle elle kullanım: Sıra sütunu, Ctrl / Shift ile seçip sağ tık toplu işlemleri.
+- Simülasyonda ara noktası eksik sporcu oluşmadı. Eksik yerin korunması motor testleriyle (Racing.Tests) doğrulandı, EXE içinde değil.
+
+
+## T-043 — Revizyon 25: Reader Yönetimi mükerrer kayıtlar, sürüm 0.8.5 (2026-12-04)
+
+### Otomatik testler: 446 / 446 geçti
+
+Debug derleme, tüm projeler birlikte: Protocol 51, Racing 153, Storage 53, Reader 15, App 174.
+
+Yeni testler (5) — `App.Tests/Revizyon25ReaderTests`:
+- **Kaynak türü, ad, IP, port:** canlı reader / ReaderData dosyası / eski program dosyası ayrımı; "(dosya)" gösterilmez; dosya kaynağında IP ve port boş (0.0.0.0 ve 10000 gösterilmez).
+- **Eski adlandırmalı yarışın düzeltilmesi.** Senaryo: Finish'te R01 + R02 + "Finish (dosya)", TP'de "5K (dosya)", ham kaydı olmayan "Start (dosya)".
+  - Açılışta önce yedek alındı (Backup'ta 1 dosya).
+  - Adlar düzeldi; boş yapay kayıt kaldırıldı.
+  - Ham okuma sayısı, fiziksel reader IP / port ve Gun Time sonuçları aynı.
+  - Finish tek satır (R01, R02, dosya); dosya kaynağı fiziksel sayılmadı; her kayıt tam bir satırda; toplam 3 satır.
+  - Finish sayaçları: ham 4, mükerrersiz 3 (R01 ile dosyadaki aynı okuma bir kez), benzersiz chip 2.
+  - Son chip zamanı reader zamanı (yarış günü), içe aktarma zamanı değil.
+  - İkinci açılışta yeni yedek ve değişiklik yok.
+- **Ham kaydı olan kayıt silinmez:** `RemoveEmptyFileReaders` ham kayıtlı dosya kaynaklarına dokunmaz.
+- **Eski program klasörü (Revizyon 23 örneği):**
+  - Finish tek satır; START-FINISH R01 ve R02 kaynakları bu satırda.
+  - Hiçbir dosya kaynağı fiziksel reader sayılmadı; IP / port gösterilmedi; CP1 tek satır.
+  - Satırların ham satır toplamı veritabanındaki ham kayıt sayısına eşit.
+  - Finish'in son chip zamanı 10:26:08 (yarış günü).
+- **Simülasyon:** Finish tek satır; satır özetleri veritabanı sorgusuyla birebir aynı.
+
+`Revizyon23EskiYarisTests` (6) değişmeden geçti.
+
+### EXE içi tanılama
+
+`--ops` (demo 300): 15 [OK], 0 [HATA].
+- Reader Yönetimi: 17 satır (20 kayıt).
+- Finish tek satır.
+- Bağlı olmayan reader ve doğrulanmamış bilgisayar Online gösterilmedi.
+- Toplamlar veritabanıyla aynı.
+- Sayaçlar ham kayıtlarla aynı (8.717).
+- Finish Nokta Dashboard'u açıldı (4 kaynak, ham 1.843, mükerrersiz 1.789).
+
+İlk `--ops` denemesi 8 sn'de kapandı ve rapor yazmadı; günlükte hata yok. Aynı komut sonraki iki denemede sorunsuz tamamlandı, neden belirlenemedi.
+
+Diğer tanılamalar:
+- `--r20`: 9 [OK], 0 [HATA].
+- `--r21`: 14 [OK], 0 [HATA].
+- Ana pencere ekran görüntüsü: sağ panel reader listesi nokta satırlarıyla.
+
+### Doğrulanmayanlar
+- Kullanıcının gerçek yarışında (eski program dönüşümü, R01 / R02 Finish) Reader Yönetimi açılıp bakılmadı.
+- Gerçek reader bağlantısı yok.
+- Pencerelerde fareyle tıklama (dashboard düğmesi, çift tıklama) elle denenmedi.
+
+
+## T-042 — Revizyon 24: sonuçlar ekranı sıralama seçenekleri, sürüm 0.8.4 (2026-12-04)
+
+### Otomatik testler: 441 / 441 geçti
+
+Debug derleme, tüm projeler birlikte: Protocol 51, Racing 153, Storage 53, Reader 15, App 169.
+- Toplu çalıştırmada bilinen aralıklı `EventRuntimeTests.Reader_sayaci_olay_kaydi_ve_canli_gecisler_simulasyonda_tutarli` bir kez başarısız oldu.
+- Bu test tek başına (3 kez) ve App.Tests tek başına (169 / 169) geçti.
+
+Yeni testler (13):
+- `Racing.Tests/Revizyon24Tests` (11). Senaryo: sonuç motoru, parkur Start–CP1–CP2–Finish, Max Lap Time 1 saat, 7 sporcu + 5K'da 2 sporcu.
+  - **Göğüs No:** sayısal sıra (2, 3, 5, 7, 8, 10, 100); sayısal olmayan ve boş sonda.
+  - **Gun Time:** FINISHED süreye göre; elle DSQ (süreli, derecesiz) sonra; Gun Time'sızlar en altta.
+  - **Mat Time:** start halısı okuması olmayan finişer Gun Time'ı olsa da altta.
+  - **Uyarılar:**
+    - iki kritik (⚠ etap + ⚠ F.Lap) olan önce, bir kritik + bir uyarı olan sonra;
+    - koşan sporcunun gelmediği noktalar uyarı sayılmaz;
+    - parkurda Start yoksa start halısı eksikliği uyarı değildir.
+  - **Eksik Kontrol Noktaları:** eksik sayısı çok olan önce, eşitlikte göğüs no; hiç geçişi olmayan en altta; `CourseReached` doğru.
+  - **En Hızlı Etap:** F.Lap'a göre; ⚠ F.Lap geçersiz; çok turlu yarışta en kısa tur, Max Lap Time dışı tur sayılmaz.
+  - **Süzgeç:** önce mesafe süzgeci, sonra sıralama.
+  - **Sonuçlar değişmez:** aynı sonuç nesneleri; Gun / Mat / F.Lap aynı.
+  - İç adlar ve Türkçe etiketler.
+- `Storage.Tests/Revizyon24SettingsTests` (2):
+  - yarış başına seçim kaydedilir ve yeniden açılışta okunur (yol büyük / küçük harf duyarsız);
+  - kaldırılınca sütun sıralamasına döner;
+  - eski ayar dosyası alan olmadan açılır.
+
+### Uygulama içi tanılama `--r24` (Debug EXE, simülasyon, 300 sporcu): 14 / 14 [OK]
+
+- Açılır kutuda 6 Türkçe seçenek.
+- Her seçenekte 300 satırın görünen sırası beklenen sırayla aynı.
+- Gun Time: 173 süreli sporcu üstte, 127 süresiz altta.
+- Mesafe + FINISHED süzgeci önce uygulandı, sonra sıralandı.
+- Seçim `ayarlar.json`'a yazıldı; yarış yeniden açılınca "Uyarılar" geri geldi.
+- Sütun başlığı tıklanınca seçim ve kayıt kaldırıldı.
+- Sonuç değerleri değişmedi.
+
+Motor değiştiği için tekrar: r03 15 / 15, r15b 19 / 19, r17 6 / 6, r19 8 / 8 [OK].
+
+Ekran görüntüsü (`--screenshot`): ilk yerleşimde kutu üst satırda "Dışa Aktar" / "Sütunlar" düğmelerini dar pencerede ekran dışına itiyordu. Kutu durum düğmeleri satırına taşındı; ikinci görüntüde tüm düğmeler görünüyor.
+
+### Sınanmadı / doğrulanmadı
+
+- Açılır kutu fareyle elle denenmedi (tanılama kutuyu programdan seçti).
+- Gerçek yarış verisiyle sıralama denenmedi.
+- "Uyarılar" ve "En Hızlı Etap" tanımları eski programın aynı adlı seçenekleriyle karşılaştırılamadı (eski programın tam davranışı belgelenmiş değil).
+- Canlı akışta sıralama, önceki sütun sıralaması gibi yalnızca süzgeç / seçim değiştiğinde yenilenir; satır güncellendikçe sürekli yeniden sıralanmaz.
+
+## T-041 — Revizyon 22 / 23: eski yarışların listelenmesi, farklı ReaderData biçimleri, yeniden işleme, reader geçmişi, sürüm 0.8.3 (2026-12-04)
+
+### Otomatik testler: 428 / 428 geçti
+
+Debug derleme, tüm projeler birlikte: Protocol 51, Racing 142, Storage 51, Reader 15, App 169.
+
+Yeni testler (6):
+- `App.Tests/Revizyon23EskiYarisTests` (5), sentetik veri; gerçek yarışın yapısına benzer (ad / göğüs no / chip gerçek değil):
+  - **ManualTags biçimi:** chip, zaman ve yüzde saniye doğru çözülür; IPICO satırı ManualTags sayılmaz.
+  - **Farklı ReaderData biçimleri.** 17 satır = 12 eklenen + 2 ham kopya + 3 atanamayan (ManualTags, 10K sporcusunun CP3'ü, karşılıksız ttyS0); satır denetimi tutarlı.
+    - "Unused" mesafe değil; sporcusu mesafesiz ve kayıp yok.
+    - İki mesafe ortak halı olarak doğrulandı.
+    - Gun / Mat doğru: starttan önceki okuma sayılmadı, finish ara noktadan sonra; yalnızca start okuması olana derece yok.
+    - Kaynak dosya + IPICO reader başına tek reader: kapalı, bağlantısız, bağlanma isteği reddedildi, kayıtlı okuma sayısı görünüyor.
+    - YBT dosyaları "tanınmayan" değil; kök özgün dosyalar aktarımda ve klasör servisleri çalışırken değişmedi; açılış taraması mükerrer eklemedi.
+  - **Ortak halı içerikle doğrulanmazsa:** mesafe "ayrı lokasyon" kalır, okumalar atanamayan olarak saklanır.
+  - **0.8.2 ile dönüştürülmüş yarış açılınca:**
+    - yedek alındı; atanamayan 5 → 2 (4 START-FINISH okuması atandı);
+    - özgün EventData geri kondu; Unused kaldırıldı, sporcu silinmedi;
+    - elle girilen finish korundu ve sonucu kullanıyor;
+    - ikinci açılışta yeniden işleme ve yeni yedek yok.
+  - **FSLS:** nokta adı satırda olan dosyalar eskisi gibi işlenir; ayrı lokasyon değişmez.
+- `App.Tests/Revizyon23GercekKlasorTests` (1): `YBT_R23_REAL` bir klasörü göstermiyorsa denetimsiz geçer. Gerçek veri depoda değil.
+
+### Gerçek eski yarış klasörü (2026 IK ASYA ETABI) — yalnızca geçici KOPYA üzerinde
+
+Özgün klasör testten önce ve sonra 19 dosya, 34.741.891 bayt; değişmedi.
+
+**Sıfırdan aktarım** (özgün metin dosyaları + ReaderData), 3 sn:
+- 2 mesafe ("Unused" oluşturulmadı; grupta 0 sporcu), 5 nokta, 5.350 sporcu, 5.350 chip.
+- 142.571 satır = 27.573 eklenen + 87.257 mükerrer + 27.741 atanamayan + 0 okunmayan (tutarlı).
+- Mükerrerlerin 86.324'ü ttyS0 / ttyS1'de, RemoteStations CP okumalarının ham kopyası.
+- Bilinmeyen chip okuması 58. Tanınmayan dosya yok.
+- Ortak halı içerikle doğrulandı: 10K'da 2.753 / 2.879, 5K'da 765 / 800 sporcu.
+- Sonuçlar:
+
+  | Mesafe | Sporcu | Gun Time | Mat Time | Gun en kısa | ortanca | en uzun |
+  |---|---|---|---|---|---|---|
+  | 10K | 4.000 | 2.766 | 2.754 | 0:23:04 | 1:06:41 | 1:45:05 |
+  | 5K | 1.350 | 775 | 765 | 0:16:38 | 0:38:31 | 2:29:49 |
+
+- Finish'i olanlarda ara noktalar:
+  - 10K: tüm ara noktalar 2.716, hiç yok 3, kısmen 47.
+  - 5K: tüm ara noktalar 50, hiç yok 7, kısmen 718.
+  - 5K'daki eksikliğin kaynağı veride: RemoteStations'ta CP1 okumalarının yalnızca 132'si 08:00–09:00 arasında.
+- Atanamayan 27.741:
+  - ttyS0: 14.192 (160'ı 01.05, 410'u 02.05);
+  - ttyS1: 13.511;
+  - ManualTags: 26;
+  - RemoteStations: 12.
+- Reader kayıtları: CP1 / CP2 / CP3 × R01 / R02 (RemoteStations) ve Finish × R01 / R02 (START-FINISH).
+
+**0.8.2 ile dönüştürülmüş klasörün kopyası açılınca**, 1,7 sn:
+- Yedek alındı.
+- Özgün 4 kök dosya geri kondu.
+- ManualTags yeniden okundu.
+- Atanamayan 126.183 → 27.741. 14.452 okuma noktasına atandı, 84.016'sı ham kopya çıktı.
+- Ham kayıt 13.121 → 27.573. Sonuçlar sıfırdan aktarımla aynı.
+
+### Uygulama içi tanılamalar (Debug EXE)
+
+r20 9 / 9, r21 14 / 14, r15b 19 / 19, r19 8 / 8, r03 15 / 15, r13 18 / 18 [OK]. `[HATA]` yok.
+
+### Sınanmadı / doğrulanmadı
+
+- **Eski programın sonuçlarıyla karşılaştırma yapılamadı.** Bu yarışta özgün QuickExport.csv yok; bulunan sonuçlar eski programla karşılaştırılmadı.
+- **Uç değerler sonuçta duruyor, motor kuralı değiştirilmedi.** Kaynakta Min / Max süre olmadığı için kural uydurulmadı. Kontrol önerilir:
+  - 10K'da en kısa süre 0:23:04 (ara nokta geçişi eksik);
+  - 5K'da 2 sporcu ortancanın iki katından uzun (en uzun 2:29:49).
+- **ttyS0 / ttyS1:** satırların hangi fiziksel reader / anten olduğu yalnızca IPICO reader numarasıyla (01 / 02) ve RemoteStations ile zaman eşleşmesiyle belirlendi. Eşleşmeyen 27.703 kaydın noktası doğrulanmadı.
+- **ManualTags:** satırda nokta yok; eski programdaki anlamı (hangi noktaya elle girildiği) doğrulanmadı.
+- **Arayüz:** kısa özet penceresi ve Reader Yönetimi'ndeki yeni satırlar ekranda açılıp görülmedi. Derlendi, arkasındaki sayılar testlerle doğrulandı.
+- Gerçek reader / canlı bağlantı.
+- Kullanıcının kendi `C:\YBT` klasöründe yeniden işleme: yalnızca kopyasında yapıldı. Gerçek klasör, yarış 0.8.3 ile açılınca bir kez işlenecek (önce yedek).
+
+## T-040 — Revizyon 21: yarış klasörü mimarisi, otomatik ReaderData ve yarış yönetimi, sürüm 0.8.2 (2026-12-04)
+
+### Otomatik testler: 422 / 422 geçti
+
+Debug derleme, tüm projeler birlikte: Protocol 51, Racing 142, Storage 51, Reader 15, App 163.
+
+Yeni testler (25), tümü sentetik veriyle, geçici klasörlerde:
+- `App.Tests/Revizyon21Tests` (12):
+  - yeni yarış klasörü (alt klasörler, metin dosyaları, benzersiz ad ve kimlik, simülasyon ayrı kökte);
+  - satır içeriğine göre yönlendirme (bağımsız Start'lar, belirsiz satır saklanır, `ab` paketi geçiş sayılmaz);
+  - mükerrer (yeniden kopya, başka ad, sona ekleme, sıra bağımsız);
+  - canlı Finish + USB aynı satır;
+  - atanamayan okuma sporcu eklenince çözülür;
+  - kesinleştirilmiş yarışta onay;
+  - grup startı, test okuması start sayılmaz;
+  - program kapalıyken eklenen dosya ve taşınmış klasör, açıkken izleme;
+  - 3 bağımsız yarış (aynı chip ve numaralar);
+  - bozuk veritabanı kurtarma (yedekten ve metin dosyalarından);
+  - eski klasör aktarımı;
+  - gerçek FSLS dosyaları (isteğe bağlı, kopya üzerinde).
+- `App.Tests/Revizyon21KlasorTests` (10):
+  - arşiv yokken oluşur, içinde yalnızca yarış klasörü;
+  - `NewFolder` benzersiz;
+  - liste fiziksel klasörlerden: dışarı taşınan kaybolur, geri gelen görünür, yeniden adlandırma hayalet bırakmaz, silinen test yarışı yeniden oluşturulmaz;
+  - arşivdeki eski klasör yerinde dönüştürülür (özgünler `Import\Eski program`, ham dosya aynen, ikinci dönüştürme reddedilir);
+  - başarısız dönüştürme yarım veritabanını kenara alır;
+  - arşiv dışındaki eski klasör kopyalanıp dönüştürülür, kaynak SHA-256 aynı;
+  - önceki sürüm `.tcc` kopyalanarak geçirilir, özgün değişmez, listede tek kez;
+  - geri yüklenen yedek yeni kimlik alır;
+  - Tag List kaynağı `Import`'a kopyalanır, üzerine yazılmaz;
+  - açık yarışın ReaderData'sı kaybolunca uyarı, yeniden oluşturma yok, geçici kayıt arşiv dışında, güvenli kopya ve onarım.
+- `Storage.Tests/Revizyon21StorageTests` (3): şema 10 → 11 yükseltmesi, `reader_files` / `unassigned_reads` silinemez, grup startı; `RaceFolder` yardımcıları.
+- `Storage.Tests/Revizyon19StorageTests` yeni düzene göre yeniden yazıldı (4): `C:\YBT` yarış arşivi ve ayrı uygulama klasörü, ayar kopyalama, yazılamayan klasörde geri dönüş.
+
+### Uygulama içi tanılamalar (Debug EXE)
+
+**`--r21`** (yeni; ayrı `--data-root`): 14 / 14 [OK].
+- Yeni yarış klasörü tam; arşivde yalnızca yarış klasörü; benzersiz kimlik.
+- ReaderData alt klasörüne konan USB dosyası elle yenilemeden işlendi; ana tablo güncellendi:
+  - Gun = Finish − resmi start, Mat = Finish − start halısı;
+  - Geçiş Süreleri tek hücrede, eksik TP `--:--:--`;
+  - genel ve kategori sırası.
+- `ab` paketi geçiş sayılmadı; başka adla kopya mükerrer üretmedi.
+- Yarış Aç listesi: dışarı taşınan klasör kayboldu, geri gelince göründü.
+- ReaderData kaybolunca uyarı verildi, klasör kendiliğinden oluşturulmadı, geçici kayıt arşiv dışında; onarım; kenara alınan dosyalar yerinde.
+
+**`--r20`** (yerinde dönüştürmeye uyarlandı): 10 / 10 [OK].
+- Örnek eski klasör yerinde dönüştürüldü: 2 mesafe, 40 sporcu, 101 geçiş, Gun 38 / Mat 38 / F.Lap 39.
+- Yeniden açılışta aynı `YBT.db` açıldı, mükerrer yok; özgün dosyalar değişmedi.
+- Sonradan eklenen dosya kendiliğinden işlendi (1 yeni, 1 mükerrer atlandı).
+- `--r20-real` ile gerçek İstanbul Maratonu 2026 eski klasörü:
+  - test klasörüne kopyalanarak açıldı (16 sn): 23.711 sporcu, 388.023 geçiş;
+  - QuickExport Gun Time 2.400 / 2.409 aynı;
+  - kaynak klasörün tüm dosyalarının SHA-256'sı önce ve sonra aynı.
+
+**Regresyon:** R13 kalıcılık 18 / 18 (yeni düzen: ayarlar ve kayıtlar uygulama kökünde, `YBT` içinde yalnızca yarış klasörü), R03 15 / 15, R15B 19 / 19, R19 8 / 8, iletişim pencereleri 17 pencere açıldı / kapandı.
+
+### Sınanmadı
+
+- Gerçek reader ve canlı TCP bağlantısıyla ReaderData canlı kaydı. Simülasyon ve test kodunda sınandı.
+- FS / LS paketlerinin IPICO protokolündeki anlamı.
+- Gerçek USB bellekten kopyalama. Testlerde dosyalar ReaderData'ya yazıldı / kopyalandı.
+- Açık yarışın tüm klasörünün Explorer'dan silinmesi / taşınması: Windows açık `YBT.db` dosyasını kilitler; yalnızca ReaderData'nın taşınması sınandı.
+- Kullanıcının kendi `C:\YBT` klasörü. Testler geçici klasörlerde çalıştı.
+- 0.8.1'den yükseltmede gerçek ayar dosyasının kopyalanması. Birim testiyle sınandı.
+- Başka bilgisayara taşıma, elektrik kesintisi.
+- Arayüzün fareyle elle kullanımı: Yarış Aç, "Klasörü Onar", "Güvenli Kopya Kaydet…", Sonuçları Kesinleştir.
+
+## T-039 — Revizyon 20-B: Yarış Aç ve eski yarış klasörünün otomatik okunması, sürüm 0.8.1 (2026-12-04)
+
+Otomatik testler: **397 / 397 geçti** (Debug; Protocol 51, Racing 142, Storage 48, Reader 15, App 141 — tüm projeler birlikte çalışırken bilinen aralıklı `EventRuntimeTests.Reader_sayaci_olay_kaydi_ve_canli_gecisler_simulasyonda_tutarli` bir kez başarısız oldu, App.Tests tek başına 141/141). Yeni `App.Tests/Revizyon20Tests` (4):
+- EventData / Contestants / QuickExport çözümleyicileri (yorum satırları, `Ad^metre` noktaları, metresiz Finish, ExtraInfo `Gender#…`, DNS / DNF / DQ, süre biçimleri).
+- Örnek eski klasör uçtan uca: mesafeler, StartTimeInTicks resmi başlangıç, Start / TP / Finish ve km, Tag List, sporcular, kategoriler, durumlar; ReaderData alt klasörü okundu, Export okunmadı; DNF / DNS sporcuya sonuç uydurulmadı; dosyaların SHA-256'sı değişmedi; sonradan eklenen dosya algılandı, mükerrer eklenmedi.
+- Manuel düzeltme (durum, ad) kapatılıp yeniden açılınca korunuyor; yeni dosya işlenince de korunuyor.
+- **Gerçek eski yarış klasörü** (İstanbul Maratonu 2026, yerinde yalnızca okundu; `YBT_LEGACY_DIR` ya da Masaüstü yolu yoksa denetimsiz geçer): 5 mesafe, 12 nokta, 23.711 sporcu ve chip, 2.935 durum (613 DNF dahil); ReaderData + `Archief` 27 dosya, 811.813 okuma, 388.809 eklendi, 423.004 mükerrer atlandı, 389 bilinmeyen chip; aktarım 20–38 sn. QuickExport karşılaştırması (2.506 satır, kısmi dosya): Gun Time 2.400 / 2.409 aynı (9 satırda 2–3 sn fark); **Mat Time yalnızca 9 satırda aynı, 2.396 satırda YBT ≈ 2 sn kısa** — YBT start matında son okumayı kullanıyor, eski program büyük olasılıkla ilkini (kural değiştirilmedi, kullanıcı kararı bekliyor); YBT'de eksik 0, QuickExport'ta olmayan 3.930. Eski dosyaların SHA-256'sı değişmedi.
+
+Uygulama içi tanılama (`--r20`, `--demo` yok, ayrı `--data-root`): **9/9 [OK]** — Yarış Aç listesinde "[Eski program]" satırı, biçim sorulmuyor; tek işlemle aktarım ve açılış (2 mesafe, 40 sporcu, 101 geçiş); ReaderData alt klasörü okundu, Export işlenmedi; Gun 38 / Mat 38 / F.Lap 39, DNF #7 ve DNS #8 sonuçsuz; mesafe kartları ve sıralamalar ana ekranda; aktarılmış klasör listede YBT yarışı olarak; yeniden açılışta yeni dosya oluşmadı; eski dosyalar değişmedi; sonradan eklenen dosya 1 eklendi / 1 mükerrer, tekrar sorulmuyor. Sonuç: `docs/r20-tanilama-sonucu.txt`, özet: `docs/r20-ozet.txt`; ekran: `docs/ekran-eski-yaris-acildi.png` (örnek veri). Gerçek klasörle `--r20-real` de çalıştırıldı, ana ekran doğru doldu (gerçek ad ve göğüs numaraları içerdiği için ekran görüntüsü depoya konmadı).
+
+Regresyon (Debug EXE): R19 8/8, R15B 19/19, R03 15/15, iletişim pencereleri 17 pencere açıldı / kapandı, R13 6/6 + 18/18; aynı oturumda önceki derlemede R18 14/14, R17 6/6, R16 14/14, R15 10/10, R14 21/21, R12 6/6, R10 8/8, R06 25/25, R05 25/25, senaryolar 12/12.
+
+Sınanmadı: Yarış Aç penceresi ve "Başka Klasör Seç…" fareyle elle kullanılmadı (tanılama aynı kodu doğrudan çağırdı); kullanıcının kendi `C:\YBT\Yarislar` klasörü (testler geçici klasörde); açılışta yeni dosya onay sorusu elle yanıtlanmadı; UTF-8 dışı kodlamalı eski dosyalar; gerçek reader.
+
+## T-038 — Revizyon 19-C: genel FSLS dosya okuma sistemi, program adı YBT, sürüm 0.8.0 (2026-12-04)
+
+Otomatik testler: **393 / 393 geçti** (Debug; Protocol 51, Racing 142, Storage 48, Reader 15, App 137). Yeni:
+- `Protocol.Tests/FslsParserTests` (16): nokta adı `;` sonrasından, sabit kod yok (25K, Start, FINISH, HM, "Köprü TP 7,5"), özgün satır korunur; üçüncü alan mesafe adı (`Finish;15.5K`); geçersiz satırlar okunmaz; birden fazla nokta adı ve tekrarlar; **gerçek dosyalar** — 25K 12.614 okuma / 6.306 chip / 3 birebir tekrar, 30K 12.578 / 6.288 / 10, 35K 12.632 / 6.315 / 9 (kullanıcı analiziyle aynı), tüm LRC doğru, dosya boyu ve tarihi değişmedi; gerçek klasördeki 18 dosyanın tamamı ortak okuyucuyla okundu.
+- `App.Tests/Revizyon19Tests` (4): örnek klasör — HM parkurda yok → oluşturulmadı, bildirildi; olmayan mesafe ("99K") bildirildi; FSLS olmayan dosya listelendi; aynı noktanın iki dosyası; dosya içi tekrar mükerrer; Gun / Mat / F.Lap / Geçiş Süreleri ve TP sayacı; Finish'i olmayan sporcuda geçiş uydurulmadı; dosya SHA-256 değişmedi. İkinci aktarım 0 ekledi; dosyalar iki klasöre bölünüp ters sırayla yüklendiğinde sonuçlar ve ham kayıt sayısı aynı. Ana makinedeki Finish kaydı korundu (aynı satır yeniden eklenmedi, dosyada olmayan Finish kaydı duruyor); reader'ı atanmamış nokta bildirildi. **Gerçek İstanbul Maratonu 2026 klasörü** (18 dosya, kopya değil yerinde yalnızca okundu; Marathon parkuru EventData.txt'ten, Tag List TagMap.txt'ten 23.711 kayıt, Gun Time EventData'daki ticks): 10,6 sn'de 384.808 okuma, 371.106 eklendi, 1.062 mükerrer, 351 bilinmeyen chip; 25K 12.611 eklendi + 3 mükerrer, 30K 12.568 + 10, 35K 12.623 + 9; `Finish;15.5K` dosyaları (24.254 / 24.418 okuma) 15.5K mesafesinin Finish'ine; "TP" (TP-FSLS ve Single-misses içindeki 2 satır) parkurda olmadığı için aktarılmadı ve bildirildi; 18.452 sporcu finish, 15.054 Mat Time; Mat ≤ Gun; geçiş yalnızca okuması olan noktada; ikinci aktarım 0 ekledi; ters sıralı yükleme aynı sonuç.
+- `Storage.Tests/Revizyon19StorageTests` (4): varsayılan `C:\YBT` ve `Offline`; eski `ayarlar.json` kopyalanır, üzerine yazılmaz, eskisi yerinde; yazılamayan klasörde eski köke dönülür; eski klasördeki yarışlar listede.
+
+Uygulama içi tanılama (simülasyon): `--r19` **8/8 [OK]** — pencere başlığı "YBT"; Veri menüsünde "Çevrimdışı Klasör İçe Aktar"; varsayılan Offline klasörü; simülasyon parkurunun her noktası için örnek FSLS dosyası aktarıldı (ilerleme penceresiyle); "YOK-TP" oluşturulmadı, bildirildi; FSLS olmayan dosya okunmadı; ikinci aktarım 0 ekledi; dosyalar değişmedi. Sonuç: `docs/r19-tanilama-sonucu.txt`, özet: `docs/r19-ozet.txt`; ekran: `docs/ekran-fsls-klasor-aktarim.png` (başlık YBT, durum çubuğunda aktarım özeti, Sistem Uyarıları'nda eşleşmeyen nokta).
+
+Regresyon (Debug EXE, YBT.exe): R18 14/14, R17 6/6, R16 14/14, R15 10/10, R15B 18/19 ilk çalıştırmada (bilinen aralıklı "aynı Start dosyası ikinci kez" satırı; tekrarında 19/19), R14 21/21, R12 6/6, R10 8/8, R06 25/25, R05 25/25, R03 15/15, senaryolar 12/12, R13 6/6 + 18/18. 0.8.0 için ayrı sürüm EXE'si üretilmedi (Revizyon 20-B aynı oturumda geldi; ikisi birlikte 0.8.1'de).
+
+Sınanmadı: menüdeki klasör seçme penceresi ve sonuç penceresi fareyle elle kullanılmadı (tanılama aktarımı doğrudan çağırdı); gerçek reader; gerçek dosyalar arayüzden (yalnızca otomatik testte) aktarıldı; `C:\YBT` ilk açılış taşıması kullanıcının bilgisayarında (testler geçici klasörde).
+
+## T-037 — Revizyon 18: Mesafe Düzenle penceresi sadeleştirildi, sürüm 0.7.9 (2026-12-04)
+
+Otomatik testler: **369 / 369 geçti** (Debug; Protocol 35, Racing 142, Storage 44, Reader 15, App 133). Bu revizyon yalnızca arayüz penceresini değiştirdi; çalışma katmanı ve motor testleri değişmedi, pencere uygulama içi tanılamayla (`--r18`) sınandı. Release paketleme betiği: ilk iki çalıştırmada `EventRuntimeTests.Reader_sayaci_olay_kaydi_ve_canli_gecisler_simulasyonda_tutarli` başarısız oldu (tüm test projeleri birlikte çalışırken); test tek başına ve App.Tests tek başına Release'te geçti; üçüncü çalıştırmada 369/369 ve EXE üretildi. 0.7.7 ve 0.7.8'de de görülen, yüke bağlı aralıklı test — ayrıca incelenmesi önerilir.
+
+Uygulama içi tanılama (simülasyon): `--r18` **14/14 [OK]** (Debug EXE ve Release EXE 0.7.9; günlükte "Uygulama başladı (v0.7.9)") — yeni "R18 10K" yalnızca Finish ile; görünen düğmeler yalnızca Gelişmiş Ayarlar açıcı, + Start Ekle, + TP Ekle, Kaydet, Vazgeç (Ortak TP / Saat Senkronizasyonu / Geri Al / Kapat yok); lokasyon seçimi ve liste yok; Gelişmiş Ayarlar kapalı; Finish en altta, silinemez, km 10; Start + "7,5K" + km'si sonradan yazılan "2,5K" → km sıralaması Start → 2,5K → 7,5K → Finish; pencere 700 × 373 px; kayıt kalıcı, Geçiş Süreleri sırası ve mesafe kartı kendiliğinden güncellendi, Marathon parkuru değişmedi; kaydetmeden kapatılan değişiklikler (Start silme, yeni TP, ad) uygulanmadı; hatalı Max Lap Time Gelişmiş Ayarlar'ı açtı; Start silinip kaydedildi. Sonuç: `docs/r18-tanilama-sonucu.txt`; ekran: `docs/ekran-mesafe-duzenle-sade.png`, `docs/ekran-mesafe-duzenle-gelismis.png`.
+
+Regresyon (Debug EXE): R17 6/6, R16 14/14, R15B 19/19 (ilk çalıştırmada "aynı Start dosyası ikinci kez" satırı HATA — canlı simülasyon ham kayıt sayısını artırırken anlık karşılaştırma; iki tekrarında 19/19), R15 10/10, R14 21/21 (Release de), R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12, R13 6/6 + 18/18. Uyarlanan tanılamalar: `--r14` (taşıma yerine km sıralaması ve okunamayan km), `--r15b` (lokasyon seçimi yerine çalışma katmanının Min Lap Time kuralı ve pencere kaydında kayıtlı lokasyonun korunması; saat satırı simülasyonda boş).
+
+Sınanmadı: pencere fareyle elle kullanılmadı (Kaydet / Vazgeç düğmelerine tıklama, km kutusundan çıkınca sıralama, ipuçları); gerçek reader ile saat uyarısı satırı.
+
+## T-036 — Revizyon 17: ana ekran canlı geçiş süreleri, sürüm 0.7.8 (2026-12-04)
+
+Otomatik testler: **369 / 369 geçti** (Debug ve Release; Protocol 35, Racing 142, Storage 44, Reader 15, App 133). Yeni: `Racing.Tests/Revizyon17Tests` (3: resmi start yokken dizi parkur uzunluğunda ve boş; Cumulative'de Start'sız parkurda eksik TP kendi yerinde; Lap Time'da önceki noktadan, Start değeri resmi starttan, F.Lap değişmez), `App.Tests/Revizyon17Tests` (4: 21K örneği — Start, 4 TP, Finish sırası ve değerleri; eksik TP `--:--:--` ile yerinde, çevrimdışı dosya boşluğu doldurur, diğer değerler değişmez, ikinci yükleme mükerrer; Lap Time ve Mat başlangıcı; mesafe bazlı dizi uzunlukları ve yeniden açılışta aynı değerler). Not: paketleme betiğinin ilk çalıştırmasında `EventRuntimeTests.Reader_sayaci_olay_kaydi_ve_canli_gecisler_simulasyonda_tutarli` bir kez başarısız oldu, ikinci çalıştırmada 369/369 geçti — simülasyon zamanlamasına bağlı aralıklı test (0.7.7'de de görülen durum).
+
+Uygulama içi tanılama (simülasyon): `--r17` **6/6 [OK]** (Debug EXE ve Release EXE 0.7.8; günlükte "Uygulama başladı (v0.7.8)") — "GEÇİŞ SÜRELERİ" F.Lap'tan hemen sonra (sıra 12), 380 → 500 px genişletildi, Split sütunu yok; 300 sporcunun dizisi kendi parkur uzunluğunda, biçim ss:dd:sn / --:--:--, Finish en sonda; ipuçları nokta adıyla başlıyor; elle girilen "35K" geçişi yenilemesiz işlendi, önceki değerler aynı; "30K-1" reader'ına çevrimdışı dosya No 2'nin "30K" boşluğunu doldurdu, ikinci yükleme mükerrer. Sonuç: `docs/r17-tanilama-sonucu.txt`; ekran: `docs/ekran-gecis-sureleri.png`.
+
+Regresyon (Debug EXE): R16 14/14 (Release de), R15B 19/19, R15 10/10 (tanılama tek sütuna uyarlandıktan sonra), R14 21/21 (Release de), R12 6/6, R10 8/8, R03 15/15, R05 24 [OK] + 1 [BİLGİ] (yüke bağlı performans satırı), R06 25/25, R13 kalıcılık 6/6 + 18/18. Senaryolar: 3 çalıştırmada 11, 11, 12 GEÇTİ; kalan satır "Gun / Mat Time" bağımsız denetiminde 1–4 sporcu (canlı simülasyon sürerken anlık görüntü farkı). Aynı senaryo 0.7.7 Release EXE'siyle 3 kez çalıştırıldı: 11, 12, 12 — önceden var olan aralıklı durum, Revizyon 17'den kaynaklanmıyor.
+
+Sınanmadı: ipuçları fareyle elle gezilmedi; sütun fareyle elle genişletilmedi (tanılama genişliği kodla değiştirdi); gerçek reader ve gerçek yarış dosyası.
+
+## T-035 — Revizyon 16: mesafe bazlı bağımsız kontrol noktaları, sürüm 0.7.7 (2026-12-04)
+
+Otomatik testler: **362 / 362 geçti** (Debug ve Release; Protocol 35, Racing 139, Storage 44, Reader 15, App 129). Yeni: `Revizyon16Tests` (4: 5K'ya eklenen Start ve "2,5K" TP 10K ve 21K parkurlarına yansımaz, yeniden açılışta korunur; 5K'da ad / km değişikliği ve Start çıkarma 10K / 21K'yı etkilemez, 10K'dan TP çıkarmak 21K'yı etkilemez; elle ortak TP (10K'nın "5K" noktası 21K'da) — geçiş süreleri yalnızca kendi parkurundan, başka mesafenin halısı geçiş süresi yazmaz, sayaçlar mesafeye özel, 5K'da Start halısıyla Mat / F.Lap, Start reader'ı olmayan 10K'da Mat / F.Lap boş, ortak noktanın adı tek mesafeden değişmez, km mesafeye özel; parkuru kaydedilmemiş eski mesafe yeni noktayı almaz, eski noktalar silinmez). Güncellenen: `Revizyon10AppTests` (aynı ad artık ortak nokta yapmaz; ortak kullanım PointId ile; ortak Finish'in adı tek mesafeden değiştirilemez). Not: paketleme betiğinin ilk çalıştırmasında Release testlerinden biri bir kez başarısız oldu (hangi test olduğu kaydedilmedi); ikinci çalıştırmada 362/362 geçti — zamanlamaya bağlı aralıklı bir test olabilir.
+
+Uygulama içi tanılama (simülasyon): `--r16` **14/14 [OK]** (Debug EXE ve Release EXE 0.7.7) — Mesafe Düzenle penceresiyle R16 5K / 10K / 21K; 21K'ya 10K'nın "5K" noktası "Ortak TP" ile eklendi; 5K'ya Start + "2,5K" eklendi, 10K / 21K ve eski 4 mesafe değişmedi; ana tabloda 5K seçiliyken yalnızca "2,5K", 10K'da "5K", 21K'da iki TP sütunu, Tüm Sporcular'da 11 sütun; 5K'da ad / km / Start çıkarma diğerlerini etkilemedi; ortak "5K" 21K'dan yeniden adlandırılamadı. Sonuç: `docs/r16-tanilama-sonucu.txt`; ekran: `docs/ekran-r16-5k-bagimsiz-tp.png`.
+
+Regresyon (Debug EXE, sırayla): R15B 19/19, R15 10/10, R14 21/21, R12 6/6, R10 8/8, R03 15/15, R05 25/25 (ilk çalıştırmada bir performans satırı yük nedeniyle [BİLGİ], tekrarında [OK]), R06 25/25, senaryolar 12/12 GEÇTİ, R13 kalıcılık 6/6 + 18/18 (tanılama yeni kurala uyarlandıktan sonra).
+
+Sınanmadı: "Ortak TP" menüsü ve düğmeler fareyle elle tıklanmadı (tanılama aynı yöntemleri çağırır); gerçek reader; gerçek 5K / 10K / 21K yarış verisi.
+
+## T-034 — Revizyon 15-B düzeltmesi: Start ve Finish noktaları, sürüm 0.7.6 (2026-12-03)
+
+Otomatik testler: **358 / 358 geçti** (Debug; Protocol 35, Racing 139, Storage 44, Reader 15, App 125). Yeni: `Revizyon15BStartDuzeltmeTests` (5: yeni yarışta yalnızca Finish, yeni mesafenin parkuru yalnızca Finish ve km = uzunluk, uzunluk değişince Finish km'si; başlangıç listesinden oluşan mesafe yalnızca Finish; Start yokken Gun 50:00, Mat ve F.Lap boş — Manuel Start ve başka mesafenin Start halısı okuması start sayılmadı —, Start eklenince Mat 49:30 ve F.Lap 23:30; Start ve TP ekleme / Start çıkarma yeniden açılışta korunur, nokta ve "Saha PC 1" reader ataması kalır; eski dosyanın noktaları ve parkuru değişmez). Eski testler, Start'ı kendiliğinden oluşmuş varsayan yerlerde Start'ı açıkça ekleyecek biçimde uyarlandı (`TestEvents`).
+
+Uygulama içi tanılama (simülasyon): `--r15b` **19/19 [OK]** (Debug EXE ve Release EXE 0.7.6) — yeni: "R15B 8K" mesafesi yalnızca Finish (Ana Makine) ile açıldı, Start / TP oluşmadı, "Start Ekle" etkin; Start Ekle + TP Ekle ("R15B 4K", 4 km) kaydedildi, sıra Start → TP → Finish, "Start Ekle" pasif; Start çıkarıldı ve kaydedildi, nokta yarışta kaldı. `--r14` 21/21 (Start çıkarma ve "Start Ekle" ile geri ekleme denetimi eklendi). Sonuç: `docs/r15b-tanilama-sonucu.txt`; ekran: `docs/ekran-yeni-mesafe-yalniz-finish.png`, `docs/ekran-start-tp-ekle.png`.
+
+Regresyon (Debug EXE, sırayla): R15 10/10, R14 21/21, R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12 GEÇTİ, R13 kalıcılık 6/6 + 18/18.
+
+Sınanmadı: düğmeler fareyle elle tıklanmadı (tanılama aynı yöntemleri çağırır); Reader ayarları iletişim penceresi; gerçek reader.
+
+## T-033 — Revizyon 15-B güncellemesi: sabit Finish yapılandırması, sürüm 0.7.5 (2026-12-03)
+
+Otomatik testler: **353 / 353 geçti** (Debug; Protocol 35, Racing 139, Storage 44, Reader 15, App 120). Yeni: `Revizyon15BSabitFinishTests` (6: yeni yarışta ana Finish var, silinemez, türü değişmez, ad değişebilir; başka nokta / yeni nokta / parkur satırı Finish yapılamaz ve reddedilen parkur hiçbir nokta yazmaz; Finish'i olmayan eski dosya açılınca Finish en sona eklenir, salt okunurda eklenmez, ikinci açılışta tekrar eklenmez, ham okuma ve reader değişmez; Finish reader'ı ana makine reader'ıdır, IP / port değişebilir; tek Finish reader'ında 5K / 10K / 21K farklı resmi startlarla doğru Gun ve Mat Time; ortak halıda iki mesafe aynı Finish reader'ında doğru start / finish).
+
+Uygulama içi tanılama (simülasyon): `--r15b` **16/16 [OK]** (Debug EXE ve Release EXE 0.7.5) — önceki 11 denetime ek: Finish satırı sabit, en sonda, ana Finish, reader'lar "Ana Makine"; Finish silme / tür değiştirme / TP'yi Finish yapma / ikinci Finish ekleme reddedildi, nokta sayısı değişmedi; Finish reader'ının bilgisayarı "Ana Makine", Start-Saha'nınki "Saha PC 1"; içe aktarma listesinde Finish reader'ı yok (17 reader); tüm mesafeler aynı ana Finish ile bitiyor. Sonuç: `docs/r15b-tanilama-sonucu.txt`; ekran: `docs/ekran-finish-ana-makine.png`.
+
+Regresyon (Debug EXE, sırayla): R15 10/10, R14 20/20, R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12 GEÇTİ, R13 kalıcılık 6/6 + 18/18.
+
+Sınanmadı: Reader ayarları iletişim penceresinde Finish seçilince bilgisayar alanlarının gizlenmesi (kod derlendi; pencere fareyle / tanılamayla açılmadı). Gerçek reader ve ana bilgisayar Ethernet bağlantısı.
+
+## T-032 — Revizyon 15-B: farklı Start ve Finish lokasyonları, sürüm 0.7.4 (2026-12-03)
+
+Otomatik testler: **347 / 347 geçti** (Release; Protocol 35, Racing 139, Storage 44, Reader 15, App 114). Yeni: `Revizyon15BTests` (12: farklı cihazlardan Gun / Mat / F.Lap, mesafeye özel start noktası, Start'ın sonradan gelmesi, 20 karışık geliş sırasında aynı sonuç, ortak halıda start / finish ayrımı, tekrar okumanın finish sayılmaması, ara noktadan önceki halı geçişinin finish olmaması, start okuması yokken Mat'ın boş kalması, turlu ortak halı, nokta sayaçları, yerleşim değişince yeniden hesap), `Revizyon15BStorageTests` (4: kayıt / yeniden okuma, şema 9 → 10, saat kaydının değiştirilemezliği, reader ham satırları), `Revizyon15BAppTests` (7: Finish önce / Start sonra içe aktarma, mükerrer dosya, özgün satır ve zaman, yeniden açılış, CSV biçimi ve tanınmayan satırlar, noktasız reader reddi, ortak halıda Min Lap zorunluluğu ve kalıcılık, saat takibi durumları, elle doğrulama kaydı).
+
+Uygulama içi tanılama (Release EXE 0.7.4, simülasyon): `--r15b` **11/11 [OK]** — pencerede varsayılan farklı lokasyon ve uç nokta reader / bilgisayar bilgisi; saat satırı; aynı lokasyon + Min Lap yok → kaydedilmedi; aynı lokasyon kaydı ve geri alma; Finish + TP dosyası önce (Gun var, Mat ve F.Lap boş), Start dosyası sonra (Mat 0:49:15, F.Lap 0:23:15); aynı Start dosyası ikinci kez → 1 mükerrer, ham kayıt sayısı değişmedi; Saat Senkronizasyonu penceresi 21/21 reader; elle doğrulama kaydı. Sonuç: `docs/r15b-tanilama-sonucu.txt`; ekran: `docs/ekran-start-finish-lokasyon.png`, `docs/ekran-saat-senkronizasyonu.png`.
+
+Regresyon (Debug EXE, sırayla): R15 10/10, R14 20/20, R12 6/6, R10 8/8, R03 15/15, R05 25/25 (ilk çalıştırmada bir performans satırı yük nedeniyle [BİLGİ] oldu, tekrarında [OK]), R06 25/25, senaryolar 12/12 GEÇTİ, R13 kalıcılık 6/6 + 18/18.
+
+Denenmeyenler: gerçek reader ve gerçek reader hafıza dosyası; gerçek ağda saat farkı ölçümü (yalnızca birim testi); pencerelerde fareyle elle kullanım; ayrı saha bilgisayarında çalışma.
+
+## T-031 —Revizyon 15: Lap Type, Cumulative ve F.Lap, sürüm 0.7.3 (2026-12-03)
+
+Otomatik testler: **324 / 324 geçti** (Release; Protocol 35, Racing 127, Storage 40, Reader 15, App 107). Yeni: `Revizyon15Tests` (13: Cumulative Gun / Mat, Lap Time örneği 25:00 / 23:00 / 24:00, eksik geçişte boş etap, F.Lap, Min / Max ⚠, tur sınırı, resmi değerlerin değişmemesi), `Revizyon15StorageTests` (kayıt / yeniden okuma, şema 8 → 9 yükseltmesi), `Revizyon15AppTests` (mesafe başına bağımsızlık ve kapatıp açınca korunma, parkur kaydının F.Lap'ı güncellemesi, ham okuma sayısının değişmemesi).
+
+Uygulama içi tanılama (Release EXE 0.7.3, simülasyon): `--r15` **10/10 [OK]** — sütun sırası GUN TIME | MAT TIME | F.LAP | 5K | 10K; varsayılan Cumulative önceki değerlerle aynı; F.Lap = start matı → 5K; pencere varsayılanları; hatalı değerler (geçersiz biçim, Max ≤ Min) kaydedilmez; Lap Time + Mat başlangıcı + Max + 1000 m kaydı; 10K etabı Max'ı aşınca ⚠; resmi Gun / Mat / durum değişmedi; diğer mesafe etkilenmedi; Cumulative'e dönüş. Sonuç: `docs/r15-tanilama-sonucu.txt`; ekran: `docs/ekran-lap-type.png`, `docs/ekran-flap.png`.
+
+Regresyon (Debug EXE, sırayla): R14 20/20, R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12 GEÇTİ, R13 kalıcılık 6/6 + 18/18.
+
+Denenmeyenler: pencerede fareyle elle giriş; gerçek reader / offline TP verisiyle hesap (yalnızca simülasyon ve birim testleri); Lap Distance hesabı (henüz yok).
+
+## T-030 —Revizyon 14 güncellemesi: mesafe kartı üzerinden tek tek düzenleme, sürüm 0.7.2 (2026-12-03)
+
+Otomatik testler: **307 / 307 geçti** (Release). Uygulama içi tanılama (Release EXE 0.7.2, simülasyon): `--r14` **20/20 [OK]** — yeni denetimler: panelde genel Düzenle düğmesi yok, Mesafe Yönetimi ikonu var; 5 mesafe kartının her birinde düzenleme ikonu, Tüm Sporcular'da yok; kart penceresi yalnızca o mesafe ("Mesafe Düzenle — Marathon", 860 px, mesafe listesi yok). T-029'daki nokta kuralları ve kayıt sonrası güncellemeler bu küçük pencereyle yeniden geçti. Ekran: `docs/ekran-mesafe-duzenle.png`, `docs/ekran-mesafe-karti-ikon.png`.
+Önceki revizyonlar (Debug, sırayla): `--r12` 6/6 (Mesafe Yönetimi penceresi), `--r10` 8/8 (küçük pencereyle), `--r03` 15/15, `--r05` 25/25, `--r06` 25/25, `--scenarios` 12/12, `--r13-create` 6/6 + `--r13-verify` 18/18.
+Doğrulanmamış: kart ikonuna fareyle tıklama (tanılama pencereyi aynı yöntemle açar, tıklamayı taklit etmez), elle kullanım.
+
+## T-029 — Revizyon 14: Mesafe Düzenle penceresi, sürüm 0.7.1 (2026-12-03)
+
+Otomatik testler: **307 / 307 geçti** (Protocol 35, Racing 114, Storage 38, Reader 15, App 105; Release). Yeni: `Revizyon14AppTests` (App, 4 durum: geçerli parkur kabul edilir ve sırasıyla kaydedilir; Start ile başlamayan / Finish ile bitmeyen / Finish'i sonda olmayan / iki Finish'li parkur reddedilir; km kuralları — negatif, TP > Finish, km'siz TP, ters sıra, Start ≠ 0, Finish ≠ uzunluk reddedilir; uzunluk yoksa Finish km serbest, TP = Finish kabul; aynı ad (büyük/küçük harf duyarsız) reddedilir ve hatalı parkur kaydedilmez).
+
+Uygulama içi tanılama (Release EXE 0.7.1, simülasyon, Marathon): `--r14` **19/19 [OK]** (`docs/r14-tanilama-sonucu.txt`; ekran görüntüleri `docs/ekran-mesafe-duzenle.png`, `docs/ekran-mesafe-duzenle-hata.png`):
+
+| Denetim | Sonuç |
+|---|---|
+| Pencere: solda 8 kayıtlık liste + bilgiler, sağda 10 nokta (Start 0 → 5K…40K → Finish 42,195) | [OK] |
+| Start / Finish silinemez, taşınamaz; ara nokta Start'ın üstüne taşınamaz | [OK] |
+| Aynı ad, negatif km, TP > Finish, km'siz TP, ters sıra → açıklamalı hata, parkur değişmedi | [OK] |
+| Ekle (km sırasına göre Finish'in önüne), ad ve km değiştir, Kaydet | [OK] |
+| Kayıttan sonra sol kart, ana tablo sütunları (R14 KÖPRÜ, R14 A), Canlı Geçişler Koşu Listesi yeniden kuruldu | [OK] |
+| Ham okumalar silinmedi; parkurdan çıkarılan nokta yarışta duruyor | [OK] |
+
+Önceki revizyonlar (Debug, sırayla): `--r12` 6/6, `--r10` 8/8 (artık yeni pencereyle), `--r03` 15/15, `--r05` 25/25, `--r06` 25/25, `--scenarios` 12/12 GEÇTİ, `--r13-create` 6/6 + `--r13-verify` 18/18.
+Bulunan ve düzeltilen: TP km'si Finish'i geçtiğinde genel "önceki noktadan küçük" mesajı çıkıyordu; artık "… Finish'ten büyük olamaz" denir.
+Doğrulanmamış: fareyle elle kullanım (sürükleme yok, ▲▼ düğmeleri), ortak noktanın yeniden adlandırma onayı (yalnızca kod incelemesi), uzunluğu olmayan mesafede Finish km'si, gerçek reader'lı yarışta canlı kullanım. Varsayılan parkuru tüm noktaları içeren kısa mesafelerde (ör. simülasyondaki 10K) Finish'ten uzak TP'ler kayıtta hata verir; kullanıcı o noktaları silmelidir (kural gereği).
 
 ## T-028 — Revizyon 13: kritik veri kalıcılığı hatası, sürüm 0.7.0 (2026-12-03)
 

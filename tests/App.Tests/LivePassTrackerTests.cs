@@ -156,4 +156,72 @@ public class LivePassTrackerTests
         Assert.All(initial, p => Assert.True(p.IsValidFinish));
         Assert.Empty(tracker.Update([1, 2]));
     }
+
+    // ------------------------------------------------------------------ Revizyon 35: sırasız gelen erken finish okuması
+
+    /// <summary>Ekranın kuralı: düzeltilmiş finish satırı eskisinin yerine geçer.</summary>
+    private static void Show(List<LivePass> screen, IEnumerable<LivePass> passes)
+    {
+        foreach (var p in passes)
+        {
+            if (p.Supersedes is long old) Assert.Equal(1, screen.RemoveAll(x => x.Seq == old));
+            screen.Add(p);
+        }
+    }
+
+    [Fact]
+    public void Siralsiz_gelen_erken_finish_okumasi_ikinci_finish_satiri_uretmez_eskisinin_yerine_gecer()
+    {
+        // Kök neden (EventRuntimeTests'teki aralıklı başarısızlık): önce 40:03 okuması geçerli finish olarak verildi; ardından aynı matın
+        // 40:00 okuması (ör. ikinci Finish reader'ı) aynı geçişle birleşip resmi finish zamanını öne çekti ve İKİNCİ finish satırı üretiliyordu.
+        var (engine, tracker) = Setup(Gun);
+        var screen = new List<LivePass>();
+        Show(screen, Apply(engine, tracker, ("058000000101", 1, Gun.AddSeconds(5))));
+        var first = Assert.Single(Apply(engine, tracker, ("058000000101", 3, Gun.AddMinutes(40).AddSeconds(3))));
+        Assert.True(first.IsValidFinish);
+        Assert.Null(first.Supersedes);
+        Show(screen, [first]);
+
+        var corrected = Assert.Single(Apply(engine, tracker, ("058000000101", 3, Gun.AddMinutes(40))));
+        Assert.True(corrected.IsValidFinish);
+        Assert.Equal(first.Seq, corrected.Supersedes);
+        Assert.Equal(Gun.AddMinutes(40), corrected.PassTime);
+        Show(screen, [corrected]);
+
+        var finish = Assert.Single(screen, p => p.IsValidFinish);
+        var result = engine.GetResult(1)!;
+        Assert.Equal(result.GunTime, finish.GunTime);                       // ekran = sonuç motoru
+        Assert.Equal(TimeSpan.FromMinutes(40), finish.GunTime);
+        Assert.Equal(result.MatTime, finish.MatTime);
+        // Tekrar okuma yeni satır üretmez.
+        Assert.Empty(Apply(engine, tracker, ("058000000101", 3, Gun.AddMinutes(40).AddSeconds(2))));
+    }
+
+    [Fact]
+    public void Ardisik_duzeltmeler_ve_acilista_yuklenen_finish_tek_satirda_kalir()
+    {
+        var (engine, tracker) = Setup(Gun);
+        var screen = new List<LivePass>();
+        Show(screen, Apply(engine, tracker, ("058000000102", 3, Gun.AddMinutes(45).AddSeconds(4))));
+        Show(screen, Apply(engine, tracker, ("058000000102", 3, Gun.AddMinutes(45).AddSeconds(2))));
+        Show(screen, Apply(engine, tracker, ("058000000102", 3, Gun.AddMinutes(45))));
+        Assert.Equal(Gun.AddMinutes(45), Assert.Single(screen, p => p.IsValidFinish).PassTime);
+
+        // Aynı güncellemede önce geç sonra erken okuma: çıktıda tek finish satırı.
+        Show(screen, Apply(engine, tracker, ("058000000101", 3, Gun.AddMinutes(41).AddSeconds(3))));
+        engine.ApplyRead("058000000101", 3, Gun.AddMinutes(41).AddSeconds(1));
+        var one = tracker.Update(engine.Recalculate().Select(r => r.AthleteId));
+        Assert.Single(one, p => p.IsValidFinish);
+        Show(screen, one);
+        Assert.Equal(2, screen.Count(p => p.IsValidFinish));
+        Assert.Equal(screen.Count(p => p.IsValidFinish), screen.Where(p => p.IsValidFinish).Select(p => p.AthleteId).Distinct().Count());
+
+        // Açılışta yüklenen finish satırı da yerine geçilebilir.
+        var reopened = new LivePassTracker(engine);
+        var initial = reopened.Initialize(1000).ToList();
+        var before = initial.Single(p => p.AthleteId == 1 && p.IsValidFinish);
+        engine.ApplyRead("058000000101", 3, Gun.AddMinutes(41));
+        var after = reopened.Update(engine.Recalculate().Select(r => r.AthleteId));
+        Assert.Equal(before.Seq, Assert.Single(after, p => p.IsValidFinish).Supersedes);
+    }
 }

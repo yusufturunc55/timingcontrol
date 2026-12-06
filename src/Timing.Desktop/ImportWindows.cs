@@ -17,7 +17,7 @@ public abstract class ToolWindow : Window
     protected ToolWindow(Window owner, string title, double width, double height)
     {
         Owner = owner;
-        Title = title + " — Timing Control Center";
+        Title = title + " — YBT";
         Width = width;
         Height = height;
         MinWidth = 760;
@@ -30,6 +30,7 @@ public abstract class ToolWindow : Window
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 12.5;
         UseLayoutRounding = true;
+        WindowFrame.Apply(this); // Revizyon 47: ortak özel başlık çubuğu
         Icon = owner.Icon;
     }
 
@@ -462,7 +463,7 @@ public sealed class TagListImportWindow : ToolWindow
         try
         {
             int fileId = _file.Id;
-            Result = await OperationProgressWindow.RunAsync(this, "Tag List — Timing Control Center", "Koşu listesi oluşturuluyor…",
+            Result = await OperationProgressWindow.RunAsync(this, "Tag List — YBT", "Koşu listesi oluşturuluyor…",
                 (p, _) => _rt.ApproveTagList(fileId, mapping, p),
                 "Kayıt tek bir veritabanı işlemidir; yarıda kesilmez. Lütfen bitmesini bekleyin.");
             var r = Result;
@@ -801,7 +802,7 @@ public sealed class AthleteImportWindow : ToolWindow
     }
 
     private Task<T> Busy<T>(string title, string message, Func<IProgress<int>, CancellationToken, T> work, string? cancelNote = null) =>
-        OperationProgressWindow.RunAsync(this, title + " — Timing Control Center", message, work, cancelNote);
+        OperationProgressWindow.RunAsync(this, title + " — YBT", message, work, cancelNote);
 
     // ---------------- dosya ve sütunlar
     private async Task PickFileAsync()
@@ -1261,6 +1262,7 @@ public sealed class AthleteImportWindow : ToolWindow
             Fail("Sporcu listesi kaydedilemedi", ex);
             return;
         }
+        if (!string.IsNullOrEmpty(_path)) _rt.CopySourceToImport(_path);
         LastSummary = ImportSummary(plan);
         FormDialog.Info(this, Title, $"Kaydedildi: {Saved.Value.Added:N0} yeni, {Saved.Value.Updated:N0} güncellendi" +
                                      (Saved.Value.Merged > 0 ? $", {Saved.Value.Merged:N0} göğüs numarasız Tag List chipi sporcuya bağlandı" : "") + ".\n\n" + LastSummary);

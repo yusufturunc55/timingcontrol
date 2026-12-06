@@ -76,11 +76,17 @@ public static class OpsWindows
         ShowAllDashboard(main);
         var finishReader = rt.Readers.FirstOrDefault(r => rt.Engine.Points.FirstOrDefault(p => p.Id == r.Config.PointId)?.Kind == PointKind.Finish) ?? rt.Readers[0];
         ShowReaderDashboard(main, finishReader.Config.Id);
-        sb.AppendLine($"Açık bağımsız pencere: {Open.Count} (beklenen 4). Sahipli (owned) değil: {Open.Values.All(w => w.Owner is null)}; görev çubuğunda: {Open.Values.All(w => w.ShowInTaskbar)}; boyutlandırılabilir: {Open.Values.All(w => w.ResizeMode == ResizeMode.CanResize)}.");
+        int expected = 4;
+        if (rt.GetReaderGroups().FirstOrDefault(g => g.IsFinish) is { } finishGroup)
+        {
+            ShowPointDashboard(main, finishGroup.Key);   // Revizyon 25: Finish nokta dashboard'u
+            expected = 5;
+        }
+        sb.AppendLine($"Açık bağımsız pencere: {Open.Count} (beklenen {expected}). Sahipli (owned) değil: {Open.Values.All(w => w.Owner is null)}; görev çubuğunda: {Open.Values.All(w => w.ShowInTaskbar)}; boyutlandırılabilir: {Open.Values.All(w => w.ResizeMode == ResizeMode.CanResize)}.");
         // İkinci kez açma isteği yeni pencere açmamalı.
         ShowLivePasses(main);
         ShowReaderManager(main);
-        sb.AppendLine(Open.Count == 4 ? "[OK] Her pencereden yalnızca bir tane açılıyor." : $"[HATA] Pencere sayısı {Open.Count}.");
+        sb.AppendLine(Open.Count == expected ? "[OK] Her pencereden yalnızca bir tane açılıyor." : $"[HATA] Pencere sayısı {Open.Count}.");
         await Task.Delay(TimeSpan.FromSeconds(4));
         // Görüntüler veri akarken (reader'lar bağlıyken) alınır.
         int n = 0;
@@ -119,9 +125,57 @@ public static class OpsWindows
         if (main.NeedEvent()) ShowSingle("live", () => new LivePassesWindow(main));
     }
 
+    /// <summary>Revizyon 34: Manuel Derece Girişi (tek pencere; göğüs no verilirse o sporcu yüklenir).</summary>
+    public static ManualEntryWindow? ShowManualEntry(MainWindow main, string? bib = null)
+    {
+        if (!main.NeedEvent()) return null;
+        var w = ShowSingle("manual-entry", () => new ManualEntryWindow(main));
+        if (!string.IsNullOrWhiteSpace(bib))
+        {
+            if (w.IsLoaded) w.LoadBib(bib);
+            else w.Loaded += (_, _) => w.LoadBib(bib);
+        }
+        return w;
+    }
+
+    /// <summary>Revizyon 34: Toplu Derece Hesaplama (tek pencere).</summary>
+    public static BatchEstimateWindow? ShowBatchEstimate(MainWindow main) =>
+        main.NeedEvent() ? ShowSingle("batch-estimate", () => new BatchEstimateWindow(main)) : null;
+
+    private static int _speakerCount;
+
+    /// <summary>
+    /// Revizyon 33: Spiker Ekranı. Diğer pencerelerden farklı olarak her seçimde YENİ bir pencere açılır: birden çok spiker ekranı
+    /// farklı süzgeçlerle (ör. 15K Finish, 21K Finish) aynı anda çalışabilir. Yeni pencere öncekinin biraz sağ altında açılır.
+    /// </summary>
+    public static SpeakerWindow? ShowSpeaker(MainWindow main)
+    {
+        if (!main.NeedEvent()) return null;
+        int n = ++_speakerCount;
+        int open = Open.Keys.Count(k => k.StartsWith("speaker:", StringComparison.Ordinal));
+        return ShowSingle("speaker:" + n, () =>
+        {
+            var w = new SpeakerWindow(main, n);
+            if (open > 0)
+            {
+                w.WindowStartupLocation = WindowStartupLocation.Manual;
+                var area = SystemParameters.WorkArea;
+                w.Left = area.Left + Math.Max(0, (area.Width - w.Width) / 2) + 36 * open;
+                w.Top = area.Top + Math.Max(0, (area.Height - w.Height) / 2) + 36 * open;
+            }
+            return w;
+        });
+    }
+
     public static void ShowReaderDashboard(MainWindow main, int readerId)
     {
         if (main.NeedEvent()) ShowSingle("dash:" + readerId, () => new ReaderDashboardWindow(main, readerId));
+    }
+
+    /// <summary>Revizyon 25: ölçüm noktası dashboard'u (alt kaynaklar ayrı ayrı).</summary>
+    public static void ShowPointDashboard(MainWindow main, string groupKey)
+    {
+        if (main.NeedEvent()) ShowSingle("point:" + groupKey, () => new PointDashboardWindow(main, groupKey));
     }
 
     public static void ShowAllDashboard(MainWindow main)
@@ -163,8 +217,16 @@ internal static class OpsStatus
     /// Saha bilgisayarı durumu. Timing Agent henüz olmadığı için uzak bilgisayar DOĞRULANAMAZ; yalnızca bilgisayar
     /// bu programın çalıştığı bilgisayarsa "Online" gösterilir.
     /// </summary>
-    public static (string Text, Brush Brush, string Tip) Computer(ReaderConfig c, bool sim)
+    public static (string Text, Brush Brush, string Tip) Computer(ReaderConfig c, bool sim, bool mainMachine = false)
     {
+        // Revizyon 15-B: Finish reader'ı her zaman ana makineye (programın çalıştığı bilgisayar) Ethernet ile bağlıdır.
+        if (mainMachine)
+        {
+            return sim
+                ? (En ? "Main PC (simulation)" : "Ana Makine (simülasyon)", Theme.Brush("MutedBrush"), En ? "Finish reader of the main computer; simulation." : "Ana makinenin Finish reader'ı; simülasyon.")
+                : (En ? "Main PC" : "Ana Makine", Theme.Brush("GreenBrush"),
+                   En ? "The Finish reader is connected to this main computer over Ethernet; the program runs here." : "Finish reader'ı bu ana bilgisayara Ethernet ile bağlıdır; program bu bilgisayarda çalışıyor.");
+        }
         if (c.ComputerName.Length == 0 && c.ComputerIp.Length == 0)
         {
             return (En ? "Not configured" : "Henüz yapılandırılmadı", Theme.Brush("MutedBrush"), En ? "No computer entered for this reader." : "Bu reader için bilgisayar girilmedi.");
@@ -182,6 +244,10 @@ internal static class OpsStatus
         return (En ? "Not verified" : "Doğrulanamıyor", Theme.Brush("MutedBrush"),
             En ? "Timing Agent is not developed yet; the remote computer's status cannot be verified." : "Timing Agent henüz geliştirilmedi; uzak bilgisayarın durumu doğrulanamaz.");
     }
+
+    /// <summary>Reader'ın bilgisayar adı: Finish reader'ı için "Ana Makine", diğerlerinde girilen ad (boşsa boş metin).</summary>
+    public static string ComputerLabel(EventRuntime rt, ReaderConfig c) =>
+        rt.IsMainMachineReader(c) ? (En ? "Main PC" : "Ana Makine") : c.ComputerName;
 
     public static bool IsThisComputer(ReaderConfig c)
     {
@@ -219,7 +285,7 @@ public abstract class OpsWindow : Window
     {
         Main = main;
         Heading = title;
-        Title = title + " — Timing Control Center";
+        Title = title + " — YBT";
         Width = width;
         Height = height;
         MinWidth = 560;
@@ -232,6 +298,7 @@ public abstract class OpsWindow : Window
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 12.5;
         UseLayoutRounding = true;
+        WindowFrame.Apply(this); // Revizyon 47: ortak özel başlık çubuğu
         Icon = main.Icon;
         Language = main.Language;
         _timer = new DispatcherTimer(tick, DispatcherPriority.Background, (_, _) => SafeTick(), Dispatcher);
@@ -412,7 +479,7 @@ public abstract class OpsWindow : Window
     }
 
     /// <summary>Satır içi simge düğmesi. Tıklama, ızgaradaki ortak Click işleyicisine Tag ile gelir.</summary>
-    protected static DataGridTemplateColumn IconColumn(string header, string glyph, string tag, string tip, bool enabled)
+    internal static DataGridTemplateColumn IconColumn(string header, string glyph, string tag, string tip, bool enabled)
     {
         var button = new FrameworkElementFactory(typeof(Button));
         button.SetValue(ContentProperty, glyph);

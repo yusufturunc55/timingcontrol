@@ -157,7 +157,7 @@ public sealed class ReaderDashboardWindow : OpsWindow
         }
         bool sim = rt.DataClass == DataClass.Sim;
         var c = r.Config;
-        Title = $"{c.Name} — {L("Reader Dashboard", "Reader Dashboard")} — Timing Control Center";
+        Title = $"{c.Name} — {L("Reader Dashboard", "Reader Dashboard")} — YBT";
         void V(string key, string text, Brush? brush = null)
         {
             _values[key].Text = text;
@@ -169,14 +169,15 @@ public sealed class ReaderDashboardWindow : OpsWindow
             Theme.Brush(sim ? "AmberBrush" : "TextBrush"));
         V("ip", sim ? "—" : c.Host.Length > 0 ? c.Host : "—");
         V("port", sim || c.Port <= 0 ? "—" : c.Port.ToString(CultureInfo.InvariantCulture));
-        V("pc", c.ComputerName.Length > 0 ? c.ComputerName : "—");
-        V("pcip", c.ComputerIp.Length > 0 ? c.ComputerIp : "—");
+        bool main = rt.IsMainMachineReader(c);
+        V("pc", OpsStatus.ComputerLabel(rt, c) is { Length: > 0 } pcLabel ? pcLabel : "—");
+        V("pcip", !main && c.ComputerIp.Length > 0 ? c.ComputerIp : "—");
         V("point", Vm.PointName(c.PointId));
         V("race", OpsStatus.RaceName(rt, c.RaceId));
         var (rs, rb, rtip) = OpsStatus.Reader(r, sim);
         V("rstate", rs, rb);
         _values["rstate"].ToolTip = rtip;
-        var (ps, pb, ptip) = OpsStatus.Computer(c, sim);
+        var (ps, pb, ptip) = OpsStatus.Computer(c, sim, main);
         V("pcstate", ps, pb);
         _values["pcstate"].ToolTip = ptip;
         V("connected", r.LastConnectedUtc is DateTime lc ? TimeFormat.ShowDateClock(Vm.ToDisplayZone(lc)) : "—");
@@ -336,8 +337,9 @@ public sealed class AllReadersDashboardWindow : OpsWindow
             readerText.Text = rs;
             readerText.Foreground = readerDot.Fill = rb;
             readerText.ToolTip = rtip;
-            var (ps, pb, ptip) = OpsStatus.Computer(c, sim);
-            pcText.Text = (c.ComputerName.Length > 0 ? c.ComputerName + " · " : "") + ps;
+            bool mainPc = rt.IsMainMachineReader(c);
+            var (ps, pb, ptip) = OpsStatus.Computer(c, sim, mainPc);
+            pcText.Text = (!mainPc && c.ComputerName.Length > 0 ? c.ComputerName + " · " : "") + ps;
             pcText.Foreground = pcDot.Fill = pb;
             pcText.ToolTip = ptip;
             last.Text = L("Son chip: ", "Last chip: ") + (r.LastTagPcUtc is DateTime t ? TimeFormat.ShowClock(Vm.ToDisplayZone(t)) : "—");

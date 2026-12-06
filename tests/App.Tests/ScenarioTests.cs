@@ -21,7 +21,7 @@ public class ScenarioTests
 
     private static async Task<EventRuntime> StartSim(TempDir dir, int athletes = 300)
     {
-        var rt = EventRuntime.CreateNew(dir.File("s.tcc"), "Senaryo", DataClass.Sim, new AppLog(dir.File("log")),
+        var rt = TestEvents.CreateNew(dir.File("s.tcc"), "Senaryo", DataClass.Sim, new AppLog(dir.File("log")),
             new RuntimeOptions { SimSpeed = 600, Backoff = [TimeSpan.FromMilliseconds(50)] }, SampleData.Generate(athletes, seed: 5));
         rt.ConnectAll();
         await WaitUntil(() => rt.ConnectedCount == rt.Readers.Count, "sanal reader'lar bağlansın");
@@ -86,7 +86,7 @@ public class ScenarioTests
     public async Task Senaryolar_gercek_yarista_kullanilamaz()
     {
         using var dir = new TempDir();
-        await using var rt = EventRuntime.CreateNew(dir.File("g.tcc"), "Gerçek", DataClass.Real, new AppLog(dir.File("log")), new RuntimeOptions());
+        await using var rt = TestEvents.CreateNew(dir.File("g.tcc"), "Gerçek", DataClass.Real, new AppLog(dir.File("log")), new RuntimeOptions());
         var reader = rt.SaveReader(new ReaderConfig(0, "R", "127.0.0.1", 1, rt.Engine.Points[0].Id, true));
         Assert.Throws<InvalidOperationException>(() => rt.SimulateDisconnect(reader.Config.Id));
         Assert.Throws<InvalidOperationException>(() => rt.InjectUnknownChips(reader.Config.Id, 1));
@@ -160,7 +160,7 @@ public class XlsxTests
     public async Task Sporcu_disa_aktarma_verilen_sirayla_excel_ve_csv_yazar()
     {
         using var dir = new TempDir();
-        await using var rt = EventRuntime.CreateNew(dir.File("x.tcc"), "X", DataClass.Real, new AppLog(dir.File("log")), new RuntimeOptions());
+        await using var rt = TestEvents.CreateNew(dir.File("x.tcc"), "X", DataClass.Real, new AppLog(dir.File("log")), new RuntimeOptions());
         var race = rt.SaveRace(new Race(0, "10K", 1, 10000, 1, null, 0));
         var a1 = rt.SaveAthlete(new Athlete(0, "0007", "058000000007", "Ali", "Kaya", race.Id, "TUR", "", "E", "30-34", null));
         var a2 = rt.SaveAthlete(new Athlete(0, "3", "058000000003", "Ayşe", "Demir", race.Id, "TUR", "", "K", "30-34", null));

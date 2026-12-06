@@ -1,4 +1,4 @@
-﻿# PROJECT_CONTEXT.md — Timing Control Center
+# PROJECT_CONTEXT.md — Timing Control Center
 
 Son güncelleme: 2026-12-02 · Etkin faz: **Faz 1 — Donanım ve protokol analizi**
 
@@ -109,9 +109,347 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.7.0)
+## Mevcut yazılım durumu (v0.10.7)
 
-`dist\TimingControlCenter-0.7.0.exe` (= `dist\TimingControlCenter.exe`) — Revizyon 13 (0.7.0): açılışta son açık yarış (`AppSettings.LastEventPath`) otomatik açılır (`MainViewModel.OpenLastEventAsync`, `App.StartupAsync`; `--demo` çalıştırmalarında açılmaz). Dosya yoksa / açılamazsa yeni veritabanı oluşturulmaz, dosya ve ayar değiştirilmez. Veriler zaten her işlemde yarış dosyasına yazılıyordu (WAL, `synchronous=FULL`); 0.6.9'a kadar hata, açılışta bu ayarın okunmamasıydı. Uçtan uca kalıcılık tanılaması `--r13-create` / `--r13-verify` (yalnızca ayrı `--data-root`). Revizyon 12 (0.6.9): sol panel sade. `RaceCard.PanelVisibility`: yalnızca Tüm Sporcular ve mesafe kartları görünür; grup / Kayıtsız / Mesafesi Atanmamış kartları `Races` listesinde kalır (süzgeç altyapısı). Düzenle penceresi `MainWindow.ShowDistanceManager` (`MainWindow.Revision12.cs`; eski `ShowRaceManager` kaldırıldı). Bağlantı göstergesi `EventRuntime.GetRaceLinkStatus` / `RaceLinkStatus.Evaluate` (gerekli reader = parkur noktasına atanmış, etkin, RaceId 0 ya da bu mesafe; yalnızca Connected online; simülasyonda `Simulation`). `RaceEngine.CountAthletesAtPoints` artık yalnızca geçerli geçişleri sayar (Start = `ChipStartOf` kuralı, TP = resmi starttan sonra, Finish = `FinishTime` olan sporcu). Tanılama `--r12`. Revizyon 11 iletilmedi. Revizyon 10 (0.6.8): mesafe parkuru. Şema 8, `course_points` (race_id, point_id, sort_order, distance_m); `EventRuntime.GetCourse / SaveCourse / ValidateCourse / RacesUsingPoint` (`EventRuntime.Course.cs`). Parkur fiziksel `TimingPoint`lara başvurur: sıra ve km mesafeye özel, ad ve tür noktanın kendisinde (ortak noktada tüm mesafeleri etkiler). Parkuru olmayan mesafe tüm noktaları gösterir (varsayılan). Parkurdan çıkarma noktayı silmez. Sonuç motoru parkuru KULLANMAZ: nokta türleri hâlâ tüm mesafelere uygulanır. Arayüz: `RaceCard.IsExpanded / CoursePoints`, `MainViewModel.ToggleCourse / RefreshCourse`, `CourseEditorDialog`, `MainWindow.Revision10.cs`; geçiş sayısı `RaceEngine.CountAthletesAtPoints`. Tanılama `--r10`. Revizyon 09 (0.6.7): Gun Time = geçerli finish − resmi start (`RaceEngine.OfficialStartOf`; şimdilik parkur mesafesinin start zamanı, gruba özel start Manuel Start ekranıyla eklenecek); Mat Time (eski Chip Time; `AthleteResult.MatTime`, `LivePass.MatTime`) = geçerli finish matı − sporcunun start matı geçişi. Start matı yoksa Mat Time boş — 2026-12-02 onaylı "chip = gun, *" kuralının yerini aldı (aşağıdaki eski açıklamalar bu noktada geçersiz); resmi start yoksa ikisi de boş. Sıralama Gun, eşitlikte Mat (boş olan sona). Ana tablo sırası Gun, Mat, ara geçişler; kayıtlı ayarlar `AppSettings.ColumnLayoutVersion` = 2 ile bir kez taşınır. Excel benzeri tablo: `Styles.xaml` `ExcelGrid` / `ExcelHeader` / `ExcelCell` / `TimeCellText`, `GridLook.Apply` (örtük başlık/hücre stilleri DataGrid.ColumnHeaderStyle'ı bastırdığı için sütun düzeyinde). CSV sütunu `mat_time`. Revizyon 08 kesin (0.6.6): Tag List biçimi TagMap.txt — ilk satır başlık, Num = göğüs no, Tag = Chip ID (`TagListFormatDetector`, tahmin yok). Onay yalnızca temiz listede: tekrar okunan chip, geçersiz/boş chip, boş/hatalı/çakışan göğüs no, okunamayan kayıt ya da boş dosya onayı hem ekranda hem `EventRuntime.ApproveTagList`te engeller (`TagListAnalysis.BlockingReasons`); kayıtlar otomatik silinmez, dosya düzeltilip yeniden yüklenir. Aşağıdaki 0.6.5 açıklaması (içerikten tahmin, tekrarlı listeyi onaylayabilme) artık geçerli değil. Revizyon 08 (0.6.5): Tag List Veri Kontrolü hızlı kontrol ekranı; dosya yapısı (başlık, chip ve göğüs no sütunları) içerikten otomatik algılanır (`TagListFormatDetector`), kullanıcı sütun seçmez; bulunamazsa tahmin yok, onay kapalı. Ana kontrol tekrar okuma (geçerli okuma = benzersiz chip → temiz, ek soru yok); geçersiz/boş/çakışma ikinci seviye uyarı. Aşağıdaki "sütunları kullanıcı seçer; biçim tahmin edilmez" ifadesi 0.6.4 ve öncesi içindi. Veri modeli (0.6.4): sporcuda üç bağımsız alan — parkur mesafesi (`races`, `athletes.race_id`; 0 = atanmamış), yarış grubu (`race_groups`, `athletes.group_id`; 0 = yok; adlar kullanıcı tanımlı, aynı parkurda birden fazla grup olabilir) ve yaş kategorisi (metin). `races.kind` kaldırıldı; şema 7 yükseltmesi 0.6.3'teki "yarış grubu" türlü mesafeleri gruba çevirir, bu sporcuların parkur mesafesi boş bırakılır. Grup değişikliği sonuçları yeniden hesaplamaz. Başlangıç saati, parkur tanımı ve reader ataması henüz yok. Aşağıdaki "sporcu tek bir mesafe/gruba bağlı" ve "races.kind, şema 6" ifadeleri 0.6.3 için geçerliydi. Revizyon 06 (0.6.3): mesafeler İçe Aktar'daki mesafe / yarış grubu sütunundan oluşur (ad karşılaştırması büyük/küçük harf ve boşluk duyarsız, mükerrer yok); mesafe kendiliğinden atanmaz, gizli "Genel" mesafe yok (race_id 0 = Mesafesi Atanmamış). Sol panel: Tüm Sporcular / mesafeler / Kayıtsız / Mesafesi Atanmamış, sayılar motordaki (veritabanından yüklenen) kayıtlardan, karta tıklayınca süzme. Mesafe türü: parkur mesafesi ya da yarış grubu (races.kind, şema 6). Mesafe silinince sporcular race_id 0'a geçer; sporcu/chip/ham okuma silinmez. Kategori Excel'den, yaş kategorisi hesaplanmaz. Sporcu tek bir mesafe/gruba bağlı. Revizyon 05 (0.6.2): Tag List onayı koşu listesini göğüs numaralarından kurar (her numara bir satır, küçükten büyüğe; ad "Kayıtsız" yalnızca görüntü etiketi, veritabanına yazılmaz; göğüs no sütunu zorunlu; numarasız/çakışmalı chip bağlanmaz). Chip ID ana tablo ve Koşu Listesi'nde gizli, veritabanı / Ham Chip Verileri / hata kayıtlarında duruyor. Onaylı Tag List varsa İçe Aktar yalnızca mevcut göğüs numaralarını günceller, Tag List dışı numaraları ayrı raporlar; onaylı Tag List yoksa eski davranış (yeni kayıt ekleme). Canlı Geçişler 25.000 satırda donmuyor. Revizyon 04 (0.6.1): Veri → İçe Aktar / Dışa Aktar donması giderildi; okuma, eşleştirme, kayıt ve Excel/PDF üretimi arka planda, % ilerleme ve İptal ile; dosyalar geçici adla yazılıp tamamlanınca taşınır; toplu kayıtta arayüz zamanlayıcıları kilit beklemez. Revizyon 03 (0.6.0): Tag List veri kontrolü (sütunları kullanıcı seçer; biçim tahmin edilmez) ve onayla yarış koşu listesi (her chip bir kez; çakışmalar otomatik düzeltilmez; sporcu bilgisi uydurulmaz); Veri → İçe Aktar (sporcu Excel'i, sütun eşleştirme, göğüs numarasıyla eşleştirme, düzenlenebilir sorunlu kayıtlar) ve Veri → Dışa Aktar (gerçek .xlsx; A4 dikey/yatay PDF, logo, sayfa numarası, Türkçe karakter); Canlı Geçişler penceresinde Koşu Listesi / Canlı Geçişler / Bilinmeyen Chipler sekmeleri; eşleştirme değişince ham okumalar yeniden değerlendirilir. Yarış dosyası şema 5 (0.6.3'te 6). Chip ID artık olduğu gibi saklanır (karşılaştırma büyük/küçük harf duyarsız). Aşağıdaki 0.5.x açıklamaları da geçerlidir.
+### Revizyon 47 (0.10.7): Özel pencere başlığı
+
+- `Timing.Desktop.WindowFrame`: `Apply(Window)` — `WindowChrome` (CaptionHeight 34, GlassFrame 0, ResizeBorder yalnızca boyutlandırılabilir pencerede) + ortak `ControlTemplate` (XamlReader; parçalar PART_Root / PART_TitleBar / PART_Title / PART_Min / PART_Max / PART_Close, düğmeler `WindowChrome.IsHitTestVisibleInChrome`). Düğme görünürlüğü `ResizeMode`'dan (NoResize → yalnızca Kapat; CanMinimize → Küçült + Kapat). `WindowStyle` None (tam ekran) → başlık gizli, pay 0. Ekranı kaplarken `PART_Root.Padding` = pencerenin monitör çalışma alanından taşan kısmı (Win32 `GetWindowRect` + `GetMonitorInfo`, `ScreenFit.MaximizedOverflow`), CaptionHeight buna göre. Renk `Colorize`: zemin parlaklığına göre (pencereye özel kod yok). Açılışta `FitOnScreen` (`ScreenFit.Fit`, en çok örtüşen çalışma alanı). `WindowStyle` / `ResizeMode` / `Background` değişimleri izlenir, pencere kapanınca bırakılır.
+- Uygulama: `FormDialog`, `ToolWindow`, `OpsWindow`, `SettingsWindow`, `OperationProgressWindow` kurucularının sonunda ve `MainWindow` `InitializeComponent` sonrası; `App` açılışında `WindowFrame.Register()` (diğer pencereler Loaded'da). Tanılama erişimi `Describe`, `Click`, `Bounds`; `MainWindow.SaveFullImage` başlık dahil görüntü.
+- Tanılama `--r47` (`--demo` ile). Doğrulanmadı: gerçek fareyle sürükleme / çift tık, ikinci monitör (bu bilgisayarda tek), farklı DPI ölçeği.
+
+### Revizyon 46 (0.10.6): Filtreli ve basit bilgisayar / reader seçimi
+
+- Sihirbaz Reader adımı (`SetupWizardWindow.PointBox`): her nokta tek kart — sol başlık / özet (`DeviceSummary`: "PC 04 [adres]: Reader 03 (IP yok)") / durum; sağda Bilgisayar `ComboBox` (Tag "pc:Id"; "— seçilmedi —", Ana Makine = `DeviceInventory.MainOwnerKey` "ANA", envanter bilgisayarları; envanter dışı bilgisayar "(elle)"; noktada >1 bilgisayar varsa kapalı) ve Reader `ToggleButton` + `Popup` içinde `CheckBox` listesi (Tag "readers:Id"; kapanınca `AssignInventoryDevices`). Bilgisayar değişince `ChangePointComputer` → `EventRuntime.ClearPointComputer(pointId, ad)` (bu bilgisayarın noktadaki envanter reader'ları kaldırılır, bağ çözülür; elle / bağlı / ham okumalı reader varsa reddedilir) + yeni bilgisayar `AssignInventoryDevices(point, pc, [])`. `DevicePickerDialog` silindi.
+- Envanter `InventoryReader.Computer` (envanter bilgisayar kimliği, "ANA" ya da boş = bağ tanımlanmadı); `ReadersFor(key)` (kendi reader'ları + bağsızlar), `BelongsElsewhere`, `ComputerDisplay`; `Validate` bilinmeyen kimliği reddeder. `AssignInventoryDevices` başka bilgisayara bağlı reader'ı reddeder. `EventRuntime.Inventory` (sihirbaz verir) ayarlıysa `GetDeviceTree` envanter bağı uyuşmayan reader'ı sorun yazar.
+- `GetDeviceTree`: bilgisayar noktaya yalnızca kendi `PointId`'si ya da `computer_points` ile bağlıdır — ana Finish'e ana makine kendiliğinden bağlanmaz (uzak Finish). Sorun metinleri "bilgisayar ve reader seçilmedi", "reader seçilmedi". `GetComputers`: kayıtsız bilgisayar adı ana Finish'te de saha bilgisayarı sayılır.
+- Kurulum özeti (Readers): eksikte yalnızca eksikler; tamamda "N bilgisayar, M reader; çevrimdışı (bağlantı gerekmez); K reader'ın IP adresi henüz tanımlanmadı".
+- Tanılama `--r46` (`--demo` OLMADAN, ayrı `--data-root`); `--r45` kaldırıldı. Doğrulanmadı: fareyle kullanım, gerçek IP'li reader, doldurulmuş reader → bilgisayar bağlarıyla gerçek envanter.
+
+### Revizyon 45 (0.10.5): Hazır bilgisayar ve reader seçim sistemi
+
+- Envanter `Timing.Storage.DeviceInventory` (`DataPaths.InventoryPath` = uygulama verisi `cihaz-envanteri.json`; yarıştan bağımsız; `InventoryComputer(Key "PC04", Name, Address, ConnectionMethod)`, `InventoryReader(Key "RD03", Name, Ip, Port, DeviceLink Link, ConnectionMethod)`). Varsayılan 20 + 20, adresler boş; `EnsureCapacity` ile büyür; `Validate` (tekrarlı kimlik / ad, port); bozuk dosya `LoadFailed` (üzerine yazılmaz). Masaüstü `MainViewModel.LoadInventory()` her açılışta dosyadan okur (ileride merkezi sunucu).
+- Atama `EventRuntime.AssignInventoryDevices(pointId, computer|null=ana makine, readers)` (`EventRuntime.Revision45.cs`): önce tüm denetimler, sonra kayıt; bilgisayar ada göre (yoksa envanterdeki ad / adresle oluşturulur), reader kaydı `DeviceId = "envanter:RDnn"` (`InventoryKeyOf`), IP boşsa Host "" / Port 0 (`HasNoAddress`). Bir envanter reader'ı yarışta tek kayıt (`SaveReader` de reddeder). Kullanım `InventoryReaderUses()` (bilgisayar · nokta (mesafeler)); `ComputerPointNames`. DirectNetwork reader reddedilir (hazırlık). `Connect` IP'siz reader'a bağlanmaz; bağlantı testi "test edilmedi"; kurulum özetinde not.
+- Arayüz `DevicePickerDialog` (FormDialog; Ana Makine + bilgisayar kutucukları, reader kutucukları; `SelectComputer`, `SetReader`, `Save` tanılamada da kullanılır). Sihirbazda "Bilgisayar Ekle / Seç…" ve bilgisayar satırında "Reader Seç…" bu pencereyi açar; Revizyon 44'ün ad / IP / port pencereleri kaldırıldı.
+- Tanılama `--r45` (`--demo` OLMADAN, ayrı `--data-root`). Doğrulanmadı: fareyle kullanım, gerçek IP'li reader.
+
+### Revizyon 44 (0.10.4): Kurulumda bilgisayar ve reader atamalarının sadeleştirilmesi
+
+- Servis `EventRuntime.Revision44.cs`: `GetDeviceTree()` → `DeviceTree` (mesafe başına `RaceDevices`, nokta başına `PointDevices`: metre, ortak mesafeler, `PointComputer` (bilgisayar + o noktadaki reader'lar + bağ), bilgisayarı belirtilmemiş reader'lar, dosya kaynağı sayısı, sorunlar); yalnızca aktif yarışın parkurlarından, yalnızca okur. Parkur dışındaki reader'lar `Outside` (uyarı).
+- Bilgisayar ↔ nokta bağı: kaydın kendi `PointId`'si + YBT.db meta `computer_points` (JSON `[[bilgisayarId, noktaId], …]`; şema değişmedi). `AddComputerAtPoint` (ikinci ana makine yok), `AssignComputerToPoint`, `RemoveComputerFromPoint` (reader'ı varsa reddeder, kayıt silinmez), `UpdateComputer`, `SplitComputerAddress` (IPv4 doğrulanır; IP olmayan metin bağlantı kimliği → DeviceId).
+- Reader: `AddReaderAt(bilgisayar, nokta, ad, IP, port)` (ana Finish'te ana makine → bilgisayar adı boş, önceki kural), `UpdateReaderAddress`, `SuggestReaderName`. `SaveReader` aynı bilgisayarda (`ComputerKey`) aynı IP:port'u reddeder; farklı bilgisayarda aynı yerel IP serbest. `Connect` aynı adrese açık oturum varsa ikinci bağlantıyı açmaz (`SameAddressSession`, yalnızca gerçek yarış).
+- Ortak cihaz: `SharedDeviceCandidates` / `UseSharedDevices` (verisiz nokta, aynı tür; Finish → `SetRaceFinish`, diğerleri → `ShareReaderPoint`); yeni reader / bilgisayar kaydı yok, metre mesafe başına.
+- Kurulum özeti Readers adımı `GetDeviceTree().AllProblems()` ile (zorunlu: bilgisayar / reader yok, bilgisayarsız reader, readersız bilgisayar, aynı bilgisayarda aynı adres, birden çok ana makine).
+- Arayüz `SetupWizardWindow` ReadersPage: mesafe başına `Expander` (Tag `race:Id`), nokta kartı (sorunda kırmızı çerçeve), düğme etiketleri `pc-add:`, `shared:`, `reader-add:`, `pc-edit:`, `pc-remove:`, `reader-edit:`, `reader-delete:`. Reader Yönetimi "Atanan yarış" = noktanın kullanıldığı mesafeler (kayıtta mesafe yoksa).
+- Tanılama `--r44` (`--demo` OLMADAN, ayrı `--data-root`). Doğrulanmadı: fareyle diyalog kullanımı, gerçek reader / saha bilgisayarı.
+
+### Revizyon 43-C (0.10.3): Zorunlu kurulum kontrolü ve metre bazlı mesafe girişi
+
+- Metre her yerde `double` (Race.DistanceM / LapDistanceM, TimingPoint / CoursePoint / CourseEditItem.DistanceM, CourseSlot.Metres …); SQLite INTEGER sütunları ondalığı REAL olarak saklar, şema değişmedi; `EventDatabase` artık `GetDouble` ile okur (kök neden: `GetInt32` 21097,5'i kırpıyordu). Giriş / gösterim `Timing.App.MetreInput` (`TryParse`, `Text`, `Display`, `CheckRaceLength`; noktadan sonra tam 3 hane reddedilir, < 50 m parkur uzunluğu reddedilir).
+- Parkur kuralları `ValidateDistanceCourse` (Start 0 m, TP > 0 ve sıralı, TP ≤ uzunluk, Finish = uzunluk) + `DistanceSetupProblem(raceId)` (kurulum için uzunluk + Finish ile biten parkur).
+- `GetSetupSummary`: RaceInfo, TagList, StartList, Distances, Readers, Timing, Awards ZORUNLU (`Critical`); `Blocking` = zorunlu ve Missing / NotConfigured; Warning engellemez. Readers: parkurdaki her noktada reader kaydı (bağlantı değil), bilinmeyen bilgisayar, birden çok ana makine. Awards: her mesafe için `AwardRules` kaydı (hepsi 0 = "Ödül yok").
+- `SetupWizardWindow`: alt düğmeler `_back`, `_next`, `_complete` + kırmızı `_gate`; `Go` ileri yönde `BlockerBefore(target)` ile engeller; `FurthestAllowed`ten ötesi sol listede pasif; `UpdateGate`; kapanırken adım kaydedilir. "Kaydet ve Çık" / "Daha Sonra" yok (`skipped` alanı eski kayıtlarda okunur, yeni yazılmaz).
+- Testler `Revizyon43CMetreKurulumTests`; tanılama `--r43` (45), `--r41` (45).
+
+### Revizyon 43-B (0.10.2): StartList'ten otomatik mesafe oluşturma
+
+- Sihirbazın Mesafeler adımında elle mesafe ekleme / silme YOK (`BuildAddDistanceDialog` ve `distanceOnly` kaldırıldı; Mesafe Yönetimi, `EditRace`, `DeleteRace` ana ekranda korunur). Tablo: Mesafe, Uzunluk, Sporcu, Parkur + yalnızca DÜZENLE simgesi; düzenle = `ShowDistanceEditor(..., setup: true)` (Uzunluk, Tur, En Kısa Geçerli Derece ana bölümde).
+- Mesafe yalnızca StartList'ten: `FindOrCreateRace` uzunluğu `Timing.App.StartListDistance.TryExactMeters` ile (yalnızca "sayı + K / KM"; başka ad → 0 = kullanıcı doğrular). `ApplyAthleteMatch` / `ImportAthletes`: `StartListDistance.Classify` — yalnızca `Valid` mesafe oluşturur; `Invalid` (#…, harf / rakam yok) ve `Empty` mevcut mesafeyi korur ya da mesafesiz bırakır; sorunlar YBT.db meta `startlist_distance_issues` (`GetStartListDistanceIssues`, her yüklemede yeniden yazılır).
+- `GetSetupSummary` Mesafeler: kayıtlı sporcu yok → NotConfigured (zorunlu); geçerli mesafe yok → NotConfigured; uzunluğu 0 olan mesafe → Missing (zorunlu); StartList sorunları → Warning metni.
+- Sihirbaz Mesafeler adımında pencere etkinleşince sayfa veriden yeniden kurulur (StartList ana ekrandan güncellenmiş olabilir). Listede olmayan mesafe kendiliğinden silinmez (parkur ve geçiş kayıtları korunur).
+- Testler `Revizyon43BStartListMesafeTests`; tanılama `--r43` (34 denetim).
+
+### Revizyon 43 (0.10.1): Yeni yarışın bağımsız kurulumu, sade Mesafeler adımı
+
+- Kök neden: `MainWindow._setupWizard` yarış kapanınca kapatılmıyor, yeni yarışta önceki yarışın `EventRuntime`'ına bağlı pencere yeniden kullanılıyordu. Düzeltme: `MainViewModel.RuntimeClosing` (yarış kapanmadan hemen önce) → `MainWindow.CloseSetupWizard` → `SetupWizardWindow.CloseForRaceChange`; `ShowSetupWizard` başka yarışa bağlı pencereyi (`SetupWizardWindow.Runtime`) kapatıp yenisini açar. Veri katmanında kopyalama yoktu (`CreateNew` yalnızca Finish).
+- Mesafeler adımı: `DistancesPage` tablo (Mesafe, Uzunluk, Sporcu, Parkur + `OpsWindow.IconColumn` kalem / çöp kutusu; çift tık = `ShowDistanceEditor`), tek düğme "+ Mesafe Ekle" (`MainWindow.BuildAddDistanceDialog` = `BuildEditRaceDialog(..., distanceOnly: true)`; tür / grup yok), toplam satırı. Planlanan start / ortak nokta / ek Finish / Mesafe Yönetimi düğmeleri kaldırıldı; servisler (`SetPlannedStart`, `AddSharedPoint`, Reader Yönetimi) duruyor.
+- Silme: `EventRuntime.GetDistanceDeleteImpact` (yalnızca okur) → `SetupWizardWindow.DeleteQuestion`; `DeleteRace` sporcu / chip / nokta / reader / ham okuma silmez. Resmi startlı mesafe sihirbazdan silinmez.
+- Aynı reader birden çok mesafede: `ReaderShareCandidates` / `ShareReaderPoint` (Reader'lar adımı "Başka Mesafede de Kullan"): aynı türde (Start / TP), verisiz nokta yerine reader'ın noktası aynı sıra ve km ile; yeni reader kaydı yok; boş kalan nokta silinir.
+- Alt düğmeler: Geri / İleri / "Kaydet ve Çık"; "Kurulumu Tamamla ve Yarışı Aç" yalnızca Kurulum Özeti adımında.
+- Testler `Revizyon43BagimsizKurulumTests`; tanılama `--r43` (`--demo` olmadan, ayrı `--data-root`).
+
+### Revizyon 42 (0.9.9): En Kısa Geçerli Derece girişi
+
+- `Race.MinLapSeconds` (= Min Lap Time = "En Kısa Geçerli Derece") saniye olarak saklanır (şema değişmedi). Giriş `Timing.Desktop.DurationBoxes` (Saat / Dakika / Saniye; `Seconds`, `TryGetSeconds`, `RawText`, `Text`, tanılama `SetParts` / `Parts`), çevirme `Timing.App.DurationInput` (`Split`, `Text`, `TryCombine`).
+- Kullanım: `MainWindow.BuildEditRaceDialog` (Yeni Parkur Mesafesi / Yarış Grubu; `EditRace` = kur + `ShowDialog`), `DistanceEditorWindow` (`MinLapBoxes`; `MinLapText` önceki tanılamalarla uyumlu), `SetupWizardWindow` Zamanlama.
+- Motor kuralı değişmedi (`RaceEngine` finish adayı `start + MinLap` sonrası; `LapCalculator.OutOfRange` ⚠). 42-B (0.10.0): `AthleteResult.EarlyFinishReads` yalnızca uyarı (Gun Time ⚠, Sporcu Detayı, `ResultOrdering.WarningsOf`, `RaceAudit`); ortak halıda yalnızca ilk TP geçişinden sonraki ve start geçişi dışındaki okumalar. Tanılama `--r42`.
+
+### Revizyon 41 (0.9.8): Adım adım yarış kurulum sihirbazı
+
+- Pencere `SetupWizardWindow` (8 adım: Yarış Bilgileri, Tag List, StartList, Mesafeler ve Parkurlar, Bilgisayarlar ve Reader'lar, Zamanlama, Ödül Kuralları, Kurulum Özeti); ana pencereye bağlantı `MainWindow.Revision41.cs` (`ShowSetupWizard`, `ScheduleSetupWizard`, yeni `NewEvent_Click`).
+- Servis `EventRuntime.Revision41.cs`: `GetSetupState` / `SetupPending` / `BeginSetup` / `SaveSetupProgress` / `CompleteSetup` (meta `setup_state` JSON; kayıt yok = tamamlanmış sayılır → eski yarışta sihirbaz açılmaz), `SaveRaceInfo` (meta ad, `event_date`, `organization`; klasör taşınmaz), `GetSetupSummary` (adım durumları her zaman gerçek veriden), bilgisayarlar (`GetComputers`, `SaveComputer`, `DeleteComputer`), `TestSetupConnectionsAsync` (reader: yalnızca TCP; bilgisayar: bu bilgisayar / ping, doğrulanmış sayılmaz), `ReadersLeftWithoutCourse`, `SharedPointCandidates` / `AddSharedPoint`, `GetPlannedStart` / `SetPlannedStart`, `AwardOnMat` / `SetAwardBasis`.
+- Şema 15 (`EventDatabase.Revision41.cs`): `computers` (ad, kimlik, IP, rol 0 ana / 1 saha, nokta), `race_setup` (planlanan start, ödül dayanağı). Reader → bilgisayar bağı `ReaderConfig.ComputerName` (büyük/küçük harf duyarsız); ana Finish reader'ları boş ad = ana makine.
+- `RaceFolder.IsUnconfiguredFolder` / `FindUnconfiguredFolders`: Yarış Aç'ta "[Kurulmamış]" (`MainViewModel.CreateInFolderAsync`).
+- Tamamlama resmi start vermez, saat başlatmaz, reader'a bağlanmaz. Grup bazında zamanlama motorda yok. Tanılama `--r41` (`--demo` OLMADAN, ayrı `--data-root`).
+
+### Revizyon 39 (0.9.7): YBT program simgesi
+
+- Kaynak `src\Timing.Desktop\Assets\ybt-simge-256.png` (kullanıcının görseli; SHA-256 testte sabit, DEĞİŞTİRİLMEZ). ICO `Assets\YBT.ico` (16, 20, 24, 32, 40, 48, 64, 96, 128, 256; 32 bit RGBA PNG kareler — 24 bit kareyi WIC atlıyor) `tools\simge-olustur.ps1` ile üretilir.
+- csproj `ApplicationIcon` (EXE kaynağı: kısayol, görev çubuğu, Başlat menüsü) + `Resource` (WPF). `AppIcon` (`Icon`, `Frames`, `Frame(size)`, `ApplyToAllWindows` — simgesiz her pencereye Loaded'da). Hakkında `MainWindow.BuildAboutDialog()` (FormDialog + 64 px simge + `AboutText`).
+- Ayarlardaki şirket logosu (`LogoSource`) ayrı özellik, değişmedi. Kurulum programı yok (tek EXE). Tanılama `--r39`.
+
+### Revizyon 38 (0.9.6): Program sürüm numarası
+
+- Sürüm tek kaynaktan: `src\Timing.Desktop\Timing.Desktop.csproj` → `<Version>` (+ `<YbtRevision>`). Derleme meta verisi `YbtRevision` / `YbtBuildTime`. Ürün sürümünde "+commit" eki yok (`IncludeSourceRevisionInInformationalVersion=false`).
+- `Timing.App.ProgramVersion` (`Read(Assembly)`, `FromAttributes`, `Current`, `Short`, `ReportTag`). Masaüstü açılışta `ProgramVersion.Current = Read(typeof(App).Assembly)`.
+- Gösterim: ana ekran `ProgramVersionLabel` (MutedBrush), Hakkında `MainWindow.AboutText()`, `AppLog.ProgramTag` (yalnızca dosyadaki HATA satırına "Program: …"), beklenmeyen hata penceresi, `RaceIntegrity.ToText`.
+- Numaralandırma: 0.x.y, her revizyonda y+1, 9'dan sonra x+1. `Revizyon38SurumTests` CHANGELOG'un en üst kaydını ve düzeni denetler. Tanılama `--r38`.
+
+### Revizyon 36 (0.9.5): Start Geçiş Penceresi
+
+- Önceden `RaceEngine.StartOf` start halısı okumasını resmi starttan sabit 1 saat içinde kabul ediyordu.
+- Pencere: mesafeye özel `Race.StartWindowSeconds` (0 = genel; şema 14 `races.start_window_seconds`) → yarışın genel değeri `RaceEngine.StartWindow` (YBT.db meta `start_window_seconds`) → yeni yarışta `AppSettings.StartWindowSeconds` (900) `RuntimeOptions.StartWindow` ile `CreateNew`'da yazılır. Değeri olmayan yarış / eski program dönüştürmesi `RaceEngine.LegacyStartWindow` (60:00).
+- Kural: grubun resmi startı (−2 sn) ile pencere sonu arasında BAŞLAYAN geçiş; ayrı Start'ta elle girilen start pencereden bağımsız. Ortak halıda ilk geçiş, ilk TP'den önce ve (Min Lap içinde ya da TP kanıtı). `GetStartWindowStats` (bilgi).
+- `EventRuntime.Revision36.cs`: `SetStartWindow(sn, approveFinal)`, `SaveRace(race, approveFinal)`, `StartWindowChange` (Gained / Lost / Moved), `LastStartWindowChange`, `TryParseStartWindow` / `StartWindowText` (dd:ss). Kesinleşmiş sonuçta onaysız `InvalidOperationException`. Reader bağlıyken izinli (yalnızca yeniden hesap).
+- Arayüz: `SettingsWindow` (Genel: yeni yarış varsayılanı + bu yarış), `DistanceEditorWindow` (Genel ayar / Mesafeye özel, bilgi satırı, ortak halıda Min Lap yoksa uyarı). Tanılama `--r36`.
+
+### Revizyon 37 (0.9.4): Dışa Aktar mesafe ve kategori seçimi
+
+- Kök neden: `ExportDialog` Mesafe / Kategori kutularını yalnızca kapsam "Mesafe" / "Kategori" iken etkinleştiriyordu; varsayılan "Tüm yarış sonuçları"nda ikisi kapalıydı, kapsam tek seçimliydi, kategori listesi yarış genelindendi.
+- `ExportRequest(Scope, RaceId, Category, FilteredIds)`: `RaceId` ve `Category` her kapsamda bağımsız süzgeç; kapsamlar Tüm / Finishers / Filtered (eski Distance / Category kapsamları asistan için aynı sonucu verir). `ResultExport.CategoriesOf(rt, raceId)` mesafedeki `AgeCategory` değerleri (cinsiyet ayrı alan). `ScopeLabel` "Mesafe / Kategori" metni.
+- `ExportForm` (`ExportDialog.cs`): kutular her zaman etkin, kategori listesi mesafeyle yenilenir, sayı arka planda `SelectAthletes` ile (sürüm korumalı), PDF yönü yalnızca PDF'te. Tanılama `--r37` (`--demo` ile).
+
+### Revizyon 35 (0.9.3): Toplu Derece Hesaplama otomatik analiz
+
+- Kök neden: `BatchEstimator.Preview` ödül kuralı tanımsızken (yarışlarda başlangıçta hep tanımsız) sporcuları incelemeden boş önizleme döndürüyordu; pencere yalnızca "Önizle" ile analiz ediyordu; engel metni sönüktü → Marathon / 10K seçilince tüm sekmeler 0.
+- `BatchEstimator.Analyze` (`Preview` aynısı): analiz hatası (`AnalysisError`: mesafe / nokta yok, parkurda değil, Start / Finish, eksik ya da ters arıza aralığı, teknik hata → `LogError`) ile uygulama engeli (`ApplyBlocker`: salt okunur, kural tanımsız, koruma yetkilisiz kapalı, kesinleşmiş sonuç) ayrıldı; `Blocker` ikisinin birleşimi (Revizyon 34 / asistan uyumlu). Neden yalnızca `CanApply` / `Apply` içinde.
+- Sayaçlar tekil: `Total = Passed + AlreadyEstimated + MissingTotal + Pending`, `MissingTotal = Computable + Protected + Insufficient`; `PassedManual`, `WithAnyPass` (0 → "Yarış verileri henüz işlenmemiş"). `EmptyReason` boş listenin nedenini sırayla verir. Kural tanımsızken koruma değerlendirilmez (`RulesMissing`), cinsiyet sırası sıfır kurallı `AwardGuard.Evaluate` ile.
+- `BatchEstimateWindow`: 300 ms gecikmeli otomatik analiz (`Task.Run`, sıra numarasıyla eski sonuç atılır, ilerleme göstergesi), kural uyarı şeridi + "Ödül Kurallarını tanımla…", 7–8 sayaç kutusu, Hesaplanacak sütunları (önceki nokta / gerçek, tahmini geçiş / Gun / Mat, sonraki nokta / gerçek), her sekmede boş durum metni, "Yeniden analiz et". Uygulamadan / geri almadan sonra eşzamanlı yenileme (`RunPreview`).
+- `PassInterpolator` "Önceki gerçek geçiş yok" metni start matının da okunmadığını açıklar (resmi start sporcunun ölçümü sayılmaz — kural değişmedi).
+- Testler: `Revizyon35TopluAnalizTests` (11, sentetik), `Revizyon35GercekYarisTests` (`YBT_R35_REAL`; `derle.ps1` C:\YBT'deki YBT.db içeren yarışları kendisi yazar; yalnızca geçici kopyada tüm mesafe / ara noktalar analiz, hesaplanabilir her noktada kural tanımsız / neden boş / aralık / uygulama / geri alma). Tanılama `--r35`.
+
+### Revizyon 34 (0.9.2): Manuel Derece Girişi, Toplu Derece Hesaplama, ödül sıralaması koruması
+
+- Menü: `ManualTimes_Click` → bağlam menüsü (Manuel Derece Girişi `OpsWindows.ShowManualEntry(main, bib)` / Toplu Derece Hesaplama `OpsWindows.ShowBatchEstimate`). `ShowManualTime(bib)` artık yeni pencereyi açar (eski tek noktalı FormDialog kaldırıldı).
+- Motor (`Timing.Racing`): `Crossing.RealReads` (manuel geçiş 0); `RaceEngine.SetOverride / GetOverrides` — yetkili düzeltme yalnızca sonuç hesabında noktanın geçişlerinin yerine geçer (`At(state, pi)`), ham geçişler (`GetCrossings`) değişmez. `AthleteResult.CourseManual` (parkur düzeninde, manuel / düzeltilmiş geçiş). `ManualPassValidator` (hata: no-start, slot, twice, start-window, negative, before-prev, after-next, min-lap; uyarı: unusual-leg ×2) ve `ManualTimeInput` (Clock / GunDegree / MatDegree).
+- Uygulama: `EventRuntime.Revision34.cs` — `GetManualSheet`, `CheckManualInputs`, `SaveManualPasses`, `CorrectPass` (neden zorunlu; düzeltmede ve kesinleşmiş sonuçta onaylayan zorunlu; uyarı `AcceptWarnings` ile), `UndoPassOperation` (manuel / düzeltme / tahmin işlemi tek grup; kayıtlar iptal edilir), `GetManualConflicts / CheckManualConflicts`, `Get/Save/RemoveAwardRules`, `RealSlotsOf` (yalnızca gerçek reader geçişleri — toplu tahmin dayanağı). `Timing.App.Manual`: `AwardGuard.Evaluate` (genel / erkek / kadın / (cinsiyet, yaş kategorisi) / yarış grubu; sınır = ödül + yedek; Gun ve Mat sırası, eşit süre, sınır içindeki eksik parkur sayısı kadar sonraki sıra, bitirirse girebilecek koşanlar), `BatchEstimator.Preview / Apply` (asistan da kullanır).
+- Depolama (şema 13): `manual_time_info` (silinemez / değiştirilemez), `manual_times_no_delete`, `award_rules`. Geri almada `manual_times.deleted = 1`.
+- Görünüm: `PassCell.Manual` (InfoBrush mavi) ve ipucu (`AthleteRow.ManualInfo`); çakışma bildirimi 5 sn'de bir `TickAssistant`. Dışa aktarma: `ResultExporter.ManualMark` " (M)", `EstimateMark` "~", `ResultTable.Legend` (Excel "Veri türleri" sayfası, PDF alt bilgi).
+- Pencereler: `ManualEntryWindow`, `BatchEstimateWindow`, `AwardRulesDialog`.
+- Testler: `Revizyon34ManuelDereceTests` (10), `Revizyon34StorageTests` (3), `Revizyon34ValidatorTests` (4); tanılama `--r34` (`--demo` ile).
+- Sınır: "yetkili onayı" = onaylayanın adı + neden + onay kutusu kaydı; parola / rol sistemi yok.
+
+### Revizyon 33 (0.9.1): Canlı Spiker Ekranı
+
+- Arayüz: `SpeakerWindow` (`OpsWindow`; `OpsWindows.ShowSpeaker` her seçimde yeni pencere, anahtar `speaker:N`), sol menü `Tag="speaker"` (mikrofon E720, `Nav.Speaker`). 2 × 5 `SpeakerTileView` (yazı boyutu kutucuk yüksekliğinden × kullanıcı ölçeği), koyu palet `Theme.DarkBrush` (temadan bağımsız). Kipler: Canlı / Durduruldu (`_pauseSeq`, `CountSince`) / Geçmiş (`History`, 10'arlı sayfa) / Arama. Tam ekran: `WindowStyle.None` + `Maximized`, F11 / Esc.
+- Akış: `Timing.App.Speaker.SpeakerFeed` (yalnızca okur) + `SpeakerSubscription` (`LiveTagApplied`, `ResultsChanged`, `StructureChanged`). Canlı = `EventRuntime.LiveTagApplied` (reader bağlantı döngüsünde, eşleşen okuma motora işlendikten sonra; içe aktarma yolları çağırmaz). Kurulumda var olan geçişler "bilinen"; aynı geçiş = aynı sporcu + nokta + çakışan zaman aralığı; geçiş zamanı ilk görülme (karışık sırada gelen okumada kayıt öne taşınır). Finiş = motorun geçerli finişi, sporcu başına tek kayıt; geçerliliği sonradan gelen finiş `_watch` ile izlenir. Rol = `GetCourseSlots` (Finish / Checkpoint; Start ve parkur dışı nokta gösterilmez).
+- Motor: `RaceEngine.GetLiveState(athleteId)` (geçişler + sonuç + hesap bekliyor; tek kilit).
+- Kutucuk değerleri her turda motordan (`BuildTile`): Finish = resmi Gun / Mat / sıra; kontrol noktası = geçiş − resmi start / start matı (yoksa boş).
+- Testler: `Revizyon33SpikerTests` (14), tanılama `--r33` (`--demo` ile).
+
+### Revizyon 32 (0.9.0): Mesafeye özel geçiş süreleri (kalıcı düzeltme)
+
+- Kök neden 1: sonuç modelindeki genel `Splits` (organizasyonun tüm TP'leri) Sporcu Detayı, Excel, PDF ve CSV'de dolaşılıyordu → 5K sporcusuna CP2 alanı. Kök neden 2: parkuru hiç kaydedilmemiş mesafe Reader Yönetimi'nden eklenen noktayı kendiliğinden alıyordu.
+- Motor: `AthleteResult.CourseSplits` (resmi ara süreler, sporcunun parkur düzeninde; `CoursePasses` ile aynı sıra / uzunluk), `RaceEngine.GetCourseSlots` (nokta + parkurdaki rol Start / Checkpoint / Finish; başka mesafenin Finish'i TP rolündedir). `Splits` / `Engine.Checkpoints` yalnızca iç dizin; görünüm ve çıktılarda kullanılmaz. `MainViewModel.Checkpoints` kaldırıldı.
+- `EventRuntime.SavePoint`: yeni nokta ya da türü / km'si / sırası değişen nokta → önce `FreezeDefaultCourses(0)`.
+- Çıktılar: `ResultExporter.BuildTable` → `ResultTable(Sections)` (`ResultSection`: mesafe, başlık, kendi TP adları, satırlar). Excel tek mesafede tek sayfa, birden çokta mesafe başına sayfa (`Xlsx.Write(path, IReadOnlyList<XlsxSheet>)`). PDF bölüm başına başlık + sütunlar (`ResultExporter.PdfColumns`). CSV (`ExportResultsCsv`, `ExportAthletes`) mesafe başına başlık satırı. QuickExport.csv eski program biçimi olarak değişmedi (değerleri zaten parkura göre).
+- Uyarı / sıralama (`AthleteRow.RaceInfo` rolleri), YBT Asistan "eksik kontrol noktaları", `RaceAudit` eksik TP: parkurdaki TP rolü.
+- Eski yarış: `EventRuntime.AuditLegacyCourses` (`EventRuntime.Revision32.cs`; özgün EventData = `Import\Eski program` ya da kökteki özgün dosya). Kaydedilmemiş parkur → güvenli düzeltme (yeniden işleme, `ProcessingVersion` 32, önce yedek). Kayıtlı ama farklı parkur → kullanıcı düzenlemesi, bilgi. YBT Kontrol 7. aşama.
+- Testler: `Revizyon32ParkurTests` (5), gerçek kopya denetimleri (`YBT_R27_REAL`, `YBT_R29_REAL`), tanılama `--r32`.
+
+### Revizyon 31 (0.8.9): Çoklu Finish noktası ve mesafe bazlı Finish ataması
+
+- Model: birden fazla Finish türü nokta (şema değişmedi). Ana Finish = sıradaki ilk Finish (`EventRuntime.MainFinish`, ana makine; silinemez). `FinishPoints`, `FinishOf(raceId)` (kayıtlı parkurun SON Finish türü noktası, parkur yoksa ana Finish), `RacesFinishingAt`, `SetRaceFinish`, `WrongFinishReads` (`EventRuntime.Finish.cs`).
+- Kurallar: yeni Finish noktası eklenebilir (ad benzersiz), mevcut nokta Finish yapılamaz, Finish türü değişmez; ana Finish ya da bir parkurda kullanılan Finish silinemez (`FinishDeleteProblem`). Parkurun ortasında yeni Finish oluşturulamaz, aynı Finish iki kez yer alamaz (`ValidateCourse`). `IsMainMachineReader` yalnızca ana Finish.
+- Motor (`RaceEngine`): `EndsOf` → mesafenin kendi Finish'i; parkurun ortasındaki Finish türü nokta sanal durak (`StopPoint`, k ≥ TP sayısı → `_finishIdx`), Geçiş Süreleri ve `CountAthletesAtPoints`'te görünür; resmi `Splits` yalnızca TP. Parkuru kaydedilmemiş mesafede yalnızca ana Finish (`MainFinishIndex`; `GetCourse` aynı kural).
+- Arayüz: Mesafe Düzenle Finish satırı `FinishPicker` (yalnızca >1 Finish), "+ TP Ekle" menüsü `AddFinishAsTp`; Reader Yönetimi her Finish noktası tek satır, Kontrol Noktaları türü "FINISH · Ana Makine (kilitli)" / "FINISH · mesafeler"; reader penceresi ana Finish dışında bilgisayar adı / IP sorar; `ImportableReaders` ana Finish dışındaki Finish reader'larını da listeler.
+- ReaderData: sporcunun parkurunda olmayan ama tüm parkurlarda tek fiziksel Finish noktası olan ad → okuma o noktada saklanır (yanlış Finish), belirsiz ad atanmaz. `RaceIntegrity` 13. aşama "Yanlış Finish noktasında okunan sporcu".
+- Eski yarış (`CreateFromLegacyFolder`): mesafelerin son noktası farklı adlıysa her ad ayrı Finish noktası; tanınmayan TagMap NRE düzeltildi.
+- Testler: `Revizyon31FinishTests` (10), `Revizyon15BSabitFinishTests` yeni kurala uyarlandı; tanılama `--r31` (`--demo` ile).
+
+## Önceki sürüm durumu (v0.8.8)
+
+### Revizyon 29 (0.8.8): Kalıcı veri işleme motoru, otomatik hata tespiti ve veri kurtarma
+
+- Kök nedenler (gerçek yarış kopyalarında ölçüldü): maratonda TagMap'teki tek çakışma bütün Tag List onayını engelliyordu (0 chip → 0 derece); `ham:Finish;A:B:C` satırları; Avrupa Etabı'nda başlıksız TagMap ve adsız yerel reader dosyaları.
+- Ortak motor: `ReaderLineSplit` (içerikle ayırıcı + mesafe listesi), aynı fiziksel nokta kuralı, eski yarışta kısmi Tag List (`BindLegacyTagList`, `PartialTagListPrefix`), başlıksız TagMap yalnızca eski yarış (`ReadLegacy`), adsız kaynakların içerikle ortak halı doğrulaması (`UnnamedSharedEvidence`, meta `verified_shared_sources`), elle kayıt + nokta adı atanamayan.
+- `EventRuntime.Processing.cs`: `ProcessingVersion` 29, `Counters()`, `ReprocessIfNeeded` (açılışta; önce yedek; kesinleşmiş sonuçta `Pending`), `PlanRepairs`, `UnassignedSummary` (güncel kurallarla neden).
+- `Processing/RaceIntegrity.cs`: 18 aşama, 12 sayaç, bulgular (aşama, düzey, kaynak, güvenli düzeltme, örnekler), KRİTİK öz denetim; yalnızca okur.
+- Masaüstü: `ControlCenterWindow` (YBT Kontrol), `MainWindow.Revision29.cs` (açılışta arka planda denetim; yalnızca gerçek yarışta ve `NeedsAttention` ise pencere), `--r29`.
+- Eski sonuç karşılaştırması: `CompareWithLegacy` (finişer, Gun / Mat, sıra, durum, ara geçiş). Asistan: 9 komut.
+- Kalıcı kurallar: `docs/GELISTIRME_KURALLARI.md`. `derle.ps1` C:\YBT eski yarışlarını geçici kopyada test eder.
+
+### Revizyon 26 (0.8.7): YBT Asistan ve eksik geçiş tahmini
+
+- Motor: `AthleteResult.CourseTimes` — Geçiş Süreleri düzeninde gerçek geçiş zamanları (Start: geçerli start halısı, TP: resmi starttan sonraki ilk geçiş, Finish: resmi finish). Tahminler burada YOK.
+- `Timing.Racing.PassInterpolator.Estimate(slots, index, güvenilmezNoktalar, kesintiAralığı)`: doğrusal, metre oranı, tick aritmetiği; Start / Finish ve yetersiz veri "hesaplanamadı".
+- Depolama şema 12 (`EventDatabase.Assistant.cs`):
+  - `assistant_operations`, `estimated_passes`, `assistant_messages`;
+  - tahmin silinemez, değeri değiştirilemez; durum Active / Superseded / Undone.
+- `Timing.App.Assistant`:
+  - `AssistantParser` — Türkçe kurallı çözümleme; nokta / mesafe adları yarışın kayıtlarından.
+  - `YbtAssistant` (`EventRuntime.Assistant`): `Ask`, `Confirm(önizlemeId)`, `Cancel`, `UndoLast`, `CheckRealData`; olaylar `EstimatesChanged`, `Notice`.
+  - `RaceAudit` — yalnızca okur.
+- Masaüstü:
+  - `AssistantWindow` (OpsWindow, `OpsWindows.ShowSingle("assistant")`); düğme `MainWindow.Revision26.cs`.
+  - `MainViewModel.Revision26.cs`: `AthleteRow.Estimates` yükleme, 5 sn'de bir `CheckRealData`.
+  - `PassCell.Estimated` → turuncu "~".
+- Tahminler dışa aktarmaya yazılmaz (kullanıcı kararı bekleniyor). Tanılama `--r26`.
+
+### Revizyon 27 (0.8.6): mesafe bazlı Geçiş Süreleri ve Sıra sütunu
+
+- Kayıtlı parkurlu mesafelerde düzen değişmedi (`GetCourseLayout` → `AthleteRow.Layouts[RaceId]`).
+- Parkuru kaydedilmemiş mesafe `RaceEngine.InDefaultCourse(nokta, uzunluk)` kuralını kullanır: Start / Finish her zaman; TP yalnızca km < mesafe uzunluğu; km ya da uzunluk 0 ise dahil.
+  - Motorda `StopsOf` / `InCourse`, görünümde `EventRuntime.GetCourse` aynı kuralı uygular.
+  - `UpsertRace` mesafenin önbelleğini (`_courseStops` / `_courseChecks`) yeniler.
+- Sonuç tablosu:
+  - İlk sütun `BuildRankColumn` ("Sıra", `AthleteRow.Rank` / `RankText`).
+  - `AttachRankNumbering` görünümün `CollectionChanged` olayında (birleştirilerek) `Renumber` çağırır: görünen sıra 1…n, görünmeyen 0.
+  - Seçim kutusu (`IsChecked`, `CheckedRows`) kaldırıldı; `TargetRows` = `AthleteGrid.SelectedItems`.
+  - Dosya `MainWindow.Revision27.cs`; tanılama `--r27` (`MainWindow.Revision27Diagnostics.cs`).
+
+
+### Revizyon 25 (0.8.5): Reader Yönetimi satırları
+
+- `EventRuntime.GetReaderGroups()` (`EventRuntime.ReaderGroups.cs`): görünüm satırları.
+  - Finish tek satır (`P{noktaId}`).
+  - Diğer noktalarda fiziksel reader başına satır (`R{id}`); dosya kaynakları ilk fiziksel reader'a, yoksa nokta adlı tek satıra (`P{noktaId}`).
+  - Reader kayıtları, bağlantılar ve ham okumalar değişmez.
+- `SourceKindOf` kaynak türünü ayırır: `ReaderData:` öneki → eski program dosyası; adres 0.0.0.0 değil → canlı reader; aksi halde ReaderData dosyası.
+- `DisplayName` "(dosya)" ekini atar; `KnownHost` / `KnownPort` dosya kaynağında null döndürür (arayüzde "—").
+- Sayaçlar `EventDatabase.ReadStatsForReaders`: ham satır, mükerrersiz (chip + reader zamanı), benzersiz chip, en büyük reader zamanı.
+  - `GetGroupStats` en fazla 2 sn'de bir sorgular; tanılama `InvalidateGroupStats`.
+- `NormalizeReaderRecordsIfNeeded` (açılışta, meta `reader_records_r25`): yedek, "(dosya)" adlarını düzeltme, geçmişi olmayan (`ReaderHasHistory`) dosya kayıtlarını kaldırma.
+- Arayüz:
+  - `ReaderManagerRow` / `ReaderRow` grup taşır (`Runtime` = birincil fiziksel reader, dosya-yalnız satırda null).
+  - `PointDashboardWindow` alt kaynakları gösterir.
+  - `OpsWindows.ShowPointDashboard(main, key)`.
+
+
+### Revizyon 24 (0.8.4): sonuç tablosu sıralama seçenekleri
+
+- **Modül:** `Timing.Racing.ResultOrdering`; yalnızca okur.
+  - `ResultSortMode`: `OnBib`, `OnGunResult`, `OnMatResult`, `OnWarnings`, `OnMissedCheckpoints`, `FastestLap`.
+  - `KeyOf` → `ResultSortKey`; `Compare` her zaman artan, boşlar sonda, eşitlikte göğüs no.
+  - `WarningsOf`: kritik = ⚠ etap, finişerde geçilmemiş TP; uyarı = parkurda Start varken start halısı yok.
+  - `MissedCheckpoints`: hiç geçiş yoksa null.
+  - `FastestLap`: F.Lap ve çok turlu yarışta turlar; ⚠ hariç.
+- **Motor:** `AthleteResult.CourseReached` (parkur sırası, `GetCourseLayout` ile aynı) yalnızca bilgi alanıdır; resmi değerler değişmedi.
+- **Arayüz:** `MainWindow.Revision24.cs`, `SortCombo` durum düğmeleri satırında.
+  - `ResultModeComparer` → `AthleteRow.SortKey` (önbellek; `Update` temizler). `AthleteRow.RaceInfo` mesafe + parkur türleri.
+  - Süzgeç `Vm.Matches` önce uygulanır.
+  - Sütun başlığı tıklanınca seçim kalkar.
+- **Kalıcılık:** `AppSettings.ResultSortByEvent` (yarış YBT.db tam yolu → iç ad; `GetResultSort` / `SetResultSort`); yarış dosyasına yazılmaz.
+- **Tanılama:** `--r24 <klasör>` (`--demo` ile).
+
+### Revizyon 22 / 23 (0.8.3): eski yarışlar, farklı ReaderData biçimleri, reader geçmişi
+
+**Yarış Aç (`MainWindow.Revision20.cs` → `OpenChoices`)**
+- Liste yalnızca `RacesRoot` (`C:\YBT`) içindeki klasörlerden kurulur: `RaceFolder.FindRaceFolders` (YBT.db) + `LegacyRaceFolder.FindRaceFolders` (EventData.txt).
+- `DataPaths.ListEvents` (eski `.tcc`, simülasyon) listede kullanılmaz; yalnızca "daha önce bağlanmış eski klasör" araması için duruyor.
+
+**Özgün dosyalar**
+- Meta `legacy_original_files` (`EventRuntime.Legacy23.cs`): yerinde dönüştürülen eski yarışta kökteki özgün dosya adları.
+- `SyncRaceFiles` / `WriteQuickExport` bu dosyaların üzerine yazmaz.
+
+**Nokta tanıma (`EventRuntime.ReaderData.cs` → `RouteContext.Route(line, fileStem, …, out copy)`)**
+- Satırda nokta varsa içerik esastır.
+- Yoksa sırayla denenir:
+  1. **Dosya adı** (`FromFileName`): sporcunun parkurundaki nokta adı dosya adı sözcüklerinde geçiyor mu; Start + Finish birlikte geçiyorsa yalnızca `Layout == Shared` ise Finish.
+  2. **Ham kopya** (`CopyOf`): aynı chip ±1 sn, tek noktada kayıtlı. Çözülmüş atanamayan olarak saklanır, mükerrer sayılır.
+  3. Atanamayan.
+- ManualTags (`Timing.Protocol.LegacyManualTag`) IPICO ayrıştırmasından önce tanınır, atanamayan olarak saklanır.
+- Cihaz paketi dosya adındaki noktada ham saklanır.
+
+**Ortak halı ve reader kayıtları**
+- **Ortak halı doğrulaması** (`DetectSharedStartFinish`): mesafenin okunan sporcularının en az yarısını aynı IPICO reader [gun−2 sn, gun+1 sa] içinde ve ≥5 dk sonra okumuş olmalı. Sonra `SaveRaceCore(…, requireMinLapForShared: false)`; Min Lap Time uydurulmaz. Motor değişmedi.
+- **Kaynak reader'lar:** meta `legacy_source_readers` = "1" ise ham okumalar `EnsureSourceReader(nokta, kaynak dosya, IPICO reader no)` kaydına yazılır. DeviceId `ReaderData:<göreli yol>#R01`, 0.0.0.0, kapalı.
+- `EventRuntime.IsFileReader`: gerçek yarışta bu kayıtlara `Connect` reddedilir.
+- `RefreshReaderHistory`: kayıtlı okuma ve son zaman, Reader Yönetimi'nde canlı satır yoksa gösterilir.
+
+**Yeniden işleme (`UpgradeLegacyRaceIfNeeded`, `EventRuntime.Open` içinde)**
+- Koşul: meta `legacy_imported_utc` var, `legacy_r23` ≠ "1".
+- Sırası:
+  1. yedek (`Backup`, budamasız);
+  2. özgün kök dosyalar geri;
+  3. `legacy_source_readers`;
+  4. "Unused" mesafesi `DeleteRace` (sporcular kalır);
+  5. ortak halı;
+  6. okunmamış dosyalar meta `readerdata_rescan` ile yeniden okunur;
+  7. `ResolveUnassignedDetailed`.
+- Rapor: `LastLegacyUpgrade`. Yeni aktarımlar `legacy_r23` = "1" yazar.
+
+**Sayaçlar ve özet**
+- `ReaderDataScanResult`: `Lines` / `Skipped` / `Manual` / `Copies`, `Consistent` (satır = eklenen + mükerrer + atanamayan + okunmayan), `Final*` (tarama sonu yeniden değerlendirme dahil).
+- `unassigned_reads` artık `resolved` değeriyle eklenebiliyor.
+- Kısa özet: `ImportSummaryDialog` + `MainWindow.Revision23.cs`.
+
+**Gerçek veri bulguları (2026 IK ASYA ETABI, salt okunur / kopya)**
+- START-FINISH: iki reader (01 / 02) aynı ortak halıda.
+- ttyS0 / ttyS1: reader 01 / 02'nin seri port kayıtları; RemoteStations CP okumalarıyla aynı anlar.
+- EventSettings'te bilgisayar / IP / port yok.
+- Özgün QuickExport yok; eski sonuçlarla karşılaştırma yapılamadı.
+- Uç değerler (10K 0:23:04, 5K 2:29:49) kullanıcıya soruldu (TASKS R23-13).
+
+### Revizyon 21 (0.8.2): yarış klasörü mimarisi
+
+**Yollar (`Timing.Storage/DataPaths.cs`)**
+- `DataPaths(root, baseFolder, racesRoot)`.
+- `DefaultRoot = C:\YBT` — yarış arşivi; yalnızca yarış klasörleri.
+- `DefaultAppRoot = %LOCALAPPDATA%\YBT` — `ayarlar.json`, `kayitlar`, `Simulasyon` (`SimRacesRoot`), `Gecici` (`TempRoot`), `Offline`, önceki sürüm yedek / dışa aktarma klasörleri.
+- `RacesRoot` tam yola normalleştirilir.
+- `PrepareDefaultRoot(appRoot, previousRoots)`: ayarları önceki köklerden kopyalar, üzerine yazmaz.
+- `PrepareRacesRoot(racesRoot, appRoot)`: yazılamazsa `<appRoot>\Yarislar`.
+- `--data-root X`: uygulama kökü X, arşiv `X\YBT`.
+- `NewRaceFolderDb`.
+- `MigrateOldEvent(.tcc)`: yeni klasöre `YBT.db` kopyası, meta `migrated_from`; listede gizlenir.
+- `ListEvents`: yarış klasörleri (bozuksa `Damaged`) + geçirilmemiş `.tcc` dosyaları (`LegacyDataRoots`: `LOCALAPPDATA\TimingControlCenter`, 0.8.x `C:\YBT`).
+- `BackupManager.Restore` yeni klasör ve yeni `event_id` verir.
+
+**Klasör yardımcıları (`RaceFolder`)**
+- `NewFolder` klasörü oluşturur, aynı adda "(2)" verir.
+- `EnsureStructure`, `MissingParts`, `CopyTree` (üzerine yazmaz, tarih korur), `FindRaceFolders`, `Relative`, `WriteTextAtomic`.
+
+**Şema 11**
+- `reader_files`, `unassigned_reads` (silme tetikleyicisi; `AddUnassignedBatch` / `ResolveUnassignedBatch` toplu işlem).
+- `race_groups.gun_ticks`, meta `event_id`.
+
+**`Timing.App`**
+- `EventRuntime.Folder.cs`:
+  - klasör servisleri: izleyici 2,5 sn gecikme, 20 sn güvenlik taraması, metin eşitleme 1,5 sn, QuickExport 60 sn;
+  - klasör yedeği (`FolderBackupMinutes` / `Keep`);
+  - `CopySourceToImport`, `RecoverFolder` (`Bozuk-<zaman>-n`).
+- Klasör güvenliği:
+  - `CheckFolderHealth` her saniye denetler;
+  - `FolderProblem` / `FolderProblemChanged`;
+  - `RepairRaceFolder` klasör yoksa hata verir, yeni klasör oluşturmaz;
+  - `SaveSafeCopy`.
+- `EventRuntime.ReaderData.cs`:
+  - `ScanCore`: kararlı dosya ≥ 2 sn; ReaderData yoksa yeniden oluşturmaz;
+  - yönlendirme chip → sporcu → mesafe parkuru; belirsiz satır `unassigned_reads`'e;
+  - `ReaderDataLog`: canlı kayıt `<Nokta>-FSLS-<Reader>-<Bilgisayar>.txt`, klasör yoksa `<TempRoot>\<EventId>\ReaderData`, `CopyFallbackInto`.
+- `EventRuntime.Legacy.cs`:
+  - `CreateFromLegacyFolder`: hedef `YBT.db` eski klasörün içindeyse yerinde dönüştürür (`ConvertInPlace`: özgün metin dosyaları `Import\Eski program`'a); hata olursa yarım db `Backup\Yarim-Aktarim-<zaman>`'a alınır;
+  - yerinde dönüştürülende `legacy_source` boş, `legacy_converted_in_place` var.
+- `LegacyRaceFolder.IsRaceFolder` YBT klasörlerini (YBT.db) dışlar.
+- `CreateNew`: `MissingParts` doluysa hata, yarış oluşmuş sayılmaz.
+
+**Masaüstü**
+- `MainWindow.Revision20.cs`:
+  - `OpenChoices`: klasörler, sonra "[Eski program]", sonra "[Önceki sürüm]";
+  - `RaceListWatcher` ile canlı liste;
+  - `OpenLegacyFolderAsync`: arşiv dışındaysa `CopyTree` + dönüştürme, kaynağı `migrated_from` olarak yazar; aynı kaynak yeniden seçilince o yarış açılır.
+- `MainWindow.Revision21.cs`: kesinleştirme, bekleyen dosya onayı, klasör sorunu penceresi ("Klasörü Onar", "Güvenli Kopya Kaydet…"), `OpenRaceFolderAsync` (açılamazsa kurtarma).
+- Manuel Start'ta yarış grupları.
+
+**Tanılamalar ve testler**
+- `--r21` (`MainWindow.Revision21Diagnostics.cs`); `App.RunDiagnosticAsync` ortak çalıştırıcı.
+- `--r20` yerinde dönüştürmeye uyarlandı.
+- Testler: `App.Tests/Revizyon21Tests`, `Revizyon21KlasorTests`, `Storage.Tests/Revizyon21StorageTests`, `Revizyon19StorageTests`.
+
+**Değişmeyenler**
+- Motor kuralları (Mat Time: start halısında son okuma). FS / LS anlamı doğrulanmadı.
+
+Revizyon 18 (0.7.9, Mesafe Düzenle sadeleştirme; yalnızca `DistanceEditorWindow`): `FormDialog` tabanı "Kaydet" (OK → `Validate = SaveCore`; başarıda pencere kapanır) ve "Vazgeç" (`showCancel`; `OnClosing` DialogResult false/true'da sormaz, × ile kapatmada `ConfirmLeave`). Sol: ad, uzunluk, Gun Time (salt gösterim) + durum, Lap Type + zaman referansı (`Pair`); `AdvancedOpen` (varsayılan kapalı): Min / Max Lap, Lap Distance (yönetimde Tur); gelişmiş alan hatası bölümü açar (`Advanced`). Sağ: "+ Start Ekle", "+ TP Ekle"; `RowGrid` ikon | ad | (Finish: Ana Makine) | km | sil / kilit; `SortByKm` (km kutusu odağı bırakınca ve `SaveCore` başında; okunamayan km Finish önüne). Kaldırıldı: lokasyon radyoları ve `RefreshEnds`, `_addShared` / `ShowSharedMenu`, saat düğmesi (yerine `RefreshClock`: yalnızca `NeedsWarning` reader varsa kısa uyarı), sayaçlar, sıra / tür sütunları, `Move`, Geri Al, açıklama paragrafları. Korunan: `SharedCandidates` / `AddShared` (Revizyon 16 altyapısı, `--r16`), `Race.Layout` (kayıtta `race with {...}` Layout'a dokunmaz). Tanılama `--r18`; `--r14`, `--r15b` uyarlandı.
+
+Revizyon 19-C (0.8.0, genel FSLS okuma; program adı YBT): `Timing.Protocol.FslsParser` (`FslsRead(Line, PointName, RaceName?)`, `FslsFile.Groups`, `FslsGroupComparer`) — satır `IPICO;Nokta` ya da `IPICO;Nokta;Mesafe`, ad sabit kodlanmaz; dosya `FileShare.ReadWrite` ile yalnızca okunur. `EventRuntime.Offline.cs`: `ImportPassFile` → `ReadPassFileLines` + `ImportPassLines` (yeniden hesaplamasız çekirdek). `EventRuntime.Fsls.cs` `ImportFslsFolder(folder, progress)` → `FslsFolderImportResult` (`Files: FslsFileReport`, `Unsupported`, `UnmatchedPoints`, toplamlar): üst klasördeki `*.txt` ad sırasıyla; grup (nokta, mesafe) başına satırlar; mesafe adı varsa yalnızca o mesafenin parkuru; aynı adlı her parkur noktası (`DistinctBy Id`) için en küçük Id'li reader; mükerrer kümesi noktanın tüm reader'larının ham satırları (canlı Finish korunur, sıra bağımsız); sonda tek `RecalculateNow`. Nokta / mesafe / reader yoksa oluşturulmaz, raporlanır ve günlüğe uyarı. Arayüz: `MainWindow.Revision19.cs` (Veri menüsü, `OpenFolderDialog` → `OperationProgressWindow`, `FslsSummary`); tanılama `--r19`. Veri kökü: `DataPaths.DefaultRoot = C:\YBT`, `LegacyRoot`, `OfflineDir`, `PrepareDefaultRoot` (yazılabilirlik denemesi, eski `ayarlar.json` üzerine yazmadan kopya, `Offline` klasörü; yazılamazsa eski kök), `LegacyDataRoots` (eski yarış klasörleri listelenir, taşınmaz). `AssemblyName = YBT` (pack URI `/YBT;component/…`), `derle.ps1` → `dist\YBT.exe`. Testler: `Protocol.Tests/FslsParserTests`, `App.Tests/Revizyon19Tests` (gerçek İstanbul 2026 klasörü varsa tam aktarım), `Storage.Tests/Revizyon19StorageTests`.
+
+Revizyon 20-B (0.8.1, Yarış Aç ve eski yarış klasörü): `Timing.App/LegacyRace.cs` — `LegacyFormats` (`ParseEventData` → `LegacyDistance` / `LegacyCheckpoint`, `ParseContestants` → `LegacyContestant` (ExtraInfo `Extra("Gender")`, `Status`), `ParseQuickExport` → `LegacyResult`, `ParseDuration`; `'` açıklama satırı), `LegacyRaceFolder` (`IsRaceFolder` = kökte EventData.txt, `FindRaceFolders(root, 3)`, `Scan` → `LegacyFolderScan`: ReaderData özyinelemeli, Export / Import / TMP / Temp / `.tmp` atlanır, `ReadLines` paylaşımlı salt okuma). `EventRuntime.Legacy.cs`: `CreateFromLegacyFolder(folder, path, log, options, progress)` (yeni gerçek yarış + `ImportLegacyFolder` + kapatma), `ImportLegacyFolder` (yalnızca boş yarışa; mesafeler `SaveRace`, parkurlar `SaveCourse` — fiziksel nokta anahtarı (ad, tür), son nokta `MainFinish` (adı EventData'dakiyle eşitlenir); nokta başına kapalı "(dosya)" reader'ı 0.0.0.0; `AttachTagList` + `ReadTagMap` + `ApproveTagList`; `ImportAthletes` + `StatusOverride` toplu; `ImportFslsFiles`; `CompareWithLegacy`; en sonda meta `legacy_source`, `legacy_imported_utc`), `LegacySource`, `FindNewLegacyReaderFiles` / `ImportNewLegacyReaderFiles` (meta `legacy_files` = "sha256|göreli yol"). `EventInfo.SourceFolder` (Peek meta'dan), `DataPaths.RacesRoot`. `EventRuntime.Fsls.cs`: `ImportFslsFiles(baseFolder, paths)` (rapor adları göreli). Arayüz `MainWindow.Revision20.cs`: `ShowOpenEventAsync` (`OpenChoices`: YBT dosyaları + bağlanmamış eski klasörler; "Başka Klasör Seç…"), `OpenChoiceAsync`, `OpenLegacyFolderAsync` (bağlı dosya varsa onu açar; yoksa `OperationProgressWindow` + `Vm.OpenEventAsync` + `LegacySummary`), `CheckLegacyUpdatesAsync` (Yarış Aç sonrası ve program açılışında). `MainViewModel.Log` / `Options` internal. Tanılama `--r20` (`App.RunRevision20Async`, r13 gibi ayrı `--data-root`). Motor kuralları değişmedi (Mat Time: start halısı geçişinin son okuması). Testler: `App.Tests/Revizyon20Tests` (gerçek klasör `YBT_LEGACY_DIR` ya da `Masaüstü\istanbul marathon 2026`).
+
+Revizyon 17 (0.7.8, ana ekran canlı geçiş süreleri): `LapCalculator.Compute(..., course, courseHasStart, finish)` parkur sırasıyla `LapView.Course` (`TimeSpan?[]`) üretir: Start varsa ilk eleman (Gun başlangıçta resmi start → start halısı, Mat başlangıçta 0), ardından `StopsOf` sırasıyla TP'ler ve Finish; Lap Time'da önceki noktadan etap, Cumulative'de başlangıçtan; Finish Cumulative'de resmi finish geçişi. `RaceEngine.Derive` bunu `AthleteResult.CoursePasses` olarak taşır; `RaceEngine.GetCourseLayout(raceId)` aynı sırayla `TimingPoint` listesi verir. Arayüz: `MainViewModel.BuildPassLayouts` (`ReloadStructure`'da `AthleteRow.Layouts`; ipucu "ad (tür · km) — mod"), `AthleteRow.Passes` (`PassCell`: metin, ipucu, renk), `PassesText`, `PassedCount`; `ColumnDef.PassesKey` ("Passes", `Col.Passes`) F.Lap'tan sonra, `MainWindow.BuildPassesColumn` (ItemsControl, Consolas, değer başına ToolTip, genişletilebilir). 0.7.7'deki TP başına Split sütunları, `ApplySplitScope` ve `SplitHeader` kaldırıldı. Canlı güncelleme mevcut `row.Update(result)` ile. Resmi `Splits`, Gun / Mat / F.Lap ve dışa aktarma değişmedi. Tanılama `--r17`.
+
+Revizyon 16 (0.7.7, mesafe bazlı bağımsız kontrol noktaları): `EventRuntime.SaveCourse` PointId 0 satır için her zaman yeni nokta oluşturur (ad eşleşmesiyle ortak nokta kullanılmaz); yeni nokta oluşturulmadan önce `FreezeDefaultCourses` parkuru kaydedilmemiş diğer mesafelerin o anki varsayılan parkurunu yazar. `ValidateCourse`: ad yalnızca parkur içinde benzersiz; başka mesafede kullanılan (`RacesUsingPoint(id, race, includeDefault: true)`) noktanın adı / türü değiştirilemez. `PointLabel(p)` seçim listelerinde "Ad (mesafeler)". `RaceEngine.InCourse(raceId, k)` (`_courseChecks`): ara geçiş süreleri (`Splits`) ve `CountAthletesAtPoints` TP sayımı yalnızca mesafenin parkurundaki TP'lerden; parkuru olmayan mesafede tümü. Arayüz: `DistanceEditorWindow` "+ Ortak TP" (`SharedCandidates`, `AddShared(pointId)`), `AddStart` yalnızca bu parkurun önceki Start'ını (`_courseStartId`) ya da yeni nokta kullanır, ortak noktanın adı salt okunur. `MainWindow.ApplySplitScope` (seçili mesafe kartına göre TP sütun görünürlüğü; `RefreshFilter` ve `RebuildTable` sonrası), `SplitHeader` (aynı adlı TP'lerde mesafe adı). Tanılama `--r16`.
+
+`dist\TimingControlCenter-0.7.9.exe` (= `dist\TimingControlCenter.exe`). Önceki: Revizyon 15-B düzeltmesi (0.7.6, Start ve Finish noktaları): `EventRuntime.CreateNew` (örneksiz) yalnızca Finish noktası oluşturur. `EventRuntime.InitNewRaceCourse(race)` (`SaveRace` yeni mesafe ve `FindOrCreateRace` başlangıç listesi) yeni mesafeye yalnızca ana Finish'li parkur yazar (km = `DistanceM`); `SyncCourseFinishKm` uzunluk değişince Finish km'sini izler. `RaceEngine.EndsOf`: parkur varsa start = parkurdaki Start noktaları (yoksa boş; genel Start'a geri düşmez) → Mat Time ve F.Lap boş, Gun Time resmi starttan. `ValidateDistanceCourse`: Start isteğe bağlı (varsa ilk sırada ve 0 km). `DistanceEditorWindow`: `_addStart` ("+ Start Ekle", `AddStart()`), "+ TP Ekle", `HasStart`, `FirstTpIndex`, Start satırında silme; `Load` Start eklemez. Parkuru kaydedilmemiş eski mesafe varsayılan (tüm noktalar) kalır. Testlerde `TestEvents.CreateNew` / `AddStartToCourses`. Önceki: Revizyon 15-B güncellemesi (0.7.5, sabit Finish): `EventRuntime.Finish.cs` — `MainFinish` (sıradaki ilk Finish), `IsMainMachineReader(config)` (noktası Finish olan reader = ana makine), `EnsureMainFinish()` (`Open` sonrası; Finish yoksa en sona "Finish" ekler, salt okunurda yazmaz), `CheckFinishRule` (`SavePoint` ve `SaveCourse` ön denetimi; Finish türü değişmez, Finish varken başka nokta / yeni nokta Finish olamaz); `DeletePoint` Finish'i reddeder. Arayüz: `OpsStatus.Computer(c, sim, mainMachine)` ve `OpsStatus.ComputerLabel(rt, c)` ("Ana Makine"); `EditReader` Finish noktasında bilgisayar satırını gizler (`FormDialog.AddRow` artık satırı döndürür) ve kayıtta bilgisayar adı / IP'yi boş yazar; `DistanceEditorWindow` Finish satırında sütun 2'de "Ana Makine" rozeti (sütun genişliği 74), `ScrollPointsToEndForDiagnostics`; Kontrol Noktaları penceresinde Finish kilitli; `MainWindow.ImportableReaders(rt)` (içe aktarma ekranı yalnızca Start / TP). Revizyon 15-B (0.7.4): şema 10. `Race.Layout` (`StartFinishLayout` Separate = 0 varsayılan / Shared = 1; `races.start_finish_layout`). `RaceEngine.EndsOf(raceId)`: parkurdaki Start / Finish noktaları (yoksa tüm Start / Finish türündekiler), `GetEndPoints`. `StartOf(...)` (eski `ChipStartOf` yerine): Shared'da finish noktası da start adayı — yalnızca ilk geçiş, Min Lap dolmadan ve `FirstCoursePass` (ilk TP) öncesi; finish adayları start geçişinden ve ilk TP'den sonra. `EventRuntime.SaveRace`: Shared için MinLap > 0 zorunlu. `CountAthletesAtPoints`: Start sayısı kullanılan start geçişinin noktası (Shared'da parkurun Start noktası). Çevrimdışı içe aktarma `EventRuntime.ImportPassFile` (`EventRuntime.Offline.cs`; IPICO ham satırı ya da ham CSV'nin alanı, `FindTagLine`; mükerrer = aynı reader'da aynı ham satır, `Db.GetTagLinesForReader`; yeni oturum GUID, `PcReceivedUtc` = içe aktarma anı; `pass_imports` kaydı). Saat: `ClockSyncTracker` (`ClockSync.cs`; canlı okumada `ObserveClock` → PC alış − reader zamanı, son 200 okumanın en küçüğü; tolerans 0,5 sn, en az 5 örnek; simülasyonda ölçüm yok), `GetClockStatus(es)`, `AddClockCheck` (`reader_clock_checks`, güncellenemez), `CheckClockDrift` (yaklaşık 6 sn'de bir, durum değişince Sistem Uyarıları). Arayüz: `DistanceEditorWindow` sağ üstte START / FINISH LOKASYONU (`LayoutValue`, `EndsText`, `ClockText`), `ClockSyncWindow` ve Veri menüsü `ShowPassImportAsync` (`MainWindow.Revision15B.cs`). Tanılama `--r15b`. Revizyon 15 (0.7.3): şema 9, `races` tablosuna `lap_type`, `split_base`, `max_lap_seconds`, `lap_distance_m` (varsayılan 0 = Cumulative / Gun / sınır yok / kullanılmıyor); `Race` kaydında `LapType`, `SplitBase`, `MaxLapSeconds`, `LapDistanceM`. Görünüm hesabı `Timing.Racing.LapCalculator` (`Compute`; bağımsız F.Lap kuralı `FirstLap`; sınır `OutOfRange`): `RaceEngine.Derive` parkur sırasıyla (`SetCourses`, `EventRuntime.PushCourses` — `Rebuild` ve `SaveCourse` sonrası) `AthleteResult.SplitView / SplitSuspicious / FirstLap / FirstLapSuspicious / LapSuspicious` üretir. Resmi `GunTime`, `MatTime`, `Splits` (Gun Time'dan kümülatif; dışa aktarma bunu kullanır) değişmez. `MinLapSeconds` hem eski finish kuralı hem Min Lap Time. Ana tablo `ColumnDef.FirstLapKey` ("FLap") Mat'tan sonra; şüpheli hücre " ⚠". Pencere `DistanceEditorWindow` (`DurationText` / `TryParseDuration`). Lap Distance yalnızca kaydedilir. Tanılama `--r15`. Revizyon 14 güncellemesi (0.7.2): kart şablonunda düzenleme ikonu (`RaceEdit_Click` → `EditCourse` → `ShowDistanceEditor(raceId)` = `DistanceEditorWindow` `single: true`: liste, tur ve en kısa tur gizli). Başlıkta `ManageRacesButton` (dişli, `EditRace_Click` → `ShowDistanceManager`: liste, yeni, sil, ata, grup); `EditRaceButton` ve `Left.Edit` kaldırıldı. Revizyon 14 (0.7.1): Mesafe Düzenle penceresi `DistanceEditorWindow` (`DistanceEditorWindow.cs`), `MainWindow.ShowDistanceManager(modal, selectRaceId)` ve kart kalemi (`EditCourse`) bunu açar; `CourseEditorDialog` kaldırıldı. Liste işlemleri (yeni, sil, ata) `DistanceEditorActions` ile mevcut `EditRace` / `DeleteRaceCoreAsync` / `DeleteGroupCore` / `AssignRaceAsync` çağrılarına gider. Pencere her mesafede sabit Start (0 km) ve Finish (km = `Race.DistanceM`) garanti eder; parkuru olmayan mesafede yarışın mevcut Start/Finish noktaları kullanılır. Kural `EventRuntime.ValidateDistanceCourse` (genel `ValidateCourse` + Start/Finish, km kuralları); `SaveCourse` hâlâ yalnızca genel kuralı uygular (R10 testleri). Kayıt `StructureChanged` ile tablo sütunlarını ve Canlı Geçişler'i yeniler. Tanılama `--r14`. Revizyon 13 (0.7.0): açılışta son açık yarış (`AppSettings.LastEventPath`) otomatik açılır (`MainViewModel.OpenLastEventAsync`, `App.StartupAsync`; `--demo` çalıştırmalarında açılmaz). Dosya yoksa / açılamazsa yeni veritabanı oluşturulmaz, dosya ve ayar değiştirilmez. Veriler zaten her işlemde yarış dosyasına yazılıyordu (WAL, `synchronous=FULL`); 0.6.9'a kadar hata, açılışta bu ayarın okunmamasıydı. Uçtan uca kalıcılık tanılaması `--r13-create` / `--r13-verify` (yalnızca ayrı `--data-root`). Revizyon 12 (0.6.9): sol panel sade. `RaceCard.PanelVisibility`: yalnızca Tüm Sporcular ve mesafe kartları görünür; grup / Kayıtsız / Mesafesi Atanmamış kartları `Races` listesinde kalır (süzgeç altyapısı). Düzenle penceresi `MainWindow.ShowDistanceManager` (`MainWindow.Revision12.cs`; eski `ShowRaceManager` kaldırıldı). Bağlantı göstergesi `EventRuntime.GetRaceLinkStatus` / `RaceLinkStatus.Evaluate` (gerekli reader = parkur noktasına atanmış, etkin, RaceId 0 ya da bu mesafe; yalnızca Connected online; simülasyonda `Simulation`). `RaceEngine.CountAthletesAtPoints` artık yalnızca geçerli geçişleri sayar (Start = `ChipStartOf` kuralı, TP = resmi starttan sonra, Finish = `FinishTime` olan sporcu). Tanılama `--r12`. Revizyon 11 iletilmedi. Revizyon 10 (0.6.8): mesafe parkuru. Şema 8, `course_points` (race_id, point_id, sort_order, distance_m); `EventRuntime.GetCourse / SaveCourse / ValidateCourse / RacesUsingPoint` (`EventRuntime.Course.cs`). Parkur fiziksel `TimingPoint`lara başvurur: sıra ve km mesafeye özel, ad ve tür noktanın kendisinde (ortak noktada tüm mesafeleri etkiler). Parkuru olmayan mesafe tüm noktaları gösterir (varsayılan). Parkurdan çıkarma noktayı silmez. Sonuç motoru parkuru KULLANMAZ: nokta türleri hâlâ tüm mesafelere uygulanır. Arayüz: `RaceCard.IsExpanded / CoursePoints`, `MainViewModel.ToggleCourse / RefreshCourse`, `CourseEditorDialog`, `MainWindow.Revision10.cs`; geçiş sayısı `RaceEngine.CountAthletesAtPoints`. Tanılama `--r10`. Revizyon 09 (0.6.7): Gun Time = geçerli finish − resmi start (`RaceEngine.OfficialStartOf`; şimdilik parkur mesafesinin start zamanı, gruba özel start Manuel Start ekranıyla eklenecek); Mat Time (eski Chip Time; `AthleteResult.MatTime`, `LivePass.MatTime`) = geçerli finish matı − sporcunun start matı geçişi. Start matı yoksa Mat Time boş — 2026-12-02 onaylı "chip = gun, *" kuralının yerini aldı (aşağıdaki eski açıklamalar bu noktada geçersiz); resmi start yoksa ikisi de boş. Sıralama Gun, eşitlikte Mat (boş olan sona). Ana tablo sırası Gun, Mat, ara geçişler; kayıtlı ayarlar `AppSettings.ColumnLayoutVersion` = 2 ile bir kez taşınır. Excel benzeri tablo: `Styles.xaml` `ExcelGrid` / `ExcelHeader` / `ExcelCell` / `TimeCellText`, `GridLook.Apply` (örtük başlık/hücre stilleri DataGrid.ColumnHeaderStyle'ı bastırdığı için sütun düzeyinde). CSV sütunu `mat_time`. Revizyon 08 kesin (0.6.6): Tag List biçimi TagMap.txt — ilk satır başlık, Num = göğüs no, Tag = Chip ID (`TagListFormatDetector`, tahmin yok). Onay yalnızca temiz listede: tekrar okunan chip, geçersiz/boş chip, boş/hatalı/çakışan göğüs no, okunamayan kayıt ya da boş dosya onayı hem ekranda hem `EventRuntime.ApproveTagList`te engeller (`TagListAnalysis.BlockingReasons`); kayıtlar otomatik silinmez, dosya düzeltilip yeniden yüklenir. Aşağıdaki 0.6.5 açıklaması (içerikten tahmin, tekrarlı listeyi onaylayabilme) artık geçerli değil. Revizyon 08 (0.6.5): Tag List Veri Kontrolü hızlı kontrol ekranı; dosya yapısı (başlık, chip ve göğüs no sütunları) içerikten otomatik algılanır (`TagListFormatDetector`), kullanıcı sütun seçmez; bulunamazsa tahmin yok, onay kapalı. Ana kontrol tekrar okuma (geçerli okuma = benzersiz chip → temiz, ek soru yok); geçersiz/boş/çakışma ikinci seviye uyarı. Aşağıdaki "sütunları kullanıcı seçer; biçim tahmin edilmez" ifadesi 0.6.4 ve öncesi içindi. Veri modeli (0.6.4): sporcuda üç bağımsız alan — parkur mesafesi (`races`, `athletes.race_id`; 0 = atanmamış), yarış grubu (`race_groups`, `athletes.group_id`; 0 = yok; adlar kullanıcı tanımlı, aynı parkurda birden fazla grup olabilir) ve yaş kategorisi (metin). `races.kind` kaldırıldı; şema 7 yükseltmesi 0.6.3'teki "yarış grubu" türlü mesafeleri gruba çevirir, bu sporcuların parkur mesafesi boş bırakılır. Grup değişikliği sonuçları yeniden hesaplamaz. Başlangıç saati, parkur tanımı ve reader ataması henüz yok. Aşağıdaki "sporcu tek bir mesafe/gruba bağlı" ve "races.kind, şema 6" ifadeleri 0.6.3 için geçerliydi. Revizyon 06 (0.6.3): mesafeler İçe Aktar'daki mesafe / yarış grubu sütunundan oluşur (ad karşılaştırması büyük/küçük harf ve boşluk duyarsız, mükerrer yok); mesafe kendiliğinden atanmaz, gizli "Genel" mesafe yok (race_id 0 = Mesafesi Atanmamış). Sol panel: Tüm Sporcular / mesafeler / Kayıtsız / Mesafesi Atanmamış, sayılar motordaki (veritabanından yüklenen) kayıtlardan, karta tıklayınca süzme. Mesafe türü: parkur mesafesi ya da yarış grubu (races.kind, şema 6). Mesafe silinince sporcular race_id 0'a geçer; sporcu/chip/ham okuma silinmez. Kategori Excel'den, yaş kategorisi hesaplanmaz. Sporcu tek bir mesafe/gruba bağlı. Revizyon 05 (0.6.2): Tag List onayı koşu listesini göğüs numaralarından kurar (her numara bir satır, küçükten büyüğe; ad "Kayıtsız" yalnızca görüntü etiketi, veritabanına yazılmaz; göğüs no sütunu zorunlu; numarasız/çakışmalı chip bağlanmaz). Chip ID ana tablo ve Koşu Listesi'nde gizli, veritabanı / Ham Chip Verileri / hata kayıtlarında duruyor. Onaylı Tag List varsa İçe Aktar yalnızca mevcut göğüs numaralarını günceller, Tag List dışı numaraları ayrı raporlar; onaylı Tag List yoksa eski davranış (yeni kayıt ekleme). Canlı Geçişler 25.000 satırda donmuyor. Revizyon 04 (0.6.1): Veri → İçe Aktar / Dışa Aktar donması giderildi; okuma, eşleştirme, kayıt ve Excel/PDF üretimi arka planda, % ilerleme ve İptal ile; dosyalar geçici adla yazılıp tamamlanınca taşınır; toplu kayıtta arayüz zamanlayıcıları kilit beklemez. Revizyon 03 (0.6.0): Tag List veri kontrolü (sütunları kullanıcı seçer; biçim tahmin edilmez) ve onayla yarış koşu listesi (her chip bir kez; çakışmalar otomatik düzeltilmez; sporcu bilgisi uydurulmaz); Veri → İçe Aktar (sporcu Excel'i, sütun eşleştirme, göğüs numarasıyla eşleştirme, düzenlenebilir sorunlu kayıtlar) ve Veri → Dışa Aktar (gerçek .xlsx; A4 dikey/yatay PDF, logo, sayfa numarası, Türkçe karakter); Canlı Geçişler penceresinde Koşu Listesi / Canlı Geçişler / Bilinmeyen Chipler sekmeleri; eşleştirme değişince ham okumalar yeniden değerlendirilir. Yarış dosyası şema 5 (0.6.3'te 6). Chip ID artık olduğu gibi saklanır (karşılaştırma büyük/küçük harf duyarsız). Aşağıdaki 0.5.x açıklamaları da geçerlidir.
 
 ## Önceki sürüm durumu (v0.5.1)
 

@@ -86,7 +86,7 @@ public class TagListStorageTests
         var writeTime = File.GetLastWriteTimeUtc(source);
         string eventPath = dir.File("yaris.tcc");
 
-        await using (var rt = EventRuntime.CreateNew(eventPath, "Maraton", DataClass.Real, new AppLog(dir.File("log")), new RuntimeOptions()))
+        await using (var rt = TestEvents.CreateNew(eventPath, "Maraton", DataClass.Real, new AppLog(dir.File("log")), new RuntimeOptions()))
         {
             var (file, inspection) = rt.AttachTagList(source);
             Assert.Equal(4, inspection.RecordCount);
@@ -129,7 +129,7 @@ public class TagListStorageTests
     public async Task Bos_ya_da_olmayan_dosya_reddedilir_ve_salt_okunur_modda_yuklenemez()
     {
         using var dir = new TempDir();
-        await using var rt = EventRuntime.CreateNew(dir.File("y.tcc"), "Y", DataClass.Real, new AppLog(dir.File("log")), new RuntimeOptions());
+        await using var rt = TestEvents.CreateNew(dir.File("y.tcc"), "Y", DataClass.Real, new AppLog(dir.File("log")), new RuntimeOptions());
         File.WriteAllBytes(dir.File("bos.txt"), []);
         File.WriteAllText(dir.File("dolu.txt"), "0001");
 

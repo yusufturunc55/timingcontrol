@@ -5,8 +5,11 @@ using System.Text;
 
 namespace Timing.Racing;
 
+/// <summary>Revizyon 32: çok sayfalı Excel'de bir sayfa — kendi başlığı ve satırları (her mesafe kendi sütunlarıyla).</summary>
+public sealed record XlsxSheet(string Name, IReadOnlyList<string> Header, IEnumerable<IReadOnlyList<string>> Rows, IReadOnlyList<double>? ColumnWidths = null);
+
 /// <summary>
-/// Bağımlılıksız, en yalın Excel (.xlsx) yazıcısı: tek sayfa, ilk satır başlık (kalın, dondurulmuş).
+/// Bağımlılıksız, en yalın Excel (.xlsx) yazıcısı: bir ya da birden çok sayfa, her sayfada ilk satır başlık (kalın, dondurulmuş).
 /// Tüm hücreler metin olarak yazılır; böylece göğüs numaraları, chip numaraları ve süreler Excel tarafından
 /// sayıya ya da tarihe çevrilip bozulmaz.
 /// </summary>
@@ -16,40 +19,66 @@ public static class Xlsx
         Write(path, sheetName, header, rows, null);
 
     /// <param name="columnWidths">Sütun genişlikleri (karakter); null = Excel varsayılanı.</param>
-    public static void Write(string path, string sheetName, IReadOnlyList<string> header, IEnumerable<IReadOnlyList<string>> rows, IReadOnlyList<double>? columnWidths)
+    public static void Write(string path, string sheetName, IReadOnlyList<string> header, IEnumerable<IReadOnlyList<string>> rows, IReadOnlyList<double>? columnWidths) =>
+        Write(path, [new XlsxSheet(sheetName, header, rows, columnWidths)]);
+
+    /// <summary>
+    /// Revizyon 32: birden çok sayfa (ör. mesafe başına bir sayfa; her sayfanın sütunları yalnızca o mesafenin noktaları). Sayfa adları
+    /// Excel kurallarına göre temizlenir, 31 karakterle sınırlanır ve benzersizleştirilir. Sayfa yoksa boş tek sayfa yazılır.
+    /// </summary>
+    public static void Write(string path, IReadOnlyList<XlsxSheet> sheets)
     {
+        if (sheets.Count == 0) sheets = [new XlsxSheet("Sayfa1", [], [])];
         string? dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         if (File.Exists(path)) File.Delete(path);
 
+        var names = UniqueSheetNames(sheets.Select(s => s.Name).ToList());
+        var types = new StringBuilder();
+        var rels = new StringBuilder();
+        var list = new StringBuilder();
+        for (int i = 0; i < sheets.Count; i++)
+        {
+            int n = i + 1;
+            types.Append(string.Create(CultureInfo.InvariantCulture, $"""<Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"""));
+            rels.Append(string.Create(CultureInfo.InvariantCulture, $"""<Relationship Id="rId{n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{n}.xml"/>"""));
+            list.Append(string.Create(CultureInfo.InvariantCulture, $"""<sheet name="{Escape(names[i])}" sheetId="{n}" r:id="rId{n}"/>"""));
+        }
+        int stylesId = sheets.Count + 1;
+
         using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
         Add(zip, "[Content_Types].xml",
-            """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>""");
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>{types}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>""");
         Add(zip, "_rels/.rels",
             """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""");
         Add(zip, "xl/_rels/workbook.xml.rels",
-            """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>""");
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}<Relationship Id="rId{stylesId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>""");
         Add(zip, "xl/workbook.xml",
-            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="{Escape(SafeSheetName(sheetName))}" sheetId="1" r:id="rId1"/></sheets></workbook>""");
+            $"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>{list}</sheets></workbook>""");
         Add(zip, "xl/styles.xml",
             """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs></styleSheet>""");
 
-        var entry = zip.CreateEntry("xl/worksheets/sheet1.xml", CompressionLevel.Fastest);
+        for (int i = 0; i < sheets.Count; i++) WriteSheet(zip, i + 1, sheets[i]);
+    }
+
+    private static void WriteSheet(ZipArchive zip, int number, XlsxSheet sheet)
+    {
+        var entry = zip.CreateEntry(string.Create(CultureInfo.InvariantCulture, $"xl/worksheets/sheet{number}.xml"), CompressionLevel.Fastest);
         using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
         writer.Write("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>""");
-        if (columnWidths is { Count: > 0 })
+        if (sheet.ColumnWidths is { Count: > 0 } widths)
         {
             writer.Write("<cols>");
-            for (int i = 0; i < columnWidths.Count; i++)
+            for (int i = 0; i < widths.Count; i++)
             {
-                writer.Write(string.Create(CultureInfo.InvariantCulture, $"<col min=\"{i + 1}\" max=\"{i + 1}\" width=\"{columnWidths[i]:0.##}\" customWidth=\"1\"/>"));
+                writer.Write(string.Create(CultureInfo.InvariantCulture, $"<col min=\"{i + 1}\" max=\"{i + 1}\" width=\"{widths[i]:0.##}\" customWidth=\"1\"/>"));
             }
             writer.Write("</cols>");
         }
         writer.Write("<sheetData>");
         int rowNo = 1;
-        WriteRow(writer, rowNo++, header, style: 1);
-        foreach (var row in rows) WriteRow(writer, rowNo++, row, style: 0);
+        WriteRow(writer, rowNo++, sheet.Header, style: 1);
+        foreach (var row in sheet.Rows) WriteRow(writer, rowNo++, row, style: 0);
         writer.Write("</sheetData></worksheet>");
     }
 
@@ -75,9 +104,28 @@ public static class Xlsx
 
     private static string SafeSheetName(string name)
     {
-        string safe = string.Concat(name.Select(c => "[]:*?/\\".Contains(c) ? '_' : c)).Trim();
-        if (safe.Length == 0) safe = "Sayfa1";
+        string safe = string.Concat(name.Select(c => "[]:*?/\\".Contains(c) ? '_' : c)).Trim().Trim('\'');
+        if (safe.Length == 0) safe = "Sayfa";
         return safe.Length > 31 ? safe[..31] : safe;
+    }
+
+    /// <summary>Excel sayfa adları büyük / küçük harf duyarsız benzersiz olmalıdır; çakışan ada " (2)" eklenir (31 karakter sınırı korunur).</summary>
+    public static List<string> UniqueSheetNames(IReadOnlyList<string> names)
+    {
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>(names.Count);
+        foreach (string n in names)
+        {
+            string safe = SafeSheetName(n);
+            string candidate = safe;
+            for (int k = 2; !used.Add(candidate); k++)
+            {
+                string suffix = string.Create(CultureInfo.InvariantCulture, $" ({k})");
+                candidate = (safe.Length + suffix.Length > 31 ? safe[..(31 - suffix.Length)] : safe) + suffix;
+            }
+            result.Add(candidate);
+        }
+        return result;
     }
 
     // XML'de geçersiz denetim karakterleri atılır.

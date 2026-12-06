@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -39,6 +39,37 @@ namespace Timing.Desktop;
 ///                            mesafe, parkur, reader, Gun, manuel zaman, ayar; beklenen.txt yazar, normal kapanır
 ///                            (--r13-keep-open: açık bekler, dış betik zorla kapatır).
 ///   --r13-verify &lt;klasör&gt;   (ayrı --data-root ile) Yeni süreçte son yarışın otomatik yüklendiğini ve beklenen.txt ile aynı olduğunu doğrular.
+///   --r15b &lt;klasör&gt;          (--demo ile) Revizyon 15-B: Start / Finish aynı / farklı lokasyon, çevrimdışı geçiş dosyası içe aktarma
+///                              (Finish önce, Start sonra; mükerrer yok), Saat Senkronizasyonu penceresi ve elle doğrulama
+///   --r16 &lt;klasör&gt;           (--demo ile) Revizyon 16: mesafe bazlı bağımsız kontrol noktaları (5K TP → 10K / 21K etkilenmez)
+///   --r18 &lt;klasör&gt;           (--demo ile) Revizyon 18: sadeleştirilmiş Mesafe Düzenle penceresi
+///   --r24 &lt;klasör&gt;           (--demo ile) Revizyon 24: sonuç ekranı Sırala açılır kutusu
+///   --r26 &lt;klasör&gt;           (--demo ile) Revizyon 26: YBT Asistan (eksik geçiş tahmini, onay, geri al)
+///   --r27 &lt;klasör&gt;           (--demo ile) Revizyon 27: mesafe bazlı Geçiş Süreleri ve Sıra sütunu
+///   --r29 &lt;klasör&gt;           (--demo ile) Revizyon 29: YBT Kontrol ekranı (sayaçlar, aşamalar, Detaylar; veri değişmez)
+///   --r31 &lt;klasör&gt;           (--demo ile) Revizyon 31: çoklu Finish noktası (Mesafe Düzenle Finish seçimi, Finish TP, Reader Yönetimi satırları)
+///   --r32 &lt;klasör&gt;           (--demo ile) Revizyon 32: mesafeye özel ara süreler (Sporcu Detayı, Geçiş Süreleri, Excel / PDF)
+///   --r33 &lt;klasör&gt;           (--demo ile) Revizyon 33: Canlı Spiker Ekranı (canlı / geçmiş, mükerrer, süzgeç, durdurma, tam ekran)
+///   --r34 &lt;klasör&gt;           (--demo ile) Revizyon 34: Manuel Derece Girişi ve Toplu Derece Hesaplama (ödül koruması, geri alma)
+///   --r35 &lt;klasör&gt;           (--demo ile) Revizyon 35: Toplu Derece Hesaplama otomatik analizi (kural tanımsız / neden boş / aralık boş)
+///   --r36 &lt;klasör&gt;           (--demo ile) Revizyon 36: Start Geçiş Penceresi (Mesafe Düzenle genel / özel, Ayarlar, yarış sürerken değişiklik)
+///   --r37 &lt;klasör&gt;           (--demo ile) Revizyon 37: Dışa Aktar penceresi mesafe / kategori seçimi, kapsam ve sporcu sayısı
+///   --r38 &lt;klasör&gt;           (--demo ile) Revizyon 38: sürüm etiketi, Hakkında, hata kaydı — Windows dosya özellikleriyle karşılaştırma
+///   --r39 &lt;klasör&gt;           (--demo ile) Revizyon 39: program simgesi (EXE kaynağı, ICO boyutları, pencereler, Hakkında)
+///   --r42 &lt;klasör&gt;           (--demo ile) Revizyon 42: En Kısa Geçerli Derece Saat / Dakika / Saniye girişi
+///   --r47 &lt;klasör&gt;           (--demo ile) Revizyon 47: bütün pencerelerde özel başlık çubuğu, ekranı kaplama, küçültme, kapatma, tam ekran
+///   --r19 &lt;klasör&gt;           (--demo ile) Revizyon 19-C: çevrimdışı FSLS klasörü içe aktarma
+///   --r20 &lt;klasör&gt; [--r20-real &lt;eski yarış klasörü&gt;]  (--demo OLMADAN, ayrı --data-root ile) Revizyon 20-B: Yarış Aç ile eski yarış klasörü
+///   --r21 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 21: yarış klasörü, ReaderData izleme, Yarış Aç listesi, klasör kaybı
+///   --r41 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 41: yarış kurulum sihirbazı
+///   --r43 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 43: bağımsız yeni yarış, sade Mesafeler adımı
+///   --r44 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 44: kurulumda Mesafe → Nokta → Bilgisayar → Reader atamaları
+///   --r46 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 46: nokta kartında süzülen bilgisayar / reader seçimi
+///   --r17 &lt;klasör&gt;           (--demo ile) Revizyon 17: ana ekran Geçiş Süreleri sütunu (canlı, çevrimdışı dosya, ipucu)
+///   --r15 &lt;klasör&gt;           (--demo ile) Revizyon 15: Lap Type (Cumulative / Lap Time), Gun / Mat başlangıcı, F.Lap sütunu,
+///                              Min / Max Lap Time şüpheli işareti, Lap Distance kaydı; resmi Gun / Mat Time değişmez
+///   --r14 &lt;klasör&gt;           (--demo ile) Revizyon 14: Mesafe Düzenle penceresi — sabit Start/Finish, ara nokta ekle/sil/sırala,
+///                              hata kuralları, kayıttan sonra kart / ana tablo sütunları / Canlı Geçişler
 ///   --r12 &lt;klasör&gt;           (--demo ile) Revizyon 12: sade Mesafeler paneli, gösterge, süre, TP sayaçları, Düzenle penceresi
     ///   --r10 &lt;klasör&gt;           (--demo ile) Revizyon 10: açılır parkur kartı, parkur düzenleme ve kayıt denetimi
     ///   --r06 &lt;klasör&gt;           (--demo ile) Revizyon 06: Excel'den mesafe oluşturma, sol panel sayıları/süzme, elle mesafe
@@ -60,27 +91,47 @@ public partial class App : Application
         string? demo = GetArg(e.Args, "--demo");
         string? r13Create = GetArg(e.Args, "--r13-create");
         string? r13Verify = GetArg(e.Args, "--r13-verify");
-        bool r13 = r13Create is not null || r13Verify is not null;
+        string? r20 = GetArg(e.Args, "--r20");
+        string? r21 = GetArg(e.Args, "--r21");
+        string? r41 = GetArg(e.Args, "--r41");
+        string? r43 = GetArg(e.Args, "--r43");
+        string? r44 = GetArg(e.Args, "--r44");
+        string? r46 = GetArg(e.Args, "--r46");
+        bool r13 = r13Create is not null || r13Verify is not null || r20 is not null || r21 is not null || r41 is not null || r43 is not null || r44 is not null || r46 is not null; // gerçek yarış oluşturan tanılamalar
         bool automated = demo is not null || r13;
         // Revizyon 13 tanılaması gerçek (simülasyon olmayan) yarış oluşturur: yalnızca ayrı bir --data-root klasöründe çalışır.
-        if (r13 && (dataRoot is null || Path.GetFullPath(dataRoot).TrimEnd('\\').Equals(Path.GetFullPath(DataPaths.DefaultRoot).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))
+        static bool Same(string a, string b) => Path.GetFullPath(a).TrimEnd('\\').Equals(Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        if (r13 && (dataRoot is null || Same(dataRoot, DataPaths.DefaultRoot) || Same(dataRoot, DataPaths.LegacyRoot) || Same(dataRoot, DataPaths.DefaultAppRoot)))
         {
             Shutdown(3);
             return;
         }
 
-        string root = dataRoot ?? DataPaths.DefaultRoot;
-        _log = new AppLog(Path.Combine(root, "kayitlar"));
-        // Ana veri klasörü ve tema, pencere oluşturulmadan önce ayarlardan okunur.
+        // Revizyon 21: yarış arşivi C:\YBT YALNIZCA yarış klasörlerini içerir; ayarlar, kayıtlar, simülasyon ve geçici kayıtlar uygulama verisi
+        // klasöründe (%LOCALAPPDATA%\YBT). Önceki sürümlerin ayar dosyası kopyalanır; eski dosyalar yerinde kalır (taşınmaz, silinmez).
+        // Tanılamada (--data-root X): uygulama verisi X, yarış arşivi X\YBT.
+        string? rootNote = null;
+        string root;
+        if (dataRoot is not null) root = dataRoot;
+        else (root, rootNote) = DataPaths.PrepareDefaultRoot();
+        // Revizyon 38: program sürümü EXE'nin kendi bilgilerinden; hata kayıtlarına otomatik eklenir.
+        ProgramVersion.Current = ProgramVersion.Read(typeof(App).Assembly);
+        _log = new AppLog(Path.Combine(root, "kayitlar")) { ProgramTag = ProgramVersion.Current.ReportTag };
+        if (rootNote is not null) _log.Info(rootNote);
+        // Yarış klasörü ve tema, pencere oluşturulmadan önce ayarlardan okunur.
         var startup = AppSettings.Load(Path.Combine(root, "ayarlar.json"));
-        string? baseFolder = startup.BaseFolder;
-        if (!string.IsNullOrWhiteSpace(baseFolder) && DataPaths.CheckWritableFolder(baseFolder) is { } problem)
+        var (racesRoot, racesNote) = DataPaths.PrepareRacesRoot(dataRoot is null ? startup.BaseFolder : Path.Combine(dataRoot, "YBT"), root);
+        if (racesNote is not null) _log.Error(racesNote);
+        // Önceki sürümlerin tek dosyalık yarışları (0.7.x: eski kullanıcı klasörü, 0.8.x: C:\YBT\yarislar) Yarış Aç'ta "önceki sürüm" olarak
+        // görünür; açılınca yeni yarış klasörüne KOPYALANARAK geçirilir (yalnızca --data-root verilmediğinde).
+        string[] previous = dataRoot is null ? [DataPaths.LegacyRoot, DataPaths.DefaultRoot] : [];
+        var paths = new DataPaths(root, null, racesRoot)
         {
-            _log.Error($"Ana veri klasörü kullanılamıyor ({baseFolder}); varsayılan klasöre dönüldü.", problem);
-            baseFolder = null;
-        }
-        var paths = new DataPaths(root, baseFolder);
+            LegacyDataRoots = [.. previous.Where(p => !Same(p, root) && Directory.Exists(Path.Combine(p, "yarislar")))],
+        };
         Theme.Apply(this, GetArg(e.Args, "--theme") ?? startup.Theme);
+        AppIcon.ApplyToAllWindows(); // Revizyon 39: bütün pencerelerin sol üst köşesinde resmi YBT simgesi
+        WindowFrame.Register();      // Revizyon 47: taban sınıflardan türemeyen pencerelere de özel başlık çubuğu
 
         DispatcherUnhandledException += (_, args) =>
         {
@@ -89,8 +140,9 @@ public partial class App : Application
             if (automated) Shutdown(2);
             else
             {
-                MessageBox.Show("Beklenmeyen bir hata oluştu. Ayrıntılar hata kayıtlarına yazıldı.\n\n" + args.Exception.Message,
-                    "Timing Control Center", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("Beklenmeyen bir hata oluştu. Ayrıntılar hata kayıtlarına yazıldı.\n\n" + args.Exception.Message +
+                    "\n\n" + ProgramVersion.Current.ReportTag,
+                    "YBT", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
@@ -128,7 +180,49 @@ public partial class App : Application
         }
         else
         {
-            _ = StartupAsync(window, vm, r13Create, r13Verify, e.Args.Contains("--r13-keep-open"));
+            if (r20 is not null) _ = RunRevision20Async(window, r20, GetArg(e.Args, "--r20-real"));
+            else if (r21 is not null) _ = RunDiagnosticAsync(window, r21, "Revizyon 21", () => window.RunRevision21DiagnosticsAsync(r21));
+            else if (r41 is not null) _ = RunDiagnosticAsync(window, r41, "Revizyon 41", () => window.RunRevision41DiagnosticsAsync(r41));
+            else if (r43 is not null) _ = RunDiagnosticAsync(window, r43, "Revizyon 43", () => window.RunRevision43DiagnosticsAsync(r43));
+            else if (r44 is not null) _ = RunDiagnosticAsync(window, r44, "Revizyon 44", () => window.RunRevision44DiagnosticsAsync(r44));
+            else if (r46 is not null) _ = RunDiagnosticAsync(window, r46, "Revizyon 46", () => window.RunRevision46DiagnosticsAsync(r46));
+            else _ = StartupAsync(window, vm, r13Create, r13Verify, e.Args.Contains("--r13-keep-open"));
+        }
+    }
+
+    /// <summary>Ayrı --data-root gerektiren tanılama: sonuc.txt yazılır, pencere kapanır; hata hata.txt dosyasına.</summary>
+    private async Task RunDiagnosticAsync(MainWindow window, string dir, string title, Func<Task<string>> run)
+    {
+        try
+        {
+            string report = await run();
+            File.WriteAllText(Path.Combine(dir, "sonuc.txt"), report, Encoding.UTF8);
+            window.Close();
+        }
+        catch (Exception ex)
+        {
+            _log?.Error(title + " tanılaması", ex);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "hata.txt"), ex.ToString(), Encoding.UTF8);
+            Shutdown(2);
+        }
+    }
+
+    /// <summary>Revizyon 20-B tanılaması (--r20; ayrı --data-root): eski yarış klasörünün Yarış Aç ile tek işlemde açılması.</summary>
+    private async Task RunRevision20Async(MainWindow window, string dir, string? realFolder)
+    {
+        try
+        {
+            string report = await window.RunRevision20DiagnosticsAsync(dir, realFolder);
+            File.WriteAllText(Path.Combine(dir, "sonuc.txt"), report, Encoding.UTF8);
+            window.Close();
+        }
+        catch (Exception ex)
+        {
+            _log?.Error("Revizyon 20 tanılaması", ex);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "hata.txt"), ex.ToString(), Encoding.UTF8);
+            Shutdown(2);
         }
     }
 
@@ -151,7 +245,12 @@ public partial class App : Application
                                          "\n\nDosya silinmedi ve değiştirilmedi. Ayrıntılar hata kayıtlarına yazıldı. Yarışı \"Yarış Aç\" ile yeniden deneyebilirsiniz.");
             }
         }
-        if (r13Create is null && r13Verify is null) return;
+        if (r13Create is null && r13Verify is null)
+        {
+            // Revizyon 20-B: eski klasörden oluşturulan yarışta sonradan eklenen ham reader dosyaları sorulur.
+            if (opened) await window.CheckLegacyUpdatesAsync();
+            return;
+        }
 
         string dir = (r13Create ?? r13Verify)!;
         try
@@ -253,6 +352,138 @@ public partial class App : Application
             {
                 string report = await window.RunRevision06DiagnosticsAsync(r06Dir);
                 File.WriteAllText(Path.Combine(r06Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r24") is { } r24Dir)
+            {
+                string report = await window.RunRevision24DiagnosticsAsync(r24Dir);
+                File.WriteAllText(Path.Combine(r24Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r26") is { } r26Dir)
+            {
+                string report = await window.RunRevision26DiagnosticsAsync(r26Dir);
+                File.WriteAllText(Path.Combine(r26Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r27") is { } r27Dir)
+            {
+                string report = await window.RunRevision27DiagnosticsAsync(r27Dir);
+                File.WriteAllText(Path.Combine(r27Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r29") is { } r29Dir)
+            {
+                string report = await window.RunRevision29DiagnosticsAsync(r29Dir);
+                File.WriteAllText(Path.Combine(r29Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r31") is { } r31Dir)
+            {
+                string report = await window.RunRevision31DiagnosticsAsync(r31Dir);
+                File.WriteAllText(Path.Combine(r31Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r32") is { } r32Dir)
+            {
+                string report = await window.RunRevision32DiagnosticsAsync(r32Dir);
+                File.WriteAllText(Path.Combine(r32Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r33") is { } r33Dir)
+            {
+                string report = await window.RunRevision33DiagnosticsAsync(r33Dir);
+                File.WriteAllText(Path.Combine(r33Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r34") is { } r34Dir)
+            {
+                string report = await window.RunRevision34DiagnosticsAsync(r34Dir);
+                File.WriteAllText(Path.Combine(r34Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r35") is { } r35Dir)
+            {
+                string report = await window.RunRevision35DiagnosticsAsync(r35Dir);
+                File.WriteAllText(Path.Combine(r35Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r36") is { } r36Dir)
+            {
+                string report = await window.RunRevision36DiagnosticsAsync(r36Dir);
+                File.WriteAllText(Path.Combine(r36Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r42") is { } r42Dir)
+            {
+                string report = await window.RunRevision42DiagnosticsAsync(r42Dir);
+                File.WriteAllText(Path.Combine(r42Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r47") is { } r47Dir)
+            {
+                string report = await window.RunRevision47DiagnosticsAsync(r47Dir);
+                File.WriteAllText(Path.Combine(r47Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r39") is { } r39Dir)
+            {
+                string report = await window.RunRevision39DiagnosticsAsync(r39Dir);
+                File.WriteAllText(Path.Combine(r39Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r38") is { } r38Dir)
+            {
+                string report = await window.RunRevision38DiagnosticsAsync(r38Dir);
+                File.WriteAllText(Path.Combine(r38Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r37") is { } r37Dir)
+            {
+                string report = await window.RunRevision37DiagnosticsAsync(r37Dir);
+                File.WriteAllText(Path.Combine(r37Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r19") is { } r19Dir)
+            {
+                string report = await window.RunRevision19DiagnosticsAsync(r19Dir);
+                File.WriteAllText(Path.Combine(r19Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r18") is { } r18Dir)
+            {
+                string report = await window.RunRevision18DiagnosticsAsync(r18Dir);
+                File.WriteAllText(Path.Combine(r18Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r17") is { } r17Dir)
+            {
+                string report = await window.RunRevision17DiagnosticsAsync(r17Dir);
+                File.WriteAllText(Path.Combine(r17Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r16") is { } r16Dir)
+            {
+                string report = await window.RunRevision16DiagnosticsAsync(r16Dir);
+                File.WriteAllText(Path.Combine(r16Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r15b") is { } r15bDir)
+            {
+                string report = await window.RunRevision15BDiagnosticsAsync(r15bDir);
+                File.WriteAllText(Path.Combine(r15bDir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r15") is { } r15Dir)
+            {
+                string report = await window.RunRevision15DiagnosticsAsync(r15Dir);
+                File.WriteAllText(Path.Combine(r15Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r14") is { } r14Dir)
+            {
+                string report = await window.RunRevision14DiagnosticsAsync(r14Dir);
+                File.WriteAllText(Path.Combine(r14Dir, "sonuc.txt"), report, Encoding.UTF8);
             }
 
             if (GetArg(Environment.GetCommandLineArgs(), "--r12") is { } r12Dir)

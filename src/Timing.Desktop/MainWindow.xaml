@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l="clr-namespace:Timing.Desktop"
-        Title="Timing Control Center" Width="1600" Height="900" MinWidth="1100" MinHeight="640"
+        Title="YBT" Width="1600" Height="900" MinWidth="1100" MinHeight="640"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12.5"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
@@ -24,7 +24,12 @@
                 <Image DockPanel.Dock="Left" Source="{Binding LogoSource}" Visibility="{Binding LogoVisibility}" MaxHeight="38" MaxWidth="110"
                        Margin="0,0,10,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
-                    <TextBlock Text="TIMING CONTROL CENTER" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="YBT" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                        <!-- Revizyon 38: sürüm EXE'den okunur (MainViewModel.ProgramVersionText), sabit metin yok -->
+                        <TextBlock x:Name="ProgramVersionLabel" Text="{Binding ProgramVersionText}" FontSize="10.5" Foreground="{StaticResource MutedBrush}"
+                                   Margin="5,0,0,1" VerticalAlignment="Bottom" ToolTip="{Binding ProgramVersionToolTip}"/>
+                    </StackPanel>
                     <TextBlock Text="{l:T App.Subtitle}" Style="{StaticResource Small}" FontSize="11"/>
                 </StackPanel>
                 <Border DockPanel.Dock="Left" Width="1" Background="{StaticResource BorderBrush}" Margin="18,2,18,2"/>
@@ -93,6 +98,7 @@
                         <ListBoxItem Tag="home"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE80F;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Home}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
                         <ListBoxItem Tag="readers"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE701;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Readers}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
                         <ListBoxItem Tag="live"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Live}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
+                        <ListBoxItem Tag="speaker"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE720;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Speaker}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
                         <ListBoxItem Tag="data"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE8B7;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Data}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
                         <ListBoxItem Tag="reports"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE8A5;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Reports}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
                         <ListBoxItem Tag="settings"><StackPanel Orientation="Horizontal" Margin="16,0,0,0"><TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="16" Width="20"/><TextBlock Text="{l:T Nav.Settings}" Margin="12,0,0,0" Visibility="{Binding NavLabelVisibility}" FontSize="13"/></StackPanel></ListBoxItem>
@@ -101,14 +107,14 @@
                 </DockPanel>
             </Border>
 
-            <!-- SOL YARIŞ PANELİ (Revizyon 12: sade mesafe kartları; tüm mesafe işlemleri Düzenle penceresinde) -->
+            <!-- SOL YARIŞ PANELİ (Revizyon 12: sade mesafe kartları. Revizyon 14: her kartta düzenleme ikonu; başlıktaki ikon = Mesafe Yönetimi) -->
             <Grid Grid.Column="1" Background="{StaticResource PanelBrush}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" Margin="12,10,10,6">
-                    <Button DockPanel.Dock="Right" x:Name="EditRaceButton" Content="{l:T Left.Edit}" Style="{StaticResource MiniButton}" Click="EditRace_Click" ToolTip="{l:T Left.EditTip}"/>
+                    <Button DockPanel.Dock="Right" x:Name="ManageRacesButton" Content="&#xE713;" Style="{StaticResource CardIconButton}" FontSize="12" Width="26" Height="24" Click="EditRace_Click" ToolTip="{l:T Left.EditTip}"/>
                     <TextBlock Text="{l:T Left.Title}" Style="{StaticResource SectionTitle}" Margin="0,0,6,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
                 <ListBox Grid.Row="1" x:Name="RaceList" ItemsSource="{Binding Races}" SelectedItem="{Binding SelectedRace}"
@@ -126,6 +132,9 @@
                                 <DockPanel>
                                     <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Margin="0,0,7,0" VerticalAlignment="Center"
                                              Fill="{Binding LinkBrush}" ToolTip="{Binding LinkTip}" Visibility="{Binding RaceOnlyVisibility}"/>
+                                    <!-- Revizyon 14: kart başına düzenleme ikonu (yalnızca mesafe kartları; Tüm Sporcular'da yok) -->
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource CardIconButton}" Content="&#xE70F;" Click="RaceEdit_Click" Margin="4,0,0,0"
+                                            Foreground="{StaticResource AccentBrush}" Visibility="{Binding RaceOnlyVisibility}" ToolTip="{l:T Course.Edit}"/>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource CardIconButton}" Content="{Binding ChevronGlyph}" Click="RaceExpand_Click"
                                             Visibility="{Binding RaceOnlyVisibility}" ToolTip="{l:T Course.Toggle}"/>
                                     <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -225,6 +234,8 @@
                                     </ListBox.ItemsPanel>
                                 </ListBox>
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource Small}" VerticalAlignment="Center"/>
+                                <TextBlock DockPanel.Dock="Left" x:Name="SortLabel" Text="Sırala" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="14,0,6,0"/>
+                                <ComboBox DockPanel.Dock="Left" x:Name="SortCombo" Width="170" VerticalAlignment="Center" SelectionChanged="SortCombo_SelectionChanged"/>
                             </DockPanel>
                             <DataGrid Grid.Row="2" x:Name="AthleteGrid" Style="{StaticResource ExcelGrid}" Sorting="AthleteGrid_Sorting" MouseDoubleClick="AthleteGrid_DoubleClick"
                                       SelectionMode="Extended" SelectionChanged="AthleteGrid_SelectionChanged" ColumnReordered="AthleteGrid_ColumnReordered"
@@ -356,7 +367,7 @@
                         <DataTemplate>
                             <DockPanel>
                                 <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Fill="{Binding StateBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Style="{StaticResource MiniButton}" Click="ReaderAction_Click" MinWidth="56" VerticalAlignment="Center"/>
+                                <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Visibility="{Binding ActionVisibility}" Style="{StaticResource MiniButton}" Click="ReaderAction_Click" MinWidth="56" VerticalAlignment="Center"/>
                                 <StackPanel>
                                     <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" FontSize="12.5"/><Run Text="   "/><Run Text="{Binding StateText, Mode=OneWay}" Foreground="{Binding StateBrush}" FontSize="10" FontWeight="Bold"/></TextBlock>
                                     <TextBlock Style="{StaticResource Small}" FontSize="11" TextTrimming="CharacterEllipsis"><Run Text="{Binding Sub, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Stats, Mode=OneWay}"/></TextBlock>

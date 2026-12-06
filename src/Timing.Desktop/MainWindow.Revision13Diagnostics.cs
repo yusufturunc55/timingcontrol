@@ -66,11 +66,14 @@ public partial class MainWindow
 
         // 3) Parkur ve TP noktaları (üç mesafe; ortak Start / Finish).
         int Id(string name) => rt.Engine.Races.Single(r => r.Name == name).Id;
-        var start = rt.Engine.Points.Single(p => p.Kind == PointKind.Start);
+        // Revizyon 15-B düzeltmesi: yeni yarışta yalnızca Finish vardır; Start'ı kullanıcı ekler (ilk parkurla oluşur, diğerleri ortak kullanır).
         var finish = rt.Engine.Points.Single(p => p.Kind == PointKind.Finish);
-        rt.SaveCourse(Id("5K"), [new(start.Id, start.Name, PointKind.Start, 0), new(0, "TP 2.5K", PointKind.Checkpoint, 2500), new(finish.Id, finish.Name, PointKind.Finish, 5000)]);
+        rt.SaveCourse(Id("5K"), [new(0, "Start", PointKind.Start, 0), new(0, "TP 2.5K", PointKind.Checkpoint, 2500), new(finish.Id, finish.Name, PointKind.Finish, 5000)]);
+        var start = rt.Engine.Points.Single(p => p.Kind == PointKind.Start);
         rt.SaveCourse(Id("10K"), [new(start.Id, start.Name, PointKind.Start, 0), new(0, "TP 5K", PointKind.Checkpoint, 5000), new(finish.Id, finish.Name, PointKind.Finish, 10000)]);
-        rt.SaveCourse(Id("21K"), [new(start.Id, start.Name, PointKind.Start, 0), new(0, "TP 5K", PointKind.Checkpoint, 5000),
+        // Revizyon 16: aynı reader'ı paylaşan "TP 5K" 21K'ya elle (PointId ile) eklenir; aynı ad kendiliğinden ortak nokta olmaz.
+        int sharedTp5 = rt.Engine.Points.Single(p => p.Name == "TP 5K").Id;
+        rt.SaveCourse(Id("21K"), [new(start.Id, start.Name, PointKind.Start, 0), new(sharedTp5, "TP 5K", PointKind.Checkpoint, 5000),
             new(0, "TP 10K", PointKind.Checkpoint, 10000), new(0, "TP 15K", PointKind.Checkpoint, 15000), new(finish.Id, finish.Name, PointKind.Finish, 21097)]);
         Ok(rt.Engine.Points.Count == 6 && dists.All(d => !rt.GetCourse(Id(d)).IsDefault), $"Parkurlar kaydedildi: {rt.Engine.Points.Count} nokta.");
 

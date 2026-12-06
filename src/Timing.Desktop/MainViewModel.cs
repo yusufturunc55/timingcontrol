@@ -2,6 +2,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Media;
@@ -18,7 +19,7 @@ namespace Timing.Desktop;
 /// Ana pencerenin durumu (MVVM). Yarışın iş kuralları <see cref="EventRuntime"/> içindedir; burada yalnızca gösterim vardır.
 /// Arka plandan gelen sonuç ve okuma bildirimleri kuyruklanır, arayüz iş parçacığında 250 ms'de bir toplu uygulanır.
 /// </summary>
-public sealed class MainViewModel : ObservableObject
+public sealed partial class MainViewModel : ObservableObject
 {
     private const int MaxPasses = 500;
     private const int MaxLogRows = 2000;
@@ -64,17 +65,39 @@ public sealed class MainViewModel : ObservableObject
         BuildStatusFilters();
         ResetFilterLists();
         _statusMessage = Loc.T("Msg.Ready");
-        _log.Info($"Uygulama başladı (v{Version}). Veri klasörü: {paths.DataRoot}");
+        _log.Info($"Uygulama başladı (v{Version}). Program: {Program.ReportTag}. Veri klasörü: {paths.DataRoot}");
     }
 
     public DataPaths Paths { get; }
+
+    /// <summary>Revizyon 45: yerel cihaz envanterini (yarışlardan bağımsız) her çağrıda dosyadan okur; ileride merkezi sunucu besler.</summary>
+    public DeviceInventory LoadInventory()
+    {
+        var inventory = DeviceInventory.Load(Paths.InventoryPath, out string? note);
+        if (note is not null) { if (inventory.LoadFailed) _log.Warn(note); else _log.Info(note); }
+        return inventory;
+    }
     public AppSettings Settings { get; private set; }
     public EventRuntime? Runtime { get; private set; }
-    public static string Version => Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "?";
+
+    /// <summary>Çalışan EXE'nin sürüm bilgisi (Revizyon 38; sabit metin yok — <see cref="ProgramVersion"/>).</summary>
+    public static ProgramVersion Program => ProgramVersion.Current;
+
+    public static string Version => Program.Version;
+
+    /// <summary>Ana ekranda logonun yanındaki küçük gri sürüm etiketi ("v1.2.3").</summary>
+    public string ProgramVersionText => Program.Short;
+
+    public string ProgramVersionToolTip => Program.ReportTag;
 
     // ---- Görünümün dinlediği olaylar ----
     /// <summary>Satır listesi baştan kuruldu (yarış açıldı ya da yapı değişti); tablo yeniden bağlanmalı.</summary>
     public event Action? RowsReloaded;
+    /// <summary>Revizyon 21: yarış açıldı / oluşturuldu (pencere yarış olaylarına abone olur).</summary>
+    public event Action<EventRuntime>? RuntimeAttached;
+
+    /// <summary>Revizyon 43: yarış kapatılmadan hemen önce (runtime henüz açık).</summary>
+    public event Action<EventRuntime>? RuntimeClosing;
     /// <summary>Süzgeç ölçütü değişti; tablo görünümü yenilenmeli.</summary>
     public event Action? FilterChanged;
     /// <summary>Ayarlar uygulandı; pencere düzeni (ölçek, satır yüksekliği, paneller, tam ekran) yenilenmeli.</summary>
@@ -82,7 +105,6 @@ public sealed class MainViewModel : ObservableObject
 
     // ---- Listeler ----
     public List<AthleteRow> Rows { get; private set; } = [];
-    public IReadOnlyList<TimingPoint> Checkpoints { get; private set; } = [];
     public ObservableCollection<RaceCard> Races { get; } = [];
     /// <summary>Var olan mesafe kimlikleri ("Mesafesi Atanmamış" süzgeci için).</summary>
     private HashSet<int> _raceIds = [];
@@ -383,13 +405,19 @@ public sealed class MainViewModel : ObservableObject
     }
 
     // ---- Yarış aç / kapat ----
-    private RuntimeOptions Options => new()
+    internal AppLog Log => _log;
+
+    internal RuntimeOptions Options => new()
     {
         CrossingGap = TimeSpan.FromSeconds(Settings.TagCooldownSeconds),
+        StartWindow = TimeSpan.FromSeconds(Settings.StartWindowSeconds),
         AutoReconnect = true,
         TagThreads = Settings.TagThreads,
         ReadOnly = Settings.ReadOnly,
         SimSpeed = SimSpeed,
+        BackupIntervalMinutes = Settings.AutoBackup ? Settings.BackupIntervalMinutes : 0,
+        BackupKeep = Settings.BackupKeep,
+        TempRoot = Paths.TempRoot,
     };
 
     /// <summary>Simülasyon saat hızı (tanılama seçeneğiyle değiştirilebilir).</summary>
@@ -398,7 +426,8 @@ public sealed class MainViewModel : ObservableObject
     public async Task NewEventAsync(string name, DataClass dataClass, int sampleAthletes)
     {
         await CloseEventAsync();
-        string path = Paths.NewEventPath(name, dataClass);
+        // Revizyon 21: her yeni yarış kendi klasöründe (Yarislar<ad>YBT.db; aynı ad varsa "<ad> (2)").
+        string path = Paths.NewRaceFolderDb(name, dataClass);
         var sample = dataClass == DataClass.Sim ? SampleData.Generate(sampleAthletes) : null;
         var options = Options;
         var runtime = await Task.Run(() => EventRuntime.CreateNew(path, name, dataClass, _log, options, sample));
@@ -414,6 +443,55 @@ public sealed class MainViewModel : ObservableObject
         await NewEventAsync(name, DataClass.Real, 0);
         if (string.IsNullOrWhiteSpace(tagListPath) || Runtime is not { } runtime) return null;
         return await Task.Run(() => runtime.AttachTagList(tagListPath));
+    }
+
+    /// <summary>
+    /// Revizyon 41: aynı adlı yarış (klasör adı ya da yarış adı) yarış klasöründe var mı? Kurulum sihirbazı yeni yarışı bu durumda OLUŞTURMAZ
+    /// (mevcut yarışın üzerine yazılmaz, "(2)" ekli klasör de sessizce açılmaz; kullanıcı başka ad girer). Bulunan klasör döner.
+    /// </summary>
+    public string? FindSameNamedRace(string name)
+    {
+        string root = Paths.RacesRoot;
+        string safe = DataPaths.SafeFileName(name.Trim()).TrimEnd('.', ' ');
+        if (safe.Length > 0 && Directory.Exists(Path.Combine(root, safe))) return Path.Combine(root, safe);
+        string key = Race.NameKey(name);
+        foreach (string folder in RaceFolder.FindRaceFolders(root))
+        {
+            if (RaceFolder.DbPathIn(folder) is { } db && EventDatabase.Peek(db) is { } info && Race.NameKey(info.Name) == key) return folder;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Revizyon 41 — kurulum sihirbazı 1. adım: gerçek yarışı kendi klasöründe oluşturur (standart klasörler + YBT.db), yarış bilgilerini yazar ve
+    /// kurulumu başlatır (kurulum durumu YBT.db'de). Aynı adlı yarış varsa oluşturmaz (<see cref="FindSameNamedRace"/>).
+    /// </summary>
+    public async Task NewSetupRaceAsync(string name, DateTime date, string organization)
+    {
+        if (FindSameNamedRace(name) is { } existing) throw new InvalidOperationException($"Bu adla bir yarış zaten var:\n{existing}\n\nMevcut yarışın üzerine yazılmaz; başka bir ad girin.");
+        await NewEventAsync(name.Trim(), DataClass.Real, 0);
+        var rt = Runtime ?? throw new InvalidOperationException("Yarış oluşturulamadı.");
+        rt.SaveRaceInfo(name, date, organization);
+        rt.BeginSetup();
+        rt.SaveSetupProgress(SetupStep.TagList);
+    }
+
+    /// <summary>
+    /// Revizyon 41: C:\YBT içindeki boş / yapılandırılmamış klasörde (<see cref="RaceFolder.IsUnconfiguredFolder"/>) YERİNDE gerçek yarış oluşturur
+    /// (klasör adı = yarış adı) ve kurulumu başlatır. Klasördeki mevcut alt klasörler / dosyalar silinmez.
+    /// </summary>
+    public async Task CreateInFolderAsync(string folder)
+    {
+        if (!RaceFolder.IsUnconfiguredFolder(folder)) throw new InvalidOperationException($"Klasör boş / yapılandırılmamış bir yarış klasörü değil; dokunulmadı:\n{folder}");
+        await CloseEventAsync();
+        RaceFolder.EnsureStructure(folder);
+        string path = Path.Combine(folder, RaceFolder.DbFileName);
+        string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
+        var options = Options;
+        var runtime = await Task.Run(() => EventRuntime.CreateNew(path, name, DataClass.Real, _log, options));
+        runtime.BeginSetup();
+        _log.Info($"Kurulmamış yarış klasöründe yarış oluşturuldu: {folder} (kurulum sihirbazı başlatıldı).");
+        Attach(runtime, path);
     }
 
     public async Task OpenEventAsync(string path)
@@ -467,17 +545,20 @@ public sealed class MainViewModel : ObservableObject
         };
         runtime.StructureChanged += () => _structureDirty = true;
         runtime.ReaderChanged += _ => _readersDirty = true;
+        AttachAssistant(runtime);   // Revizyon 26
         Settings.LastEventPath = path;
         SaveSettings();
         ReloadStructure();
         RaiseEventProperties();
         SetStatus(Loc.F("Msg.Opened", runtime.Name));
+        RuntimeAttached?.Invoke(runtime);
     }
 
     public async Task CloseEventAsync()
     {
         var runtime = Runtime;
         if (runtime is null) return;
+        RuntimeClosing?.Invoke(runtime);   // Revizyon 43: yarışa bağlı pencereler (kurulum sihirbazı) kapanır
         Runtime = null;
         await runtime.DisposeAsync();
         while (_resultQueue.TryDequeue(out _))
@@ -489,7 +570,8 @@ public sealed class MainViewModel : ObservableObject
         Readers.Clear();
         Passes.Clear();
         RecentPasses.Clear();
-        Checkpoints = [];
+        AthleteRow.Estimates = new Dictionary<(int, int), EstimatedPass>();
+        AthleteRow.ManualInfo = new Dictionary<(int, int), ManualEntryRecord>();
         ResetFilterLists();
         RowsReloaded?.Invoke();
         RaiseEventProperties();
@@ -533,19 +615,22 @@ public sealed class MainViewModel : ObservableObject
         var groups = runtime.Groups;
         var groupNames = groups.ToDictionary(g => g.Id, g => g.Name);
         var athletes = engine.Athletes;
-        var checkedIds = Rows.Where(r => r.IsChecked).Select(r => r.A.Id).ToHashSet();
 
+        AthleteRow.Layouts = BuildPassLayouts(runtime);
+        AthleteRow.Estimates = LoadEstimates(runtime);   // Revizyon 26
+        AthleteRow.ManualInfo = LoadManualInfo(runtime);   // Revizyon 34
+        // Revizyon 24: sıralama seçenekleri için mesafe ayarları ve parkur düzeni (Geçiş Süreleri ile aynı sıra).
+        AthleteRow.RaceInfo = races.ToDictionary(r => r.Id,
+            r => (r, (IReadOnlyList<PointKind>)[.. engine.GetCourseSlots(r.Id).Select(s => s.Role)])); // Revizyon 32: parkurdaki rol
         var rows = new List<AthleteRow>(athletes.Count);
         _rowsById.Clear();
         foreach (var a in athletes)
         {
             var row = new AthleteRow(a, engine.GetResult(a.Id)!, raceNames.GetValueOrDefault(a.RaceId, ""), groupNames.GetValueOrDefault(a.GroupId, ""));
-            if (checkedIds.Contains(a.Id)) row.IsChecked = true;
             rows.Add(row);
             _rowsById[a.Id] = row;
         }
         Rows = rows;
-        Checkpoints = engine.Checkpoints;
 
         int selectedId = _selectedRace?.Id ?? 0;
         _raceIds = races.Select(r => r.Id).ToHashSet();
@@ -583,19 +668,45 @@ public sealed class MainViewModel : ObservableObject
         if (rows.Count >= 20000) _log.Info($"Tablo yüklendi: {rows.Count:N0} satır, {sw.ElapsedMilliseconds} ms.");
     }
 
+    /// <summary>
+    /// Revizyon 17: her mesafenin Geçiş Süreleri sırası (sonuç motorunun sırasıyla aynı: Start varsa, ara noktalar, Finish) ve her
+    /// değerin ipucu — nokta adı, türü, bu mesafedeki km ve hesap biçimi (Cumulative / Lap Time, Gun / Mat başlangıcı).
+    /// </summary>
+    private static Dictionary<int, IReadOnlyList<PassSlot>> BuildPassLayouts(EventRuntime runtime)
+    {
+        var result = new Dictionary<int, IReadOnlyList<PassSlot>>();
+        foreach (var race in runtime.Engine.Races)
+        {
+            var km = runtime.GetCourse(race.Id).Points.GroupBy(e => e.Point.Id).ToDictionary(g => g.Key, g => g.First().DistanceM);
+            string mode = race.LapType == LapType.LapTime
+                ? (En ? "Lap Time (from the previous point)" : "Lap Time (önceki noktadan)")
+                : race.SplitBase == SplitBase.Mat ? (En ? "Cumulative from the start mat" : "Cumulative — start halısından") : (En ? "Cumulative from the official start" : "Cumulative — resmi starttan");
+            result[race.Id] = [.. runtime.Engine.GetCourseLayout(race.Id).Select(p =>
+            {
+                string kind = p.Kind switch { PointKind.Start => "Start", PointKind.Finish when p.Id == runtime.MainFinish?.Id => En ? "Finish · main PC" : "Finish · Ana Makine", PointKind.Finish => "Finish", _ => "TP" };
+                string dist = km.TryGetValue(p.Id, out double m) && (m > 0 || p.Kind == PointKind.Start) ? " · " + (m > 0 ? MetreInput.Display(m) : "0 m") : "";
+                string what = p.Kind == PointKind.Start && race.SplitBase == SplitBase.Gun
+                    ? (En ? "time from the official start to the start mat" : "resmi starttan start halısına geçen süre")
+                    : mode;
+                return new PassSlot(p.Id, p.Name, $"{p.Name} ({kind}{dist}) — {what}");
+            })];
+        }
+        return result;
+    }
+
     private void ReloadReaders()
     {
         var runtime = Runtime;
         if (runtime is null) return;
         Readers.Clear();
-        foreach (var r in runtime.Readers) Readers.Add(new ReaderRow(r));
+        // Revizyon 25: ölçüm noktası grupları (Finish tek satır; dosya kaynakları noktanın satırında).
+        foreach (var g in runtime.GetReaderGroups()) Readers.Add(new ReaderRow(g));
+        _readerShape = ReaderShape(runtime);
         UpdateReaderRows();
         Raise(nameof(NoReadersVisibility));
     }
 
     public string PointName(int pointId) => Runtime?.Engine.Points.FirstOrDefault(p => p.Id == pointId)?.Name ?? "?";
-
-    public IEnumerable<AthleteRow> CheckedRows => Rows.Where(r => r.IsChecked);
 
     // ---- Periyodik güncelleme ----
     private void Tick()
@@ -634,13 +745,20 @@ public sealed class MainViewModel : ObservableObject
         if (_readersDirty)
         {
             _readersDirty = false;
-            if (Readers.Count != runtime.Readers.Count) ReloadReaders();
+            if (ReaderShape(runtime) != _readerShape) ReloadReaders();
         }
         UpdateReaderRows();
         UpdateRaceCards();
         DrainLiveReads(runtime);
         UpdateStatus(runtime);
+        TickAssistant(runtime);   // Revizyon 26
         AutoBackupIfDue(runtime);
+        // Revizyon 21: ReaderData klasörü kendiliğinden işlendiğinde özet durum çubuğunda gösterilir.
+        if (runtime.ReaderDataStatus is { Length: > 0 } rd && rd != _lastReaderDataStatus)
+        {
+            _lastReaderDataStatus = rd;
+            SetStatus(rd);
+        }
 
         if (_filterDirty && (DateTime.UtcNow - _filterDirtySince).TotalMilliseconds >= 200)
         {
@@ -684,7 +802,7 @@ public sealed class MainViewModel : ObservableObject
         {
             var names = readers.Where(r => r.PointId == e.Point.Id).Select(r => r.Name).ToList();
             string kind = EventRuntime.KindLabel(e.Point.Kind);
-            string km = e.DistanceM > 0 ? (e.DistanceM / 1000.0).ToString("0.###", CultureInfo.CurrentCulture) + " km" : "—";
+            string km = e.DistanceM > 0 ? MetreInput.Display(e.DistanceM) : "—";
             string reader = names.Count > 0 ? string.Join(", ", names) : (En ? "Not assigned" : "Atanmadı");
             string tip = $"{e.Point.Name} · {kind} · {km}\nReader: {reader}"
                          + (course.IsDefault ? (En ? "\nCourse not edited yet: all event points shown." : "\nParkur henüz düzenlenmedi: yarışın tüm noktaları gösteriliyor.") : "");
@@ -796,22 +914,53 @@ public sealed class MainViewModel : ObservableObject
         bool sim = runtime.DataClass == DataClass.Sim;
         foreach (var row in Readers)
         {
-            var r = row.Runtime;
-            row.Name = r.Config.Name;
-            string endpoint = sim ? (En ? "simulated" : "sanal") : $"{r.Config.Host}:{r.Config.Port}";
-            row.Sub = $"{PointName(r.Config.PointId)} · {endpoint}";
-            (row.StateText, row.StateBrush) = r.State switch
+            var g = row.Group;
+            var r = g.Primary;
+            row.Name = g.Name;
+            int sources = g.Members.Count;
+            if (r is null)
+            {
+                // Revizyon 25: yalnızca ham veri dosyası kaynakları — bağlanılacak cihaz yok; IP / port / bilgisayar kaynakta yok ("—").
+                row.Sub = $"{PointName(g.Members[0].Config.PointId)} · {(En ? $"{sources} file source(s) · IP / port —" : $"{sources} dosya kaynağı · IP / port —")}";
+                (row.StateText, row.StateBrush) = ("OFFLINE", Muted);
+                var s = runtime.GetGroupStats(g);
+                row.Stats = $"{(En ? "stored" : "kayıtlı")} {s.DistinctReads:N0} · {ReaderGroupText.LastRead(s.LastReaderTime, runtime.Now)}";
+                row.ActionVisibility = Visibility.Collapsed;
+                continue;
+            }
+            string endpoint = sim ? (En ? "simulated" : "sanal") : $"{EventRuntime.KnownHost(r.Config) ?? "—"}:{EventRuntime.KnownPort(r.Config)?.ToString(CultureInfo.InvariantCulture) ?? "—"}";
+            string extra = sources > 1 ? (En ? $" · {sources} sources" : $" · {sources} kaynak") : "";
+            row.Sub = $"{PointName(r.Config.PointId)} · {endpoint}{extra}";
+            var state = g.Physical.OrderBy(x => x.State switch { ConnectionState.Connected => 0, ConnectionState.Connecting => 1, ConnectionState.Reconnecting => 2, _ => 3 }).First().State;
+            (row.StateText, row.StateBrush) = state switch
             {
                 ConnectionState.Connected => ("ONLINE", _ok),
                 ConnectionState.Connecting => (Loc.T("Conn.Connecting"), Amber),
                 ConnectionState.Reconnecting => (Loc.T("Conn.Reconnecting"), _err),
                 _ => ("OFFLINE", Muted),
             };
-            string last = r.LastReadUtc is DateTime t ? TimeFormat.ShowClock(ToDisplayZone(t), withFraction: false) : "—";
-            row.Stats = $"{r.Lines:N0} · {last}";
+            long lines = g.Physical.Sum(x => x.Lines);
+            if (sources == 1 && (lines > 0 || r.TagReads == 0))
+            {
+                string last = r.LastReadUtc is DateTime t ? TimeFormat.ShowClock(ToDisplayZone(t), withFraction: false) : "—";
+                row.Stats = $"{lines:N0} · {last}";
+            }
+            else
+            {
+                // Bu oturumda canlı satır yoksa ya da birden çok kaynak varsa kayıtlı geçmiş (mükerrersiz okuma · gerçek son chip geçişi).
+                var s = runtime.GetGroupStats(g);
+                row.Stats = $"{(En ? "stored" : "kayıtlı")} {s.DistinctReads:N0} · {ReaderGroupText.LastRead(s.LastReaderTime, runtime.Now)}";
+            }
+            row.ActionVisibility = Visibility.Visible;
             row.ActionText = Loc.T(r.State == ConnectionState.Disconnected ? "Right.Connect" : "Right.Disconnect");
         }
     }
+
+    private string _readerShape = "";
+
+    /// <summary>Reader kayıtlarının yapısı (kimlik, nokta, kaynak türü); değişince sağ panel satırları yeniden kurulur.</summary>
+    private static string ReaderShape(EventRuntime runtime) =>
+        string.Join(";", runtime.Readers.Select(r => $"{r.Config.Id}:{r.Config.PointId}:{r.Config.Host}:{r.Config.Name}"));
 
     private void DrainLiveReads(EventRuntime runtime)
     {
@@ -926,6 +1075,7 @@ public sealed class MainViewModel : ObservableObject
         updated.ColumnOrder = old.ColumnOrder;
         updated.SortKey = old.SortKey;
         updated.SortDescending = old.SortDescending;
+        updated.ResultSortByEvent = old.ResultSortByEvent;
         updated.NavExpanded = old.NavExpanded;
         Settings = updated;
         SaveSettings();
@@ -1000,8 +1150,9 @@ public sealed class MainViewModel : ObservableObject
         {
             if (!EqualityComparer<T>.Default.Equals(before, after)) _log.Warn($"AYAR DEĞİŞTİ: {name}: \"{before}\" → \"{after}\"");
         }
-        Check("Ana veri klasörü", old.BaseFolder ?? "", now.BaseFolder ?? "");
+        Check("Yarış klasörü", old.BaseFolder ?? "", now.BaseFolder ?? "");
         Check("Varsayılan tag cooldown (sn)", old.TagCooldownSeconds, now.TagCooldownSeconds);
+        Check("Yeni yarışlar için Start Geçiş Penceresi (sn)", old.StartWindowSeconds, now.StartWindowSeconds);
         Check("Tag iş parçacığı", old.TagThreads, now.TagThreads);
         Check("Salt okunur mod", old.ReadOnly, now.ReadOnly);
         Check("Katı yükleme", old.LoadStrict, now.LoadStrict);
@@ -1012,10 +1163,22 @@ public sealed class MainViewModel : ObservableObject
         Check("Tema", old.Theme, now.Theme);
     }
 
+    /// <summary>Revizyon 21: dışa aktarma varsayılan klasörü — yarış klasöründeki yarışta &lt;yarış&gt;xport, eski .tcc yarışında genel Export.</summary>
+    public string ExportDir => Runtime?.RaceFolderPath is { } raceFolder ? System.IO.Path.Combine(raceFolder, RaceFolder.ExportDir) : Paths.ExportDir;
+
     public string BackupDir => string.IsNullOrWhiteSpace(Settings.BackupFolder) ? Paths.DefaultBackupDir : Settings.BackupFolder!;
+
+    private string _lastReaderDataStatus = "";
 
     private void AutoBackupIfDue(EventRuntime runtime)
     {
+        // Revizyon 21: yarış klasöründeki yarış kendi Backup klasörüne yedeklenir (EventRuntime.FolderTick); sıklık ve sayı Ayarlar'dan.
+        if (runtime.RaceFolderPath is not null)
+        {
+            runtime.FolderBackupMinutes = Settings.AutoBackup ? Settings.BackupIntervalMinutes : 0;
+            runtime.FolderBackupKeep = Settings.BackupKeep;
+            return;
+        }
         if (!Settings.AutoBackup || _backupRunning) return;
         if ((DateTime.UtcNow - _lastBackupUtc).TotalMinutes < Settings.BackupIntervalMinutes) return;
         _lastBackupUtc = DateTime.UtcNow;
@@ -1031,7 +1194,7 @@ public sealed class MainViewModel : ObservableObject
         var runtime = Runtime;
         if (runtime is null || _backupRunning) return null;
         _backupRunning = true;
-        string dir = BackupDir;
+        string dir = runtime.RaceFolderPath is { } raceFolder ? System.IO.Path.Combine(raceFolder, RaceFolder.BackupDir) : BackupDir;
         int keep = Settings.BackupKeep;
         try
         {

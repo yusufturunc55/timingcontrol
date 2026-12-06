@@ -33,9 +33,10 @@ public class Revizyon12AppTests
     {
         using var dir = new TempDir();
         var log = new AppLog(dir.File("log"));
-        await using var rt = EventRuntime.CreateNew(dir.File("r12.tcc"), "Revizyon 12", DataClass.Real, log, new RuntimeOptions());
+        await using var rt = TestEvents.CreateNew(dir.File("r12.tcc"), "Revizyon 12", DataClass.Real, log, new RuntimeOptions());
         var tenK = rt.SaveRace(new Race(0, "10K", 0, 10000, 1, null, 0));
         var half = rt.SaveRace(new Race(0, "21K", 0, 21097, 1, null, 0));
+        TestEvents.AddStartToCourses(rt);
         var start = rt.Engine.Points.Single(p => p.Kind == PointKind.Start);
         var finish = rt.Engine.Points.Single(p => p.Kind == PointKind.Finish);
 
@@ -60,7 +61,7 @@ public class Revizyon12AppTests
     {
         using var dir = new TempDir();
         var log = new AppLog(dir.File("log"));
-        await using var rt = EventRuntime.CreateNew(dir.File("sim.tcc"), "Sim", DataClass.Sim, log, new RuntimeOptions());
+        await using var rt = TestEvents.CreateNew(dir.File("sim.tcc"), "Sim", DataClass.Sim, log, new RuntimeOptions());
         var race = rt.SaveRace(new Race(0, "5K", 0, 5000, 1, null, 0));
         rt.SaveReader(new ReaderConfig(0, "Finish", "127.0.0.1", 10001, rt.Engine.Points.Single(p => p.Kind == PointKind.Finish).Id, true));
         Assert.Equal(RaceLinkState.Simulation, rt.GetRaceLinkStatus(race.Id).State);

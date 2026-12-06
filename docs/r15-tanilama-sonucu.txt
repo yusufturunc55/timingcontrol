@@ -1,0 +1,10 @@
+﻿[OK] Ana tablo sütun sırası: GUN TIME | MAT TIME | F.LAP | 5K | 10K …
+[OK] Varsayılan Cumulative (Gun): 1 5K 0:24:55.62, 10K 0:48:52.91 — önceki ara süreyle aynı.
+[OK] F.Lap = start matı (22:22:39.18) → ilk TP (5K) = 0:23:29.90.
+[OK] Pencere: Gun Time 22:21:13, Lap Type Cumulative, başlangıç Gun, Min 00:00:00, Max 00:00:00, Lap Distance 0 (varsayılanlar).
+[OK] Hatalı değerler kaydedilmedi: "Max Lap Time: ss:dd:sn yazın (ör. 01:30:00); 00:00:00 = sınır yok." / "Max Lap Time, Min Lap Time'dan büyük olmalı.".
+[OK] Kaydedildi: Lap Time, Mat başlangıcı, Max 00:23:56, Lap Distance 1000 m (resmi start ve uzunluk aynı).
+[OK] Lap Time (Mat başlangıcı): 1 5K 0:23:29.90 (start matından), 10K 0:23:57.29 ⚠ (5K → 10K; Max sınırını aşıyor → ⚠).
+[OK] Resmi Gun Time / Mat Time / durum ve motorun ara geçişleri değişmedi (Gun ).
+[OK] Ayarlar mesafe başına bağımsız: "Half Marathon" hâlâ Cumulative, sınır yok.
+[OK] Cumulative'e dönünce tablo önceki değerleri gösteriyor.

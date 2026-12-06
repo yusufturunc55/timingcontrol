@@ -29,6 +29,7 @@ public class FormDialog : Window
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 12.5;
         UseLayoutRounding = true;
+        WindowFrame.Apply(this); // Revizyon 47: ortak özel başlık çubuğu
         _error.Foreground = (Brush)Application.Current.Resources["RedBrush"];
 
         var ok = new Button { Content = okText ?? Loc.T("Dlg.Ok"), IsDefault = true, MinWidth = 92, Style = (Style)Application.Current.Resources["PrimaryButton"] };
@@ -88,7 +89,7 @@ public class FormDialog : Window
     }
 
     /// <summary>Yan yana birden çok alan (etiket + denetim) ekler.</summary>
-    public void AddRow(params (string Label, FrameworkElement Control)[] cells)
+    public FrameworkElement AddRow(params (string Label, FrameworkElement Control)[] cells)
     {
         var grid = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(-5, _body.Children.Count == 0 ? 0 : 10, -5, 0) };
         foreach (var (label, control) in cells)
@@ -99,6 +100,7 @@ public class FormDialog : Window
             grid.Children.Add(cell);
         }
         _body.Children.Add(grid);
+        return grid;
     }
 
     public static ComboBox NewCombo(IEnumerable<(string Text, object? Value)> items, object? selected)

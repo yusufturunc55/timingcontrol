@@ -50,6 +50,13 @@ public class EventRuntimeTests
         }
     }
 
+    /// <summary>Koşul sağlanana kadar bekler; süre dolarsa hata vermez (asıl denetim ardından gelen Assert'tedir).</summary>
+    private static async Task WaitUntilQuiet(Func<bool> condition, int seconds)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!condition() && sw.Elapsed < TimeSpan.FromSeconds(seconds)) await Task.Delay(15);
+    }
+
     private static string Line(string chip, double secondsAfterGun) =>
         IpicoLineBuilder.BuildTagLine(0, chip, 0, 1, Gun.AddSeconds(secondsAfterGun));
 
@@ -62,9 +69,10 @@ public class EventRuntimeTests
         await using var finishServer = new TcpSimulatorServer();
         string path = dir.File("yaris.tcc");
 
-        await using (var rt = EventRuntime.CreateNew(path, "Test", DataClass.Real, log, Fast))
+        await using (var rt = TestEvents.CreateNew(path, "Test", DataClass.Real, log, Fast))
         {
             var race = rt.SaveRace(new Race(0, "10K", 1, 10000, 1, null, 0));
+            TestEvents.AddStartToCourses(rt);
             var points = rt.Engine.Points;
             var a1 = rt.SaveAthlete(new Athlete(0, "101", "058000000101", "Ayşe", "Yılmaz", race.Id, "TUR", "", "K", "30-34", null));
             var a2 = rt.SaveAthlete(new Athlete(0, "102", "058000000102", "Ali", "Kaya", race.Id, "TUR", "", "E", "30-34", null));
@@ -118,7 +126,7 @@ public class EventRuntimeTests
         var servers = Enumerable.Range(0, readerCount).Select(_ => new TcpSimulatorServer()).ToList();
         try
         {
-            await using var rt = EventRuntime.CreateNew(dir.File("yirmi.tcc"), "20 reader", DataClass.Real, log, Fast);
+            await using var rt = TestEvents.CreateNew(dir.File("yirmi.tcc"), "20 reader", DataClass.Real, log, Fast);
             var race = rt.SaveRace(new Race(0, "Marathon", 1, 42195, 1, Gun, 0));
             int finish = rt.Engine.Points.Single(p => p.Kind == PointKind.Finish).Id;
             // 1000 sporcu; içe aktarma yoluyla toplu ekle.
@@ -173,7 +181,7 @@ public class EventRuntimeTests
     {
         using var dir = new TempDir();
         var log = new AppLog(dir.File("log"));
-        await using var rt = EventRuntime.CreateNew(dir.File("sim.tcc"), "Sim", DataClass.Sim, log, Fast, SampleData.Generate(300, seed: 3));
+        await using var rt = TestEvents.CreateNew(dir.File("sim.tcc"), "Sim", DataClass.Sim, log, Fast, SampleData.Generate(300, seed: 3));
 
         Assert.All(rt.Readers, r => Assert.IsType<ScenarioTransport>(rt.CreateTransport(r.Config)));
         Assert.Equal(DataClass.Sim, rt.Db.DataClass);
@@ -206,7 +214,7 @@ public class EventRuntimeTests
         var log = new AppLog(dir.File("log"));
         string path = dir.File("ops.tcc");
         long total;
-        await using (var rt = EventRuntime.CreateNew(path, "Sim", DataClass.Sim, log, Fast, SampleData.Generate(300, seed: 5)))
+        await using (var rt = TestEvents.CreateNew(path, "Sim", DataClass.Sim, log, Fast, SampleData.Generate(300, seed: 5)))
         {
             // Sanal reader'ların bilgisayar adı SANALDIR ve IP adresi uydurulmaz.
             Assert.All(rt.Readers, r => Assert.StartsWith("SIM-PC-", r.Config.ComputerName));
@@ -216,7 +224,15 @@ public class EventRuntimeTests
             var passes = new List<LivePass>();
             rt.ResultsChanged += changed =>
             {
-                lock (passes) passes.AddRange(tracker.Update(changed.Select(c => c.AthleteId)));
+                lock (passes)
+                {
+                    // Canlı Geçişler ekranıyla aynı kural (Revizyon 35): düzeltilmiş finish satırı eskisinin yerine geçer.
+                    foreach (var p in tracker.Update(changed.Select(c => c.AthleteId)))
+                    {
+                        if (p.Supersedes is long old) passes.RemoveAll(x => x.Seq == old);
+                        passes.Add(p);
+                    }
+                }
             };
             tracker.Initialize(1000);
             rt.ConnectAll();
@@ -236,6 +252,13 @@ public class EventRuntimeTests
             total = rt.Readers.Sum(r => r.TagReads);
             Assert.True(total > 0);
 
+            // Revizyon 33 (aralıklı başarısızlığın kök nedeni, 0.7.7'den beri kayıtlı): ResultsChanged arka plandaki hesap döngüsünden çağrılır.
+            // Döngü motordan değişiklikleri almış ama dinleyiciye henüz iletmemişken buradaki RecalculateNow boş döner ve anlık görüntü bir finişi
+            // kaçırabiliyordu. Sabit bekleme yerine, uçuştaki bildirimin tamamlanması koşulla beklenir (finiş gerçekten kaybolursa test yine başarısız olur).
+            await WaitUntilQuiet(() =>
+            {
+                lock (passes) return passes.Count(p => p.IsValidFinish) >= rt.Engine.FinishedCount;
+            }, 5);
             List<LivePass> snapshot;
             lock (passes) snapshot = [.. passes];
             var finishes = snapshot.Where(p => p.IsValidFinish).ToList();
@@ -265,7 +288,7 @@ public class EventRuntimeTests
         var log = new AppLog(dir.File("log"));
         string path = dir.File("gercek.tcc");
         Assert.Throws<InvalidOperationException>(() =>
-            EventRuntime.CreateNew(path, "Gerçek", DataClass.Real, log, Fast, SampleData.Generate(10)));
+            TestEvents.CreateNew(path, "Gerçek", DataClass.Real, log, Fast, SampleData.Generate(10)));
         Assert.False(File.Exists(path));
     }
 
@@ -275,7 +298,7 @@ public class EventRuntimeTests
         using var dir = new TempDir();
         var log = new AppLog(dir.File("log"));
         await using var server = new TcpSimulatorServer();
-        await using var rt = EventRuntime.CreateNew(dir.File("y.tcc"), "T", DataClass.Real, log, Fast);
+        await using var rt = TestEvents.CreateNew(dir.File("y.tcc"), "T", DataClass.Real, log, Fast);
         var race = rt.SaveRace(new Race(0, "10K", 1, 10000, 1, Gun, 0));
         int finish = rt.Engine.Points.Single(p => p.Kind == PointKind.Finish).Id;
         var athlete = rt.SaveAthlete(new Athlete(0, "55", "", "Chip", "Yok", race.Id, "", "", "E", "", null));
@@ -301,7 +324,7 @@ public class EventRuntimeTests
         var log = new AppLog(dir.File("log"));
         string path = dir.File("m.tcc");
         string csv = dir.File("sonuc.csv");
-        await using (var rt = EventRuntime.CreateNew(path, "T", DataClass.Real, log, Fast))
+        await using (var rt = TestEvents.CreateNew(path, "T", DataClass.Real, log, Fast))
         {
             var race = rt.SaveRace(new Race(0, "10K", 1, 10000, 1, null, 0));
             int finish = rt.Engine.Points.Single(p => p.Kind == PointKind.Finish).Id;

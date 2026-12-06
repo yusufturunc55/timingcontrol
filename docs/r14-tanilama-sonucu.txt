@@ -1,0 +1,20 @@
+﻿[OK] Panel: genel Düzenle düğmesi yok; 5 mesafe kartının her birinde düzenleme ikonu var (Marathon, Half Marathon, 15.5K, 10K, Unused); Tüm Sporcular kartında yok.
+[OK] Küçük pencere "Mesafe Düzenle — Marathon" açıldı (860 px): mesafe listesi yok; solda ad / uzunluk / durum, sağda 10 nokta satırı.
+[OK] Sıra: Start (0) → 5K (5) → 10K (10) → 15K (15) → 20K (20) → 25K (25) → 30K (30) → 35K (35) → 40K (40) → Finish (42,195). Start (0 km) ve Finish (42,195 km = mesafe uzunluğu) sabit.
+[OK] Start ve Finish silinemedi ve yerinden oynatılamadı (Finish her zaman en sonda).
+[OK] Ara nokta Start'ın üstüne taşınamadı.
+[OK] Aynı ad: ""START" adı parkurda birden fazla kez var."
+[OK] Negatif km: "10. satır ("R14 Negatif"): km değeri okunamadı. Ör. 5 ya da 21,1 yazın; km negatif olamaz."
+[OK] TP km'si Finish'ten büyük: ""R14 Fazla" ara noktasının km değeri (43,195) Finish'ten (42,195 km) büyük olamaz."
+[OK] Km'si girilmemiş ara nokta: ""R14 Kmsiz" ara noktası için km değeri girin (0'dan büyük)."
+[OK] Ekle: yeni noktalar km sırasına göre Finish'in önüne yerleşti (R14 B 40,548 km, R14 A 41,646 km).
+[OK] Sıra/km uyumsuz (yukarı taşındı): "11. satır: km değeri önceki noktadan küçük olamaz (sıra ile km uyumlu olmalı)."
+[OK] Hatalı denemelerin hiçbiri kaydedilmedi (parkur aynı).
+[OK] Kaydet: Kaydedildi.
+[OK] Kaydedilen parkur: Start (0) → 5K (5) → 10K (10) → 15K (15) → 20K (20) → 25K (25) → 30K (30) → 35K (35) → 40K (40) → R14 Köprü (40,548) → R14 A (41,746) → Finish (42,195).
+[OK] Pencere kayıttan sonra yeniden yüklendi (Start/Finish yine sabit, kaydedilmemiş değişiklik yok).
+[OK] Sol kart güncellendi: Start | 5K | 10K | 15K | 20K | 25K | 30K | 35K | 40K | R14 Köprü | R14 A | Finish.
+[OK] Ana tablo km sütunları güncellendi: R14 KÖPRÜ, R14 A.
+[OK] Canlı Geçişler yapısı yeniden kuruldu (1 → 2).
+[OK] Ham okumalar silinmedi (8.107 → 8.240).
+[OK] Sil: "R14 A" parkurdan çıkarıldı, zaman noktası yarışta duruyor (ham okumalar / reader atamaları korunur).

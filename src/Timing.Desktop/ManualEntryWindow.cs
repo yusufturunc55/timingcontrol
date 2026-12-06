@@ -1,0 +1,453 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Timing.App;
+using Timing.App.Manual;
+using Timing.Racing;
+using Timing.Storage;
+
+namespace Timing.Desktop;
+
+/// <summary>
+/// Revizyon 34: Manuel Derece Girişi. Göğüs no + Enter → sporcunun bilgileri ve KENDİ parkurundaki tüm ölçüm noktaları satır satır
+/// (Kontrol noktası · Geçiş saati · Geçiş derecesi · Veri durumu). Eksik satıra mutlak geçiş saati YA DA seçilen referansa (Gun / Mat)
+/// göre geçiş derecesi girilir (ikisi aynı satırda birlikte girilemez); birden çok satır tek kayıtta. Gerçek ölçümler düzenlemeye
+/// kapalıdır; düzeltme yalnızca "Düzelt…" ile, işlem nedeni ve yetkili onayıyla. Hatalı kayıt sonuçlara işlenmez.
+/// </summary>
+public sealed class ManualEntryWindow : OpsWindow
+{
+    private readonly TextBox _bib = new() { Width = 110, FontSize = 15, FontFamily = new FontFamily("Consolas"), VerticalContentAlignment = VerticalAlignment.Center };
+    private readonly ComboBox _reference = new() { Width = 230 };
+    private readonly WrapPanel _info = new() { Margin = new Thickness(0, 0, 0, 8) };
+    private readonly Grid _table = new();
+    private readonly ComboBox _source = new() { IsEditable = true, Width = 220 };
+    private readonly TextBox _reason = new() { MinWidth = 260 };
+    private readonly TextBox _approver = new() { Width = 200 };
+    private readonly CheckBox _acceptWarnings = new() { Content = "Uyarıları gördüm, yine de kaydet", Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _messages = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+    private readonly List<RowInputs> _inputs = [];
+    private ManualSheet? _sheet;
+    private bool _dirty;
+
+    private sealed record RowInputs(ManualSheetRow Row, TextBox? Clock, TextBox? Degree, TextBlock Note);
+
+    public ManualEntryWindow(MainWindow main) : base(main, "Manuel Derece Girişi", 1040, 760, TimeSpan.FromSeconds(2))
+    {
+        MinWidth = 760;
+        MinHeight = 480;
+        _reference.Items.Add(new ComboBoxItem { Content = "Gun (resmi start)", Tag = ManualInputMode.GunDegree });
+        _reference.Items.Add(new ComboBoxItem { Content = "Mat (sporcunun start matı)", Tag = ManualInputMode.MatDegree });
+        _reference.SelectedIndex = 0;
+        _reference.SelectionChanged += (_, _) => Render();
+        foreach (string s in new[] { "Kamera kaydı", "Yedek reader", "Hakem / görevli kaydı", "Fotofiniş", "Diğer doğrulanabilir kaynak" }) _source.Items.Add(s);
+        _bib.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                Run(() => LoadBib(_bib.Text));
+            }
+        };
+
+        var bar = new WrapPanel();
+        bar.Children.Add(Label("Göğüs No"));
+        bar.Children.Add(_bib);
+        bar.Children.Add(ToolbarButton("", "Getir (Enter)", () => LoadBib(_bib.Text)));
+        bar.Children.Add(Label("Geçiş derecesi referansı"));
+        bar.Children.Add(_reference);
+
+        var scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _table };
+        var form = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        form.Children.Add(Label("Veri kaynağı"));
+        form.Children.Add(_source);
+        form.Children.Add(Label("İşlem nedeni (zorunlu)"));
+        form.Children.Add(_reason);
+        form.Children.Add(Label("Onaylayan yetkili"));
+        form.Children.Add(_approver);
+        form.Children.Add(_acceptWarnings);
+        var buttons = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        buttons.Children.Add(ToolbarButton("", "Kontrol Et", () => Check()));
+        buttons.Children.Add(ToolbarButton("", "Kaydet", SaveClicked, primary: true));
+        buttons.Children.Add(ToolbarButton("", "Bu sporcunun son işlemini geri al", UndoClicked));
+        buttons.Children.Add(ToolbarButton("", "Girişleri temizle", () => Render()));
+
+        var body = new Grid();
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new RowDefinition());
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.Children.Add(_info);
+        Grid.SetRow(scroller, 1);
+        body.Children.Add(scroller);
+        var bottom = new StackPanel();
+        bottom.Children.Add(form);
+        bottom.Children.Add(buttons);
+        bottom.Children.Add(_messages);
+        Grid.SetRow(bottom, 2);
+        body.Children.Add(bottom);
+        SetLayout("", bar, body);
+        StatusText.Text = "Göğüs numarasını yazıp Enter'a basın. Gerçek reader ölçümleri düzenlemeye kapalıdır.";
+    }
+
+    private static TextBlock Label(string text) => new()
+    {
+        Text = text, Margin = new Thickness(0, 0, 8, 4), VerticalAlignment = VerticalAlignment.Center, Foreground = Theme.Brush("MutedBrush"),
+    };
+
+    private ManualInputMode DegreeMode => (ManualInputMode)((ComboBoxItem)_reference.SelectedItem).Tag;
+
+    // ===================================================================== yükleme / çizim
+
+    /// <summary>Göğüs numarasıyla sporcuyu yükler (Enter). Önceki girişler temizlenir.</summary>
+    public void LoadBib(string bib)
+    {
+        if (Rt is not { } rt) return;
+        _bib.Text = (bib ?? "").Trim();
+        _sheet = rt.GetManualSheet(_bib.Text, out string error);
+        _messages.Text = "";
+        _acceptWarnings.IsChecked = false;
+        _acceptWarnings.Visibility = Visibility.Collapsed;
+        if (_sheet is null)
+        {
+            _info.Children.Clear();
+            _table.Children.Clear();
+            _table.RowDefinitions.Clear();
+            _inputs.Clear();
+            SetStatus(error, true);
+            return;
+        }
+        _approver.IsEnabled = true;
+        Render();
+        SetStatus($"{_sheet.Athlete.Bib} {_sheet.Athlete.DisplayName}: {_sheet.Rows.Count} ölçüm noktası ({_sheet.Race.Name} parkuru)." +
+                  (_sheet.ResultsFinal ? " Sonuçlar KESİNLEŞTİRİLMİŞ: kayıt için onaylayan yetkili zorunlu." : ""), false);
+    }
+
+    protected override void OnTick()
+    {
+        // Açık sayfa sonuç değişince yenilenir (yazılmış girişler korunur: yalnızca giriş yokken).
+        if (_sheet is null || Rt is not { } rt || _inputs.Any(i => (i.Clock?.Text.Length ?? 0) + (i.Degree?.Text.Length ?? 0) > 0)) return;
+        var fresh = rt.GetManualSheet(_sheet.Athlete.Bib, out _);
+        if (fresh is null) return;
+        if (_dirty || !SameRows(fresh, _sheet))
+        {
+            _dirty = false;
+            _sheet = fresh;
+            Render();
+        }
+    }
+
+    private static bool SameRows(ManualSheet a, ManualSheet b) =>
+        a.Rows.Count == b.Rows.Count && a.Result.GunTime == b.Result.GunTime && a.Result.OverallRank == b.Result.OverallRank &&
+        a.Rows.Zip(b.Rows).All(x => x.First.Time == x.Second.Time && x.First.Source == x.Second.Source);
+
+    private void Render()
+    {
+        if (_sheet is not { } sh) return;
+        var a = sh.Athlete;
+        var r = sh.Result;
+        _info.Children.Clear();
+        void Info(string label, string value, Brush? brush = null, double size = 13)
+        {
+            var sp = new StackPanel { Margin = new Thickness(0, 0, 22, 6) };
+            sp.Children.Add(new TextBlock { Text = label, FontSize = 10.5, Foreground = Theme.Brush("MutedBrush") });
+            sp.Children.Add(new TextBlock { Text = value.Length == 0 ? "—" : value, FontSize = size, FontWeight = FontWeights.SemiBold, Foreground = brush ?? Theme.Brush("TextBrush") });
+            _info.Children.Add(sp);
+        }
+        Info("Göğüs No", a.Bib, Theme.Brush("AccentBrush"), 17);
+        Info("Ad Soyad", a.DisplayName, null, 17);
+        Info("Mesafe", sh.Race.Name);
+        Info("Ülke", a.Country);
+        Info("Cinsiyet", a.Gender);
+        Info("Yaş kategorisi", a.AgeCategory);
+        Info("Gun Time", TimeFormat.Duration(r.GunTime), Theme.Brush("GreenBrush"), 15);
+        Info("Mat Time", TimeFormat.Duration(r.MatTime), Theme.Brush("GreenBrush"), 15);
+        Info("Genel sıra", r.OverallRank?.ToString(CultureInfo.InvariantCulture) ?? "");
+        Info("Cinsiyet sırası", sh.GenderRank?.ToString(CultureInfo.InvariantCulture) ?? "");
+        Info("Kategori sırası", r.CategoryRank?.ToString(CultureInfo.InvariantCulture) ?? "");
+        Info("Durum", r.Status.ToString());
+
+        _table.Children.Clear();
+        _table.RowDefinitions.Clear();
+        _table.ColumnDefinitions.Clear();
+        foreach (double w in new[] { 230.0, 170, 170, 170, 110 }) _table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
+        _table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 120 });
+        _inputs.Clear();
+        string degreeHead = DegreeMode == ManualInputMode.MatDegree ? "Geçiş derecesi (Mat)" : "Geçiş derecesi (Gun)";
+        AddRow(0, Head("Kontrol noktası"), Head("Geçiş saati"), Head(degreeHead), Head("Veri durumu"), Head(""), Head("Bilgi / doğrulama"));
+        int rowIndex = 1;
+        foreach (var row in sh.Rows)
+        {
+            string kind = row.Role switch { PointKind.Start => "Start", PointKind.Finish => "Finish", _ => "TP" };
+            var name = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            name.Children.Add(new TextBlock { Text = row.Point.Name, FontWeight = FontWeights.SemiBold, FontSize = 13.5 });
+            name.Children.Add(new TextBlock { Text = $"{kind} · {(row.Metres > 0 ? MetreInput.Display(row.Metres) : "metre yok")}", FontSize = 10.5, Foreground = Theme.Brush("MutedBrush") });
+            var brush = SourceBrush(row.Source);
+            TimeSpan? degree = DegreeMode == ManualInputMode.MatDegree ? row.MatDegree : row.GunDegree;
+            FrameworkElement clockCell, degreeCell;
+            TextBox? clockBox = null, degreeBox = null;
+            if (row.CanEnter)
+            {
+                clockBox = InputBox(row.Source == PassSource.Estimated ? "~" + TimeFormat.Clock(row.Time) : "boş");
+                degreeBox = InputBox(row.Source == PassSource.Estimated && degree is { } d ? "~" + TimeFormat.Duration(d) : "boş");
+                clockCell = clockBox;
+                degreeCell = degreeBox;
+            }
+            else
+            {
+                clockCell = Value(TimeFormat.Clock(row.Time), brush);
+                degreeCell = Value(degree is { } d ? TimeFormat.Duration(d) : "—", brush);
+            }
+            var status = Value(row.SourceText, brush);
+            status.ToolTip = RowTip(row);
+            FrameworkElement action = new Border();
+            if (!row.CanEnter)
+            {
+                var fix = new Button { Content = "Düzelt…", Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 2, 6, 2), ToolTip = "Gerçek ölçümün düzeltilmesi: işlem nedeni ve yetkili onayı gerekir. Ham reader kaydı değişmez." };
+                fix.Click += (_, _) => Run(() => CorrectClicked(row));
+                action = fix;
+            }
+            var note = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = 11.5, Foreground = Theme.Brush("MutedBrush"), Text = RowNote(row) };
+            AddRow(rowIndex++, name, clockCell, degreeCell, status, action, note);
+            _inputs.Add(new RowInputs(row, clockBox, degreeBox, note));
+        }
+
+        static TextBlock Head(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold, Foreground = Theme.Brush("MutedBrush"), Margin = new Thickness(0, 0, 0, 4) };
+        static TextBlock Value(string text, Brush brush) => new()
+        {
+            Text = text, Foreground = brush, FontFamily = new FontFamily("Consolas"), FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center,
+        };
+    }
+
+    private TextBox InputBox(string hint)
+    {
+        var box = new TextBox { FontFamily = new FontFamily("Consolas"), FontSize = 13.5, Margin = new Thickness(0, 3, 10, 3), ToolTip = "Örnek: 09:39:18 (saat) ya da 0:39:18 (derece). Şu an: " + hint };
+        box.TextChanged += (_, _) => _acceptWarnings.IsChecked = false;
+        return box;
+    }
+
+    private void AddRow(int index, params FrameworkElement[] cells)
+    {
+        _table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var line = new Border
+        {
+            BorderBrush = Theme.Brush("BorderBrush"), BorderThickness = new Thickness(0, 0, 0, 1),
+            Background = index == 0 ? Theme.Brush("PanelBrush") : index % 2 == 0 ? Theme.Brush("RowAltBrush") : Brushes.Transparent,
+        };
+        Grid.SetRow(line, index);
+        Grid.SetColumnSpan(line, cells.Length);
+        _table.Children.Add(line);
+        for (int c = 0; c < cells.Length; c++)
+        {
+            cells[c].Margin = new Thickness(6, 5, 6, 5);
+            Grid.SetRow(cells[c], index);
+            Grid.SetColumn(cells[c], c);
+            _table.Children.Add(cells[c]);
+        }
+    }
+
+    private static Brush SourceBrush(PassSource s) => s switch
+    {
+        PassSource.Real => Theme.Brush("TextBrush"),
+        PassSource.Manual or PassSource.Corrected => Theme.Brush("InfoBrush"),
+        PassSource.Estimated => Theme.Brush("AccentBrush"),
+        _ => Theme.Brush("MutedBrush"),
+    };
+
+    private static string RowNote(ManualSheetRow row) => row.Source switch
+    {
+        PassSource.Missing => "Eksik — saat ya da derece girin.",
+        PassSource.Estimated => $"Tahmini (~{TimeFormat.Clock(row.Time)}): gerçek ölçüm değil. Doğrulanmış kaynaktan girilirse tahminin yerini alır.",
+        PassSource.Manual => $"Manuel: {row.Manual?.Source}{(row.Manual is { Reason.Length: > 0 } m ? " · " + m.Reason : "")}",
+        PassSource.Corrected => $"Yetkili düzeltme ({row.Manual?.ApprovedBy}); ham ölçüm {string.Join(", ", row.RealTimes.Select(t => TimeFormat.Clock(t)))} korunuyor.",
+        _ => row.RealTimes.Count > 1 ? $"Reader ölçümü ({row.RealTimes.Count} geçiş kaydı)" : "Reader ölçümü — düzenlemeye kapalı.",
+    };
+
+    private static string RowTip(ManualSheetRow row)
+    {
+        if (row.Manual is { } m)
+        {
+            return $"Kaynak: {(m.Source.Length > 0 ? m.Source : "—")}\nNeden: {m.Reason}\nTarih: {m.CreatedUtc.ToLocalTime():dd.MM.yyyy HH:mm:ss}\n" +
+                   $"Kaydeden: {m.CreatedBy}" + (m.ApprovedBy.Length > 0 ? $"\nOnaylayan: {m.ApprovedBy}" : "") + (m.OperationId > 0 ? $"\nİşlem #{m.OperationId}" : "");
+        }
+        if (row.Estimate is { } e)
+        {
+            return $"TAHMİNİ GEÇİŞ (resmi değil)\nYöntem: {e.Method}\nNeden: {e.Reason}\nTarih: {e.CreatedUtc.ToLocalTime():dd.MM.yyyy HH:mm:ss}\nOnaylayan: {e.CreatedBy} (işlem #{e.OperationId})";
+        }
+        return row.Source == PassSource.Real ? "Reader (ham chip) ölçümü" : "Geçiş yok";
+    }
+
+    // ===================================================================== kontrol / kaydet
+
+    /// <summary>Yazılan girişler (boş satırlar hariç). Aynı satırda hem saat hem derece varsa hata.</summary>
+    private (List<ManualInput> Inputs, List<string> Errors) CollectInputs()
+    {
+        var list = new List<ManualInput>();
+        var errors = new List<string>();
+        foreach (var i in _inputs)
+        {
+            string clock = i.Clock?.Text.Trim() ?? "", degree = i.Degree?.Text.Trim() ?? "";
+            if (clock.Length > 0 && degree.Length > 0)
+            {
+                errors.Add($"{i.Row.Point.Name}: geçiş saati ile geçiş derecesi birlikte girilemez (birini silin).");
+                continue;
+            }
+            if (clock.Length > 0) list.Add(new ManualInput(i.Row.Point.Id, ManualInputMode.Clock, clock));
+            else if (degree.Length > 0) list.Add(new ManualInput(i.Row.Point.Id, DegreeMode, degree));
+        }
+        return (list, errors);
+    }
+
+    /// <summary>Girişleri doğrular ve satırlarda sonucu gösterir (hiçbir şey yazmaz). Kayıt yapılabilirse true.</summary>
+    public bool Check()
+    {
+        if (_sheet is null || Rt is not { } rt) return false;
+        var (inputs, errors) = CollectInputs();
+        if (inputs.Count == 0 && errors.Count == 0)
+        {
+            ShowMessages(["Kaydedilecek değer yok: eksik satıra geçiş saati ya da geçiş derecesi yazın."], true);
+            return false;
+        }
+        var (entries, issues, _) = rt.CheckManualInputs(_sheet, inputs);
+        foreach (var i in _inputs) i.Note.Text = RowNote(i.Row);
+        foreach (var e in entries)
+        {
+            var target = _inputs.First(x => x.Row.Index == e.SlotIndex);
+            var gun = _sheet.OfficialStart is DateTime g ? " · Gun " + TimeFormat.Duration(e.Time - g) : "";
+            var mat = _sheet.ChipStart is DateTime c && target.Row.Role != PointKind.Start ? " · Mat " + TimeFormat.Duration(e.Time - c) : "";
+            target.Note.Text = $"→ {TimeFormat.Clock(e.Time)}{gun}{mat}";
+            target.Note.Foreground = Theme.Brush("GreenBrush");
+        }
+        foreach (var issue in issues.Where(x => x.SlotIndex >= 0))
+        {
+            if (_inputs.FirstOrDefault(x => x.Row.Index == issue.SlotIndex) is not { } target) continue;
+            target.Note.Text = issue.Message;
+            target.Note.Foreground = issue.Level == IssueLevel.Error ? Theme.Brush("RedBrush") : Theme.Brush("AmberBrush");
+        }
+        var all = errors.Concat(issues.Select(i => (i.Level == IssueLevel.Error ? "HATA: " : "UYARI: ") + i.Message)).ToList();
+        bool hasError = errors.Count > 0 || issues.Any(i => i.Level == IssueLevel.Error);
+        bool hasWarning = issues.Any(i => i.Level == IssueLevel.Warning);
+        _acceptWarnings.Visibility = hasWarning ? Visibility.Visible : Visibility.Collapsed;
+        if (all.Count == 0) all.Add($"{entries.Count} giriş geçerli. Kaydetmek için işlem nedenini yazıp \"Kaydet\".");
+        ShowMessages(all, hasError);
+        return !hasError;
+    }
+
+    private void SaveClicked()
+    {
+        var result = Save();
+        if (result is null) return;
+        if (result.Saved) FormDialog.Info(this, "Manuel Derece Girişi", result.Message);
+    }
+
+    /// <summary>Kaydeder (tanılama da kullanır). Doğrulama hatası varsa hiçbir şey yazılmaz.</summary>
+    public ManualSaveResult? Save()
+    {
+        if (_sheet is null || Rt is not { } rt) return null;
+        if (!Check()) return null;
+        var (inputs, _) = CollectInputs();
+        var result = rt.SaveManualPasses(new ManualSaveRequest(_sheet.Athlete.Bib, inputs, _source.Text, _reason.Text,
+            _acceptWarnings.IsChecked == true, _approver.Text));
+        if (!result.Saved)
+        {
+            ShowMessages([.. result.Issues.Select(i => (i.Level == IssueLevel.Error ? "HATA: " : "UYARI: ") + i.Message).Prepend(result.Message).Distinct()], true);
+            _acceptWarnings.Visibility = result.HasWarnings ? Visibility.Visible : _acceptWarnings.Visibility;
+            return result;
+        }
+        string bib = _sheet.Athlete.Bib;
+        LoadBib(bib);
+        ShowMessages([result.Message], false);
+        Vm.SetStatus(result.Message);
+        return result;
+    }
+
+    private void ShowMessages(IReadOnlyList<string> lines, bool error)
+    {
+        _messages.Text = string.Join("\n", lines);
+        _messages.Foreground = error ? Theme.Brush("RedBrush") : Theme.Brush("GreenBrush");
+    }
+
+    private void SetStatus(string text, bool error)
+    {
+        StatusText.Text = text;
+        StatusText.Foreground = error ? Theme.Brush("RedBrush") : Theme.Brush("MutedBrush");
+    }
+
+    // ===================================================================== düzeltme / geri alma
+
+    private void CorrectClicked(ManualSheetRow row)
+    {
+        if (_sheet is not { } sh || Rt is not { } rt) return;
+        var d = new FormDialog($"Ölçüm düzeltme — {sh.Athlete.Bib} {row.Point.Name}", this, 520, "Düzelt");
+        d.AddNote($"Mevcut değer: {TimeFormat.Clock(row.Time)} ({row.SourceText}). Ham reader kaydı SİLİNMEZ ve değişmez; sonuç hesabı düzeltilmiş zamanı kullanır. " +
+                  "Düzeltme geri alınınca ham ölçüm yeniden geçerli olur.");
+        var mode = d.AddCombo("Biçim", [("Mutlak geçiş saati", (object?)ManualInputMode.Clock), ("Gun derecesi (resmi starttan)", ManualInputMode.GunDegree),
+            ("Mat derecesi (start matından)", ManualInputMode.MatDegree)], ManualInputMode.Clock);
+        var value = d.AddText("Yeni değer", TimeFormat.Clock(row.Time));
+        var source = d.AddText("Veri kaynağı", _source.Text);
+        var reason = d.AddText("İşlem nedeni (zorunlu)", "");
+        var approver = d.AddText("Onaylayan yetkili (zorunlu)", _approver.Text);
+        var sure = d.AddCheck("Bu düzeltmenin resmi sonucu değiştireceğini onaylıyorum", false);
+        bool acceptWarnings = false;
+        d.Validate = () =>
+        {
+            if (sure.IsChecked != true) return "Düzeltme için onay kutusunu işaretleyin.";
+            var res = rt.CorrectPass(new ManualCorrectionRequest(sh.Athlete.Bib, new ManualInput(row.Point.Id, (ManualInputMode)mode.SelectedValue!, value.Text),
+                source.Text, reason.Text, approver.Text, acceptWarnings));
+            if (!res.Saved && res.HasWarnings && !res.HasErrors && !acceptWarnings)
+            {
+                if (!FormDialog.Confirm(d, string.Join("\n", res.Issues.Select(i => i.Message)) + "\n\nUyarıya rağmen düzeltilsin mi?")) return "Vazgeçildi.";
+                acceptWarnings = true;
+                res = rt.CorrectPass(new ManualCorrectionRequest(sh.Athlete.Bib, new ManualInput(row.Point.Id, (ManualInputMode)mode.SelectedValue!, value.Text),
+                    source.Text, reason.Text, approver.Text, true));
+            }
+            if (!res.Saved) return string.Join("\n", res.Issues.Select(i => i.Message).Prepend(res.Message).Distinct());
+            Vm.SetStatus(res.Message);
+            return null;
+        };
+        if (d.ShowDialog() == true) LoadBib(sh.Athlete.Bib);
+    }
+
+    private void UndoClicked()
+    {
+        if (_sheet is not { } sh || Rt is not { } rt) return;
+        var last = rt.Db.GetManualEntries().Where(m => !m.Cancelled && m.Bib == sh.Athlete.Bib && m.OperationId > 0).Select(m => m.OperationId).DefaultIfEmpty().Max();
+        if (last == 0)
+        {
+            FormDialog.Info(this, "Geri al", "Bu sporcuda geri alınabilecek manuel derece işlemi yok.");
+            return;
+        }
+        var op = rt.Db.GetAssistantOperations().First(o => o.Id == last);
+        if (!FormDialog.Confirm(this, $"İşlem #{op.Id} geri alınsın mı?\n{op.Summary}\n\nKayıtlar silinmez, iptal edilir; ham reader okumaları etkilenmez.")) return;
+        var res = rt.UndoPassOperation(op.Id);
+        LoadBib(sh.Athlete.Bib);
+        ShowMessages([res.Message], false);
+        Vm.SetStatus(res.Message);
+    }
+
+    // ===================================================================== tanılama
+
+    internal ManualSheet? SheetForDiagnostics => _sheet;
+    internal int RowCountForDiagnostics => _inputs.Count;
+    internal int EditableRowsForDiagnostics => _inputs.Count(i => i.Clock is not null);
+
+    internal void TypeForDiagnostics(int pointId, string? clock, string? degree)
+    {
+        var i = _inputs.First(x => x.Row.Point.Id == pointId);
+        if (i.Clock is null) throw new InvalidOperationException("Satır düzenlemeye kapalı.");
+        i.Clock.Text = clock ?? "";
+        i.Degree!.Text = degree ?? "";
+    }
+
+    internal void SetFormForDiagnostics(string source, string reason, bool acceptWarnings, string approver = "")
+    {
+        _source.Text = source;
+        _reason.Text = reason;
+        _acceptWarnings.IsChecked = acceptWarnings;
+        _approver.Text = approver;
+    }
+
+    internal void SetDegreeModeForDiagnostics(ManualInputMode mode) => _reference.SelectedIndex = mode == ManualInputMode.MatDegree ? 1 : 0;
+    internal string MessagesForDiagnostics => _messages.Text;
+    internal IReadOnlyList<string> NotesForDiagnostics => [.. _inputs.Select(i => i.Note.Text)];
+}

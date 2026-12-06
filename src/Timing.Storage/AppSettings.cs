@@ -21,6 +21,8 @@ public sealed class AppSettings
     public int LiveViewItems { get; set; } = 25;
     /// <summary>Yeni yarışlar için varsayılan tag cooldown (saniye). Ham okumaları etkilemez.</summary>
     public int TagCooldownSeconds { get; set; } = 60;
+    /// <summary>Revizyon 36: yeni yarışlar için genel Start Geçiş Penceresi (saniye; varsayılan 15:00). Açık yarışın değeri YBT.db'dedir.</summary>
+    public int StartWindowSeconds { get; set; } = 900;
     /// <summary>Satır çözümleme iş parçacığı sayısı.</summary>
     public int TagThreads { get; set; } = 3;
     public bool ReadOnly { get; set; }
@@ -51,6 +53,36 @@ public sealed class AppSettings
     public List<string> ColumnOrder { get; set; } = [];
     public string? SortKey { get; set; }
     public bool SortDescending { get; set; }
+    /// <summary>
+    /// Revizyon 24: sonuç ekranındaki "Sırala" açılır kutusunun yarış başına son seçimi (anahtar: yarış veritabanının tam yolu,
+    /// değer: iç ad, ör. "OnGunResult"). Yalnızca görünüm tercihidir; yarış dosyasına yazılmaz. Kayıt yoksa sütun sıralaması geçerlidir.
+    /// </summary>
+    public Dictionary<string, string> ResultSortByEvent { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Revizyon 24: yarışın kayıtlı sıralama seçimi (iç ad); yoksa null.</summary>
+    public string? GetResultSort(string? eventPath) =>
+        EventKey(eventPath) is { } key && ResultSortByEvent.TryGetValue(key, out var mode) ? mode : null;
+
+    /// <summary>Revizyon 24: yarışın sıralama seçimini kaydeder; null = kaydı kaldır (sütun başlığı sıralaması kullanılır).</summary>
+    public void SetResultSort(string? eventPath, string? mode)
+    {
+        if (EventKey(eventPath) is not { } key) return;
+        if (string.IsNullOrWhiteSpace(mode)) ResultSortByEvent.Remove(key);
+        else ResultSortByEvent[key] = mode;
+    }
+
+    private static string? EventKey(string? eventPath)
+    {
+        if (string.IsNullOrWhiteSpace(eventPath)) return null;
+        try
+        {
+            return Path.GetFullPath(eventPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return eventPath.Trim();
+        }
+    }
     /// <summary>Kayıtlı sütun düzeninin sürümü. 2 = Revizyon 09 (Chip Time → Mat Time; Gun, Mat, ara geçişler yan yana).</summary>
     public int ColumnLayoutVersion { get; set; }
     /// <summary>Sol dikey navigasyon geniş (ikon + yazı) mı, dar (yalnız ikon) mı.</summary>
@@ -132,6 +164,7 @@ public sealed class AppSettings
         Language = Language == "en" ? "en" : "tr";
         LiveViewItems = Math.Clamp(LiveViewItems, 5, 500);
         TagCooldownSeconds = Math.Clamp(TagCooldownSeconds, 1, 3600);
+        StartWindowSeconds = Math.Clamp(StartWindowSeconds, 1, 6 * 3600);
         TagThreads = Math.Clamp(TagThreads, 1, 16);
         AutoClearSeconds = Math.Clamp(AutoClearSeconds, 5, 3600);
         ClockDecimals = Math.Clamp(ClockDecimals, 0, 2);
@@ -152,6 +185,10 @@ public sealed class AppSettings
         HiddenColumns ??= [];
         ColumnWidths ??= [];
         ColumnOrder ??= [];
+        // JSON'dan gelen sözlük büyük/küçük harf duyarlıdır; yol karşılaştırması için duyarsız hale getirilir.
+        var sorts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in ResultSortByEvent ?? []) if (!string.IsNullOrWhiteSpace(k) && !string.IsNullOrWhiteSpace(v)) sorts[k] = v;
+        ResultSortByEvent = sorts;
         MigrateColumnLayout();
     }
 

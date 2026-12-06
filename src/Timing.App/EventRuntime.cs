@@ -13,6 +13,8 @@ public sealed class RuntimeOptions
 {
     /// <summary>Yarış dosyasında kayıtlı değer yoksa kullanılacak tag cooldown.</summary>
     public TimeSpan CrossingGap { get; init; } = TimeSpan.FromSeconds(60);
+    /// <summary>Revizyon 36: yeni yarışın genel Start Geçiş Penceresi (Ayarlar → Genel; varsayılan 15:00). Açılan yarışta YBT.db değeri kullanılır.</summary>
+    public TimeSpan StartWindow { get; init; } = TimeSpan.FromMinutes(15);
     /// <summary>Satır çözümleme iş parçacığı sayısı (diske yazma her zaman tek ve sıralıdır).</summary>
     public int TagThreads { get; init; } = 3;
     public bool ReadOnly { get; init; }
@@ -22,6 +24,22 @@ public sealed class RuntimeOptions
     /// <summary>Simülasyon yarışlarında saatin hızlanma katsayısı (60 = 1 saniyede 1 dakika).</summary>
     public double SimSpeed { get; init; } = 60;
     public int SimSeed { get; init; } = 2026;
+    /// <summary>Revizyon 21: yarış klasörü servisleri (ReaderData izleme, metin dosyaları, QuickExport, klasör yedeği). Toplu aktarım / kurtarma sırasında kapalı.</summary>
+    public bool FolderServices { get; init; } = true;
+    /// <summary>Revizyon 21: yarış klasörünün Backup klasörüne otomatik yedek sıklığı (dakika; 0 = kapalı).</summary>
+    public int BackupIntervalMinutes { get; init; } = 10;
+    public int BackupKeep { get; init; } = 5;
+    /// <summary>Revizyon 21: QuickExport.csv en sık bu aralıkla yeniden yazılır (her okumada değil).</summary>
+    public TimeSpan QuickExportInterval { get; init; } = TimeSpan.FromSeconds(60);
+    /// <summary>Revizyon 21: açık yarışın klasörü bulunamazken canlı ham kayıtların geçici klasörü (yarış arşivinde DEĞİL). Boşsa uygulama verisi altında "Gecici".</summary>
+    public string? TempRoot { get; init; }
+
+    internal RuntimeOptions WithoutFolderServices() => new()
+    {
+        CrossingGap = CrossingGap, StartWindow = StartWindow, TagThreads = TagThreads, ReadOnly = ReadOnly, AutoReconnect = AutoReconnect, ConnectTimeout = ConnectTimeout,
+        Backoff = Backoff, SimSpeed = SimSpeed, SimSeed = SimSeed, FolderServices = false, BackupIntervalMinutes = BackupIntervalMinutes,
+        BackupKeep = BackupKeep, QuickExportInterval = QuickExportInterval, TempRoot = TempRoot,
+    };
 }
 
 public sealed record LiveRead(DateTime PcUtc, string ReaderName, int PointId, ParsedLine Parsed, string? Bib, string? Name);
@@ -97,6 +115,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
     private readonly Channel<(ReaderRuntime Reader, ReceivedLine Line)> _channel =
         Channel.CreateUnbounded<(ReaderRuntime, ReceivedLine)>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _cts = new();
+    private int _disposed;
     private readonly Lock _applyGate = new();
     private readonly List<ReaderRuntime> _readers = [];
     private readonly Task _ingestTask;
@@ -119,6 +138,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
         Engine = new RaceEngine(stored > 0 ? TimeSpan.FromSeconds(stored) : options.CrossingGap);
         TagThreads = options.TagThreads;
         ReadOnly = options.ReadOnly;
+        LoadStartWindow();
         if (db.DataClass == DataClass.Sim) _simClock = new SimClock(options.SimSpeed);
         foreach (var r in db.GetReaders())
         {
@@ -208,6 +228,15 @@ public sealed partial class EventRuntime : IAsyncDisposable
     }
 
     public event Action<IReadOnlyList<AthleteResult>>? ResultsChanged;
+
+    /// <summary>
+    /// Revizyon 33 (Spiker Ekranı): bağlı bir reader'dan CANLI gelen ve bir sporcuya eşleşen chip okuması sonuç motoruna işlendikten
+    /// hemen sonra çağrılır (chip, nokta, reader zamanı). Yalnızca reader bağlantı döngüsünden çağrılır: sonradan içe aktarılan
+    /// dosyalar (USB / Çevrimdışı Dosya, ReaderData, FSLS klasörü) ve açılıştaki yeniden kurulum bu olayı TETİKLEMEZ.
+    /// Dinleyici okuma akışını yavaşlatmamalıdır (yalnızca kuyruğa ekler); dinleyici hatası akışı durdurmaz.
+    /// </summary>
+    public event Action<string, int, DateTime>? LiveTagApplied;
+
     public event Action? StructureChanged;
     public event Action<ReaderRuntime>? ReaderChanged;
 
@@ -221,6 +250,10 @@ public sealed partial class EventRuntime : IAsyncDisposable
         var db = EventDatabase.Create(path, name, dataClass);
         // Tag cooldown yarışa özeldir: oluşturulurken yarış dosyasına yazılır; genel varsayılan sonradan değişse de bu yarış etkilenmez.
         db.SetSetting(CooldownKey, ((int)options.CrossingGap.TotalSeconds).ToString(CultureInfo.InvariantCulture));
+        // Revizyon 29: yeni yarış (eski program aktarımı dahil) güncel kurallarla işlenir; ilk açılışta gereksiz yeniden işleme / yedek yapılmaz.
+        db.SetSetting(ProcessingVersionKey, ProcessingVersion.ToString(CultureInfo.InvariantCulture));
+        // Revizyon 36: yeni yarış genel ayardaki Start Geçiş Penceresini alır (sonradan genel ayar değişse de bu yarış etkilenmez).
+        db.SetSetting(StartWindowKey, ((int)options.StartWindow.TotalSeconds).ToString(CultureInfo.InvariantCulture));
         try
         {
             if (sample is not null)
@@ -233,11 +266,23 @@ public sealed partial class EventRuntime : IAsyncDisposable
             }
             else
             {
-                db.SavePoint(new TimingPoint(0, "Start", PointKind.Start, 1, 0));
+                // Revizyon 15-B düzeltmesi: yalnızca Finish (Ana Makine) kendiliğinden oluşur; Start ve ara TP'leri kullanıcı ekler.
                 db.SavePoint(new TimingPoint(0, "Finish", PointKind.Finish, 99, 0));
             }
-            log.Info($"Yeni yarış oluşturuldu: \"{name}\" [{ClassLabel(dataClass)}] → {path}");
-            return new EventRuntime(db, log, options);
+            log.Info($"Yeni yarış oluşturuldu: \"{name}\" [{ClassLabel(dataClass)}] → {path} (kimlik {db.EventId})");
+            var created = new EventRuntime(db, log, options);
+            if (options.FolderServices && !created.ReadOnly)
+            {
+                created.StartFolderServices();
+                // Revizyon 21: klasör ya da başlangıç dosyaları oluşturulamadıysa yarış "oluşturuldu" sayılmaz.
+                if (created.RaceFolderPath is { } folder && RaceFolder.MissingParts(folder) is { Count: > 0 } missing)
+                {
+                    created.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                    log.Error($"Yeni yarışın klasörü tamamlanamadı: {folder}. Eksik: {string.Join(", ", missing)}");
+                    throw new IOException($"Yarış klasörü oluşturulamadı ({folder}). Eksik: {string.Join(", ", missing)}. Yarış oluşturulmadı sayılır; ayrıntılar hata kayıtlarında.");
+                }
+            }
+            return created;
         }
         catch
         {
@@ -253,7 +298,33 @@ public sealed partial class EventRuntime : IAsyncDisposable
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var runtime = new EventRuntime(db, log, options);
+            runtime.EnsureMainFinish(); // Revizyon 15-B: Finish her yarışta bulunur (eski dosyada yoksa eklenir)
+            try
+            {
+                runtime.UpgradeLegacyRaceIfNeeded(); // Revizyon 23: daha önce dönüştürülmüş eski yarış (bir kez, önce yedek alınır)
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                log.Error($"Eski yarış yeni kurallarla yeniden işlenemedi; yedek Backup klasöründe, bir sonraki açılışta yeniden denenecek: {path}", ex);
+            }
+            try
+            {
+                runtime.NormalizeReaderRecordsIfNeeded(); // Revizyon 25: "(dosya)" adları ve ham kaydı olmayan yapay reader kayıtları (bir kez, önce yedek)
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                log.Error($"Reader kayıtları düzeltilemedi; ham okumalar ve sonuçlar değişmedi, bir sonraki açılışta yeniden denenecek: {path}", ex);
+            }
+            try
+            {
+                runtime.ReprocessIfNeeded(); // Revizyon 29: işleme motoru sürümü eskiyse yeni kurallarla yeniden işleme (bir kez, önce yedek)
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or InvalidDataException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                log.Error($"Yarış yeni kurallarla yeniden işlenemedi; ham okumalar değişmedi, yedek Backup klasöründe, bir sonraki açılışta yeniden denenecek: {path}", ex);
+            }
             log.Info($"Yarış açıldı: \"{db.Name}\" [{ClassLabel(db.DataClass)}], {runtime.Engine.AthleteCount} sporcu, {db.RawCount} ham kayıt, {sw.ElapsedMilliseconds} ms.");
+            if (options.FolderServices) runtime.StartFolderServices();
             return runtime;
         }
         catch
@@ -304,7 +375,9 @@ public sealed partial class EventRuntime : IAsyncDisposable
         lock (_applyGate)
         {
             Engine.Load(Db.GetRaces(), Db.GetPoints(), Db.GetAthletes());
+            PushCourses();
             _groups = Db.GetGroups();
+            Engine.SetGroupStarts(_groups);
             lock (_readers) _readerPoint = _readers.ToDictionary(r => r.Config.Id, r => r.Config.PointId);
             var map = _readerPoint;
             long total = progress is null ? 0 : Db.RawCount, done = 0;
@@ -314,10 +387,18 @@ public sealed partial class EventRuntime : IAsyncDisposable
                 Engine.ApplyRead(tag, map.GetValueOrDefault(readerId), time);
                 if (progress is not null && (++done & 4095) == 0) percent.Report(done, total);
             });
-            foreach (var m in Db.GetManualTimes()) Engine.ApplyManual(m.Bib, m.PointId, m.Time);
+            ApplyManualRecords(Db.GetManualEntries());   // Revizyon 34: manuel geçişler ve yetkili düzeltmeler
             Engine.Recalculate();
             progress?.Report(100);
         }
+    }
+
+    /// <summary>Revizyon 15: kayıtlı parkur sıralarını sonuç motoruna verir (Lap Time, F.Lap ve şüpheli etap için).</summary>
+    private void PushCourses()
+    {
+        var map = Db.GetCoursePoints().GroupBy(c => c.RaceId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<int>)[.. g.OrderBy(c => c.SortOrder).ThenBy(c => c.PointId).Select(c => c.PointId)]);
+        Engine.SetCourses(map);
     }
 
     // ---------------- reader yönetimi ----------------
@@ -327,12 +408,39 @@ public sealed partial class EventRuntime : IAsyncDisposable
         if (config.Name.Trim().Length == 0) throw new ArgumentException("Reader adı boş olamaz.");
         if (DataClass == DataClass.Real)
         {
-            if (config.Host.Trim().Length == 0 || Uri.CheckHostName(config.Host.Trim()) == UriHostNameType.Unknown)
+            // Revizyon 45: envanterden atanan reader'ın IP adresi henüz tanımlanmamış olabilir (sahte IP üretilmez) — kayıt geçerli, bağlantı kurulmaz.
+            bool inventoryNoAddress = InventoryKeyOf(config) is not null && HasNoAddress(config);
+            if (inventoryNoAddress)
             {
-                throw new ArgumentException("Geçerli bir reader IP adresi girin.");
+                config = config with { Host = "", Port = 0 };
             }
-            if (config.Port is < 1 or > 65535) throw new ArgumentException("Port 1 ile 65535 arasında olmalı.");
-            config = config with { Host = config.Host.Trim() };
+            else
+            {
+                if (config.Host.Trim().Length == 0 || Uri.CheckHostName(config.Host.Trim()) == UriHostNameType.Unknown)
+                {
+                    throw new ArgumentException("Geçerli bir reader IP adresi girin.");
+                }
+                if (config.Port is < 1 or > 65535) throw new ArgumentException("Port 1 ile 65535 arasında olmalı.");
+                config = config with { Host = config.Host.Trim() };
+            }
+            // Revizyon 45: aynı envanter reader'ı yarışta tek kayıttır (iki bilgisayara / iki noktaya eş zamanlı atanamaz).
+            if (InventoryKeyOf(config) is { } invKey
+                && Readers.FirstOrDefault(r => r.Config.Id != config.Id && string.Equals(InventoryKeyOf(r.Config), invKey, StringComparison.OrdinalIgnoreCase)) is { } twin)
+            {
+                throw new ArgumentException($"\"{twin.Config.Name}\" ({invKey}) bu yarışta zaten kayıtlı; aynı reader ikinci kez atanamaz.");
+            }
+            // Revizyon 44: aynı bilgisayarda aynı IP:port ikinci cihaz kaydı olamaz (mükerrer cihaz). Farklı saha bilgisayarlarında aynı yerel IP olabilir.
+            if (!IsFileReader(config) && !inventoryNoAddress)
+            {
+                string key = ComputerKey(config);
+                var same = Readers.FirstOrDefault(r => r.Config.Id != config.Id && !IsFileReader(r.Config) && ComputerKey(r.Config) == key
+                    && string.Equals(r.Config.Host.Trim(), config.Host, StringComparison.OrdinalIgnoreCase) && r.Config.Port == config.Port);
+                if (same is not null)
+                {
+                    throw new ArgumentException($"Bu bilgisayarda {config.Host}:{config.Port} adresli reader zaten var (\"{same.Config.Name}\"). Aynı cihaz için ikinci kayıt açılmaz; " +
+                                                "başka mesafede kullanmak için \"Ortak cihaz kullan\" seçin.");
+                }
+            }
         }
         else
         {
@@ -353,6 +461,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
             _readerPoint = _readers.ToDictionary(r => r.Config.Id, r => r.Config.PointId);
         }
         _log.Info($"Reader kaydedildi: {saved.Name} ({saved.Host}:{saved.Port})");
+        if (pointChanged || existing is null) InvalidatePointRaw();
         if (pointChanged) Rebuild();
         StructureChanged?.Invoke();
         return runtime;
@@ -367,8 +476,19 @@ public sealed partial class EventRuntime : IAsyncDisposable
         if (runtime.Session is not null) throw new InvalidOperationException("Bağlı reader silinemez. Önce bağlantıyı kesin.");
         if (!Db.DeleteReader(readerId)) return false;
         lock (_readers) _readers.Remove(runtime);
+        InvalidatePointRaw();
         StructureChanged?.Invoke();
         return true;
+    }
+
+    /// <summary>Ham veri dosyasından oluşturulan bağlantısız reader kaydı (eski yarış kaynağı ya da ReaderData dosya reader'ı; adres 0.0.0.0).</summary>
+    public static bool IsFileReader(ReaderConfig c) =>
+        c.Host == "0.0.0.0" || (c.DeviceId?.StartsWith(SourceReaderPrefix, StringComparison.Ordinal) ?? false);
+
+    /// <summary>Reader kayıtlarının geçmiş bilgilerini (kayıtlı chip okuma sayısı, son okuma) veritabanından yeniler (dosya içe aktarımından sonra).</summary>
+    internal void RefreshReaderHistory()
+    {
+        foreach (var r in Readers) r.InitTagReads(Db.CountTagReadsForReader(r.Config.Id), Db.LatestTagReadsForReader(r.Config.Id, 1).FirstOrDefault());
     }
 
     public void Connect(int readerId)
@@ -377,6 +497,30 @@ public sealed partial class EventRuntime : IAsyncDisposable
         lock (_readers) runtime = _readers.FirstOrDefault(r => r.Config.Id == readerId);
         if (runtime is null || runtime.Session is not null) return;
         EnsureWritable();
+        if (DataClass == DataClass.Real && IsFileReader(runtime.Config))
+        {
+            // Revizyon 23: eski yarışın kaynak dosyası / dosya reader'ı — bağlantı bilgisi doğrulanmadı; geçmiş bilgilerle bağlantı kurulmaz.
+            runtime.AddEvent(true, "Bu kayıt ham veri dosyasından oluşturuldu; IP / port doğrulanmadı, cihaza bağlanılmaz.");
+            _log.Warn($"Reader bağlantısı yapılmadı: \"{runtime.Config.Name}\" ham veri dosyasından oluşturulmuş kayıt (IP / port doğrulanmadı).");
+            return;
+        }
+
+        if (DataClass == DataClass.Real && HasNoAddress(runtime.Config))
+        {
+            // Revizyon 45: envanterde IP adresi henüz tanımlanmamış reader — adres uydurulmaz, bağlantı kurulmaz.
+            runtime.AddEvent(true, "Reader IP adresi henüz tanımlanmadı (cihaz envanteri); bağlantı kurulmadı.");
+            _log.Warn($"Reader bağlantısı yapılmadı: \"{runtime.Config.Name}\" — IP adresi tanımlanmadı (cihaz envanteri).");
+            return;
+        }
+
+        if (SameAddressSession(runtime) is { } other)
+        {
+            // Revizyon 44: farklı saha bilgisayarlarında aynı yerel IP olabilir; bu bilgisayardan aynı adrese ikinci bağlantı açılmaz (mükerrer okuma olmaz).
+            string why = $"{runtime.Config.Host}:{runtime.Config.Port} adresine \"{other.Config.Name}\" ile zaten bağlantı var; ikinci bağlantı açılmadı.";
+            runtime.AddEvent(true, why);
+            _log.Warn($"Reader bağlantısı yapılmadı: \"{runtime.Config.Name}\" — {why}");
+            return;
+        }
 
         var config = runtime.Config;
         var options = new ReaderSessionOptions
@@ -512,18 +656,26 @@ public sealed partial class EventRuntime : IAsyncDisposable
                 }
 
                 var map = _readerPoint;
+                var liveLog = _liveLog;
+                var pointNames = liveLog is null ? null : Engine.Points.ToDictionary(x => x.Id, x => x.Name);
                 for (int i = 0; i < batch.Count; i++)
                 {
                     var (r, line) = batch[i];
                     var p = parsed[i];
                     r.AddLines(1);
                     r.LastReadUtc = line.PcReceivedUtc;
+                    // Revizyon 21: ham satır yarışın ReaderData klasörüne de eklenir ve noktanın mükerrer kümesine işlenir
+                    // (aynı satır sonradan USB ile gelirse tekrar eklenmez).
+                    int livePoint = map.GetValueOrDefault(r.Config.Id);
+                    RememberLiveRaw(livePoint, p.Raw);
+                    liveLog?.Append(pointNames!.GetValueOrDefault(livePoint, "Nokta" + livePoint.ToString(CultureInfo.InvariantCulture)), r.Config.Name, p.Raw);
                     string? bib = null, name = null;
                     // Reader sayacı, veritabanındaki chip kayıtlarıyla aynı ölçütle sayılır (chip alanı çözülen her satır).
                     if (rows[i].TagId is { } readTag) r.AddTagRead(line.PcReceivedUtc, p.Tag?.ReaderTime, readTag);
                     if (p.Kind == RecordKind.TagRead && p.LrcOk && p.Tag is { } tag)
                     {
                         string id = rows[i].TagId!;
+                        ObserveClock(r.Config.Id, tag.ReaderTime, line.PcReceivedUtc);
                         int unknownBefore = Engine.UnknownTagCount;
                         bool matched = Engine.ApplyRead(id, map.GetValueOrDefault(r.Config.Id), tag.ReaderTime);
                         if (!matched && Engine.UnknownTagCount > unknownBefore && Interlocked.Increment(ref _unknownWarnings) <= 200)
@@ -534,6 +686,17 @@ public sealed partial class EventRuntime : IAsyncDisposable
                         {
                             bib = a.Bib;
                             name = a.DisplayName;
+                        }
+                        if (matched && LiveTagApplied is { } liveTag)
+                        {
+                            try
+                            {
+                                liveTag(id, map.GetValueOrDefault(r.Config.Id), tag.ReaderTime);
+                            }
+                            catch (Exception ex)
+                            {
+                                _log.Error("Canlı geçiş dinleyicisi hatası (okuma kaydedildi ve işlendi)", ex);
+                            }
                         }
                     }
                     else if (p.Kind != RecordKind.ReaderReport || !p.LrcOk)
@@ -546,6 +709,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
                     }
                     LiveReads.Enqueue(new LiveRead(line.PcReceivedUtc, r.Config.Name, map.GetValueOrDefault(r.Config.Id), p, bib, name));
                 }
+                liveLog?.Flush();
             }
             Interlocked.Exchange(ref _lastRecordUtcTicks, batch[^1].Line.PcReceivedUtc.Ticks);
             Interlocked.Add(ref _done, batch.Count);
@@ -559,10 +723,12 @@ public sealed partial class EventRuntime : IAsyncDisposable
     {
         try
         {
+            int tick = 0;
             while (!_cts.IsCancellationRequested)
             {
                 await Task.Delay(300, _cts.Token).ConfigureAwait(false);
                 RecalculateNow();
+                if (++tick % 20 == 0) CheckClockDrift(); // yaklaşık 6 sn'de bir
             }
         }
         catch (OperationCanceledException)
@@ -594,12 +760,26 @@ public sealed partial class EventRuntime : IAsyncDisposable
 
     // ---------------- mesafeler, noktalar, sporcular ----------------
     /// <summary>Parkur mesafesi ekler/günceller. Aynı adda (büyük/küçük harf ve boşluk farkı gözetilmez) ikinci mesafe oluşturulamaz.</summary>
-    public Race SaveRace(Race race)
+    public Race SaveRace(Race race) => SaveRace(race, approveFinal: false);
+
+    /// <param name="requireMinLapForShared">Revizyon 23: eski yarış aktarımında ortak halı içerikle doğrulandığında Min Lap Time kaynakta yoksa
+    /// uydurulmaz (false); start / finish ayrımını motor resmi start, geçiş sırası ve ara nokta geçişleriyle yapar.</param>
+    private Race SaveRaceCore(Race race, bool requireMinLapForShared)
     {
         EnsureWritable();
         string name = string.Join(' ', race.Name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (name.Length == 0) throw new ArgumentException("Mesafe adı boş olamaz.");
         if (race.DistanceM < 0) throw new ArgumentException("Uzunluk negatif olamaz.");
+        if (race.MinLapSeconds < 0 || race.MaxLapSeconds < 0) throw new ArgumentException("Min / Max Lap Time negatif olamaz.");
+        if (race.MinLapSeconds > 0 && race.MaxLapSeconds > 0 && race.MaxLapSeconds <= race.MinLapSeconds)
+        {
+            throw new ArgumentException("Max Lap Time, Min Lap Time'dan büyük olmalı.");
+        }
+        if (race.LapDistanceM < 0) throw new ArgumentException("Lap Distance negatif olamaz.");
+        if (requireMinLapForShared && race.Layout == StartFinishLayout.Shared && race.MinLapSeconds <= 0)
+        {
+            throw new ArgumentException("Start ve Finish aynı lokasyondaysa Min Lap Time zorunludur (start halısındaki tekrar okumaların finish sayılmaması için). Ör. 00:05:00.");
+        }
         if (Engine.Races.FirstOrDefault(r => r.Id != race.Id && Race.NameKey(r.Name) == Race.NameKey(name)) is { } same)
         {
             throw new ArgumentException($"\"{same.Name}\" adında bir mesafe zaten var.");
@@ -608,9 +788,15 @@ public sealed partial class EventRuntime : IAsyncDisposable
         if (race.Id == 0 && race.SortOrder == 0) race = race with { SortOrder = Engine.Races.Count + 1 };
         var saved = Db.SaveRace(race with { Name = name, Laps = Math.Max(1, race.Laps) });
         Engine.UpsertRace(saved);
+        if (old is null) InitNewRaceCourse(saved);
+        else SyncCourseFinishKm(old, saved);
+        if (old is not null && old.Layout != saved.Layout)
+        {
+            _log.Info($"Start / Finish yerleşimi değişti: \"{saved.Name}\" → {(saved.Layout == StartFinishLayout.Shared ? "aynı lokasyon (ortak halı)" : "farklı lokasyonlar")}. Sonuçlar ham okumalardan yeniden hesaplanır.");
+        }
         _log.Info(old is null
-            ? $"Parkur mesafesi oluşturuldu: \"{saved.Name}\" ({(saved.DistanceM > 0 ? saved.KmText + " km" : "uzunluk belirtilmedi")})."
-            : $"Parkur mesafesi güncellendi: \"{old.Name}\" → \"{saved.Name}\" ({(saved.DistanceM > 0 ? saved.KmText + " km" : "uzunluk belirtilmedi")}).");
+            ? $"Parkur mesafesi oluşturuldu: \"{saved.Name}\" ({(saved.DistanceM > 0 ? MetreInput.Display(saved.DistanceM) : "uzunluk belirtilmedi")})."
+            : $"Parkur mesafesi güncellendi: \"{old.Name}\" → \"{saved.Name}\" ({(saved.DistanceM > 0 ? MetreInput.Display(saved.DistanceM) : "uzunluk belirtilmedi")}).");
         StructureChanged?.Invoke();
         return saved;
     }
@@ -628,8 +814,10 @@ public sealed partial class EventRuntime : IAsyncDisposable
         }
         var old = group.Id == 0 ? null : groups.FirstOrDefault(g => g.Id == group.Id);
         if (group.Id == 0 && group.SortOrder == 0) group = group with { SortOrder = groups.Count == 0 ? 1 : groups.Max(g => g.SortOrder) + 1 };
-        var saved = Db.SaveGroup(group with { Name = name });
+        // Grubun resmi startı yalnızca SetGroupGun ile değişir (ad / sıra kaydı startı silmez).
+        var saved = Db.SaveGroup(group with { Name = name, GunTime = old?.GunTime });
         _groups = Db.GetGroups();
+        Engine.SetGroupStarts(_groups);
         _log.Info(old is null ? $"Yarış grubu oluşturuldu: \"{saved.Name}\"." : $"Yarış grubu güncellendi: \"{old.Name}\" → \"{saved.Name}\".");
         StructureChanged?.Invoke();
         return saved;
@@ -765,7 +953,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
                 }
             }
         }
-        foreach (var m in Db.GetManualTimes().Where(m => m.Bib == athlete.Bib)) Engine.ApplyManual(m.Bib, m.PointId, m.Time);
+        ApplyManualRecords(Db.GetManualEntries().Where(m => m.Bib == athlete.Bib));
     }
 
     /// <summary>Mesafenin start (gun) zamanını ayarlar ya da (null ile) kaldırır. İşlem kayıt altına alınır.</summary>
@@ -781,10 +969,33 @@ public sealed partial class EventRuntime : IAsyncDisposable
         StructureChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Revizyon 21: yarış grubunun kendi resmi start zamanını ayarlar ya da (null ile) kaldırır. Kaldırılınca gruptaki sporcular
+    /// mesafelerinin startını kullanır. Ham okumalar değişmez; sonuçlar yeniden hesaplanır. İşlem kayıt altına alınır.
+    /// </summary>
+    public void SetGroupGun(int groupId, DateTime? gunTime, string source)
+    {
+        EnsureWritable();
+        var group = _groups.FirstOrDefault(g => g.Id == groupId) ?? throw new ArgumentException("Yarış grubu bulunamadı.");
+        Db.SaveGroup(group with { GunTime = gunTime });
+        _groups = Db.GetGroups();
+        Engine.SetGroupStarts(_groups);
+        _log.Info(gunTime is DateTime g
+            ? $"START verildi (yarış grubu): {group.Name} → {TimeFormat.DateClock(g)} ({source}). Önceki değer: {TimeFormat.DateClock(group.GunTime)}"
+            : $"START kaldırıldı (yarış grubu): {group.Name} ({source}); sporcular mesafelerinin startını kullanır. Önceki değer: {TimeFormat.DateClock(group.GunTime)}");
+        RecalculateNow();
+        StructureChanged?.Invoke();
+    }
+
     public TimingPoint SavePoint(TimingPoint point)
     {
         EnsureWritable();
         if (point.Name.Trim().Length == 0) throw new ArgumentException("Nokta adı boş olamaz.");
+        var old = point.Id > 0 ? Engine.Points.FirstOrDefault(p => p.Id == point.Id) : null;
+        CheckFinishRule(old, point.Kind, Engine.Points, point.Name);
+        // Revizyon 32: yeni nokta ya da türü / km'si / sırası değişen nokta, parkuru hiç kaydedilmemiş (varsayılan kurallı) mesafelere
+        // kendiliğinden eklenmesin / onlarda yer değiştirmesin diye önce bu mesafelerin o anki parkuru sabitlenir (mesafeler bağımsızdır).
+        if (old is null || old.Kind != point.Kind || old.DistanceM != point.DistanceM || old.SortOrder != point.SortOrder) FreezeDefaultCourses(0);
         var saved = Db.SavePoint(point with { Name = point.Name.Trim() });
         Rebuild();
         StructureChanged?.Invoke();
@@ -794,6 +1005,11 @@ public sealed partial class EventRuntime : IAsyncDisposable
     public bool DeletePoint(int pointId)
     {
         EnsureWritable();
+        // Revizyon 31: ana Finish ve bir mesafenin parkurunda kullanılan Finish noktası silinemez; kullanılmayan ek Finish noktası silinebilir.
+        if (Engine.Points.FirstOrDefault(p => p.Id == pointId) is { Kind: PointKind.Finish } finish && FinishDeleteProblem(finish) is { } problem)
+        {
+            throw new InvalidOperationException(problem);
+        }
         if (!Db.DeletePoint(pointId)) return false;
         Rebuild();
         StructureChanged?.Invoke();
@@ -845,7 +1061,8 @@ public sealed partial class EventRuntime : IAsyncDisposable
         foreach (var i in imported)
         {
             // Mesafe yazılmamışsa kendiliğinden atanmaz (Revizyon 06): yeni kayıt atanmamış kalır, mevcut kaydın mesafesi korunur.
-            int? raceId = i.RaceName.Trim().Length == 0 ? null : FindOrCreateRace(races, i.RaceName).Id;
+            // Revizyon 43-B: hatalı değer (#N/A, "-") mesafe oluşturmaz; boş gibi davranılır.
+            int? raceId = StartListDistance.Classify(i.RaceName) == DistanceValueKind.Valid ? FindOrCreateRace(races, i.RaceName).Id : null;
             if (existing.TryGetValue(i.Bib, out var old))
             {
                 toSave.Add(old with
@@ -971,6 +1188,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
                   $"{inspection.DuplicateLines.Count} yinelenen, {inspection.InvalidLines.Count} okunamayan, {inspection.EmptyLines} boş satır. Kodlama: {inspection.Encoding}.");
         if (inspection.DuplicateLines.Count > 0) _log.Warn($"Tag List: {inspection.DuplicateLines.Count} yinelenen satır", $"ilk: satır {inspection.DuplicateLines[0].LineNo}");
         if (inspection.InvalidLines.Count > 0) _log.Warn($"Tag List: {inspection.InvalidLines.Count} okunamayan satır", $"ilk: satır {inspection.InvalidLines[0].LineNo} — {inspection.InvalidLines[0].Reason}");
+        CopySourceToImport(sourcePath);
         return (saved, inspection);
     }
 
@@ -991,7 +1209,21 @@ public sealed partial class EventRuntime : IAsyncDisposable
     ///  • Zaten var olan göğüs numaraları ve başka kayda bağlı chipler değiştirilmez (chipi boş mevcut satıra yalnızca chip bağlanır).
     /// </summary>
     /// <param name="progress">İsteğe bağlı ilerleme (yüzde). Kayıt tek veritabanı işlemidir.</param>
-    public TagListApprovalResult ApproveTagList(int fileId, TagListMapping mapping, IProgress<int>? progress = null)
+    public TagListApprovalResult ApproveTagList(int fileId, TagListMapping mapping, IProgress<int>? progress = null) =>
+        ApproveTagListCore(fileId, mapping, progress, legacyPartial: false);
+
+    /// <summary>
+    /// Revizyon 29: ESKİ PROGRAM yarışının TagMap'i (tamamlanmış yarışın kendi chip listesi) — onayı engelleyen sorun olsa da ÇAKIŞMASIZ satırlar
+    /// bağlanır. Çakışan göğüs numaraları / chipler, geçersiz chipler ve okunamayan satırlar BAĞLANMAZ (tahmin yapılmaz), nedenleriyle raporlanır ve
+    /// yarış denetiminde "çözülemeyen" olarak görünür. Etkileşimli Tag List ekranının kuralı değişmez (Revizyon 08: sorun varsa onay yok).
+    /// </summary>
+    public TagListApprovalResult BindLegacyTagList(int fileId, TagListMapping mapping, IProgress<int>? progress = null) =>
+        ApproveTagListCore(fileId, mapping, progress, legacyPartial: true);
+
+    /// <summary>Revizyon 29: kısmi bağlamada bağlanmayan satırların nedenleri ("Tag List kısmi: …"), Tag List kaydında saklanır.</summary>
+    public const string PartialTagListPrefix = "kısmi (eski yarış): ";
+
+    private TagListApprovalResult ApproveTagListCore(int fileId, TagListMapping mapping, IProgress<int>? progress, bool legacyPartial)
     {
         EnsureWritable();
         progress?.Report(0);
@@ -999,7 +1231,13 @@ public sealed partial class EventRuntime : IAsyncDisposable
         var analysis = TagListAnalyzer.Analyze(data, mapping);
         // Revizyon 08: tekrar okunan chip, geçersiz chip, hatalı/çakışan göğüs numarası, okunamayan kayıt ya da boş dosya
         // varsa onay HİÇBİR YOLDAN verilmez (ekrandaki düğme de kapalıdır). Kayıtlar otomatik silinmez/düzeltilmez.
-        if (!analysis.CanApprove)
+        // Revizyon 29: eski program yarışında yalnızca çakışmasız satırlar bağlanır (BindLegacyTagList); engelleyen sorunlar raporlanır.
+        if (!analysis.CanApprove && legacyPartial && analysis.TotalRecords > 0 && analysis.HasBibColumn)
+        {
+            _log.Warn($"Tag List (eski yarış, dosya {fileId}) kısmi bağlanıyor: {string.Join("; ", analysis.BlockingReasons)}. Çakışmasız satırlar bağlanır, " +
+                      "sorunlu satırlar bağlanmaz ve raporlanır.", analysis.Summary());
+        }
+        else if (!analysis.CanApprove)
         {
             string reasons = string.Join("; ", analysis.BlockingReasons);
             _log.Warn($"Tag List onayı reddedildi (dosya {fileId}): {reasons}", analysis.Summary());
@@ -1021,6 +1259,11 @@ public sealed partial class EventRuntime : IAsyncDisposable
         int existing = 0, conflicts = 0;
         foreach (var row in analysis.BibRows)
         {
+            if (legacyPartial && !BibNumbers.IsValid(row.Bib))
+            {
+                notes.Add($"göğüs no \"{row.Bib}\" kurala uymuyor ({BibNumbers.RuleText}) — satır oluşturulmadı, chip bağlanmadı");
+                continue;
+            }
             string chip = row.ChipId;
             if (row.Conflict.Length > 0)
             {
@@ -1056,7 +1299,8 @@ public sealed partial class EventRuntime : IAsyncDisposable
         using var bulk = BeginBulk();
         lock (_applyGate)
         {
-            Db.SaveTagListApproval(fileId, mapping.Describe(data), analysis.Summary(), analysis.Entries, create, out saved);
+            string summary = analysis.CanApprove ? analysis.Summary() : PartialTagListPrefix + string.Join("; ", analysis.BlockingReasons) + " — " + analysis.Summary();
+            Db.SaveTagListApproval(fileId, mapping.Describe(data), summary, analysis.Entries, create, out saved);
             if (link.Count > 0) Db.ApplyAthleteChanges(link, []);
             progress?.Report(40);
             Rebuild(PercentReporter.Range(progress, 40, 98)); // ham okumalar yeniden değerlendirilir: önceden "bilinmeyen" chipler satıra bağlanır
@@ -1072,6 +1316,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
             Linked = saved.Count(a => a.ChipId.Length > 0) + link.Count,
             ConflictedBibs = conflicts,
             ChipsWithoutBib = analysis.ChipsWithoutBib,
+            Partial = !analysis.CanApprove,
         };
     }
 
@@ -1092,10 +1337,14 @@ public sealed partial class EventRuntime : IAsyncDisposable
         string key = Race.NameKey(name);
         if (races.TryGetValue(key, out var race)) return race;
         string clean = string.Join(' ', name.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        race = Db.SaveRace(new Race(0, clean, races.Count == 0 ? 1 : races.Values.Max(r => r.SortOrder) + 1, 0, 1, null, 0));
+        // Revizyon 43-B: uzunluk yalnızca ad "sayı + K / KM" ise addan alınır; aksi halde boş kalır ve kurulumda kullanıcıdan doğrulanır.
+        bool exact = StartListDistance.TryExactMeters(clean, out int meters);
+        race = Db.SaveRace(new Race(0, clean, races.Count == 0 ? 1 : races.Values.Max(r => r.SortOrder) + 1, exact ? meters : 0, 1, null, 0));
         Engine.UpsertRace(race);
         races[key] = race;
-        _log.Info($"Mesafe başlangıç listesinden oluşturuldu: \"{race.Name}\".");
+        _log.Info($"Mesafe başlangıç listesinden oluşturuldu: \"{race.Name}\"" +
+                  (exact ? $" (uzunluk addan: {meters / 1000.0:0.###} km)." : " (uzunluk addan çıkarılamadı; kullanıcı doğrulayacak)."));
+        InitNewRaceCourse(race);
         return race;
     }
 
@@ -1145,12 +1394,23 @@ public sealed partial class EventRuntime : IAsyncDisposable
         var save = new List<Athlete>(plan.Planned.Count);
         var delete = new List<int>();
         int added = 0, updated = 0;
+        var emptyBibs = new List<string>();
+        var invalid = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var p in plan.Planned)
         {
             var s = p.Source;
             // Mesafe/grup Excel'deki gerçek bilgiden oluşturulur. Yazılmamışsa kendiliğinden atanmaz:
             // mevcut kaydın mesafesi korunur, yeni kayıt "mesafesi atanmamış" kalır.
-            int raceId = s.Distance.Trim().Length > 0
+            // Revizyon 43-B: hatalı mesafe değeri (ör. #N/A, "-") mesafe OLUŞTURMAZ; boş ve hatalı değerler kullanıcıya bildirilir.
+            var kind = StartListDistance.Classify(s.Distance);
+            if (kind == DistanceValueKind.Empty) emptyBibs.Add(s.Bib);
+            else if (kind == DistanceValueKind.Invalid)
+            {
+                string v = s.Distance.Trim();
+                if (!invalid.TryGetValue(v, out var bibs)) invalid[v] = bibs = [];
+                bibs.Add(s.Bib);
+            }
+            int raceId = kind == DistanceValueKind.Valid
                 ? FindOrCreateRace(races, s.Distance).Id
                 : p.ExistingId != 0 && byId.TryGetValue(p.ExistingId, out var old) ? old.RaceId : Race.Unassigned;
             // Yarış grubu ayrı sütundan; parkur mesafesinden ya da yaş kategorisinden çıkarılmaz. Boşsa mevcut değer korunur.
@@ -1185,6 +1445,8 @@ public sealed partial class EventRuntime : IAsyncDisposable
         _log.Info($"Sporcu eşleştirmesi kaydedildi: {added} yeni, {updated} güncellendi, {delete.Count} göğüs numarasız Tag List kaydı sporcuyla birleştirildi, {races.Count - racesBefore} yeni parkur mesafesi, {groups.Count - groupsBefore} yeni yarış grubu oluşturuldu. {plan.Summary()}");
         LastImportCreatedRaces = races.Count - racesBefore;
         LastImportCreatedGroups = groups.Count - groupsBefore;
+        SaveStartListDistanceIssues(new StartListDistanceIssues(emptyBibs.Count, [.. emptyBibs.Take(50)],
+            [.. invalid.Select(kv => new InvalidDistanceValue(kv.Key, kv.Value.Count, [.. kv.Value.Take(20)]))]));
         if (plan.NotInTagList.Count > 0)
         {
             _log.Warn($"Sporcu eşleştirmesi: Tag List'te bulunamayan {plan.NotInTagList.Count} sporcu listeye EKLENMEDİ.",
@@ -1213,100 +1475,121 @@ public sealed partial class EventRuntime : IAsyncDisposable
     }
 
     // ---------------- dışa aktarma ----------------
+
+    /// <summary>
+    /// Revizyon 32: dışa aktarılacak sporcular mesafe bölümlerine ayrılır (verilen sıradaki ilk görünüşe göre; bölüm içinde verilen sıra).
+    /// Her bölümün ara nokta sütunları ("ara_&lt;nokta&gt;") yalnızca o mesafenin kendi parkurundaki TP'lerdir; değerler
+    /// <see cref="AthleteResult.CourseSplits"/>. Başka mesafenin noktası için sütun / boş alan açılmaz.
+    /// </summary>
+    private List<(string Distance, List<string> Header, List<List<string>> Rows)> ExportSections(
+        IEnumerable<(Athlete A, AthleteResult R)> athletes, IReadOnlyList<string> baseHeader, Func<Athlete, AthleteResult, string, List<string>> baseCells)
+    {
+        var races = Engine.Races.ToDictionary(r => r.Id);
+        var sections = new List<(string Distance, List<string> Header, List<List<string>> Rows)>();
+        var slotsOf = new List<int[]>();
+        var byRace = new Dictionary<int, int>();
+        foreach (var (a, r) in athletes)
+        {
+            int raceId = a.IsUnregistered || !races.ContainsKey(a.RaceId) ? Race.Unassigned : a.RaceId;
+            if (!byRace.TryGetValue(raceId, out int si))
+            {
+                var tps = raceId == Race.Unassigned ? [] : Engine.GetCourseSlots(raceId).Select((s, i) => (s, i)).Where(x => x.s.Role == PointKind.Checkpoint).ToList();
+                var header = new List<string>(baseHeader);
+                header.AddRange(tps.Select(x => "ara_" + x.s.Point.Name));
+                header.Add("tur_sureleri");
+                si = sections.Count;
+                byRace[raceId] = si;
+                sections.Add((races.TryGetValue(raceId, out var race) ? race.Name : "", header, []));
+                slotsOf.Add([.. tps.Select(x => x.i)]);
+            }
+            var f = baseCells(a, r, sections[si].Distance);
+            foreach (int slot in slotsOf[si]) f.Add(TimeFormat.Duration(r.CourseSplits is { } cs && slot < cs.Length ? cs[slot] : null));
+            f.Add(string.Join(" | ", r.Laps.Select(l => TimeFormat.Duration(l))));
+            sections[si].Rows.Add(f);
+        }
+        return sections;
+    }
+
+    /// <summary>CSV: tek mesafe → tek başlık; birden çok mesafe → her mesafe kendi başlık satırıyla, aralarında boş satır (Revizyon 32).</summary>
+    private static int WriteSectionsCsv(string path, IReadOnlyList<string> emptyHeader, List<(string Distance, List<string> Header, List<List<string>> Rows)> sections)
+    {
+        using var w = Csv.CreateWriter(path);
+        if (sections.Count == 0) Csv.WriteRow(w, emptyHeader);
+        int count = 0;
+        for (int i = 0; i < sections.Count; i++)
+        {
+            if (i > 0) w.WriteLine();
+            Csv.WriteRow(w, sections[i].Header);
+            foreach (var row in sections[i].Rows)
+            {
+                Csv.WriteRow(w, row);
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static readonly string[] ResultCsvHeader =
+    [
+        "veri_sinifi", "mesafe", "genel_sira", "kategori_sira", "gogus_no", "chip_id", "ad", "soyad", "ulke", "kulup", "cinsiyet",
+        "yas_kategorisi", "durum", "gun_time", "mat_time", "ilk_gecis", "son_gecis",
+    ];
+
     public int ExportResultsCsv(string path)
     {
         var races = Engine.Races.ToDictionary(r => r.Id);
-        var checkpoints = Engine.Checkpoints;
         var rows = Engine.Athletes
             .Select(a => (A: a, R: Engine.GetResult(a.Id)!))
             .OrderBy(x => races.TryGetValue(x.A.RaceId, out var r) ? r.SortOrder : int.MaxValue)
             .ThenBy(x => x.R.OverallRank ?? int.MaxValue)
             .ThenBy(x => x.A.Bib, StringComparer.Ordinal)
             .ToList();
-
-        using var w = Csv.CreateWriter(path);
-        var header = new List<string>
-        {
-            "veri_sinifi", "mesafe", "genel_sira", "kategori_sira", "gogus_no", "chip_id", "ad", "soyad", "ulke", "kulup", "cinsiyet",
-            "yas_kategorisi", "durum", "gun_time", "mat_time", "ilk_gecis", "son_gecis",
-        };
-        header.AddRange(checkpoints.Select(c => "ara_" + c.Name));
-        header.Add("tur_sureleri");
-        Csv.WriteRow(w, header);
         string cls = DataClass == DataClass.Sim ? "SIMULASYON" : "GERCEK";
-        foreach (var (a, r) in rows)
-        {
-            var f = new List<string>
-            {
-                cls, races.TryGetValue(a.RaceId, out var race) ? race.Name : "", r.OverallRank?.ToString(CultureInfo.InvariantCulture) ?? "",
-                r.CategoryRank?.ToString(CultureInfo.InvariantCulture) ?? "", a.Bib, a.ChipId, a.FirstName, a.LastName, a.Country, a.Club, a.Gender,
-                a.AgeCategory, StatusCode(r.Status), TimeFormat.Duration(r.GunTime), TimeFormat.Duration(r.MatTime),
-                TimeFormat.DateClock(r.FirstPass), TimeFormat.DateClock(r.LastPass),
-            };
-            f.AddRange(r.Splits.Select(x => TimeFormat.Duration(x)));
-            f.Add(string.Join(" | ", r.Laps.Select(l => TimeFormat.Duration(l))));
-            Csv.WriteRow(w, f);
-        }
-        _log.Info($"Sonuçlar dışa aktarıldı: {rows.Count} sporcu → {path}");
-        return rows.Count;
+        var sections = ExportSections(rows, ResultCsvHeader, (a, r, distance) =>
+        [
+            cls, distance, r.OverallRank?.ToString(CultureInfo.InvariantCulture) ?? "",
+            r.CategoryRank?.ToString(CultureInfo.InvariantCulture) ?? "", a.Bib, a.ChipId, a.FirstName, a.LastName, a.Country, a.Club, a.Gender,
+            a.AgeCategory, StatusCode(r.Status), TimeFormat.Duration(r.GunTime), TimeFormat.Duration(r.MatTime),
+            TimeFormat.DateClock(r.FirstPass), TimeFormat.DateClock(r.LastPass),
+        ]);
+        int count = WriteSectionsCsv(path, [.. ResultCsvHeader, "tur_sureleri"], sections);
+        _log.Info($"Sonuçlar dışa aktarıldı: {count} sporcu, {sections.Count} mesafe bölümü → {path}");
+        return count;
     }
 
     /// <summary>
     /// Verilen sporcuları, verilen sırayla dışa aktarır (ekrandaki süzülmüş/sıralanmış görünüm ya da seçim).
-    /// Uzantı .xlsx ise Excel, değilse CSV yazar. Süreler her zaman tam çözünürlüktedir.
+    /// Uzantı .xlsx ise Excel (birden çok mesafede mesafe başına bir sayfa), değilse CSV yazar. Süreler her zaman tam çözünürlüktedir.
+    /// Ara nokta sütunları mesafenin kendi parkurundandır (Revizyon 32).
     /// </summary>
     public int ExportAthletes(string path, IReadOnlyList<int> athleteIds)
     {
-        var races = Engine.Races.ToDictionary(r => r.Id);
-        var checkpoints = Engine.Checkpoints;
         var byId = Engine.Athletes.ToDictionary(a => a.Id);
-        var header = new List<string>
-        {
-            "veri_sinifi", "mesafe", "genel_sira", "kategori_sira", "gogus_no", "chip_id", "ad", "soyad", "ulke", "kulup", "cinsiyet",
-            "yas_kategorisi", "durum", "gun_time", "mat_time", "ilk_gecis", "son_gecis", "finish",
-        };
-        header.AddRange(checkpoints.Select(c => "ara_" + c.Name));
-        header.Add("tur_sureleri");
+        string[] baseHeader = [.. ResultCsvHeader, "finish"];
         string cls = DataClass == DataClass.Sim ? "SIMULASYON" : "GERCEK";
+        var list = athleteIds.Where(byId.ContainsKey).Select(id => (A: byId[id], R: Engine.GetResult(id))).Where(x => x.R is not null).Select(x => (x.A, x.R!)).ToList();
+        var sections = ExportSections(list, baseHeader, (a, r, distance) =>
+        [
+            cls, distance, r.OverallRank?.ToString(CultureInfo.InvariantCulture) ?? "",
+            r.CategoryRank?.ToString(CultureInfo.InvariantCulture) ?? "", a.Bib, a.ChipId, a.FirstName, a.LastName, a.Country, a.Club, a.Gender,
+            a.AgeCategory, StatusCode(r.Status), TimeFormat.Duration(r.GunTime), TimeFormat.Duration(r.MatTime),
+            TimeFormat.DateClock(r.FirstPass), TimeFormat.DateClock(r.LastPass), TimeFormat.DateClock(r.FinishTime),
+        ]);
 
-        IEnumerable<IReadOnlyList<string>> Rows()
-        {
-            foreach (int id in athleteIds)
-            {
-                if (!byId.TryGetValue(id, out var a) || Engine.GetResult(id) is not { } r) continue;
-                var f = new List<string>
-                {
-                    cls, races.TryGetValue(a.RaceId, out var race) ? race.Name : "", r.OverallRank?.ToString(CultureInfo.InvariantCulture) ?? "",
-                    r.CategoryRank?.ToString(CultureInfo.InvariantCulture) ?? "", a.Bib, a.ChipId, a.FirstName, a.LastName, a.Country, a.Club, a.Gender,
-                    a.AgeCategory, StatusCode(r.Status), TimeFormat.Duration(r.GunTime), TimeFormat.Duration(r.MatTime),
-                    TimeFormat.DateClock(r.FirstPass), TimeFormat.DateClock(r.LastPass), TimeFormat.DateClock(r.FinishTime),
-                };
-                f.AddRange(r.Splits.Select(x => TimeFormat.Duration(x)));
-                f.Add(string.Join(" | ", r.Laps.Select(l => TimeFormat.Duration(l))));
-                yield return f;
-            }
-        }
-
-        int count = 0;
+        int count;
         if (path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
         {
-            Xlsx.Write(path, Name, header, Rows().Select(row =>
-            {
-                count++;
-                return row;
-            }));
+            List<XlsxSheet> sheets = sections.Count <= 1
+                ? [new XlsxSheet(Name, sections.Count == 0 ? [.. baseHeader, "tur_sureleri"] : sections[0].Header, sections.Count == 0 ? [] : sections[0].Rows)]
+                : [.. sections.Select(s => new XlsxSheet(s.Distance.Length > 0 ? s.Distance : "Mesafesiz", s.Header, s.Rows))];
+            Xlsx.Write(path, sheets);
+            count = sections.Sum(s => s.Rows.Count);
         }
         else
         {
-            using var w = Csv.CreateWriter(path);
-            Csv.WriteRow(w, header);
-            foreach (var row in Rows())
-            {
-                Csv.WriteRow(w, row);
-                count++;
-            }
+            count = WriteSectionsCsv(path, [.. baseHeader, "tur_sureleri"], sections);
         }
-        _log.Info($"Sporcu/sonuç dışa aktarma: {count} kayıt → {path}");
+        _log.Info($"Sporcu/sonuç dışa aktarma: {count} kayıt, {sections.Count} mesafe bölümü → {path}");
         return count;
     }
 
@@ -1350,6 +1633,8 @@ public sealed partial class EventRuntime : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        // İkinci çağrı (ör. hem açık kapatma hem "await using") hiçbir şey yapmaz; ObjectDisposedException fırlatmaz.
+        if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
         try
         {
             await DisconnectAllAsync().ConfigureAwait(false);
@@ -1360,6 +1645,14 @@ public sealed partial class EventRuntime : IAsyncDisposable
         }
         _channel.Writer.TryComplete();
         await _ingestTask.ConfigureAwait(false);
+        try
+        {
+            await StopFolderServicesAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _log.Error("Yarış klasörü servisleri kapatılırken hata", ex);
+        }
         _cts.Cancel();
         await _recalcTask.ConfigureAwait(false);
         _cts.Dispose();

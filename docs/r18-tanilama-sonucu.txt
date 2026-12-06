@@ -1,0 +1,14 @@
+﻿[OK] Yeni mesafe yalnızca Finish ile oluştu.
+[OK] Düğmeler: ▸ Gelişmiş Ayarlar | + TP Ekle | + Start Ekle | Kaydet | Vazgeç (Ortak TP, Saat Senkronizasyonu, Geri Al, Kapat yok).
+[OK] Start / Finish lokasyon seçimi ve mesafe listesi yok.
+[OK] Min / Max Lap Time ve Lap Distance varsayılan olarak kapalı "Gelişmiş Ayarlar" bölümünde.
+[OK] Finish tek satır, en altta, silinemez, km = mesafe uzunluğu (10).
+[OK] Sıra km'ye göre: Start (0) → 2,5K (2,5) → 7,5K (7,5) → Finish (10); Start 0 km en üstte, Finish en altta.
+[OK] Pencere kompakt: 700 × 373 px.
+[OK] Kaydedildi: Start (0) → 2,5K (2,5) → 7,5K (7,5) → Finish (10)
+[OK] Ana ekran kendiliğinden güncellendi (Geçiş Süreleri sırası ve mesafe kartı).
+[OK] Diğer mesafe ("Marathon") değişmedi: Start (0) → 5K (5) → 10K (10) → 15K (15) → 20K (20) → 25K (25) → 30K (30) → 35K (35) → 40K (40) → Finish (42,195)
+[OK] Pencerede kaydedilmemiş değişiklik var.
+[OK] Kaydetmeden kapatılan değişiklikler uygulanmadı.
+[OK] Hatalı Max Lap Time: Gelişmiş Ayarlar açıldı, mesaj: "Max Lap Time: ss:dd:sn yazın (ör. 01:30:00)."
+[OK] Start silindi ve kaydedildi: 2,5K (2,5) → 7,5K (7,5) → Finish (10)

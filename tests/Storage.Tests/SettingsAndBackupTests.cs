@@ -38,7 +38,7 @@ public class SchemaMigrationTests
             cmd.ExecuteNonQuery();
         }
         using var upgraded = EventDatabase.Open(path);
-        Assert.Equal("8", upgraded.GetSetting("schema_version"));
+        Assert.Equal(EventDatabase.SchemaVersion.ToString(), upgraded.GetSetting("schema_version"));
         Assert.Equal(["Marathon"], upgraded.GetRaces().Select(r => r.Name));
         var group = Assert.Single(upgraded.GetGroups());
         Assert.Equal("Elites", group.Name);
@@ -227,7 +227,9 @@ public class BackupTests
 
         Assert.NotEqual(original, restored);
         // Simülasyon yedeği simülasyon klasörüne geri yüklenir; gerçek yarış klasörüne asla.
-        Assert.Equal(paths.EventsDir(DataClass.Sim), Path.GetDirectoryName(restored));
+        // Revizyon 21: kendi yarış klasörüne (simülasyon kökü).
+        Assert.StartsWith(paths.SimRacesRoot, restored, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(RaceFolder.DbFileName, Path.GetFileName(restored));
         using var a = EventDatabase.Open(original);
         using var b = EventDatabase.Open(restored);
         Assert.Equal(3, a.RawCount);

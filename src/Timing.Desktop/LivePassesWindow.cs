@@ -265,6 +265,9 @@ public sealed class LivePassesWindow : OpsWindow
 
     internal IReadOnlyList<RunListRow> RunRowsForDiagnostics => _runRows;
 
+    /// <summary>Yalnızca tanılama (Revizyon 14): yapı değişikliğinden (ör. parkur kaydı) sonra Koşu Listesi kaç kez yeniden kuruldu.</summary>
+    internal int RunListRebuildsForDiagnostics { get; private set; }
+
     internal IReadOnlyList<LivePassRow> PassRowsForDiagnostics => _rows;
 
     private bool RunMatches(RunListRow row)
@@ -290,6 +293,7 @@ public sealed class LivePassesWindow : OpsWindow
     private void RebuildRunList(EventRuntime rt)
     {
         _structureDirty = false;
+        RunListRebuildsForDiagnostics++;
         var races = rt.Engine.Races.ToDictionary(r => r.Id, r => r.Name);
         var order = rt.Engine.Races.ToDictionary(r => r.Id, r => r.SortOrder);
         // Satırlar önce listede kurulur, görünüm bir kez bağlanır (25.000+ satırı tek tek eklemek görünümü her satırda
@@ -472,6 +476,11 @@ public sealed class LivePassesWindow : OpsWindow
         {
             foreach (var p in _tracker.Update(ids))
             {
+                // Revizyon 35: aynı sporcunun düzeltilmiş finish satırı eskisinin yerine geçer (mükerrer finish satırı olmaz).
+                if (p.Supersedes is long old)
+                {
+                    for (int i = _rows.Count - 1; i >= 0; i--) if (_rows[i].Pass.Seq == old) _rows.RemoveAt(i);
+                }
                 _rows.Insert(0, NewRow(p, highlight: true));
                 added = true;
             }

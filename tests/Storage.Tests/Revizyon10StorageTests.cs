@@ -48,7 +48,7 @@ public class Revizyon10StorageTests
             cmd.ExecuteNonQuery();
         }
         using var upgraded = EventDatabase.Open(path);
-        Assert.Equal("8", upgraded.GetSetting("schema_version"));
+        Assert.Equal(EventDatabase.SchemaVersion.ToString(), upgraded.GetSetting("schema_version"));
         Assert.Empty(upgraded.GetCoursePoints()); // eski dosyada parkur yok → varsayılan (tüm noktalar) gösterilir
         Assert.Equal(1, upgraded.RawCount);
         Assert.Single(upgraded.GetReaders());

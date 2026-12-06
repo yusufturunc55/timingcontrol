@@ -38,7 +38,7 @@ public class Revizyon06Tests
         var dir = new TempDir();
         string path = dir.File("r06.tcc");
         var log = new AppLog(dir.File("log"));
-        var rt = EventRuntime.CreateNew(path, "Revizyon 06", DataClass.Real, log, new RuntimeOptions());
+        var rt = TestEvents.CreateNew(path, "Revizyon 06", DataClass.Real, log, new RuntimeOptions());
         var points = rt.Engine.Points;
         var s = rt.SaveReader(new ReaderConfig(0, "Start", "127.0.0.1", 10000, points.Single(p => p.Kind == PointKind.Start).Id, true));
         var f = rt.SaveReader(new ReaderConfig(0, "Finish", "127.0.0.1", 10001, points.Single(p => p.Kind == PointKind.Finish).Id, true));
@@ -134,6 +134,7 @@ public class Revizyon06Tests
         await using var s = Create();
         Approve(s, [1, 2, 3]);
         Import(s, "Bib;Ad;Soyad;Mesafe\n1;A;A;10K\n2;B;B;10K\n3;C;C;10K\n");
+        TestEvents.AddStartToCourses(s.Rt); // kullanıcı mesafeye "Start Ekle" yaptı
         var race = s.Rt.Engine.Races.Single();
         Assert.Equal((3, 0, 0), Sum(s.Rt.Engine.GetSummary(race.Id)));
         s.Rt.SetGun(race.Id, Gun, "test");

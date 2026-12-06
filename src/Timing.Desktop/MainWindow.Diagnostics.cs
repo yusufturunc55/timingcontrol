@@ -260,7 +260,7 @@ public partial class MainWindow
             var rt = Rt!;
             AddReader_Click(this, args);
             Data_Click(this, args);
-            ManualTimes_Click(this, args);
+            ShowManualTime("");   // Revizyon 34: menü yerine Manuel Derece Girişi doğrudan (menü bloklamaz ama görüntülenemez)
             ManualStart_Click(this, args);
             UnknownTags_Click(this, args);
             EditRace(null);

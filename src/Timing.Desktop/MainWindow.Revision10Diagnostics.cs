@@ -23,7 +23,6 @@ public partial class MainWindow
         if (rt.DataClass != DataClass.Sim) throw new InvalidOperationException("Tanılama yalnızca simülasyon yarışında çalışır.");
         var report = new StringBuilder();
         void Ok(bool condition, string text) => report.AppendLine((condition ? "[OK] " : "[HATA] ") + text);
-        void ShowModalForDiagnostics(Window window) => Dispatcher.BeginInvoke(() => window.ShowDialog());
 
         await WaitFor(() => Vm.Races.Any(c => c.IsRace), 15000);
         var card = Vm.Races.First(c => c.IsRace);
@@ -51,21 +50,23 @@ public partial class MainWindow
         var readers0 = rt.Readers.Select(r => (r.Config.Id, r.Config.PointId)).OrderBy(x => x.Id).ToList();
 
         // ---- Düzenleme ekranı: yeni TP ekle, km ver, kaydet
-        var dialog = new CourseEditorDialog(rt, race, this);
-        ShowModalForDiagnostics(dialog);
+        // Revizyon 14: parkur düzenleme kartın düzenleme ikonundan açılan Mesafe Düzenle penceresinin sağ bölmesindedir.
+        var dialog = ShowDistanceEditor(race.Id, modal: false);
         await WaitFor(() => dialog.IsVisible, 10000);
         Pump();
         int countBefore = dialog.Rows.Count;
-        var tp = dialog.AddPoint(PointKind.Checkpoint, "R10 Kontrol");
+        int KmOf(DistancePointRow r) => MetreInput.TryParse(r.Km, out double m) ? (int)m : 0;
+        int prevKm = dialog.Rows.Where(r => r.Kind != PointKind.Finish).Select(KmOf).DefaultIfEmpty(0).Max();
+        int finishKm = dialog.Rows.Where(r => r.Kind == PointKind.Finish).Select(KmOf).DefaultIfEmpty(0).Max();
+        int newKm = finishKm > prevKm + 1 ? (prevKm + finishKm) / 2 : prevKm + 500;
+        var tp = dialog.AddPoint("R10 Kontrol", MetreInput.Text(newKm));
         int at = dialog.Rows.IndexOf(tp);
-        int prevKm = dialog.Rows.Take(at).Select(r => MainWindow.TryParseKm(r.Km, out int m) ? m : 0).DefaultIfEmpty(0).Max();
-        tp.Km = ((prevKm + 500) / 1000.0).ToString("0.###", CultureInfo.CurrentCulture);
         Pump();
         SaveWindowImage(dialog, Path.Combine(outDir, "r10-02-duzenleme-ekrani.png"));
         Ok(dialog.Rows.Count == countBefore + 1 && dialog.Rows.Take(at).All(r => r.Kind != PointKind.Finish) && dialog.Rows.Skip(at + 1).All(r => r.Kind == PointKind.Finish),
             $"Düzenleme ekranı: {countBefore} nokta yüklendi; \"+ TP Ekle\" yeni noktayı {at + 1}. sıraya (Finish'in önüne) koydu, km = {tp.Km}.");
         string? error = dialog.SaveForDiagnostics();
-        if (error is null) dialog.DialogResult = true; else dialog.Close();
+        dialog.CloseForDiagnostics();
         Pump();
         Ok(error is null, "Kaydet: " + (error ?? "hata yok"));
 

@@ -1,0 +1,20 @@
+﻿11 FSLS dosyası: 201 okuma, 200 yeni eklendi, 0 mükerrer atlandı.
+
+• 00-Start-FSLS.txt [Start]: 20 eklendi, 0 mükerrer → Start → Start-1
+• 01-5K-FSLS.txt [5K]: 20 eklendi, 0 mükerrer → 5K → 5K-1
+• 02-10K-FSLS.txt [10K]: 20 eklendi, 0 mükerrer → 10K → 10K-1
+• 03-15K-FSLS.txt [15K]: 20 eklendi, 0 mükerrer → 15K → 15K-1
+• 04-20K-FSLS.txt [20K]: 20 eklendi, 0 mükerrer → 20K → 20K-1
+• 05-25K-FSLS.txt [25K]: 20 eklendi, 0 mükerrer → 25K → 25K
+• 06-30K-FSLS.txt [30K]: 20 eklendi, 0 mükerrer → 30K → 30K-1
+• 07-35K-FSLS.txt [35K]: 20 eklendi, 0 mükerrer → 35K → 35K
+• 08-40K-FSLS.txt [40K]: 20 eklendi, 0 mükerrer → 40K → 40K-1
+• 09-Finish-FSLS.txt [Finish]: 20 eklendi, 0 mükerrer → Finish → Finish-1
+• YOK-TP-FSLS.txt [YOK-TP]: aktarılmadı — Parkurda yok
+
+Eşleşmeyen noktalar (oluşturulmadı):
+• YOK-TP (YOK-TP-FSLS.txt): hiçbir mesafenin parkurunda yok — nokta oluşturulmadı, okumalar aktarılmadı.
+
+FSLS olmayan dosyalar (okunmadı): okubeni.txt
+
+Dosyalar değiştirilmedi; ham satırlar ve özgün reader zamanları saklandı, sonuçlar yeniden hesaplandı.

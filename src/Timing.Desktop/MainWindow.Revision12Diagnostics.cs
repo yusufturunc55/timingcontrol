@@ -34,8 +34,8 @@ public partial class MainWindow
         Ok(visible.Count == rt.Engine.Races.Count + 1 && visible[0].IsAll && visible.Skip(1).All(c => c.IsRace)
            && Vm.Races.Any(c => c.Id == RaceCard.UnregisteredId) && Vm.Races.Any(c => c.Id == RaceCard.UnassignedId),
             $"Panelde yalnızca Tüm Sporcular ve {visible.Count - 1} mesafe kartı; grup / Kayıtsız / Mesafesi Atanmamış kartları gizli ama süzgeç altyapısı duruyor ({Vm.Races.Count} kart listede).");
-        Ok(FindName("EditRaceButton") is Button && FindName("AddRaceButton") is null && FindName("AssignRaceButton") is null,
-            "Panelin üstünde yalnızca Düzenle düğmesi; Ekle, Sil ve Mesafe / Grup düğmeleri kaldırıldı.");
+        Ok(FindName("ManageRacesButton") is Button && FindName("EditRaceButton") is null && FindName("AddRaceButton") is null && FindName("AssignRaceButton") is null,
+            "Panelin üstünde yalnızca Mesafe Yönetimi ikonu (Revizyon 14: genel Düzenle düğmesi yok); Ekle, Sil ve Mesafe / Grup düğmeleri yok.");
 
         var cards = Vm.Races.Where(c => c.IsRace).ToList();
         var muted = (System.Windows.Media.Brush)Application.Current.Resources["MutedBrush"];
@@ -77,17 +77,27 @@ public partial class MainWindow
         var manager = ShowDistanceManager(modal: false);
         await WaitFor(() => manager.IsVisible, 5000);
         Pump();
-        var grid = FindChild<DataGrid>(manager);
+        var grid = FindChild<ListBox>(manager);
         int rows = grid?.Items.Count ?? -1;
         SaveWindowImage(manager, Path.Combine(outDir, "r12-02-duzenle-penceresi.png"));
         Ok(rows == rt.Engine.Races.Count + rt.Groups.Count,
-            $"Düzenle penceresi: {rows} satır ({rt.Engine.Races.Count} mesafe + {rt.Groups.Count} yarış grubu); yeni, düzenle (parkur), sil ve sporculara ata işlemleri burada.");
+            $"Düzenle penceresi: {rows} satır ({rt.Engine.Races.Count} mesafe + {rt.Groups.Count} yarış grubu); yeni, sil, sporculara ata ve parkur (kontrol noktaları) burada.");
         manager.Close();
 
         Vm.ToggleCourse(started);
         rt.DeleteRace(waiting.Id);
         Pump();
         return report.ToString();
+    }
+
+    private static IEnumerable<T> FindChildren<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is T found) yield return found;
+            foreach (var deeper in FindChildren<T>(child)) yield return deeper;
+        }
     }
 
     private static T? FindChild<T>(DependencyObject parent) where T : DependencyObject

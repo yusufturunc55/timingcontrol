@@ -1,5 +1,1200 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-06 — Sürüm 0.10.7: Revizyon 47 — Özel pencere başlığı ve modern pencere tasarımı
+
+Kullanıcı isteği: Bütün YBT pencerelerinde Windows'un standart beyaz başlık çubuğu kaldırılsın; tek ortak, temaya uygun özel başlık kullanılsın; pencere davranışları bozulmasın.
+
+- **Ortak şablon (`WindowFrame`):** solda program simgesi ve pencere başlığı, sağda Simge Durumuna Küçült / Ekranı Kapla–Önceki Boyut / Kapat. Boyutlandırılamayan küçük pencerelerde (onay ve form kutuları, Mesafe Düzenle, Saat Senkronizasyonu, ilerleme penceresi) yalnızca Kapat. Kapat üzerine gelince kırmızı, diğerleri hafif vurgu. Renkler pencerenin zemininden (tema renkleri; Spiker Ekranı'nın koyu zemini dahil); ek çerçeve yok (normal boyutta 1 piksellik ince kenar, ekranı kaplarken kenarsız). Ana ekrandaki sürüm numarası yerinde.
+- **Kapsam:** ana pencere, kurulum sihirbazı, Reader Yönetimi, Reader / nokta / genel dashboard'lar, Canlı Geçişler, Spiker, Manuel Derece, Toplu Derece, Mesafe Düzenle, Ayarlar, içe aktarma pencereleri, YBT Asistan, YBT Kontrol, iletişim kutuları, ilerleme penceresi. Taban sınıflar (`FormDialog`, `ToolWindow`, `OpsWindow`, `SettingsWindow`, `OperationProgressWindow`, `MainWindow`) kurucuda uygular; başka her pencere yüklenirken (`WindowFrame.Register`). Windows'un kendi ileti kutuları (MessageBox) ve dosya / klasör seçme pencereleri işletim sisteminindir, değişmedi.
+- **Davranış (WPF WindowChrome — Windows'un kendi yolları):** başlıktan sürükleme, çift tıkla ekranı kaplama / önceki boyut, kenardan boyutlandırma, Aero Snap, sistem menüsü, görev çubuğu, Alt+F4, çoklu monitör ve DPI ölçekleme. Ekranı kaplarken pencere görev çubuğunu örtmez ve kenarları ekran dışına taşmaz (Windows'un çerçeve taşması iç pay olarak verilir). Tam ekran (ana pencere, Spiker) başlığı gizler ve monitörü kaplar; çıkınca başlık geri gelir.
+- **Ekran dışına taşma:** pencere açılırken bulunduğu monitörün çalışma alanına sığdırılır (büyükse küçültülür — en küçük boyut korunur — ve içeri kaydırılır). Hesap `Timing.App.ScreenFit` (testli).
+- Pencerelerin içeriği, düğmeleri ve çalışan fonksiyonları değişmedi.
+- Tanılama `--r47` (`--demo` ile).
+
+## 2026-12-06 — Sürüm 0.10.6: Revizyon 46 — Filtreli ve basit bilgisayar / reader seçimi
+
+Kullanıcı isteği: Reader adımında her noktada önce bilgisayar, sonra o bilgisayarın reader'ları seçilsin; liste bilgisayara göre süzülsün; ekran sadeleşsin (daha az kırmızı kutu, uzun metin ve düğme). Finish ana makineye zorunlu olmasın.
+
+- **Nokta kartı:** her noktada tek kart — başlık "Start · Start — 0 m" / "TP · CP2 — 5.000 m" (ortak noktada "· ortak: 21K"), altında cihaz özeti ("PC 04: Reader 03 (IP yok), …") ve durum ("● Tamam" yeşil ya da kısa eksik turuncu). Sağda iki açılır kutu: **Bilgisayar** ("— seçilmedi —", Ana Makine, PC 01–PC 20; metin girişi yok) ve **Reader** (çoklu seçim). Kırmızı çerçeveli kutular, "Bilgisayar Ekle / Seç…", "Reader Seç…" düğmeleri ve kutucuklu seçim penceresi kaldırıldı. Başka mesafede aynı türden noktanın cihazları "Başka mesafenin cihazlarını kullan…" ile seçilir (önceki "Ortak Cihaz Kullan", yeni kayıt yok).
+- **Süzülen reader listesi:** bilgisayar seçilmeden reader listesi kapalıdır ("önce bilgisayar seçin"). Liste yalnızca seçilen bilgisayarın envanter reader'larını (başta) ve bilgisayar bağı henüz tanımlanmamış reader'ları gösterir; başka bilgisayara bağlı reader listelenmez ve servis de reddeder. Başka noktada kullanılan reader soluk ve seçilemez, nerede kullanıldığı yazar ("PC 04 · CP2 (10K)").
+- **Envanterde reader → bilgisayar bağı:** `cihaz-envanteri.json` içinde reader başına isteğe bağlı `Computer` alanı (ör. "PC03", ana makine "ANA"). Varsayılan BOŞ — program bağ uydurmaz; boşken her reader her bilgisayarın listesinde görünür. Bilinmeyen bilgisayar kimliği dosya hatasıdır (dosyaya yazılmaz). Envanter sonradan değişirse nokta kartında "envanterde başka bilgisayara bağlı" sorunu görünür.
+- **Bilgisayar değiştirme:** noktanın bilgisayarı değişince eski bilgisayarın o noktadaki envanter reader'ları kaldırılır (önce sorulur). Elle eklenmiş, bağlı ya da ham okuması olan reader varsa değişiklik yapılmaz (ham okumalar silinmez).
+- **Uzak Finish:** Finish noktasına ana makine artık kendiliğinden bağlanmaz; Finish de diğer noktalar gibi Ana Makine ya da herhangi bir saha bilgisayarıyla kurulur. Ortak Finish iki mesafede aynı kayıtlarla görünür.
+- **Kısa metinler:** eksik varken adım durumu ve alttaki kırmızı neden yalnızca eksikleri yazar; tamamlandığında "N bilgisayar, M reader; çevrimdışı (bağlantı gerekmez); K reader'ın IP adresi henüz tanımlanmadı". Bağlantı testi gerekmez (çevrimdışı kurulum).
+- Tanılama `--r46` (`--demo` OLMADAN, ayrı `--data-root`); `--r45` kaldırıldı (kutucuklu pencere yok).
+
+## 2026-12-06 — Sürüm 0.10.5: Revizyon 45 — Hazır bilgisayar ve reader seçim sistemi
+
+Kullanıcı isteği: Kurulumda bilgisayar adı, bilgisayar IP'si, reader IP'si ve port girilmesin; cihazlar yarışlardan bağımsız bir envanterden kutucuklarla seçilsin (ileride merkezi sunucu yönetecek).
+
+- **Cihaz envanteri (yarışlardan bağımsız):** `Timing.Storage.DeviceInventory`, uygulama verisi klasöründe `cihaz-envanteri.json` (yarış dosyalarına yazılmaz). Başlangıçta PC 01–PC 20 ve Reader 01–Reader 20; adresler BOŞ (sahte IP / port üretilmez). Kapasite artırılabilir (dosyada daha fazla cihaz olabilir). Alanlar: cihaz kimliği, ad, bağlantı bilgisi / IP, port, bağlantı yöntemi. Online / Offline envanterde saklanmaz (yalnızca gerçek bağlantıdan). Bozuk ya da kimliği tekrarlı dosyanın üzerine yazılmaz, günlüğe yazılır. Envanter düzenleme ekranı yok (merkezi sunucuya bırakıldı).
+- **Kutucuklu seçim (Bilgisayar Ekle / Seç):** Ana Makine + PC 01–PC 20 kutucukları (simgeli; kullanıldığı noktalar altta). Bilgisayar seçilince altta 20 reader kutucuğu açılır (ad, kayıtlı IP — yoksa boş — ve seçim kutusu); bir bilgisayara birden çok reader. Metin girişi yok; altta yalnızca Kaydet / Vazgeç. Seçilenler turuncu vurgulu.
+- **Otomatik nokta ataması:** pencere hangi noktadan açıldıysa seçimler oraya atanır (mesafe / nokta sorulmaz). Bilgisayar yarışta yoksa envanterdeki adla oluşturulur, varsa aynı kayıt kullanılır; işareti kaldırılan reader bu noktadan çıkar (ham okuması olan çıkarılmaz, hiçbir şey değişmez).
+- **Atama kontrolü:** bir envanter reader'ı yarışta tek kayıttır — başka bilgisayar / noktada kullanılıyorsa kutucuğu soluk ve seçilemez, "PC 04 · CP2 (10K)" gibi nerede kullanıldığı yazar; servis ve `SaveReader` da reddeder. Ortak Start / Finish / TP kullanan mesafelerde aynı kayıt ortak görünür. Yeni yarışta envanter kullanılabilir, önceki yarışın atamaları gelmez.
+- **IP'siz reader:** kayıt geçerli (kurulum tamamlanabilir, çevrimdışı); bağlanılmaz ("IP adresi henüz tanımlanmadı"), bağlantı testinde "test edilmedi", kurulum özetinde bilgi notu. Sihirbazda "IP tanımlanmadı".
+- **Bilgisayarsız reader hazırlığı:** envanterde `DeviceLink.DirectNetwork` (SIM'li router üzerinden merkeze); şimdilik seçilemez ("doğrudan ağ — henüz desteklenmiyor"), atanamaz, bağlanılmaz.
+- Sihirbazda bilgisayar satırında "Reader Ekle…" yerine "Reader Seç…" (aynı pencere, bilgisayar seçili açılır); reader / bilgisayar ad-adres düzenleme pencereleri kaldırıldı (Reader Yönetimi'ndeki elle düzenleme korunur). Revizyon 44 hiyerarşisi, ortak cihaz ve denetimler aynen.
+- Düzeltme (tanılama bulgusu): ana Finish'e atanmış saha bilgisayarının reader'ı kullanım / ortak cihaz metninde "Ana Makine" görünüyordu (ana Finish'teki her reader ana makineye sayılıyordu); artık bilgisayar kaydına göre.
+- Tanılama `--r45` (`--demo` OLMADAN, ayrı `--data-root`; envanter de o klasörde).
+
+## 2026-12-06 — Sürüm 0.10.4: Revizyon 44 — Kurulumda bilgisayar ve reader atamalarının sadeleştirilmesi
+
+Kullanıcı isteği: Sihirbazın "Bilgisayarlar ve Reader'lar" adımı Mesafe → Kontrol noktası → Bilgisayar → Reader hiyerarşisinde, yalnızca aktif yarışın parkurlarından kurulsun; ortak cihazlar tekrar kaydedilmesin; eksik atamada İleri kapalı olsun.
+
+- **Mesafe kutuları:** her mesafe ayrı açılır kutu (ad · uzunluk · nokta / reader sayısı · "● Tamam" ya da "● N eksik"); içinde yalnızca o mesafenin parkurundaki Start / TP / Finish noktaları ve metreleri. Bu adımda mesafe ya da nokta oluşturulmaz; Mesafeler adımında eklenen TP kutuda kendiliğinden görünür, mevcut atamalar korunur. Önceki yarışın cihazları yeni yarışa gelmez (her yarış kendi YBT.db'si).
+- **Bilgisayar Ekle / Seç (her noktada):** var olan bilgisayarı seç ya da yeni ana makine / saha bilgisayarı; yalnızca ad ve IP ya da bağlantı kimliği (ör. AnyDesk) sorulur; kimlik numarasını program verir. Bir noktada birden çok bilgisayar, bir bilgisayar birden çok noktada olabilir (bağ meta `computer_points`; şema değişmedi). İkinci ana makine eklenmez. Reader'ı olmayan bilgisayar noktadan kaldırılabilir (kayıt silinmez); reader'ı varsa kaldırılmaz.
+- **Reader Ekle (her bilgisayarın altında):** yalnızca ad, IP, port; nokta ve bilgisayar kutudan gelir. Reader sayısı sınırsız (sabit sayı yok); ad önerisi "Nokta Rnn". Her reader satırında düzenle / sil simgesi (ortak noktadaki reader silinirken hangi mesafelerin etkileneceği sorulur; ham okuması olan reader silinmez — önceki kural).
+- **Ortak cihaz:** aynı yarışın başka mesafesindeki aynı türden nokta cihazları "Ortak Cihaz Kullan…" ile seçilir — yeni reader / bilgisayar kaydı açılmaz, mesafeler aynı fiziksel noktayı kullanır, metre her mesafede ayrı kalır (ara süreler bağımsız). Kutuda "ortak: 10K" etiketi. Ortak Finish: mesafenin boş Finish'i için mevcut Finish cihazları seçilebilir (`SetRaceFinish`). Ayrı Finish noktasının kendi bilgisayar / reader'ları tanımlanır.
+- **Mükerrer koruması:** aynı bilgisayarda aynı IP:port ile ikinci reader kaydı açılmaz (`SaveReader` reddeder); farklı saha bilgisayarlarında aynı yerel IP kabul edilir. Bu bilgisayardan aynı adrese zaten bağlantı varsa ikinci bağlantı açılmaz (`Connect`, olay ve günlük kaydı).
+- **Denetim:** zorunlu eksik (bilgisayar / reader yok, bilgisayarı belirtilmemiş reader, bilgisayarda reader yok, aynı bilgisayarda aynı adres, birden çok ana makine) ilgili nokta kutusunda kırmızı yazar, kutu kırmızı çerçeveli; İleri kapalı ve kırmızı neden altta. IP / port doğrulanır. "Bağlantıları Test Et" duruyor (yalnızca TCP; komut yok). Çevrimdışı kurulumda bağlantı gerekmez; gerçek bağlantı olmadan "Bağlı" / Online gösterilmez, uzak bilgisayar bağlı gösterilmez.
+- **Reader Yönetimi:** sihirbaz aynı kayıtları kullanır (ikinci cihaz sistemi yok). "Atanan yarış" sütunu, kayıtta mesafe yoksa noktanın kullanıldığı mesafeleri gösterir (önce her satırda "Tüm mesafeler" yazıyordu; yalnızca görünüm).
+- Alt düğmeler yalnızca Geri / İleri; arka planda otomatik kayıt sürüyor. Ayrı yeni Finish ölçüm noktası oluşturma bu adımda yok (Reader Yönetimi / Mesafe Düzenle'de kaldı).
+- Tanılama `--r44` (`--demo` OLMADAN, ayrı `--data-root`).
+
+## 2026-12-06 — Sürüm 0.10.3: Revizyon 43-C — Zorunlu kurulum kontrolü ve metre bazlı mesafe girişi
+
+Kullanıcı isteği: Kurulum sihirbazında her adım tamamlanmadan sonrakine geçilmesin; "Kaydet ve Çık" kalksın; bütün mesafe girişleri metre olsun.
+
+- **Alt düğmeler:** yalnızca Geri ve İleri; son adımda İleri'nin yerinde "Kurulumu Tamamla ve Yarışı Aç". "Kaydet ve Çık" ve StartList'teki "Bu Adımı Daha Sonra Yap" kaldırıldı. Kurulum her adım değişiminde ve pencere kapanırken arka planda kaydedilir (beklenmedik kapanmada veri kaybolmaz, yarış yeniden açılınca kaldığı adımdan).
+- **İleri pasif + kırmızı neden:** açık adımda ya da önceki adımlarda zorunlu eksik varsa İleri pasif olur ve alt satırda kısa nedeni yazar. Sol listeden ileri atlanamaz (ilerideki adımlar soluk, seçilemez); tamamlanmış önceki adımlara her zaman dönülür. Önceki bir adım sonradan bozulursa (ör. mesafe silinip sporcular mesafesiz kalırsa) sonraki adımlar yeniden kilitlenir. Özet'te "Kurulumu Tamamla" yalnızca bütün zorunlu denetimler geçince etkin; servis tarafında da (`CompleteSetup`) zorunlu eksik varsa tamamlanmaz.
+- **Zorunlu denetimler (`GetSetupSummary`):** yarış adı ve tarihi; Tag List (yüklenmiş, onaylı; tekrar eden chip / geçersiz göğüs no engeller); StartList (yüklenmemişse, mesafesi boş / hatalı ya da chip eşleşmesi olmayan sporcu varsa — göğüs no ile); mesafe uzunluğu (m) ve parkur (Start 0 m, kontrol noktaları sıralı, metresi girilmiş, uzunluğu aşmıyor, Finish = uzunluk); parkurdaki her noktada reader KAYDI, bilinmeyen bilgisayar adı ve birden çok ana makine; zamanlama ayarları; ödül kuralları için açık seçim. Tag List'te StartList'te olmayan göğüs no ve parkur dışındaki reader yalnızca uyarıdır.
+- **Çevrimdışı kurulum:** reader'ın bağlı olmaması hata değildir (bağlantı hiçbir adımda zorunlu değil); yalnızca reader kaydı (IP / port / nokta) istenir.
+- **Ödül Kuralları:** her mesafe satırında "ÖDÜL YOK" kutusu; işaretlenince sayılar 0 ve kilitli. Seçim yapılmamış mesafe "Seçim yapılmadı" (kırmızı, zorunlu); "Ödül yok" açık seçimdir (tüm sayılar 0 olarak kaydedilir, yeni alan yok).
+- **Mesafeler adımı:** tabloya DURUM sütunu (Tamam yeşil / sorun kırmızı kısa açıklama), uzunluk ve parkur metre ile ("21.097,5 m").
+- **Metre girişi (`Timing.App.MetreInput`):** "Parkur uzunluğu (m)", "Kontrol noktası mesafesi (m)", "Tur uzunluğu (m)" — sihirbaz, Mesafe Düzenle (Start / TP / Finish), Yeni Parkur Mesafesi, Gelişmiş Zamanlama. Örnek: 350, 750, 1500, 5000, 10000, 21097,5, 42195. Ondalık metre desteklenir (virgül ya da nokta, en çok 3 hane; binlik ayırıcı yalnızca boşluk; sonda "m" yazılabilir). "10.000" ve "42.195" gibi noktadan sonra tam 3 haneli değerler belirsiz olduğu için reddedilir (10 bin m mi, 10 m mi); 50 m'den kısa parkur uzunluğu "km ile karıştırılmış olabilir" uyarısıyla kaydedilmez. Mesafe adları değişmez.
+- **Kök neden düzeltmesi:** uzunluk ve nokta metreleri veritabanından tam sayı olarak okunuyordu; ondalıklı değer (21097,5) yeniden açılışta kırpılıyordu ve uzunluk değişince parkurun Finish metresi güncellenemiyordu. Artık metre ondalıklı okunur/yazılır (şema değişmedi; mevcut tam sayı uzunluklar aynen kalır).
+- Oransal tahmin (Toplu Derece / Asistan) ondalıklı metreyle aynı formülü kullanır (yarı maratonun yarısı tam yarı süre — testli).
+
+## 2026-12-06 — Sürüm 0.10.2: Revizyon 43-B — StartList'ten otomatik mesafe oluşturma
+
+Kullanıcı isteği: Mesafeler ve Parkurlar adımındaki "Mesafe Ekle" tamamen kaldırılsın; mesafeler yalnızca yüklenen StartList'in mesafe bilgisinden oluşsun.
+
+- **Mesafe Ekle kaldırıldı:** kurulum sihirbazında elle mesafe oluşturma ve silme yok. Satırda yalnızca düzenle (kalem / çift tık). Elle mesafe yönetimi (ana ekrandaki Mesafe Yönetimi; ekleme, silme, yarış grubu) eski yarışlar için korunur.
+- **Mesafeler yalnızca StartList'ten:** aynı mesafedeki sporcular tek mesafe altında; önceki yarışlardan mesafe gelmez; StartList'te olmayan mesafe oluşturulmaz. Her yeni mesafe yalnızca Finish ile başlar.
+- **Uzunluk addan yalnızca kesinse:** ad yalnızca "sayı + K / KM" ise (ör. 10K, 5 km, 15,5K, 21.1 KM) uzunluk o sayıdır (`Timing.App.StartListDistance.TryExactMeters`). "Maraton", "Half", "10M" (mil olabilir), "10K Elite" gibi adlardan uzunluk çıkarılmaz; tabloda "— doğrulanmalı" görünür, adım **zorunlu eksik** olur, kurulum tamamlanamaz. Kullanıcı Düzenle'de girer.
+- **Düzenle penceresi (kurulum düzeni):** Uzunluk, Tur ve En Kısa Geçerli Derece ana bölümde; Start / TP / Finish sağda (`DistanceEditorWindow(..., setup: true)`).
+- **Hatalı / boş mesafe bildirimi:** "#N/A", "#REF!", "-" gibi değerler mesafe oluşturmaz; boş ve hatalı satırlar (göğüs no ile) sihirbazda ve günlükte bildirilir (YBT.db meta `startlist_distance_issues`). Sporcu kaydı silinmez; mesafesiz kalır.
+- **StartList yüklenmemişse** Mesafeler adımı "Henüz yapılandırılmadı (zorunlu)" — tamamlanmış görünmez.
+- **StartList güncellenince** mesafeler ve sporcu sayıları kendiliğinden güncellenir (pencereye dönünce tablo yeniden kurulur); parkur düzenlemeleri, doğrulanmış uzunluk, resmi start, reader ve ham okumalar korunur. Listede artık olmayan mesafe kendiliğinden silinmez.
+- Mesafe Yönetimi'ndeki silme onayı Revizyon 43'ün etki özetini kullanır (`DistanceDeleteImpact.Question`).
+- Testler: `Revizyon43BStartListMesafeTests` (27 durum). Tanılama `--r43` güncellendi (34 denetim), `--r41` Mesafeler düğme denetimi güncellendi.
+
+## 2026-12-06 — Sürüm 0.10.1: Revizyon 43 — Yeni yarışın bağımsız kurulumu ve Mesafeler ekranının sadeleştirilmesi
+
+Kullanıcı isteği: Yeni Yarış önceki yarışların yapılandırmasını getirmesin; Mesafeler ve Parkurlar adımı sade olsun.
+
+**Kök neden (düzeltildi)**
+- Veri tarafında kopyalama yoktu: yeni yarış yalnızca varsayılan Finish noktasıyla oluşuyordu.
+- Sorun arayüzdeydi: Yarış Kurulum Sihirbazı tek pencere olarak saklanıyor, yarış kapanınca kapatılmıyordu. Yeni yarışta aynı pencere yeniden kullanılıyor, önceki yarışın mesafelerini (ör. Marathon) gösteriyor ve kayıtlar önceki yarışa gidebiliyordu.
+- Düzeltme:
+  - Yarış kapanırken / değişirken sihirbaz kapanır (`MainViewModel.RuntimeClosing` → `CloseSetupWizard`; kaldığı adım önce kaydedilir).
+  - Sihirbaz her zaman açık yarışa bağlı açılır (`SetupWizardWindow.Runtime`); başka yarışa bağlı pencere yeniden kullanılmaz.
+
+**Mesafeler ve Parkurlar adımı (sade)**
+- Tablo: Mesafe, Uzunluk, Sporcu, Parkur, Düzenle (kalem), Sil (çöp kutusu). Satıra çift tıklama ya da kalem parkur düzenleyiciyi açar.
+- Tek düğme: "+ Mesafe Ekle". Altında toplam mesafe ve sporcu sayısı.
+- Kaldırılanlar: Mesafe / Yarış Grubu Ekle, Parkuru Düzenle, Planlanan Start, Mesafe Yönetimi, Ortak Fiziksel Nokta Ekle, Ek Finish Ölçüm Noktası düğmeleri; Planlanan Start, Yarış Grupları ve Finish sütunları; uzun açıklamalar.
+  - Servisler silinmedi; Mesafe Yönetimi ve Reader Yönetimi eskisi gibi çalışır.
+- Mesafe Ekle penceresi: ad, uzunluk (km, ondalıklı), tur, En Kısa Geçerli Derece (Saat / Dakika / Saniye). Tür ve yarış grubu seçimi yok; gruplar ve yaş kategorileri StartList'ten gelir. Yeni mesafe yalnızca Finish ile oluşur.
+- Mesafe silme: ilişkili kayıt varsa (sporcu, chip, reader, ham okuma) sayılarıyla kısa uyarı. Sporcu, chip eşleşmesi, nokta, reader ve ham okuma silinmez; sporcular mesafesiz kalır. Resmi start verilmiş mesafe kurulum ekranından silinmez.
+- Alt düğmeler: Geri / İleri / Kaydet ve Çık. "Kurulumu Tamamla ve Yarışı Aç" yalnızca son adımda (Kurulum Özeti). Tamamlama saati başlatmaz.
+
+**Aynı reader birden çok mesafede (Bilgisayarlar ve Reader'lar adımı)**
+- Reader satırında "Başka Mesafede de Kullan…": başka mesafenin aynı türdeki (Start / TP) noktası seçilir; o mesafede bu reader'ın noktası aynı sıra ve km ile yerine konur.
+- Yeni reader kaydı açılmaz; diğer parkurlar değişmez. Kendi reader'ı, ham okuması, elle ya da tahmini geçişi olan nokta aday olmaz (veri birleştirilmez). Boş kalan nokta kaldırılır.
+- Servis: `EventRuntime.ReaderShareCandidates` / `ShareReaderPoint`. Silme özeti: `GetDistanceDeleteImpact` (yalnızca okur).
+
+**Testler**
+- `Revizyon43BagimsizKurulumTests` (7): yeni yarış önceki yarıştan hiçbir şey almaz; StartList yalnızca kendi mesafelerini yalnızca Finish ile oluşturur; iki bağımsız yarış yeniden açılınca kendi parkur / reader / bilgisayar / yarım kurulum verisini korur; mesafe silme sporcu / chip / ham okumayı korur; reader paylaşımı yeni reader açmaz, parkurları karıştırmaz; verisi olan nokta paylaşılmaz.
+- `--r43` tanılaması (yeni, `--demo` olmadan, ayrı `--data-root`): gerçek pencerelerle 24 denetim.
+- `--r41` güncellendi: yeni düğmeler, "Kaydet ve Çık", tamamlama düğmesi yalnızca son adımda.
+
+## 2026-12-06 — Sürüm 0.10.0: Revizyon 42-B — En Kısa Geçerli Derece altındaki finish okumalarının uyarı olarak işaretlenmesi
+
+Kullanıcı kararı (0.9.9 sonrası, "Evet, işaretle"): En Kısa Geçerli Derece dolmadan gelen ve bu yüzden finiş sayılmayan finish okumaları ayrıca uyarı olarak işaretlensin.
+
+**Yeni (yalnızca uyarı; sonuç kuralı aynı)**
+- Motor, sonucu değiştirmeden bu durumları sayar: `AthleteResult.EarlyFinishReads`.
+  - Sayılan: mesafenin kendi Finish noktasında, resmi starttan sonra, sporcunun startı + En Kısa Geçerli Derece dolmadan gelen reader geçişi.
+  - Sayılmayan:
+    - resmi starttan önceki okumalar (ör. donanım denemesi);
+    - elle girilen geçişler (zaten Manuel Derece doğrulamasında uyarılıyor);
+    - değer 00:00:00 olan (kontrolü kapalı) mesafeler;
+    - ortak Start / Finish halısında start tarafındaki okumalar (start geçişi, tekrarları ve ilk ara nokta geçişinden önceki her okuma), çünkü bunlar normaldir.
+- Gösterim:
+  - Ana tabloda Gun Time hücresinde "⚠"; süre metni değişmez, sporcunun geçerli finişi varsa süresi ve sırası aynen durur.
+  - Sporcu Detayı'nda turuncu açıklama satırı: kaç geçiş, hangi sınır; finiş sayılmadı, ham okuma silinmedi.
+  - Sonuçlar → Sırala → "Uyarılar": her erken geçiş kritik uyarı sayılır.
+  - YBT Asistan yarış denetiminde ayrı bulgu: "En Kısa Geçerli Derece altında finish okuması" (sporcu listesi ve olası nedenler).
+- Değişmeyenler: finiş seçimi, Gun / Mat Time, sıralama, ham reader kayıtları, dışa aktarılan dosyalar.
+
+**Testler**
+- `Revizyon42DereceTests` +2 (toplam 25):
+  - erken okuma işaretlenir; resmi start öncesi okuma işaretlenmez; geçerli finiş gelince süre, sıra ve uyarı doğru; denetim bulgusu; 00:00:00'da uyarı kalkar;
+  - ortak halıda start tarafı okumalar işaretlenmez, ara noktadan sonraki erken okuma işaretlenir.
+- `--r42` tanılaması +2 denetim: demo mesafesinde ana tablodaki ⚠ sayısı motorla aynı.
+
+## 2026-12-06 — Sürüm 0.9.9: Revizyon 42 — En Kısa Geçerli Derece girişi
+
+Kullanıcı isteği: "En kısa geçerli süre (sn)" alanı "En Kısa Geçerli Derece" olsun ve saniye yerine Saat / Dakika / Saniye kutucuklarıyla girilsin. Kısa mesafede saat 0 kalabilsin. Varsayılan 00:00:00 (kontrol kapalı). Mesafe başına bağımsız olsun. Mevcut ayarlar kaybolmasın. Aynı giriş Mesafe Düzenle ve Kurulum Sihirbazı'nda da kullanılsın. Mevcut minimum süre işlevi değişmesin.
+
+**İnceleme sonucu**
+- "En kısa geçerli süre (sn)" ile Mesafe Düzenle'deki "Min Lap Time" aynı ayardır (`Race.MinLapSeconds`). Bu yüzden üç ekran aynı değeri gösterir.
+- Değer yarış dosyasında saniye olarak saklanmaya devam ediyor. Şema ve veri değişmedi, dönüştürme gerekmedi. Kayıtlı değer kutucuklara kayıpsız bölünür (ör. 300 sn → 00 : 05 : 00).
+
+**Yeni**
+- Ortak giriş denetimi `DurationBoxes`: Saat / Dakika / Saniye kutucukları.
+  - Boş kutucuk 0 sayılır. Saat 0–99, dakika ve saniye 0–59 olabilir.
+  - Hatalı kutucuk kaydedilmez; ileti hangi kutucuğun hatalı olduğunu söyler.
+- Çevirme `Timing.App.DurationInput` sınıfında (birim testli).
+- Kullanıldığı yerler:
+  - Yeni Parkur Mesafesi / Yarış Grubu penceresi ve mevcut mesafenin düzenlenmesi. Alanın altında kısa açıklama var: 00:00:00 = kontrol kapalı; kısa süreli finish okuması ve ⚠.
+  - Mesafe Düzenle → Gelişmiş Ayarlar: "EN KISA GEÇERLİ DERECE (MIN LAP)" tam genişlikte kendi satırında.
+  - Yarış Kurulum Sihirbazı → Zamanlama → Gelişmiş ayarlar: her mesafe için ayrı satır.
+- Max Lap Time istekte olmadığı için ss:dd:sn metin olarak kaldı.
+
+**Doğrulanan ve değiştirilmeyen davranış**
+- Starttan sonra bu süre dolmadan gelen finish okuması finiş sayılmaz. Ham reader kaydı silinmez ve değişmez; sonraki geçerli okuma finiş olur.
+- Süreden kısa etap ya da tur ⚠ (şüpheli) ile işaretlenir; resmi Gun / Mat Time değişmez.
+- 00:00:00 = kontrol kapalı. Ortak Start / Finish halısında bu değer zorunlu kalmaya devam ediyor (mevcut kural).
+- Erken gelip finiş sayılmayan finish okumasının ayrıca ⚠ ile işaretlenmesi mevcut programda yok; bu revizyonda eklenmedi.
+
+**Testler**
+- `Revizyon42DereceTests` (23).
+- Tanılama `--r42` (`--demo` ile).
+
+## 2026-12-06 — Sürüm 0.9.8: Revizyon 41 — Adım adım yarış kurulum sihirbazı
+
+Kullanıcı isteği: yeni yarışın kurulumu tek tek menüler yerine sıralı bir sihirbazla yapılsın; yarım kalan kurulum kaldığı yerden sürsün; tamamlanmış ve eski yarışlarda sihirbaz kendiliğinden açılmasın.
+
+**Sihirbaz (8 adım, `SetupWizardWindow`)**
+- Solda adım listesi, her adımda durum: Tamamlandı / Eksik / Uyarı / Henüz yapılandırılmadı, ayrıca "zorunlu" ya da "isteğe bağlı".
+- Durumlar her zaman yarışın gerçek verisinden hesaplanır (`EventRuntime.GetSetupSummary`). Ayrı bir kurulum kopyası yok.
+- Alt düğmeler: Geri, İleri, Kaydet ve Daha Sonra Devam Et, Kurulumu Tamamla ve Yarışı Aç. Geri dönünce girilen veri kaybolmaz.
+- Adımlar:
+  1. **Yarış Bilgileri:** ad, tarih, organizasyon (isteğe bağlı).
+     - Yeni Yarış penceresi bu üç alanı sorar ve `C:\YBT\<ad>` klasörünü standart yapıyla (Export, Import, ReaderData, Backup, YBT.db) oluşturur.
+     - Aynı adlı yarış (klasör ya da yarış adı, büyük/küçük harf duyarsız) varsa oluşturulmaz; mevcut yarışın üzerine yazılmaz.
+     - Ad değişikliği yalnızca yarış adını değiştirir, klasörü taşımaz.
+  2. **Tag List:** mevcut doğrulama ve onay ekranı.
+     - Toplam, benzersiz chip, tekrar eden chip, göğüs no denetimi ve geçersiz satır gösterilir.
+     - Yüklenip onaylanmamış liste "Eksik" sayılır; onaylanan liste mevcut düzenle kaydedilir.
+  3. **StartList:** mevcut Excel / CSV içe aktarma (göğüs noyla eşleştirme; mesafe, grup ve kategori Excel'den).
+     - "Bu Adımı Daha Sonra Yap" ile atlanabilir.
+  4. **Mesafeler ve Parkurlar:** uzunluk, yarış grupları, planlanan start, Finish, parkur (km).
+     - Düğmeler: Mesafe / Yarış Grubu Ekle, Parkuru Düzenle (mevcut Mesafe Düzenle), Planlanan Start, Mesafe Yönetimi, Ortak Fiziksel Nokta Ekle, Ek Finish Ölçüm Noktası.
+     - Planlanan start yalnızca bilgidir; resmi start (Gun Time) DEĞİLDİR.
+  5. **Bilgisayarlar ve Reader'lar:** "Bilgisayar Ekle" (ad, kimlik, IP, rol ana / saha, nokta); her bilgisayarın altında "Reader Ekle".
+     - Bir bilgisayarda ve bir noktada birden çok reader olabilir.
+     - "Bağlantıları Test Et": reader'a yalnızca TCP bağlantı denemesi yapılır, komut gönderilmez.
+     - Bilgisayar için "Bu bilgisayar" ya da yalnızca ping yapılır. Uzak YBT bağlantısı doğrulanamaz (merkezi sunucu yok); Online gösterilmez.
+     - Çevrimdışı kurulum yapılabilir; reader'ın bağlı olmaması kritik hata değildir.
+  6. **Zamanlama:** mesafe başına Cumulative / Lap Time, Gun / Mat ve Start Geçiş Penceresi (genel 15:00, mesafeye özel değer bağımsız).
+     - Min / Max Lap ve Lap Distance kapalı "Gelişmiş ayarlar" bölümündedir.
+     - Değerler mesafe uzunluğundan otomatik üretilmez.
+  7. **Ödül Kuralları:** mesafe başına genel, erkek, kadın, yaş kategorisi, grup, yedek ve sıralama (Gun / Mat).
+     - Toplu Derece'nin kullandığı kural kaydıyla aynıdır; kural yoksa korumasız toplu derece yapılmaz.
+     - Daha sonra tamamlanabilir.
+  8. **Kurulum Özeti:** sayılar ve adım tablosu; satıra çift tıklayınca o adıma gidilir.
+     - Zorunlu eksik varsa tamamlanamaz ve eksikler listelenir.
+     - "Kurulumu Tamamla ve Yarışı Aç" resmi start VERMEZ, saati başlatmaz ve reader'a bağlanmaz.
+
+**Açılış davranışı**
+- Yeni Yarış ve "[Kurulmamış]" boş klasör (Yarış Aç listesinde) açıldığında sihirbaz kendiliğinden açılır.
+  - Boş klasörde YBT.db yerinde oluşturulur.
+- Kurulumu yarım kalan yarış açıldığında sihirbaz kaldığı adımdan kendiliğinden açılır.
+  - Durum YBT.db meta `setup_state` alanındadır; program yeniden başlasa da kaybolmaz.
+- Tamamlanmış kurulumda ve kurulum kaydı olmayan yarışta (sihirbaz öncesi ya da eski program yarışı) sihirbaz kendiliğinden AÇILMAZ.
+  - Eski yarışların sonuçlarına, ham okumalarına ve elle düzeltmelerine dokunulmaz.
+- Veri → "Yarış Kurulumu / Kurulum Özeti…" ile her zaman açılır; tamamlanmış yarışta özet adımıyla açılır.
+- Parkurdan reader atanmış bir nokta çıkarılırken (nokta başka mesafede kullanılmıyorsa) Mesafe Düzenle kayıttan önce sorar.
+
+**Depolama (şema 15)**
+- `computers` tablosu (ad, kimlik, IP, rol, nokta). Reader'lar bilgisayara mevcut `ComputerName` alanıyla bağlanır.
+- `race_setup` tablosu (planlanan start, ödül sıralama dayanağı).
+- Yalnızca ekleme yapıldı; eski yarışlar açılışta yükseltilir, mevcut veri değişmez.
+- `C:\YBT` kökünde yeni sistem klasörü yok.
+
+**Sınırlar (açıkça)**
+- Grup bazında ayrı zamanlama ayarı sonuç motorunda yok; ayarlar mesafe başınadır.
+- Ödül sıralama dayanağı (Gun / Mat) kural bilgisi olarak saklanır. Toplu Derece koruması güvenli olsun diye her iki sıralamayı da korumaya devam eder.
+- Uzak saha bilgisayarı ve gerçek reader bağlantısı gerçek donanımda denenmedi.
+
+**Testler**
+- `Revizyon41KurulumTests` (18), `Revizyon41StorageTests` (2).
+- Tanılama `--r41` (`--demo` OLMADAN, ayrı `--data-root` ile).
+
+## 2026-12-06 — Sürüm 0.9.7: Revizyon 39 — YBT program simgesi
+
+Kullanıcı isteği: mavi-beyaz koşucu ve kronometre görseli YBT'nin resmi program simgesi olsun; görsel değiştirilmesin.
+
+**Kaynak görsel**
+- İki dosya incelendi:
+  - `Masaüstü\ybt-simge.png` (282 × 281): kenarı kesik bir ekran görüntüsü; solda ve üstte 2 piksellik beyaz şerit var, sağ kenar eksik.
+  - `İndirilenler\YBT.ico` içindeki 256 × 256 kare: aynı tasarımın tam ve simetrik hâli.
+- Ana kaynak olarak ikincisi alındı ve `src\Timing.Desktop\Assets\ybt-simge-256.png` olarak saklandı.
+- Renk, şekil ve köşelere dokunulmadı; köşeler görseldeki gibi siyah ve opak.
+
+**Yeni**
+- `Assets\YBT.ico`: 16, 20, 24, 32, 40, 48, 64, 96, 128 ve 256 piksellik kareler, 32 bit.
+  - 256 piksellik kare özgün görselin baytlarıyla aynı.
+  - Küçük boyutlar yalnızca yüksek kaliteli küçültme.
+  - Üretim betiği `tools\simge-olustur.ps1` (tekrar üretilebilir).
+- EXE'ye gömüldü (`ApplicationIcon`). Masaüstü kısayolu, görev çubuğu, Başlat menüsü ve Dosya Gezgini simgeyi EXE'den alır.
+- Bütün program pencerelerinin sol üst köşesinde bu simge var (`AppIcon.ApplyToAllWindows`; simgesi olmayan her pencereye atanır).
+- Hakkında: Windows mesaj kutusu yerine programın kendi penceresi açılıyor. Solda 64 piksellik simge, sağda önceki metin (sürüm, revizyon, derleme tarihi).
+- Sonraki sürümler için:
+  - Simge proje dosyasında sabit.
+  - Otomatik test özgün görselin özet değerini, ICO boyutlarını ve 256 piksellik karenin özgün görselle aynı olduğunu denetler.
+- Kurulum dosyası: YBT kurulum gerektirmeyen tek EXE olarak dağıtılıyor, ayrı bir kurulum programı yok. Simge EXE'nin içinde.
+- Arayüz renkleri, ana ekran düzeni ve diğer işlevler değişmedi. Ayarlardaki şirket logosu ayrı bir özellik, olduğu gibi kaldı.
+
+**Testler**
+- `Revizyon39SimgeTests` (3): özgün görsel değişmedi; ICO boyutları ve içerik; csproj ve pencere bağlantısı.
+- Tanılama `--r39` (`--demo` ile): EXE kaynağındaki simge grubu ve boyutları; ana pencere, Hakkında, Spiker Ekranı ve Mesafe Düzenle pencerelerinin simgesi; Hakkında'daki görsel.
+
+## 2026-12-06 — Sürüm 0.9.6: Revizyon 38 — Program sürüm numarası
+
+Kullanıcı isteği: ana ekranda logonun yanında küçük, gri sürüm numarası; Hakkında'da sürüm, revizyon ve derleme tarihi; hata raporlarında sürüm.
+
+**Sürüm numaralandırma**
+- Önceki düzen korundu: 0.x.y, her revizyonda son hane +1, .9'dan sonra orta hane +1 (0.8.9 → 0.9.0). Bu revizyon 0.9.6.
+- İstekteki "v0.9.38" örneği revizyon numarasını sürüme koyuyor; önceki düzene uymadığı için kullanılmadı. Revizyon numarası ayrı gösterilir.
+
+**Yeni**
+- Ana ekran: logonun yanında küçük gri etiket ("YBT v0.9.6"). Üzerine gelince tam bilgi (revizyon, derleme tarihi).
+- Sürüm hiçbir ekranda sabit metin olarak yazılmaz. Değerler çalışan EXE'nin kendi bilgilerinden okunur (`Timing.App.ProgramVersion`):
+  - sürüm = `Timing.Desktop.csproj` → `<Version>`, Windows dosya özelliklerindeki "Ürün sürümü" (0.9.6) ve "Dosya sürümü" (0.9.6.0) ile aynı;
+  - ürün sürümüne artık "+commit" eki eklenmez (`IncludeSourceRevisionInInformationalVersion=false`);
+  - revizyon = csproj → `<YbtRevision>`;
+  - derleme tarihi = derleme anında EXE'ye yazılır.
+- Hakkında: sürüm, dosya sürümü, revizyon, derleme tarihi. Derleme tarihi önceden EXE dosyasının değiştirilme tarihinden okunuyordu; kopyalanınca değişebiliyordu.
+- Hata raporları:
+  - günlükteki her HATA satırı "Program: YBT v0.9.6 (Revizyon 38, derleme …)" içerir (ekrandaki olay listesi değişmedi);
+  - açılış satırı "Uygulama başladı (v0.9.6). Program: …";
+  - beklenmeyen hata penceresi ve YBT Kontrol raporu sürümü yazar.
+- Her revizyonda yapılacak: csproj'da `<Version>` ve `<YbtRevision>` birlikte güncellenir. Otomatik test, CHANGELOG'un en üst kaydıyla ve numaralandırma düzeniyle uyumu denetler.
+
+**Testler**
+- `Revizyon38SurumTests` (6): sürüm / revizyon / derleme tarihi okuma, eksik bilgi uydurulmaz, csproj ayarları, kaynak kodda sabit sürüm metni yok, CHANGELOG ve numaralandırma düzeni uyumu.
+- `Revizyon38LogTests` (2): hata satırında sürüm, bilgi / uyarı satırları ve ekrandaki kayıt değişmez.
+- Tanılama `--r38` (`--demo` ile): etiket = Windows dosya özellikleri, Hakkında, hata kaydı, YBT Kontrol raporu.
+
+## 2026-12-06 — Sürüm 0.9.5: Revizyon 36 — Start Geçiş Penceresi (Start Window Time)
+
+Kullanıcı isteği: eski programdaki Start Window Time özelliği; genel varsayılan, mesafeye özel süre, yarış sürerken değişiklik.
+
+**Önceki durum**
+- Motor start halısı okumasını resmi starttan sonra sabit 1 saat içinde kabul ediyordu (kodda sabit; ayarlanamıyordu).
+
+**Yeni**
+- Ayarlar → Genel:
+  - "Start Geçiş Penceresi — yeni yarışlar için varsayılan (dd:ss)", varsayılan 15:00.
+  - "Start Geçiş Penceresi — bu yarış": açık yarışın genel değeri, YBT.db'de saklanır.
+- Mesafe Düzenle: "START GEÇİŞ PENCERESİ" seçimi.
+  - "Genel ayar" ya da "Mesafeye özel" + süre (dakika:saniye). Örnek: 5K 30:00, 10K 25:00, maraton 10:00.
+  - Parkur uzunluğundan türetilmez, sabit süre yok.
+  - Bilgi satırı: etkin pencere, geçerli start sayısı, pencereden sonra start okuması olan sporcu sayısı.
+- Kural (`RaceEngine.StartOf`):
+  - Pencere her sporcunun yarış grubunun kendi resmi startından işler.
+  - Yarıştan önce biten okuma start değildir (2 sn saat toleransı korunur).
+  - Pencereden sonra başlayan okuma start sayılmaz; silinmez, ham kayıt olarak durur.
+  - Geçerli start yoksa Mat Time boş kalır (sahte Mat Time yok); Gun Time resmi starttan.
+  - Ayrı Start noktasında elle girilen / yetkili düzeltilmiş start pencereden bağımsız korunur.
+- Ortak halı (Start ve Finish aynı reader) — yalnızca zamana bakılmaz:
+  - Start yalnızca sporcunun resmi starttan sonraki İLK geçişi olabilir; ilk ara nokta geçişinden önce olmalıdır.
+  - Ayrıca ya Min Lap Time dolmadan başlamış olmalı ya da sonrasında ara nokta geçişi bulunmalıdır.
+  - Pencere açıkken gelen, ara nokta kanıtı olmayan ve Min Lap Time'dan sonraki tek geçiş finish'tir (start okuması kaçmış sporcunun finish'i start yapılmaz).
+  - Halıdaki elle girilen geçiş de pencereye uyar.
+- Yarış sürerken değişiklik:
+  - Reader bağlıyken de yapılabilir; yalnızca sonuç hesabı ham geçişlerden yenilenir.
+  - Sonuç: kaç sporcunun startı yeni bulundu / kayboldu / değişti — ekranda ve günlükte.
+  - Ham okumalar ve elle düzeltmeler değişmez.
+  - Kesinleşmiş sonuçta açık onay istenir; onaysız değişiklik reddedilir.
+- Manuel Derece Girişi start doğrulaması mesafenin penceresini kullanır (önceden sabit 1 saat).
+- Kalıcılık:
+  - Genel varsayılan `ayarlar.json` → `StartWindowSeconds`.
+  - Yarışın değeri YBT.db meta `start_window_seconds`.
+  - Mesafeye özel değer `races.start_window_seconds` (şema 14; yalnızca sütun eklenir).
+  - Ayrıca EventSettings.txt ve YBT-Event.json (kurtarma için).
+- Mevcut yarışlar:
+  - Değeri olmayan (önceki sürüm) yarış açılışta önceki kuralla aynı 60:00 alır; sonuçları değişmez.
+  - Eski program klasöründen dönüştürmede de 60:00 (eski dosyalarda değer yok, uydurulmaz).
+  - Ortak halı + ara nokta kanıtı kuralı Min Lap Time tanımlı ortak halı mesafelerinde geç startları kabul eder. C:\YBT'deki 7 yarışın kopyasında bu kuralla değişen sporcu: 0.
+- Uyarı: eski programdan gelen, Min Lap Time'ı olmayan ortak halı mesafesinde Mesafe Düzenle uyarır. Pencere uzatılırsa start okuması kaçmış sporcunun finish okuması start sayılabilir; Min Lap Time girilmelidir.
+
+**Testler**
+- `Revizyon36StartPenceresiTests` (9): dakika:saniye doğrulaması; yeni yarışa genel ayar ve kalıcılık; önceki sürüm yarışı 60:00; yoğun 5K / 10K ve maraton kendi pencereleriyle; yarış öncesi okuma; farklı resmi startlı gruplar; ortak halıda pencere açıkken finish; ara nokta kanıtıyla geç start; yarış sürerken uzatma / kısaltma (ham kayıt ve elle düzeltme korunur, Mat Time); kesinleşmiş sonuçta onay; manuel start doğrulaması.
+- `Revizyon36GercekYarisTests`: C:\YBT'deki 7 yarışın geçici kopyasında pencere 6 saate uzatılınca hiçbir sporcu startını kaybetmez, 1 dakikaya kısaltılınca ham kayıt / manuel kayıt değişmez, eski değere dönünce startlar aynı.
+- Tanılama `--r36` (`--demo` ile): Mesafe Düzenle ve Ayarlar gerçek pencereleriyle — 16 [OK].
+
+## 2026-12-06 — Sürüm 0.9.4: Revizyon 37 — Dışa Aktar ekranı mesafe ve kategori seçim hatası
+
+Kullanıcı bildirimi: Dışa Aktar ekranında Mesafe ve Kategori kutuları tıklanamıyor; tek mesafe + tek kategori aktarılamıyor. (Revizyon 36 numarası kullanıcı tarafından atlandı.)
+
+**Kök neden**
+- `ExportDialog` Mesafe kutusunu yalnızca kapsam "Mesafe", Kategori kutusunu yalnızca kapsam "Kategori" iken etkinleştiriyordu (`IsEnabled = Scope == …`). Varsayılan kapsam "Tüm yarış sonuçları" olduğundan ikisi de kapalıydı.
+- Kapsam tek seçimliydi: mesafe ve kategori aynı anda seçilemiyordu.
+- Kategori listesi yarışın tamamından geliyordu; seçilen mesafeye göre değişmiyordu.
+
+**Düzeltme**
+- Mesafe ve Kategori her kapsamda etkin, birbirinden bağımsız süzgeçler (`ExportRequest.RaceId` + `Category`; motor `ResultExport.SelectAthletes`).
+  - Mesafe: "Tüm mesafeler" + yarışın mesafeleri.
+  - Kategori: "Tüm kategoriler" + seçilen mesafedeki gerçek yaş kategorileri (`ResultExport.CategoriesOf`); mesafe değişince liste yenilenir, önceki seçim yeni listede yoksa "Tüm kategoriler"e döner.
+  - Kategori = sporcunun yaş kategorisi alanı; cinsiyet ayrı alandır, karıştırılmaz.
+- "Hangi sonuçlar aktarılsın?" artık yalnızca: Tüm sonuçlar / Sadece finish yapan sporcular / Mevcut filtrelenmiş liste; mesafe ve kategori süzgeçleri bunlarla birlikte uygulanır.
+- Kapsam satırı ve "Aktarılacak sporcu" sayısı seçim değişince hemen yenilenir (ör. "Kapsam: 15.5K / FEMALE · Aktarılacak sporcu: N"). Sayı, dosyaya yazılacak sporcu listesinin kendisinden hesaplanır; boş seçimde aktarım başlamaz.
+- Excel ve PDF korunur; PDF sayfa yönü ve logo notu yalnızca PDF seçiliyken görünür.
+- Asistanın ve eski kodun kullandığı eski Mesafe / Kategori kapsamları aynı sonucu verir.
+- Ham okumalar, sonuç hesabı ve dosya biçimleri değişmedi.
+
+**Testler**
+- `Revizyon37DisaAktarTests` (5): tüm sonuçlar, yalnızca mesafe, yalnızca kategori, mesafe + kategori (Excel'deki göğüs numaraları seçimle birebir), mesafeye göre kategori listesi (cinsiyet değeri yok), finish yapanlar ve filtrelenmiş liste süzgeçlerle, eski kapsamlar, PDF dikey / yatay sayı = seçim.
+- Tanılama `--r37` (`--demo` ile): pencere açılır, kutular varsayılan kapsamda etkin, listeler, canlı sayı, Excel / PDF yazılan sayı, PDF yönü görünürlüğü — 16 [OK].
+- Sürüm derlemesi 585 / 585 (C:\YBT yarışlarının geçici kopyası dahil). `dist\YBT-0.9.4.exe`.
+
+ — Toplu Derece Hesaplama otomatik analiz ve aksiyon hatası
+
+Kullanıcı bildirimi: Toplu Derece Hesaplama'da Marathon + 10K seçilince hiçbir sonuç gelmiyor, tüm sekmeler 0.
+
+**Kök neden**
+- Önizleme, ödül kuralı tanımlı değilse (yeni ve eski yarışların hepsinde başlangıçta tanımsız) sporcuları hiç incelemeden BOŞ bir önizleme döndürüyordu.
+- Engel metni pencerenin altında küçük ve sönük bir satırdaydı.
+- Analiz yalnızca "Önizle" düğmesine basılınca yapılıyordu.
+- Sonuç: kullanıcı mesafe / nokta seçince ekran boş kalıyor, sayaçlar 0 görünüyordu. Gerçek yarışta veriler ve hesaplama doğruydu; ekrana gelmeyen analizdi.
+
+**Düzeltme**
+- Analiz ile uygulama ayrıldı (`BatchEstimator.Analyze`).
+  - Mesafe ve nokta geçerliyse ödül kuralı, hesaplama nedeni, göğüs no aralığı ve kesinleşmiş sonuç durumundan bağımsız olarak tüm sporcular sınıflandırılır.
+  - Ödül kuralı tanımsızlığı, salt okunurluk, korumanın yetkilisiz kapatılması ve kesinleşmiş sonuç yalnızca **uygulama engeli** olur.
+  - Geçersiz seçim (Start / Finish, parkurda olmayan nokta, eksik arıza aralığı) ve teknik hata ayrı **analiz hatası** olarak gösterilir; teknik hata günlüğe yazılır. Hiçbir durumda sessizce boş sonuç verilmez.
+- Analiz kendiliğinden başlar: mesafe / nokta seçilince, göğüs no ya da arıza aralığı değişince ve koruma seçeneği değişince (kısa gecikmeyle, arka planda, ilerleme göstergesiyle). "Önizle" düğmesi "Yeniden analiz et" oldu.
+- Analiz yalnızca okur; onay olmadan hiçbir şey yazılmaz.
+- Göğüs no aralığı varsayılan boş = mesafedeki tüm sporcular; sabit aralık yok. Yalnızca başlangıç ya da yalnızca bitiş de girilebilir.
+- Hesaplama nedeni analizi engellemez; yalnızca "Onayla ve Uygula"da zorunludur ("N tahmin uygulanmaya hazır. Uygulamak için hesaplama nedenini yazın.").
+- Ödül kuralı tanımsızken:
+  - analiz yapılır;
+  - pencerenin üstünde turuncu uyarı şeridi ve "Ödül Kurallarını tanımla…" düğmesi çıkar;
+  - kayıt engellenir;
+  - ödül adayları sekmesi kuralların tanımsız olduğunu yazar.
+  - Kurallar tanımlanınca analiz yenilenir.
+- Canlı özet sayaçları (her sporcu tek grupta):
+  - Mesafedeki sporcu;
+  - Geçişi mevcut (manuel dahil);
+  - Tahmini geçişi mevcut (varsa);
+  - Geçişi eksik;
+  - Hesaplanabilir;
+  - Ödül koruması nedeniyle hariç;
+  - Hesaplanamayan;
+  - Henüz değerlendirilemeyen.
+- "Hesaplanacak" sekmesi sütunları: göğüs no, ad soyad, önceki nokta, önceki gerçek geçiş, tahmini geçiş, tahmini Gun, tahmini Mat, sonraki nokta, sonraki gerçek geçiş.
+- Boş sekmede her zaman neden yazılır:
+  - eksik geçiş yok (varsa mevcut tahmin sayısıyla);
+  - göğüs no aralığında sporcu yok;
+  - mesafede kayıtlı sporcu yok;
+  - yarış verileri henüz işlenmemiş;
+  - metre bilgileri eksik;
+  - önceki / sonraki gerçek geçiş eksik;
+  - tümü ödül koruması nedeniyle hariç;
+  - analiz hatası / teknik hata.
+- "Önceki gerçek geçiş yok" nedeni artık start matının da okunmadığını ve resmi startın sporcunun ölçümü sayılmadığını açıkça söyler.
+- Uygulama Revizyon 34'teki gibi: onay anında gerçek okumalar ve ödül adayları yeniden denetlenir, geçerli geçişin üzerine yazılmaz, tahmin gerçek okuma olarak saklanmaz, tek işlem grubu olarak geri alınır.
+
+**Gerçek yarış denetimi (yalnızca geçici kopyada)**
+- C:\YBT altındaki YBT.db içeren yarışların tüm mesafe / ara noktaları analiz edildi.
+- Hesaplanabilir eksiği olan her noktada sırasıyla denendi: kural tanımsız → engellendi; neden boş → engellendi; eşleşmeyen aralık → neden yazıldı; uygulandı → geri alındı.
+- Özgün yarış klasörlerine yazılmadı.
+
+**Canlı Geçişler: mükerrer finiş satırı düzeltildi** (sürüm derlemesinde ortaya çıkan, eskiden beri var olan aralıklı hata)
+- Kök neden:
+  - Finish'te önce geç zamanlı okuma işlenip geçerli finiş satırı gösterildikten sonra, aynı sporcunun birkaç saniye erken okuması sırasız gelebiliyor (ör. ikinci Finish reader'ı).
+  - Bu okuma aynı geçişle birleşip resmi finiş zamanını doğru şekilde öne çekiyordu.
+  - Ama Canlı Geçişler aynı sporcu için İKİNCİ bir geçerli finiş satırı ekliyordu.
+- Sonuç tablosu ve dereceler etkilenmiyordu.
+- Artık düzeltilmiş finiş satırı eskisinin yerine geçer (`LivePass.Supersedes`); sporcu başına tek finiş satırı kalır ve süre sonuç motoruyla aynıdır. Ham okumalar değişmez.
+
+**Teknik**
+- `derle.ps1` test sonuçlarını ayrıntılı kaydeder (`%LOCALAPPDATA%\YBT\test-sonuclari`, trx); başarısız testin iletisini ve yığın izini yazar.
+- `BatchPreview`: `AnalysisError` / `ApplyBlocker` (`Blocker` ikisinin birleşimi, Revizyon 34 uyumlu), `Total`, `Passed`, `PassedManual`, `AlreadyEstimated`, `Pending`, `WithAnyPass`, `EmptyReason`, `RulesMissing`, `ReasonMissing`.
+- `BatchEstimateWindow` yeniden yazıldı (otomatik analiz, uyarı şeridi, sayaçlar, sekme boş durum metinleri).
+- `derle.ps1` `YBT_R35_REAL` değişkenini C:\YBT'deki YBT.db içeren yarışlarla kendiliğinden doldurur.
+- Tanılama `--r35` (`--demo` ile).
+
+## 2026-12-04 — Sürüm 0.9.2: Revizyon 34 — Manuel Derece Girişi, Toplu Derece Hesaplama ve Ödül Sıralaması Koruması
+
+Kullanıcı isteği: eksik ara geçişlerin sporcunun kendi parkuru üzerinde satır satır elle girilmesi; reader arızasında eksik ara geçişlerin toplu hesaplanması; ödül alabilecek sporcuların toplu tahminden korunması. Ham okumalar hiçbir adımda silinmez ya da değiştirilmez.
+
+**Menü**
+- Araç çubuğundaki **Manuel Zaman** iki seçenek açar: **Manuel Derece Girişi** ve **Toplu Derece Hesaplama**.
+- Sonuç tablosu sağ tık menüsü ve Sporcu Detayı'ndaki "Manuel zaman" da yeni Manuel Derece Girişi penceresini açar (seçili göğüs no ile). Eski tek noktalı manuel zaman penceresi kaldırıldı.
+
+**Manuel Derece Girişi**
+- Göğüs no + Enter: göğüs no, ad soyad, mesafe, ülke, cinsiyet, yaş kategorisi, Gun / Mat Time, genel / cinsiyet / kategori sırası ve durum.
+- Sporcunun KENDİ parkurundaki tüm noktalar satır satır (açılır liste yok): kontrol noktası, geçiş saati, geçiş derecesi, veri durumu (Gerçek / Manuel / Düzeltilmiş / Tahmini / Eksik).
+  - Birden çok Finish noktalı yarışta mesafenin kendi Finish'i; başka mesafenin noktası gösterilmez ve girilemez.
+- Eksik satıra mutlak geçiş saati ya da geçiş derecesi girilir. Derece referansı açıkça seçilir: Gun (resmi start) / Mat (start matı); ikisi karıştırılmaz.
+- Birden çok eksik satır aynı pencerede doldurulur ve tek işlem olarak kaydedilir; sonuçlar hemen yeniden hesaplanır.
+- Doğrulama:
+  - Hata (kayıt engellenir, sonuca işlenmez): önceki noktadan erken, sonraki noktadan geç, geçersiz saat / derece, negatif derece (resmi starttan önce), start matı resmi startla uyumsuz, Min Lap Time altında Finish, resmi start yok.
+  - Uyarı (ayrıca onay kutusuyla kaydedilir): olağan dışı etap süresi (sporcunun çevredeki ortalama hızının 2 katı / yarısı dışında).
+- İşlem nedeni zorunlu; veri kaynağı (kamera, yedek reader, görevli formu…) kaydedilir.
+- Gerçek reader ölçümü kilitlidir. "Düzelt…" ile yalnızca işlem nedeni + onaylayan yetkilinin adı + onay kutusuyla düzeltilir. Ham okuma silinmez / değişmez; sonuç düzeltilmiş zamanı kullanır, geri alınınca ham ölçüm yeniden geçerlidir.
+- Ortak Start / Finish halısında tek noktanın düzeltilmesi desteklenmez (açıkça reddedilir).
+- "Bu sporcunun son işlemini geri al": işlem iptal edilir, kayıt silinmez.
+
+**Toplu Derece Hesaplama**
+- Alanlar: mesafe, kontrol noktası (yalnızca mesafenin parkurundaki ara noktalar), isteğe bağlı göğüs no aralığı, arıza başlangıç / bitiş, hesaplama nedeni (zorunlu).
+- Eksik sporcular kendiliğinden bulunur: noktada gerçek / onaylı manuel geçişi ve etkin tahmini olmayan, sonraki bir noktadan geçmiş sporcular.
+- Yöntem Revizyon 26 doğrusal interpolasyonu: sporcunun kendi parkurundaki önceki ve sonraki GERÇEK ölçümü ve metreleri.
+  - Önceki ya da sonraki gerçek ölçüm, metre bilgisi yoksa ya da tahmin arıza aralığının dışındaysa derece üretilmez ("hesaplanamayan").
+  - Start ve Finish tahmin edilmez. Gerçek, manuel ya da tahmini geçişin üzerine yazılmaz.
+- Önizleme: eksik geçişi bulunan, hesaplanabilir, ödül koruması nedeniyle hariç, yetersiz veri nedeniyle hesaplanamayan ve oluşturulacak tahmin sayıları; üç sekmede satır satır liste.
+- Önizleme hiçbir şey yazmaz. "Onayla ve Uygula"da güncel sonuçlar ve ödül adayları yeniden kontrol edilir; tahminler tek işlem grubu olarak yazılır ve tek seferde geri alınır.
+
+**Ödül sıralaması koruması**
+- Mesafe başına ödül kuralları ("Ödül Kuralları…"): genel, erkek, kadın, yaş kategorisi, yarış grubu ve yedek sıra sayısı. Sabit sayı yok; 0 = o klasmanda ödül yok. Boş bırakılan mesafenin kuralı tanımsız olur.
+- Kural tanımlanmamış mesafede toplu hesaplama yapılmaz. Koruma varsayılan açıktır; kapatmak için onaylayan yetkilinin adı gerekir.
+- Korunan (toplu tahmin yazılmayan) sporcular:
+  - her klasmanda Gun Time ya da Mat Time ödül sırası (+ yedek) içindekiler ve sınırdaki süreyle eşit olanlar;
+  - ödül sırası içinde parkuru eksik sporcu kadar sonraki sıralar (onlar düşerse ödüle girebilecekler);
+  - henüz bitirmemiş ama son gerçek geçişi sınır süresinden kısa olanlar (klasmanda sınır kadar finiş yoksa koşan herkes).
+- Ödül adayları listesi: göğüs no, ad soyad, mesafe, Gun / Mat, genel / cinsiyet / kategori sırası, eksik kontrol noktaları, koruma nedeni. Çift tıkla Manuel Derece Girişi'nde incelenir.
+- DNS / DNF / DSQ verilmez; sporcu resmi sıralamadan çıkarılmaz.
+
+**Veri ayrımı ve görünüm**
+- Gerçek, manuel ve tahmini veri ayrı saklanır:
+  - manuel geçiş `manual_times` + işlem bilgisi `manual_time_info` (kaynak, neden, giriş biçimi, referans, kaydeden, onaylayan, düzeltilen değer, onaylanan uyarılar);
+  - tahmin `estimated_passes`;
+  - ödül kuralları `award_rules`.
+- Geçiş Süreleri renkleri: gerçek beyaz, manuel / düzeltilmiş mavi, tahmini turuncu "~", eksik `--:--:--`. İpucunda kaynak, neden, tarih ve onaylayan.
+- Tahmin gerçek geçiş kanıtı değildir; Gun / Mat Time'a ve reader sayaçlarına girmez.
+- Excel / PDF: manuel değer " (M)", tahmini ara süre "~" ile işaretlenir. Kullanılmışsa Excel'de "Veri türleri" sayfası ve PDF'te açıklama satırı eklenir. CSV / QuickExport değişmedi.
+
+**Geç gelen gerçek veri, kesinleşmiş sonuç, geri alma**
+- Sonradan gelen ReaderData / canlı okuma kendiliğinden işlenir; gerçek veri tahminin yerini alır (tahmin geçmişte "gerçek veriyle değiştirildi" olarak kalır).
+- Manuel geçişin noktasına farklı zamanlı gerçek okuma gelirse kullanıcıya bildirilir; hiçbir kayıt silinmez.
+- Kesinleşmiş sonuçta manuel giriş / düzeltme yetkili onayı ister; toplu tahmin uygulanmaz.
+- Geri alma kayıtları silmez ("geri alındı" / iptal) ve sonradan gelen gerçek veriyi etkilemez. Her şey YBT.db'de kalır, yeniden açılışta korunur.
+
+**YBT Asistan**
+- "10K mesafesinde CP2 verileri eksik. Önceki ve sonraki noktalara göre hesapla ama ödül alabilecek sporculara dokunma." gibi komutlar aynı motoru, ödül korumasını ve önizleme / onay akışını kullanır (internetsiz). Asistan korumayı kapatamaz.
+
+**Teknik**
+- Yarış dosyası şema 13 (12'den kendiliğinden yükseltilir; eski manuel zamanlar korunur). Manuel geçiş ve bilgisi tetikleyicilerle silinemez, bilgisi değiştirilemez.
+- `RaceEngine.SetOverride` (yalnızca sonuç hesabındaki düzeltme; ham geçiş değişmez), `AthleteResult.CourseManual`, `Timing.Racing.ManualPassValidator`, `Timing.App.Manual` (`AwardGuard`, `BatchEstimator`), `EventRuntime.Revision34.cs`.
+- Pencereler: `ManualEntryWindow`, `BatchEstimateWindow`, `AwardRulesDialog`.
+- Tanılama `--r34` (`--demo` ile).
+- Revizyon 26 asistan testleri ve `--r26` tanılaması ödül kuralı (0) tanımlayacak şekilde güncellendi (tanımsız kuralda toplu tahmin artık bilerek engelleniyor).
+
+## 2026-12-04 — Sürüm 0.9.1: Revizyon 33 — Canlı Spiker Ekranı
+
+Kullanıcı isteği: spiker için son geçen sporcuları büyük ve uzaktan okunur gösteren, ana ekrandan bağımsız, ikinci monitöre taşınabilir canlı ekran. Yalnızca görüntüleme; sporcu kayıtları, ham okumalar ve resmi sonuçlar değişmez.
+
+**Ekran**
+- Sol menüde mikrofon simgeli **Spiker Ekranı**.
+  - Her seçim yeni ve bağımsız bir pencere açar (sahipsiz, görev çubuğunda, yeniden boyutlandırılabilir, ikinci monitöre taşınabilir). Ana ekran aynı anda kullanılır.
+  - Birden çok pencere farklı süzgeçlerle aynı anda çalışabilir.
+- Son 10 geçerli geçiş büyük kutucuklarda (2 sütun × 5 satır). Yazılar pencere boyutuna göre ölçeklenir; A− / A+ ile ×0,6–×2.
+  - Kutucukta: göğüs no (turuncu), ad soyad (beyaz), mesafe, ülke, cinsiyet, yaş kategorisi, kulüp / takım (başlangıç listesinde varsa), büyük süre (yeşil) ve küçük ikinci süre.
+  - Finişte ayrıca geçici genel ve kategori sırası ("geçici"; sonuçlar kesinleşince yazılmaz).
+  - Kontrol noktası süzgecinde nokta adı, geçiş saati ve o noktanın süresi gösterilir (Finish süresi değil).
+- En yeni geçiş sol üstte ve turuncu çerçeveli; öncekiler sırayla kayar. Sıra gerçek geçiş zamanına göredir (reader'ın ilk görülme zamanı), Mat Time'a göre değil.
+- Süre: varsayılan Mat Time büyük, Gun Time küçük; "Büyük süre" düğmesiyle Gun Time büyük.
+  - Seçilen süre hesaplanmamışsa diğer süre kendi etiketiyle gösterilir; ikisi de yoksa "—". Sahte zaman üretilmez (ör. start matı yoksa Mat Time boş).
+- Seçili temadan bağımsız olarak koyu antrasit zemin, turuncu vurgu, ince kenarlıklar.
+
+**Süzgeçler ve kontroller**
+- **Mesafe:** Tüm mesafeler / tanımlı her mesafe.
+- **Nokta:** Tüm Finish noktaları (varsayılan) / belirli bir Finish noktası (Revizyon 31: ayrı yerdeki 15K / 21K Finish) / kontrol noktaları.
+  - Kontrol noktası yalnızca parkurunda o nokta ara nokta olan sporcular için listelenir (Revizyon 32 kuralı). Başka mesafenin Finish'i bu mesafede ara nokta olarak seçilebilir.
+- **Durdur / Devam:**
+  - Durdurulunca ekran sabit kalır. Okuma kaydı ve zamanlama sürer, yeni geçişler kaybolmaz; rozet "N yeni geçiş" gösterir.
+  - Devam son 10'a döner.
+- **Önceki / Sonraki:** geçmiş inceleme (10'arlı sayfalar), "Son 10 (canlı)" ile canlıya dönüş.
+- **Tam ekran:** F11 / düğme; Esc ile çıkış.
+- **Göğüs no arama:** geçmiş dahil; bilinmeyen numara bildirilir, bitirmemiş sporcuda süre gösterilmez.
+
+**Canlı ile geçmiş ayrımı (kök kural)**
+- Canlı geçiş yalnızca bağlı bir reader'dan bağlantı üzerinden gelen ve bir sporcuya eşleşen okumadan doğar. Bunun için yeni olay `EventRuntime.LiveTagApplied` eklendi. Okuma kaydedilip motora işlendikten sonra çağrılır; dinleyici yalnızca kuyruğa ekler; dinleyici hatası okuma akışını durdurmaz.
+- Şunlar canlı akışa **düşmez**: sonradan içe aktarılan dosyalar (Çevrimdışı Dosya / USB, ReaderData klasörü, FSLS klasörü), açılışta yeniden kurulan geçmiş ve elle zaman girişi.
+- Pencere açıldığında var olan tüm geçişler "bilinen" sayılır. Geçmiş bir yarış açılınca binlerce sporcu yeni görünmez; bunlar Önceki / arama ile geçmiş incelemede görülür.
+- **Mükerrer yok:**
+  - Aynı geçişin tekrar okumaları (motorun tag cooldown ile birleştirdiği geçiş) yeni kutucuk üretmez.
+  - Finişte sporcu başına tek kayıt; aynı halıdan yeniden geçiş yeni finiş sayılmaz.
+- **Finiş kuralı:** yalnızca sonuç motorunun geçerli saydığı finiş gösterilir.
+  - Sonuç henüz hesaplanmadıysa bir sonraki turda bakılır.
+  - Resmi start sonradan verilirse finiş o zaman gelir.
+  - Finiş sonradan geçersiz olursa (ör. DSQ) kutucukta süre yerine durum yazılır.
+
+**Teknik**
+- `Timing.App.Speaker.SpeakerFeed` arayüzden bağımsız akış modelidir (yalnızca okur). `SpeakerSubscription` onu yarışa bağlar.
+  - Okumalar kuyruktan pencere zamanlayıcısında (250 ms) işlenir; reader akışını bekletmez.
+  - Simülasyonda iki pencere için ölçülen güncelleme turu yaklaşık 1 ms.
+- `RaceEngine.GetLiveState`: geçişler, sonuç ve "hesap bekliyor" bilgisi tek kilit altında (yalnızca okur).
+- Geliştirmede bulunan hata: aynı geçişin okumaları karışık sırayla gelirse (ör. aynı noktada iki reader) kayıt ilk işlenen okumanın zamanında kalıyordu. Kayıt artık geçişin ilk görülme zamanına taşınır (regresyon testi).
+
+**Testler**
+- Yeni `Revizyon33SpikerTests` (14 test, sentetik):
+  - açılıştaki geçmiş;
+  - içe aktarılan dosya;
+  - tekrar okuma ve yeniden geçiş;
+  - geliş sırası ≠ geçiş sırası;
+  - 400 sporcu × 5 okuma karışık sırayla;
+  - iki Finish noktası ve kontrol noktası süzgeçleri;
+  - durdurma sayacı;
+  - hesaplanmamış sonuç ve sonradan verilen resmi start;
+  - start matı yoksa Mat Time;
+  - DSQ;
+  - yalnızca okuma;
+  - göğüs no arama;
+  - karışık sıralı okuma regresyonu;
+  - gerçek TCP reader + Çevrimdışı Dosya uçtan uca.
+- Yeni tanılama `--r33` (`--demo` ile, EXE içinde):
+  - bağımsız pencere;
+  - canlı finişler (mükerrersiz, sıralı, turuncu en yeni);
+  - ikinci pencerede bağımsız kontrol noktası süzgeci;
+  - durdur / devam sayacı;
+  - geçmiş;
+  - arama;
+  - Gun / Mat;
+  - yazı boyutu;
+  - tam ekran;
+  - yalnızca görüntüleme;
+  - çevrimdışı dosyanın canlı akışa düşmemesi;
+  - güncelleme süresi.
+- İkinci monitör (iki ekranlı bilgisayarda, Windows API ile): spiker penceresi ana pencerenin olmadığı monitöre taşındı, ana pencere kendi monitöründe kullanılabilir kaldı, tam ekran o monitörü tam kapladı.
+
+## 2026-12-04 — Sürüm 0.9.0: Revizyon 32 — Mesafeye özel geçiş sürelerinin kalıcı olarak düzeltilmesi
+
+Kullanıcı bildirimi: 5K parkurunda CP2 kullanılmadığı halde ara sürelerde CP2 için boş alan görünüyordu (Revizyon 27'de de bildirilmişti). Geçici görsel düzeltme değil, kök neden düzeltilsin. Her sporcu yalnızca kendi mesafesinin parkur noktalarını görsün; parkurda olmayan nokta sütun, boş alan, eksik nokta, uyarı ya da tahmin olarak görünmesin; parkurda tanımlı ama geçilmemiş nokta `--:--:--` olsun.
+
+**Kök neden (iki parça)**
+1. Sonuç modelindeki resmi ara süreler (`Splits`) organizasyonun TÜM ara noktalarına göre diziliydi (parkurda olmayan nokta hep boş). Sporcu Detayı "ARA SÜRELER", Excel, PDF ve CSV çıktıları bu genel listeyi dolaşıyordu. Bu yüzden 5K sporcusuna CP2 alanı açılıyordu. Ana tablodaki Geçiş Süreleri (Revizyon 17 / 27) zaten parkura göreydi.
+2. Parkuru hiç kaydedilmemiş (varsayılan kurallı) mesafe, Reader Yönetimi → Kontrol Noktaları'ndan eklenen yeni noktayı kendiliğinden parkuruna alıyordu. Bu, organizasyonun noktalarının mesafelere sızmasıdır. Mesafe Düzenle yolu Revizyon 16'dan beri bunu önlüyordu; Reader Yönetimi yolu önlemiyordu.
+
+**Motor**
+- `AthleteResult.CourseSplits`: resmi ara süreler (resmi starttan, gösterim ayarından bağımsız) sporcunun KENDİ parkur düzeninde (`CoursePasses` ile aynı sıra ve uzunluk; Finish = Gun Time).
+- `RaceEngine.GetCourseSlots(raceId)`: mesafenin kendi noktaları ve parkurdaki rolü (Start / TP / Finish). Rol noktanın türünden değil yerinden gelir: Revizyon 31'deki "başka mesafenin Finish'i bu mesafede TP" doğru sayılır.
+- Genel `Splits` / `Engine.Checkpoints` yalnızca motorun iç dizini olarak kaldı; görünüm ve çıktılarda kullanılmıyor. Arayüz modelindeki genel `Checkpoints` listesi kaldırıldı.
+- Yeni nokta eklenince ya da noktanın türü / km'si / sırası değişince, parkuru hiç kaydedilmemiş mesafelerin o anki parkuru önce sabitlenir. Böylece nokta diğer mesafelere kendiliğinden girmez (`SavePoint` → `FreezeDefaultCourses`).
+
+**Aynı kuralı kullanan yerler**
+- **Sporcu Detayı:** ARA SÜRELER = sporcunun parkur noktaları ve ana tablodaki Geçiş Süreleri değerleri. Geçilmemiş nokta `--:--:--`; tahmini geçiş turuncu `~`.
+- **Excel:** tek mesafe → tek sayfa (önceki gibi). Birden çok mesafe → mesafe başına bir sayfa; her sayfanın ara nokta sütunları yalnızca o mesafenin TP'leri. Çok sayfalı yazıcı: `Xlsx.Write(path, sheets)`.
+- **PDF:** her mesafe kendi başlığı ve kendi sütun başlığıyla yazılır. Yatayda ara sütunlar yalnızca o mesafenin noktaları; sayfa taşınca "(devam)".
+- **CSV** (sonuç ve seçili sporcular): her mesafe kendi başlık satırıyla, aralarında boş satır. Tek mesafede önceki biçim.
+- **Uyarılar ve sıralama, YBT Asistan, Kontrol denetimi:** "Eksik Kontrol Noktaları", "eksik TP" ve kritik uyarı yalnızca parkurdaki TP rolündeki noktalar için. Tahmini geçiş zaten yalnızca noktayı parkurunda bulunduran mesafeye öneriliyordu; artık testle denetleniyor.
+- **Değişmeyenler:** Gun / Mat Time, F.Lap ve Geçiş Süreleri hesabı (zaten parkura göreydi). Canlı Geçişler okuma listesidir (nokta sütunu yok). Mesafe kartları zaten mesafenin parkurunu gösteriyordu.
+- QuickExport.csv eski programın dosya biçimidir (tek başlık satırı; karşılaştırma ve eski program uyumu). Değerleri zaten parkura göre; biçimi değiştirilmedi.
+
+**Eski yarışlar**
+- İçe aktarma zaten her mesafenin EventData CheckPoints tanımını ayrı kaydediyordu; ReaderData noktalarını mesafelere eklemiyordu (testle denetlendi).
+- Yeni denetim `AuditLegacyCourses`: her mesafenin parkuru özgün EventData tanımıyla karşılaştırılır (YBT Kontrol 7. aşama).
+  - **Parkuru hiç kaydedilmemiş mesafe** (organizasyonun noktalarıyla kuruluyor): güvenli düzeltme olarak özgün tanıma göre kaydedilir (önce yedek; ham okuma değişmez). Özgün noktalardan biri yarışta yoksa nokta uydurulmaz; Problem olarak raporlanır.
+  - **Kayıtlı parkur özgünden farklıysa:** kullanıcı düzenlemesi sayılır, değiştirilmez, bilgi olarak bildirilir.
+- İşleme motoru sürümü 29 → 32: eski yarışlar açılışta bir kez denetlenir. Düzeltilecek bir şey yoksa yalnızca sürüm yazılır, yedek alınmaz.
+- C:\YBT'deki dört eski yarışın kayıtlı parkurları özgün EventData ile aynı; aykırı nokta bulunmadı.
+
+**Bulgu (hata değil)**
+- Asya Etabı 5K'nın özgün EventData tanımında CP1 vardır (`Start#CP1#CP3#Finish`), ama sporcuların çok azı CP1'de okunmuş. Bu yüzden 5K sporcularının çoğunda CP1 `--:--:--` görünür. Bu doğru davranıştır: nokta mesafenin parkurunda tanımlı, geçiş yok.
+
+**Testler**
+- Yeni `Revizyon32ParkurTests` (sentetik):
+  - 3 / 4 / 12 noktalı mesafeler tek tabloda;
+  - tanımlı-geçilmemiş ve tanımsız nokta: eksik nokta, uyarı, asistan, tahmin, Kontrol;
+  - TP eklemek ve nokta km'si değiştirmek diğer mesafeleri etkilemez (Reader Yönetimi yolu dahil);
+  - Excel / PDF / CSV;
+  - eski yarış aktarımı, hatalı parkurun güvenli düzeltilmesi, kullanıcı düzenlemesinin korunması.
+- Yeni `--r32` tanılaması: Sporcu Detayı, Geçiş Süreleri, Excel / PDF.
+- Gerçek yarış kopyası testleri (`YBT_R27_REAL`, `YBT_R29_REAL`) `CourseSplits` uzunluğunu ve kaydedilmemiş eski parkur kalmadığını da denetler.
+- Uyarlanan testler (yeni kurala göre, gizlenmedi):
+  - `Revizyon03RuntimeTests` Excel testi: "5 km" sütunu artık nokta mesafenin parkuruna eklenince çıkar. Önceden parkurda olmayan nokta da sütun oluyordu; bildirilen hata buydu.
+  - `Revizyon31FinishTests` varsayılan parkur testi: yeni Finish eklenince parkur önce sabitlenir; Revizyon 31 kuralı ayrıca parkur kaydı silinerek denetlenir.
+
+## 2026-12-04 — Sürüm 0.8.9: Revizyon 31 — Çoklu Finish noktası ve mesafe bazlı Finish ataması
+
+Kullanıcı talebi: "Finish her zaman ana makinedeki tek noktadır" kuralı değişsin. Farklı mesafelerin Finish alanları farklı fiziksel yerlerde olabilsin; her mesafe kendi Finish ölçüm noktasını seçsin, varsayılan yine ana makinedeki ortak Finish olsun. Sporcunun geçerli finish'i yalnızca kendi mesafesinin Finish noktasından alınsın; yanlış Finish'teki ham okuma silinmesin, uyarı olarak görünsün.
+
+**Finish noktaları**
+- Reader Yönetimi → Kontrol Noktaları → Ekle: tür listesinde "FINISH (ayrı Finish ölçüm noktası)". Ad sabit kodlanmaz; var olan Finish ile aynı ad reddedilir. Her Finish noktasının kendi reader'ı, IP'si ve saha bilgisayarı olabilir.
+- Ana Finish (sıradaki ilk Finish) ana makinedir; silinemez, türü değişmez. Diğer Finish noktaları ana makine sayılmaz: reader penceresinde bilgisayar adı / IP sorulur, çevrimdışı dosya içe aktarma listesinde görünür.
+- Bir mesafede (Finish ya da TP olarak) kullanılan Finish noktası silinemez; kullanılmayan ek Finish noktası silinebilir. Mevcut bir nokta Finish yapılamaz, Finish türü değişmez (önceki kural).
+- Kontrol Noktaları listesinde tür: "FINISH · Ana Makine (kilitli)" ya da "FINISH · <onu kullanan mesafeler>".
+
+**Mesafe Düzenle**
+- Yeni mesafe yine yalnızca ana Finish ile oluşur. Birden fazla Finish noktası varsa Finish satırında ölçüm noktası seçimi çıkar (ana Finish "(Ana Makine)" ile işaretli, varsayılan). Finish en altta kalır, km = mesafe uzunluğu, silinemez. Tek Finish varken pencere önceki gibi "Ana Makine" yazar.
+- "+ TP Ekle": başka Finish noktası varsa menü — yeni ara nokta ya da "Finish noktası TP olarak" (ör. 10K'nın Finish alanı 21K için 10. km geçişi). Finish noktasının adı Mesafe Düzenle'den değiştirilmez.
+- Parkurun ortasında yeni Finish noktası oluşturulamaz; aynı Finish noktası bir parkurda iki kez yer alamaz.
+
+**Sonuç motoru**
+- Mesafenin Finish'i parkurunun SON Finish türü noktasıdır. Gun / Mat Time, Geçiş Süreleri, finish sayaçları ve sıralar yalnızca bu noktadan; başka mesafenin Finish noktasındaki okuma bu sporcu için finish sayılmaz.
+- Parkurun ortasındaki Finish noktası (başka mesafenin Finish'i) bu mesafede ara geçiştir: Geçiş Süreleri'nde ve nokta sayaçlarında görünür. Resmi `Splits` ve dışa aktarma sütunları değişmedi.
+- Parkuru hiç kaydedilmemiş mesafenin Finish'i ana Finish'tir; ek Finish noktaları varsayılan parkura kendiliğinden eklenmez (--r31 tanılamasında bulunan hata düzeltildi, regresyon testi eklendi).
+
+**Yanlış Finish uyarısı**
+- Sporcunun kendi parkurunda olmayan bir Finish noktasındaki okuması: ham kayıt silinmez, sonuca girmez. YBT Kontrol 13. aşamada "Yanlış Finish noktasında okunan sporcu" uyarısı (sporcu / okuma sayısı, örnekler).
+
+**Reader Yönetimi**
+- Her Finish ölçüm noktası TEK satır: aynı noktanın reader, anten ve dosya kaynakları ayrı satır oluşturmaz; aynı Finish'i kullanan mesafeler ayrı satır oluşturmaz; gerçekten farklı Finish noktaları ayrı satır ve ayrı dashboard. Revizyon 25 kuralları korundu.
+
+**Çevrimdışı ReaderData**
+- USB ile kopyalanan saha bilgisayarı dosyasındaki satır nokta adını taşıyorsa (`ham;Finish 15K`) okuma o Finish noktasına kendiliğinden yazılır (dosya adına bakılmaz). Sporcu kendi mesafesinin Finish'i olmayan bir Finish noktasında okunmuşsa ve ad tüm parkurlarda TEK fiziksel Finish noktasıysa okuma o noktada saklanır (yanlış Finish uyarısı); ad belirsiz ya da tanımsızsa atanmaz, nokta oluşturulmaz. Aynı dosyanın kopyası mükerrer oluşturmaz.
+
+**Eski yarışlar**
+- Tek Finish'li yarışlar değişmez (C:\YBT'deki dört eski yarışın hepsinde son nokta adı "Finish"). Eski program EventData'sında mesafelerin son noktası farklı adlıysa her ad ayrı Finish ölçüm noktası olur (ilk ad ana Finish), not düşülür. Veritabanı şeması değişmedi (birden fazla Finish türü nokta zaten saklanabiliyordu); zorunlu yeniden kurma / içe aktarma yok. İşleme motoru sürümü artırılmadı: önceki sürümlerde birden fazla Finish noktası oluşamadığı için mevcut yarışlarda yeniden işlenecek bir şey yok.
+
+**Bulunan ve düzeltilen hata**
+- Eski yarış aktarımında TagMap tanınmayınca aktarım `NullReferenceException` ile duruyordu (Revizyon 29 kodu). Artık chip bağlanmaz, nedeni notlarda yazar, aktarım sürer. Regresyon testi eklendi.
+
+## 2026-12-04 — Sürüm 0.8.8: Revizyon 29 — Kalıcı veri işleme motoru, otomatik hata tespiti ve veri kurtarma
+
+Kullanıcı talebi: C:\YBT'ye kopyalanan maraton yarışında sporcu adları geldiği halde derece oluşmuyordu; Avrupa / Asya etaplarında da ReaderData sorunları vardı. Yalnızca bu yarışlar değil, ortak veri işleme motoru kalıcı olarak düzeltilsin; her açılışta bütünlük denetimi, güvenli otomatik kurtarma, mesaj kutuları yerine "YBT Kontrol" ekranı, eski sonuçlarla karşılaştırma, 9 yeni asistan komutu ve her EXE öncesi kalıcı regresyon testleri.
+
+**Gerçek kök nedenler (gerçek yarış kopyalarında ölçüldü)**
+- Maraton: TagMap'te 1 mükerrer chip + 1 çelişkili göğüs no vardı. Tag List onayı "hepsi ya da hiçbiri" olduğu için **hiç chip bağlanmadı** → 0 derece; aktarım yine de "Eksik: yok" diyordu.
+- Maraton: bazı Finish satırları `ham:Finish;A:B:C` biçimindeydi (iki nokta ayırıcı + mesafe listesi); okunmuyordu / mesafe listesi eşleşmiyordu.
+- Avrupa Etabı: TagMap başlıksızdı ("göğüs no, chip") → reddediliyordu (0 chip).
+- Avrupa Etabı: yerel reader'ın adsız kayıt dosyaları (`Reader <IP> N.txt`, satırda nokta adı yok) hiçbir noktaya atanmıyordu.
+
+**Ortak motor düzeltmeleri**
+- Ham satır içerikle ayrılır (`ReaderLineSplit`): ham paketten sonraki ayırıcı `;`, `:`, `,` ya da sekme; mesafe alanı `:` / `|` ile liste (virgül ondalık sayılır). Boşluk ayırıcı sayılmaz.
+- Mesafe listesi: listedeki bütün mesafeler yarışta varsa sporcunun kendi mesafesine göre yönlendirilir; biri yoksa atanamayan + neden.
+- Aynı fiziksel nokta kuralı: satırdaki mesafe etiketi sporcunun mesafesi değilse ama nokta iki mesafede de aynı fiziksel noktaysa okuma o noktaya yazılır.
+- Eski program TagMap'i içerikle tanınır (Num / Tag başlıklı ya da yalnızca eski yarış aktarımında başlıksız iki sütun: %95 satır geçerli chip + geçerli göğüs no). Etkileşimli Tag List ekranı başlıksız dosyayı hâlâ tahmin etmez (Revizyon 08 kararı).
+- Eski yarışta Tag List KISMİ bağlanır: çakışmasız satırlar bağlanır, sorunlu göğüs numaralarına chip bağlanmaz (tahmin yok), Kontrol ekranında listelenir.
+- Adsız kaynaklar ortak Start / Finish halısı için yalnızca İÇERİKLE doğrulanır: ham kopyalar çıkarılır; start okuması ilk TP'den önce, finish son TP'den sonra (TP yoksa: start tabancadan sonraki 20 dk içinde, ikinci okuma ≥ 5 dk sonra); sporcuların en az yarısında. Ara nokta kopyası olan kaynak (ör. seri port) ortak halı sayılmaz.
+- Elle kayıt biçimi + nokta adı (`aa99…qq;35KM`) geçiş üretmez; "anlamı doğrulanmadı" nedeniyle atanamayan olarak saklanır.
+- Aynı saniyede ikinci yedek "Yedek dosyası zaten var" hatasıyla işlemi durduruyordu → sıra ekli ad (`_2`, `_3`), üzerine yazılmaz.
+- `EventRuntime.DisposeAsync` ikinci çağrıda hata vermez.
+
+**Veri işleme motoru sürümü ve otomatik kurtarma**
+- `processing_version` (29). Yarış açılırken sürüm eskiyse önce yedek alınır, sonra: TagMap bağlanır (eski yarış), adsız kaynaklar doğrulanır, eksik okunmuş / hiç okunmamış ReaderData dosyaları güncel okuyucuyla okunur (yalnızca yeni ham satır eklenir), atanamayanlar güncel kurallarla değerlendirilir, sonuçlar yeniden hesaplanır. Yeni yarışa güncel sürüm yazılır.
+- Ham okumalar, elle düzeltmeler, mevcut chip bağlantıları değişmez; geçiş uydurulmaz; yarışı silip yeniden kurmak istenmez.
+- Sonuçlar kesinleştirilmişse hiçbir şey değiştirilmez: düzeltmeler "onay bekliyor" olarak gösterilir, yalnızca onayla uygulanır.
+
+**YBT Kontrol ekranı** (Veri → YBT Kontrol; yarış açılınca arka planda denetlenir, yalnızca dikkat gerekirse kendiliğinden açılır)
+- 12 sayaç: toplam sporcu, eşleşen chip, toplam ham kayıt, başarıyla işlenen, mükerrer, atanamayan, bilinmeyen chip, Gun Time, Mat Time, Finish yapan, otomatik düzeltilen, çözülemeyen hata.
+- 18 işleme aşamasının durumu; Detaylar listesinde her bulgunun aşaması, kaynak dosyası, ayrıntısı ve örnekleri.
+- "Yeniden Denetle", "Güvenli Düzeltmeleri Uygula…" (önizleme + onay; önce yedek), "Raporu Dışa Aktar" (yarışın Export klasörüne metin), "Eski Program Sonuçlarıyla Karşılaştır".
+- Denetim yalnızca okur. "KRİTİK" öz denetim: sporcular ve Finish okumaları varken 0 Gun Time → nedenleriyle hata.
+
+**Eski sonuçlarla karşılaştırma** (QuickExport.csv): finişer sayısı, Gun / Mat Time, sıra, DQ / DNF / DNS, ara geçişler (±1 sn). Eski sonuç doğru kabul edilmez, farklar gizlenmez, YBT değerleri değiştirilmez.
+
+**YBT Asistan — 9 yeni komut:** "Bu yarışın dereceleri neden gelmedi?", "Bütün yarış verilerini kontrol et.", "İşlenmeyen reader kayıtlarını bul.", "Eksik dereceleri yeniden hesapla.", "ReaderData dosyalarını tekrar değerlendir.", "Chip eşleştirmelerini kontrol et.", "Yarıştaki bütün veri hatalarını göster.", "Güvenli şekilde düzeltilebilen hataları düzelt.", "Eski program sonuçlarıyla YBT sonuçlarını karşılaştır." Düzeltme komutları önizlenir, onayla uygulanır.
+
+**Kalıcı kurallar ve regresyon testleri**
+- `docs/GELISTIRME_KURALLARI.md`: Revizyon 29 kuralları ve 14. bölüm (kök neden, regresyon testi, doğrulanmamış başarı bildirmeme) kalıcı belge.
+- `derle.ps1`: EXE'den önce `C:\YBT` altındaki eski program yarışlarını bulur ve `Revizyon29GercekYarisTests` ile GEÇİCİ KOPYA üzerinde dener (kurtarma + sıfırdan aktarım). Test başarısızsa EXE üretilmez; yarış yoksa "DENETLENMEDİ" yazar.
+
+## 2026-12-04 — Sürüm 0.8.7: Revizyon 26 — YBT Asistan ve eksik geçiş tahmini
+
+Kullanıcı talebi:
+- Sağ altta turuncu sohbet düğmesiyle açılan "YBT Asistan" paneli olsun; aktif yarışın verileriyle Türkçe komutlara yanıt versin.
+- Kesinti nedeniyle okunmayan ara nokta (TP) geçişleri, önceki ve sonraki gerçek geçişlere göre metre oranıyla tahmin edilebilsin.
+- Tahminler gerçek okumalardan ayrı tutulsun, önizlensin, onayla uygulansın, geri alınabilsin.
+
+**YBT Asistan paneli**
+- Ana pencerenin sağ altında turuncu yuvarlak düğme. Panel bağımsız penceredir: boyutlandırılır, simge durumuna küçültülür, kapatılır. Ana ekran kullanılmaya devam eder, reader okumaları durmaz (komutlar arka planda işlenir).
+- Başlıkta aktif yarışın adı ve SİMÜLASYON / GERÇEK işareti; sohbet geçmişi; komut kutusu + Gönder (Enter); Geri Al.
+- Değişiklik isteyen komutta önizleme kutusu: yarış, mesafe, nokta, etkilenecek sporcu sayısı, değişiklik türü, yöntem, hesaplanamayanlar ve nedenleri, örnek hesaplar. "Onayla ve Uygula" / "İptal".
+- Sohbet ve işlem geçmişi yarışın kendi `YBT.db` dosyasında saklanır; yarış yeniden açılınca geri gelir.
+- Asistan **yerel, kurallı bir komut motorudur**: internet ve yapay zekâ servisi gerekmez, veri dışarı gönderilmez, serbest metinden SQL ya da sistem komutu üretilmez. Tanımadığı isteğe "anlayamadım" der ve hiçbir işlem yapmaz; serbest sohbet yapmaz.
+
+**Desteklenen komutlar** (yazım farkları, büyük / küçük harf ve Türkçe karakter farkları tolere edilir)
+- "CP2 neden veri göndermiyor?" — noktanın reader / kaynakları, durum, mükerrersiz okuma, son geçiş, olası nedenler (doğrulanmamış olarak; elektrik kesintisi kesin olarak söylenmez).
+- "CP2 noktasındaki eksik geçişleri bul." — sonraki noktalardan geçip bu noktada okunmayan sporcular.
+- "CP2 eksik geçişlerini tahmin et" (isteğe bağlı "10K yarışındaki …" ve "09:30-10:15" kesinti aralığı) — önizleme, onayla uygulanır.
+- "125 numaralı sporcunun bütün geçişlerini göster." — gerçek ve TAHMİNİ geçişler ayrı yazılır, ham okuma sayısı.
+- "Start yapmadan Finish yapan sporcuları listele.", "10K yarışındaki eksik kontrol noktalarını bul.", "Son 5 dakikada kaç sporcu Finish yaptı?"
+- "Reader bağlantılarını kontrol et." — yalnızca doğrulanmış bağlantı Online; dosya kaynakları bağlantısız; saat farkı uyarısı.
+- "Mükerrer chip kayıtlarını bul." — aynı reader'da ve aynı noktanın farklı kaynaklarında tekrarlanan ham okumalar; birden fazla sporcuya verilmiş Chip ID. Hiçbir kayıt silinmez.
+- "Yarış sonuçlarını Excel olarak dışa aktar." — önizleme; onayla yarışın Export klasörüne yazılır (resmi değerler; tahmin yazılmaz).
+- "Yarıştaki bütün uyarıları kontrol et." — akıllı denetim (aşağıda).
+- "Son yaptığın işlemi geri al."
+
+**Eksik geçiş tahmini (interpolasyon)**
+- Formül: Tahmini = Önceki + (Sonraki − Önceki) × (EksikM − ÖncekiM) / (SonrakiM − ÖncekiM). Örnek: CP1 5000 m 00:25:00, CP3 15000 m 01:20:00 → CP2 10000 m 00:52:30.
+- Her sporcu için **kendi mesafesinin parkur metreleri** ve kendi gerçek geçişleri kullanılır. Önceki / sonraki, eksik noktaya en yakın gerçek geçişlerdir (Start da önceki olabilir).
+- Tahmin üretilmez ("hesaplanamadı", nedeniyle raporlanır):
+  - Start ya da Finish;
+  - önceki ya da sonraki gerçek geçiş yok;
+  - metre eksik;
+  - metre ya da zaman sırası hatalı;
+  - ilgili noktalardan birinde ölçülmüş saat farkı var;
+  - tahmin bildirilen kesinti aralığının dışında.
+- Yalnızca o noktadan sonra gerçek geçişi olan sporcular hesaplanır (koşmaya devam edenler ve başlamayanlar listeye girmez). Aynı ada sahip farklı mesafe noktaları ayrı ayrı, kendi metreleriyle hesaplanır.
+- Hesap tam sayı (tick) aritmetiğiyle yapılır; aynı girdi her zaman aynı sonucu verir.
+
+**Tahminlerin saklanması ve gösterimi**
+- Ayrı tabloda saklanır (şema 12; `estimated_passes`): zaman, yöntem, önceki / sonraki nokta ve zaman, neden, oluşturma tarihi, onaylayan kullanıcı (Windows kullanıcı adı), işlem numarası, durum.
+- Kayıtlar silinemez; değerleri değiştirilemez. Yalnızca durum değişir: etkin / gerçek veriyle değiştirildi / geri alındı.
+- Tahmin **ham okuma değildir**. Reader sayaçlarına, Gun / Mat Time'a, F.Lap'a, sıralamaya ve parkur tamamlama kanıtına girmez; sonuç motoruna hiç verilmez.
+- Geçiş Süreleri'nde turuncu ve "~" ile görünür (ör. `~02:52:56`), mesafenin hesap biçimiyle (Cumulative / Lap Time).
+  - İpucunda: tahmini zaman, yöntem, önceki ve sonraki gerçek geçiş, neden, oluşturma tarihi, onaylayan.
+- Uygulama tek veritabanı işlemindedir (hata olursa hiçbiri yazılmaz). Onay anında hesap yeniden yapılır: önizlemeden sonra gerçek verisi gelen sporcuya tahmin eklenmez. Aynı sporcu + nokta için ikinci etkin tahmin oluşmaz.
+- Sonuçlar kesinleştirilmişse tahmin uygulanmaz.
+- **Sonradan gerçek veri gelirse** (canlı okuma ya da ReaderData dosyası): tahmin "gerçek veriyle değiştirildi" olur ve geçmişte kalır. Ekranda gerçek değer görünür, durum çubuğunda ve panelde bildirim yapılır. Kontrol, etkin tahmin varken 5 saniyede bir yapılır.
+- **Geri Al:** son geri alınmamış işlemin etkin tahminleri "geri alındı" olur. Sonradan gelen gerçek veri ve ham okumalar etkilenmez. Yeniden açılışta da geri alınabilir.
+
+**Akıllı denetim (yalnızca okur, sonuç değiştirmez)**
+- Veri gelmeyen nokta.
+- Eksik geçiş yoğunluğu: sonraki noktadan geçenlerin %20'sinden fazlası bu noktada yok.
+- Bağlı olmayan etkin canlı reader (yalnızca gerçek yarışta).
+- Saat farkı (ölçülmüş) ve doğrulanmamış saat.
+- Start okuması olmayan finişer.
+- Finişerde eksik TP.
+- Hatalı geçiş sırası (sonraki noktanın zamanı öncekinden erken).
+- Olağan dışı etap (⚠ Min / Max Lap).
+- Okunmayan kayıtlı chip.
+- Bilinmeyen chip.
+- Aynı Chip ID birden fazla sporcuda.
+- Mükerrer ham okuma.
+- Sporcunun kendi parkurunda olmayan noktadaki okuma (yanlış mesafe eşleştirmesi şüphesi).
+
+Her bulgu "olası nedenler (doğrulanmadı)" ile birlikte verilir.
+
+**Sınırlar (bilinçli)**
+- Tahminler Excel / PDF / CSV dışa aktarmaya **yazılmaz**; dışa aktarma yalnızca resmi değerleri içerir. Tahminin resmi sonuçta kullanılması organizasyon kuralı ve kullanıcı kararı gerektirir. İstenirse işaretli ayrı sütun olarak eklenebilir.
+- Tahmin yalnızca ana tablodaki Geçiş Süreleri'nde ve asistan yanıtlarında görünür. Sporcu Detayı ve Canlı Geçişler'de görünmez.
+- Excel dosyası yazma geri alınmaz (dosya kullanıcı tarafından silinebilir).
+- "Saati güvenilir değil" yalnızca ölçülmüş saat farkı (Drift) olan reader'lar için uygulanır. Doğrulanmamış saat raporda belirtilir ama tahmini engellemez.
+
+**Teknik**
+- `Timing.Racing.PassInterpolator`.
+- `AthleteResult.CourseTimes`: Geçiş Süreleri düzeninde gerçek geçiş zamanları, yalnızca bilgi.
+- `Timing.App.Assistant`: `AssistantParser`, `YbtAssistant`, `RaceAudit`. Erişim `EventRuntime.Assistant` üzerinden.
+- `EventDatabase.Assistant.cs`: şema 12 — `assistant_operations`, `estimated_passes`, `assistant_messages`; silme / değer değiştirme tetikleyicileri.
+- Masaüstü: `AssistantWindow`, `MainWindow.Revision26.cs` (düğme), `MainViewModel.Revision26.cs` (tahmin yükleme, gerçek veri kontrolü). `PassCell.Estimated`.
+- Tanılama `--r26` (`--demo` ile).
+
+## 2026-12-04 — Sürüm 0.8.6: Revizyon 27 — Mesafe bazlı Geçiş Süreleri ve Sıra sütunu
+
+Kullanıcı talebi:
+- Geçiş Süreleri her sporcunun kendi mesafesinin parkuruna göre oluşsun; başka mesafelerin noktaları görünmesin.
+- Soldaki seçim kutuları kalksın, yerine aktif sıralamaya göre değişen bir "Sıra" sütunu gelsin.
+
+**Geçiş Süreleri (mesafe bazlı)**
+- Kayıtlı parkuru olan mesafelerde değişiklik yok: Geçiş Süreleri zaten yalnızca o mesafenin parkur noktalarındandır (Revizyon 16 / 17).
+  - Kullanıcının gerçek yarışının kopyasında denetlendi: 10K (Start, CP1, CP2, Finish) ve 5K (Start, CP1, CP3, Finish). 5.350 sporcunun hepsinde dizi kendi parkur uzunluğunda.
+- **Düzeltilen durum:** parkuru hiç kaydedilmemiş mesafe (simülasyon / demo yarışları, 0.7.6 öncesi dosyalar) yarışın TÜM noktalarını kullanıyordu. Örneğin 10K sporcusunda 15K … 40K da görünüyordu.
+  - Artık böyle bir mesafede ara nokta yalnızca km değeri mesafe uzunluğundan küçükse parkura dahil.
+  - Örnek: 10K → Start, 5K, Finish · Half Marathon → Start, 5K … 20K, Finish.
+  - Start ve Finish her zaman dahil. Mesafe uzunluğu ya da noktanın km'si bilinmiyorsa (0) nokta eskisi gibi dahil edilir.
+  - Kural motorda (`RaceEngine.InDefaultCourse`) ve mesafe kartı / Mesafe Düzenle görünümünde (`GetCourse`) aynıdır. Mesafe uzunluğu değişince yeniden kurulur.
+- Başka mesafenin noktasındaki okuma sporcunun geçiş dizisini uzatmaz ve kısaltmaz. Eksik geçiş kendi yerinde `--:--:--`; sonraki değerler kaymaz.
+- Resmi Gun Time / Mat Time değişmedi. Parkuru kaydedilmemiş mesafede, başka mesafenin noktasındaki okuma artık bu sporcuya ara süre üretmez (ör. 10K sporcusunun 15K halısından geçişi).
+
+**Sıra sütunu**
+- Sonuç tablosunun en solundaki seçim kutuları kaldırıldı; yerine dar "Sıra" sütunu geldi.
+- Numara, tablonun o anki görünen sırasıdır: önce süzgeçler (mesafe, durum, kategori, cinsiyet, ülke, arama), sonra aktif sıralama (Sırala açılır kutusu ya da sütun başlığı).
+- Süzgeç ya da sıralama değişince 1'den yeniden numaralanır. Göğüs numarası, kayıt sırası ya da resmi derece değildir.
+- Mat Time / Gun Time sıralamasında en iyi süre 1 olur; süresi olmayan sporcular altta kalır.
+- Toplu işlemler (durum, mesafe atama, seçilileri dışa aktarma) tabloda seçili satırlara uygulanır (Ctrl / Shift ile çoklu seçim). "Tüm işaretleri kaldır" menüsü kaldırıldı.
+
+## 2026-12-04 — Sürüm 0.8.5: Revizyon 25 — Reader Yönetimi'nde mükerrer kayıtların düzeltilmesi
+
+Kullanıcı talebi:
+- Reader Yönetimi'nde "Start (dosya)", "CP1 (dosya)", "Finish (dosya)", "Finish R01", "Finish R02" gibi tekrarlı satırlar görünüyordu.
+- Finish tek satır olsun, "(dosya)" ibaresi kalksın, bilinmeyen IP / port gösterilmesin, sayaçlar doğru olsun.
+
+**Satırlar (görünüm)**
+- Reader Yönetimi ve sağ paneldeki reader listesi artık ölçüm noktası satırlarıdır.
+- **Finish her zaman TEK satır.** Finish noktasındaki tüm kayıtlar (fiziksel reader'lar, IPICO R01 / R02, ham veri dosyaları) bu satırda toplanır.
+- Diğer noktalarda her fiziksel reader kendi satırıdır. Dosya kaynakları noktanın ilk fiziksel reader'ının satırına katılır. Noktada fiziksel reader yoksa nokta adıyla tek satır görünür.
+- Kayıtlar arka planda ayrı kalır: cihaz kimliği, bağlantı ayarları ve ham okumalar taşınmaz, birleştirilmez.
+- Yeni **Nokta Dashboard** penceresi: satırdaki dashboard düğmesi ya da çift tıklama ile açılır (tek kaynaklı satırda eskisi gibi reader dashboard'u).
+  - Alt kaynaklar ayrı ayrı: kayıt, veri kaynağı (Canlı reader / ReaderData dosyası / Eski program dosyası), dosya, IPICO reader no, IP, port, bilgisayar, durum.
+  - Her kaynak için ham satır, mükerrersiz okuma, benzersiz chip ve son chip geçişi.
+
+**Ad, IP ve port**
+- "(dosya)" ibaresi adlardan kaldırıldı. Kaynak türü `DeviceId`'de saklanır, dashboard'da gösterilir.
+- Dosya kaynaklarında IP `0.0.0.0` ve port `10000` gösterilmez; "—" yazılır. Kayıtta gerçek bilgi varsa (fiziksel reader) o gösterilir.
+- Cihaz sayısı yalnızca fiziksel reader'ları sayar; dosya kaynakları "N dosya kaynağı" olarak ayrıca yazılır.
+
+**Sayaçlar**
+- "Toplam okuma": satırdaki kaynakların ham kayıtlarından mükerrersiz chip okuması. Aynı chip + aynı reader zamanı bir kez sayılır (ör. hem R01'de hem dosyada olan okuma).
+- Ipucunda ham satır sayısı ve benzersiz chip sayısı ayrıca yazılır. Benzersiz chip sayısı sporcu / finisher sayısı değildir.
+- "Son chip okuma": içe aktarma zamanı değil, reader'ın ürettiği gerçek son chip geçiş zamanı. Bugün değilse tarih de yazılır.
+- Canlı akışta özet en fazla 2 sn'de bir veritabanından yeniden okunur.
+
+**Daha önce dönüştürülmüş yarışlar**
+- Yarış açılırken bir kez düzeltilir (meta `reader_records_r25`). Önce yarış klasörünün `Backup` klasörüne veritabanı yedeği alınır.
+- "(dosya)" adları düzeltilir.
+- Hiç ham okuması, geçiş dosyası aktarımı ve saat denetimi olmayan yapay dosya kayıtları kaldırılır. Ham kaydı olan kayıt asla silinmez; veritabanı da reddeder.
+- Ham okumalar, fiziksel reader bilgileri ve sonuçlar değişmez. Kullanıcıdan silme / yeniden içe aktarma istenmez.
+- Yeni ReaderData kayıtları "(dosya)" eki almadan noktanın adıyla oluşturulur.
+- Eski program aktarımında içe aktarmadan sonra okuması olmayan kaynak kayıtları kaldırılır.
+
+## 2026-12-04 — Sürüm 0.8.4: Revizyon 24 — Sonuçlar ekranına sıralama seçenekleri
+
+Kullanıcı talebi: sonuç tablosunu eski programdaki gibi bir açılır kutuyla sıralamak (Göğüs No, Gun Time, Mat Time, Uyarılar, Eksik Kontrol Noktaları, En Hızlı Etap).
+
+**Sırala açılır kutusu**
+- Sonuçlar sekmesinde, durum düğmelerinin (Tümü / FINISHED / …) sağında. Etiketler Türkçe; iç adlar `OnBib`, `OnGunResult`, `OnMatResult`, `OnWarnings`, `OnMissedCheckpoints`, `FastestLap`.
+- Önce mevcut süzgeçler uygulanır (mesafe, kategori, cinsiyet, ülke, durum, arama), sonra görünen satırlar sıralanır. Eşitlikte göğüs numarası.
+- Sütun başlığına tıklamak açılır kutu seçimini kaldırır; o sütuna göre sıralanır (önceki davranış).
+- İlk denemede kutu üst satıra konmuştu ve dar pencerede "Dışa Aktar" / "Sütunlar" düğmelerini ekran dışına itiyordu; ikinci satıra taşındı.
+
+**Seçeneklerin anlamı**
+- **Göğüs No:** sayısal göğüs numarası (2, 3, …, 10, 100), sonra sayısal olmayanlar.
+- **Gun Time / Mat Time:** önce geçerli derecesi olanlar (FINISHED), süreye göre. Sonra süresi olup derecesi olmayanlar (ör. elle DSQ / DNF). En altta süresi olmayanlar.
+- **Uyarılar:** yalnızca programın zaten işaretlediği durumlar; yeni kural eklenmedi. Kritik uyarısı çok olan önce, sonra toplam uyarı; uyarısızlar altta.
+  - Kritik: Min / Max Lap Time dışındaki her etap (⚠).
+  - Kritik: Finish'i olan sporcuda parkurda geçilmemiş her TP.
+  - Uyarı: Finish'i olan sporcuda, parkurda Start varken start halısı okuması olmaması (Mat Time boş).
+- **Eksik Kontrol Noktaları:** parkurdaki geçişi olmayan Start / TP / Finish sayısı; çok olan önce, eksiksizler sonra. Parkurda hiç geçişi olmayan (başlamamış) sporcular en altta; yoksa liste başlamayanlarla dolardı.
+- **En Hızlı Etap:** F.Lap ve çok turlu yarışta tur süreleri arasından en kısası; kısa olan önce. ⚠ (Min / Max dışı) değerler geçerli sayılmaz. Geçerli etap verisi olmayanlar altta. Etaplar arası ara noktalardan süre türetilmedi.
+
+**Kalıcılık**
+- Seçim aktif yarış için `ayarlar.json` → `ResultSortByEvent` alanına yazılır (anahtar: yarışın YBT.db yolu). Yarış ya da program yeniden açılınca geri yüklenir.
+- Yarış dosyasına yazılmaz. Yarışın kaydı yoksa önceki sütun sıralaması geçerlidir.
+
+**Motor**
+- `AthleteResult.CourseReached` yeni bir bilgi alanıdır: parkur sırasıyla her noktada geçerli geçiş var mı. Gun / Mat Time, F.Lap, Geçiş Süreleri, derece ve dışa aktarma değişmedi.
+- Sıralama `Timing.Racing.ResultOrdering` modülündedir; yalnızca okur.
+
+## 2026-12-04 — Sürüm 0.8.3: Revizyon 22 / 23 — Eski yarışların otomatik listelenmesi, farklı ReaderData biçimleri, reader geçmişi
+
+Kullanıcı talebi:
+- `C:\YBT` içine kopyalanan eski program yarışları mevcut Yarış Aç ekranında görünsün ve açılsın.
+- Nokta adı yazılmamış ReaderData dosyaları (START-FINISH, ttyS0 / ttyS1, ManualTags) doğru işlensin.
+- Daha önce dönüştürülmüş yarış silinmeden düzelsin.
+- Reader bilgileri Reader Yönetimi'nde kendiliğinden görünsün.
+
+**Gerçek neden (0.8.2)**
+- ReaderData yönlendirmesi her satırda `;Nokta` ekini zorunlu tutuyordu. START-FINISH.txt, ttyS0.log.txt ve ttyS1.log.txt satırlarında bu ek yok. Gerçek yarışta 126.183 okuma bu yüzden atanamadı ve Start / Finish sonucu çıkmadı.
+- ManualTags.txt "IPICO verisi yok" sayılıp okunmadı.
+- "Unused" grubu gerçek mesafe olarak oluşturuldu.
+- Yerinde dönüştürmede kökteki özgün EventData / Contestants / TagMap / EventSettings, YBT.db'den yeniden yazıldı (özgünlerin kopyası Import\Eski program'daydı).
+
+**Yarış Aç (Revizyon 22)**
+- Listenin tek kaynağı `C:\YBT` içindeki fiziksel klasörlerdir:
+  - YBT yarış klasörleri (YBT.db). Okunamayan da "kurtarma önerilir" ile görünür.
+  - Eski program klasörleri (EventData.txt). YBT.db'nin olmaması listelemeyi engellemez.
+- Önceki sürümlerin başka dizinlerdeki `.tcc` yarışları ve simülasyon yarışları bu listede görünmez. Silinmezler; "Başka Klasör Seç" ile açılabilirler.
+- `C:\YBT` boşsa liste boştur. Kopyalama, silme, taşıma ve geri getirme listeye kendiliğinden yansır.
+- Dönüştürülmüş eski yarışlar "[Eski program — YBT'ye dönüştürüldü]" etiketiyle görünür.
+- Eski program klasörü açılınca aynı klasörde YBT.db oluşturulur. Kökteki özgün dosyalar değiştirilmez (`legacy_original_files`). Ayrı klasör, mükerrer yarış ya da ayrı içe aktarma menüsü yoktur.
+
+**Nokta tanıma (Revizyon 23)**
+- Satırda nokta adı varsa o esas alınır (FSLS `…;Nokta[;Mesafe]` eskisi gibi).
+- Nokta adı yoksa sırasıyla şunlar denenir:
+  1. **Dosya adı:** adında sporcunun parkurundaki bir nokta adı geçiyorsa o nokta. Hem Start hem Finish geçiyorsa (START-FINISH) ortak halıdır; okuma Finish noktasına yazılır, ama yalnızca mesafe ortak halı olarak doğrulanmışsa.
+  2. **Ham kopya:** aynı chip başka dosyada 1 sn içinde tek bir noktada kayıtlıysa satır o okumanın ham kopyasıdır (ttyS0 / ttyS1 ↔ RemoteStations CP okumaları). Yeni geçiş üretmez, mükerrer sayılır, ham satır saklanır.
+  3. **Belirlenemiyorsa** atanamayan olarak saklanır, sonuca girmez. ttyS0 / ttyS1'e dosya adından Start / Finish atanmaz.
+- Cihaz paketleri (`ab…`) dosya adındaki noktada ham saklanır, geçiş sayılmaz.
+- **Ortak Start / Finish doğrulaması:**
+  - Adında iki noktanın adı geçen dosyada, mesafenin okunan sporcularının en az yarısını aynı reader hem resmi starttan sonraki 1 saat içinde hem en az 5 dk sonra okumuş olmalı.
+  - Doğrulanırsa mesafe "ortak halı" olur. Min Lap Time kaynakta yoksa uydurulmaz.
+  - Start / finish ayrımını motor yapar: resmi start, geçiş sırası, ara nokta geçişleri. Starttan önceki okumalar sayılmaz.
+  - Doğrulanmazsa mesafe değişmez, okumalar atanamayan kalır.
+- **ManualTags biçimi** (`aa` + reader + chip + `qqqq` + yyMMddHHmmss + yüzde + `qq`) tanınır ve ham saklanır. Satırda nokta yok ve anlamı doğrulanmadı, bu yüzden atanamayan kalır.
+- CP3 okuması 10K sporcusuna, CP2 okuması 5K sporcusuna zorlanmaz; atanamayan kalır.
+
+**Eski yarış aktarımı**
+- "Unused" grubu mesafe olarak oluşturulmaz. Bu gruptaki sporcular silinmez, "mesafesi atanmamış" olarak aktarılır.
+- Metresi olmayan noktalar işlemi engellemez (km boş kalır). QuickExport.csv yoksa açılış engellenmez.
+- YBT.db, YBT.db-shm, YBT.db-wal ve YBT-Event.json "tanınmayan dosya" sayılmaz.
+- Ham okumalar kaynak dosya + IPICO reader numarası başına ayrı, bağlantısız reader kaydına yazılır (ör. "Finish · R01 · START-FINISH.txt").
+
+**Daha önce dönüştürülmüş yarış**
+- Yarış açılırken bir kez, önce Backup klasörüne veritabanı yedeği alınır. Sonra:
+  - özgün kök dosyalar Import\Eski program'dan geri konur (YBT'nin yazdığı hali Backup\Onceki-Dosyalar'da);
+  - "Unused" mesafesi kaldırılır (sporcular mesafesiz kalır, silinmez);
+  - ortak halı doğrulanır;
+  - daha önce okunmayan dosyalar (ManualTags) yeniden okunur;
+  - atanamayan okumalar yeni kurallarla yeniden değerlendirilir.
+- Sporcular, chip'ler, elle düzeltmeler ve mevcut geçişler korunur. Ham kayıtlar silinmez / değiştirilmez.
+- Önceki okumalar 0.8.2'nin "(dosya)" reader kaydında kalır (ham kayıtlar taşınamaz). Yeni atananlar kaynak dosya reader'ına yazılır.
+
+**Kısa aktarım özeti**
+- Uzun Windows mesaj kutusunun yerine YBT görünümünde kısa özet gelir: sporcu, chip, toplam ham okuma, işlenen, mükerrer, atanamayan, bilinmeyen chip.
+- Satır denetimi gösterilir: satır = işlenen + mükerrer + atanamayan + okunmayan.
+- Dosya / nokta dökümü ve notlar kapalı "Detaylar" bölümündedir.
+- Yeniden işlemede önce / sonra sayıları ve yedek yolu gösterilir.
+
+**Reader Yönetimi**
+- Dosyadan oluşturulan reader kayıtları kaynağıyla görünür: "kaynak START-FINISH.txt · IPICO R01 · IP / port / bilgisayar doğrulanmadı".
+- Bu oturumda canlı satır yoksa kayıtlı geçmiş gösterilir (kayıtlı chip okuması · son okuma). Bağlantı gerekmez.
+- Bu kayıtlar kapalıdır ve OFFLINE görünür. Gerçek yarışta bunlara bağlanma isteği reddedilir; geçmiş bilgilerle bağlantı kurulmaz.
+- Bilgisayar kaydı oluşturulmadı. İncelenen iki gerçek eski yarışın EventSettings.txt dosyasında bilgisayar adı, IP, port ya da konum yok; bu alanlar boş ve "doğrulanmadı".
+
+**Gerçek klasör kopyasında doğrulama (2026 IK ASYA ETABI; özgün klasör değişmedi)**
+- 5.350 sporcu, 5.350 chip.
+- 142.571 satırın dökümü: 27.573 işlendi, 87.257 mükerrer, 27.741 atanamayan. Mükerrerlerin 86.324'ü ttyS0 / ttyS1'deki ham kopya.
+- Atanamayanların dökümü:
+  - ttyS0 / ttyS1: 27.703 kayıt, karşılığı olan noktalı okuma yok; 570'i yarıştan önceki günlerde (dosyadaki birebir tekrarlar mükerrer sayıldı).
+  - ManualTags: 26 kayıt (27 satır; biri birebir tekrar).
+  - RemoteStations: 12 satır (parkurda olmayan CP).
+- Ortak halı doğrulandı: 10K'da 2.753 / 2.879, 5K'da 765 / 800.
+- Gun Time: 10K 2.766, 5K 775. Mat Time: 10K 2.754, 5K 765.
+- 0.8.2 ile dönüştürülmüş kopyanın yeniden işlenmesi aynı sonucu verdi: atanamayan 126.183 → 27.741.
+
+## 2026-12-04 — Sürüm 0.8.2: Revizyon 21 — Yarış klasörü mimarisi, otomatik ReaderData ve yarış yönetimi
+
+Kullanıcı talebi: her yarış kendi fiziksel klasörüyle var olsun. `C:\YBT` yalnızca yarış klasörlerini içersin. Bütün veriler otomatik saklansın. ReaderData dosyaları elle eşleştirme gerektirmeden işlensin.
+
+**Klasör düzeni**
+- `C:\YBT` içinde yalnızca yarış klasörleri bulunur (`Yarislar` ara klasörü yok).
+- Ayarlar, günlükler, simülasyon yarışları, geçici kayıtlar ve önceki sürüm yedekleri ayrı uygulama klasöründedir: `%LOCALAPPDATA%\YBT` (`ayarlar.json`, `kayitlar`, `Simulasyon`, `Gecici`).
+- Ayarlar → "Yarış klasörü (Base Folder)" ile arşiv başka bir yere alınabilir.
+
+**Yeni yarış**
+- Yeni yarış `C:\YBT\<ad>\` klasörünü kendiliğinden oluşturur: `Export`, `Import`, `ReaderData`, `Backup`, `Contestants.txt`, `EventData.txt`, `EventSettings.txt`, `TagMap.txt`, `QuickExport.csv`, `YBT.db`.
+- `C:\YBT` yoksa oluşturulur.
+- Aynı ad için klasör "Ad (2)" olur; mevcut yarışın üzerine yazılmaz.
+- Her yarışın benzersiz kimliği vardır.
+- Klasör ya da dosyalar oluşturulamazsa yarış oluşturulmuş sayılmaz.
+
+**Dosya eşitleme**
+- Metin dosyaları veritabanıyla eşitlenir:
+  - TagMap `Num,Tag` (baştaki sıfırlar korunur);
+  - Contestants (Türkçe karakter, Normal / DNS / DNF / DQ);
+  - EventData (StartTimeInTicks, metre, Cumulative / Lap Time, Min / Max, Lap Distance; manuel start da yazılır);
+  - EventSettings.
+- QuickExport.csv her okumada değil, aralıklarla, kesinleştirmede ve kapanışta yazılır.
+- Asıl kaynak `YBT.db`'dir; eski metin dosyaları sonraki açılışta düzeltmelerin üzerine yazmaz.
+- Yüklenen Tag List / başlangıç listesinin özgün kopyası `Import` klasörüne alınır (aynı içerik tekrar kopyalanmaz, üzerine yazılmaz).
+
+**ReaderData**
+- Canlı ham okumalar `ReaderData\<Nokta>-FSLS-<Reader>-<Bilgisayar>.txt` dosyalarına eklenerek yazılır. Ad sabit kodlanmaz; yeniden başlatmada devam eder.
+- ReaderData klasörü (alt klasörler dahil) izlenir: açılışta taranır, yeni dosyalar ve sona eklenen satırlar kendiliğinden işlenir. Elle yenileme yoktur.
+- Kopyalaması süren dosya bitene kadar beklenir. Program kapalıyken eklenen dosyalar sonraki açılışta işlenir.
+- Nokta, satırın içeriğinden okunur (`…;10K`). Dosya adı içerikle çelişirse içerik esas alınır ve fark günlüğe yazılır.
+- Yönlendirme: chip → Tag List → sporcu → mesafesi → o mesafenin parkurundaki nokta.
+- Bilinmeyen chip, nokta adı yalnızca tek noktada varsa ona atanır. Belirsiz satır yanlış noktaya atanmaz: ham satır "atanamayan okumalar"da saklanır, uyarılır, sporcu eklenince kendiliğinden çözülür. Hiçbir satır silinmez.
+- `ab` paketleri geçiş sayılmaz, ayrıca saklanır.
+- Mükerrer kontrolü dosya ve kayıt düzeyindedir: aynı dosyanın yeniden kopyalanması, başka adla kopyası, aynı satırın farklı dosyalarda olması, canlı + USB, sona ekleme ve yükleme sırası (sıra bağımsız).
+- Sonuçları kesinleştirilmiş yarışta yeni dosya algılanır ama onay olmadan sonuç değişmez (Veri → "Sonuçları Kesinleştir… / Kesinleştirmeyi Kaldır…").
+
+**Resmi start**
+- Resmi start mesafe başına ve yarış grubu başına (Manuel Start'ta gruplar ayrıca listelenir) verilir; şema 11: `race_groups.gun_ticks`.
+- Gun = Finish − resmi start; Mat = Finish − start halısı.
+- Test okuması start sayılmaz; ilk okumadan start üretilmez.
+
+**Yarış Aç**
+- Liste `C:\YBT` klasörlerinden gelir.
+- Pencere açıkken klasör kopyalanır, silinir, taşınır ya da yeniden adlandırılırsa liste kendiliğinden yenilenir. Hayalet yarış yoktur; silinen yarış yeniden oluşturulmaz.
+- Açılabilenler: YBT yarış klasörleri; `C:\YBT` içindeki eski program klasörleri ("[Eski program]"); önceki sürümlerin `.tcc` dosyaları ("[Önceki sürüm]"). Biçim kendiliğinden tanınır, ayrı eski yarış menüsü yoktur.
+- `C:\YBT` içindeki eski program klasörü **yerinde** YBT yarış klasörüne dönüştürülür:
+  - özgün metin dosyalarının birebir kopyası `Import\Eski program` klasörüne alınır;
+  - ReaderData yerinde okunur;
+  - hiçbir dosya silinmez;
+  - dönüştürme yarıda kalırsa yarım veritabanı `Backup\Yarim-Aktarim-<zaman>` klasörüne alınır ve klasör eski haliyle kalır.
+- `C:\YBT` dışındaki (ör. USB, Masaüstü) eski klasör önce `C:\YBT` içine kopyalanır, kaynak değişmez. Aynı kaynak yeniden seçilirse oluşturulan yarış açılır, yeniden kopyalanmaz.
+- Önceki sürümün `.tcc` yarışı açılırken yeni yarış klasörüne kopyalanarak geçirilir. Özgün dosya değişmez, taşınmaz, silinmez ve listede bir daha görünmez.
+
+**Açık yarışın klasörü kaybolursa**
+- Açık yarışın klasörü, veritabanı ya da ReaderData'sı silinir / taşınırsa kullanıcı uyarılır ve klasöre yazma durur. Klasör kendiliğinden yeniden oluşturulmaz.
+- Canlı ham kayıtlar `C:\YBT` dışındaki geçici klasöre yazılır.
+- "Klasörü Onar" (klasör geri geldiyse) ya da "Güvenli Kopya Kaydet…" (başka yere tutarlı kopya) seçilebilir.
+
+**Taşınabilirlik ve kurtarma**
+- Göreli yollar kullanılır; klasör başka bilgisayarda `C:\YBT` içine kopyalanıp açılabilir.
+- Otomatik yedek yarışın `Backup` klasörüne alınır (Ayarlar'daki aralıkla, SQLite güvenli yedekleme).
+- Bozuk veritabanı en yeni yedekten ve ReaderData'dan kurtarılır; yedek yoksa metin dosyalarından kurtarılır. Bozuk dosya silinmez, `Bozuk-<zaman>` klasörüne alınır; kaybolan bilgiler raporlanır.
+- Geri yüklenen yedek yeni yarış klasörü ve yeni kimlik alır.
+
+**Diğer**
+- Şema 11: `reader_files`, `unassigned_reads` (silme tetikleyicisiyle korunur), `race_groups.gun_ticks`, meta `event_id`.
+- Yeni tanılama: `--r21` (ayrı `--data-root`).
+
+**Bilinen sınırlar**
+- FS / LS paketlerinin anlamı IPICO protokolüne göre doğrulanmadı. Motorun mevcut kuralı (start halısında son okuma) değişmedi; Mat Time ilk / son okuma kararı kullanıcıda bekliyor.
+- Windows açık `YBT.db` dosyasını kilitlediği için açık yarışın tüm klasörü çoğu zaman silinemez / taşınamaz. Klasör kaybı güvenliği ReaderData'nın taşınmasıyla ve otomatik testte sınandı.
+- 0.8.0 / 0.8.1'in `C:\YBT\ayarlar.json`, `C:\YBT\kayitlar`, `C:\YBT\Offline` ve `C:\YBT\yarislar` öğeleri silinmez:
+  - ayarlar ilk açılışta yeni uygulama klasörüne kopyalanır;
+  - `C:\YBT\yarislar` içindeki `.tcc` yarışlar "[Önceki sürüm]" olarak listelenir.
+- Gerçek reader ile ve arayüzden fareyle elle denenmedi.
+
+## 2026-12-04 — Sürüm 0.8.1: Revizyon 20-B — Yarış Aç ve eski yarış klasörünün otomatik okunması
+
+Kullanıcı talebi: eski programın yarış klasörü "Yarış Aç" ile tek işlemde, tüm verileriyle ana ekrana gelsin; ayrı içe aktarma menüsü olmasın; biçim kendiliğinden tanınsın.
+
+Eklendi / değişti:
+- **Yarış Aç penceresi:** `C:\YBT\Yarislar` (Windows'ta `C:\YBT\yarislar` ile aynı klasör) altındaki YBT yarış dosyaları ve eski program yarış klasörleri (kökünde `EventData.txt` olan klasör, en fazla 3 düzey) tek listede. "[Eski program]" satırı ilk açılışta YBT'ye aktarılır; "Başka Klasör Seç…" ile başka bir yerdeki eski yarış klasörü ya da YBT yarış dosyaları seçilir. Biçim seçimi sorulmaz. Ayrı "Eski Yarış İçe Aktar" menüsü YOK (önceki bir sürümde de yoktu; Revizyon 20-A bu oturuma iletilmedi).
+- **Otomatik dosya tanıma (büyük / küçük harf duyarsız):** EventData.txt, EventSettings.txt, Contestants.txt, TagMap.txt, QuickExport.csv, ReaderData klasörü ve tüm alt klasörleri (ör. Archief), klasör kökündeki diğer TXT'ler. Export, Import, TMP / Temp klasörleri ve `.tmp` dosyaları ham ölçüm verisi olarak işlenmez; QuickExport.csv yalnızca eski sonuçlarla karşılaştırmada kullanılır; tanınmayan dosyalar listelenir, dokunulmaz.
+- **Yarışın otomatik oluşması:** mesafeler EventData'dan (resmi start = StartTimeInTicks, uzunluk = Finish metresi, Lap Type, Lap Distance); parkurlar: Start (StartMats = True ise), ara TP'ler (km EventData'dan) ve ana Finish — aynı ad ve türdeki nokta tüm mesafelerde aynı fiziksel nokta (ör. tek Start halısı, tek 5K halısı), km mesafeye özel. Her noktaya bağlantısız bir "dosya" reader'ı (ör. "5K (dosya)", 0.0.0.0, kapalı) eklenir; ham geçişler bu reader'ın kaydı olarak saklanır. TagMap.txt mevcut Tag List kurallarıyla onaylanır (onaylanamazsa nedeni raporlanır). Contestants.txt: ad (Firstname + Middlename), soyad, göğüs no, mesafe, kategori, cinsiyet (ExtraInfo "Gender"), Affiliation (3 büyük harf → ülke, değilse kulüp), durum (DNS / DNF / DQ). ReaderData FSLS dosyaları Revizyon 19-C kurallarıyla işlenir. Gun / Mat / F.Lap, Geçiş Süreleri, kart sayaçları, genel ve kategori sıralaması mevcut motorla hesaplanır.
+- **Tahmin yok:** Mintime / Maxtime (birim doğrulanmadı), Status, NoLaps ve Lapcorrection kullanılmaz ve özette belirtilir; Finish metresi yazılmamış mesafenin uzunluğu boş kalır; Finish okuması olmayan sporcuya sonuç üretilmez; eski durum (DNF vb.) korunur.
+- **Kontrol özeti:** aktarım sonunda bulunan / eksik / işlenmeyen / tanınmayan dosyalar, sayılar, eşleşmeyen noktalar, notlar ve QuickExport karşılaştırması (Gun Time ve Mat Time, ±1 sn) gösterilir.
+- **Kalıcılık:** eski klasör ilk açılışta `C:\YBT\yarislar\gercek\<klasör adı>.tcc` dosyasına aktarılır (eski dosyalar değişmez); yarış dosyası klasörü hatırlar (`legacy_source`), sonraki açılışlarda (listeden, klasörden ya da program açılışında) bu dosya kullanılır, elle yapılan düzeltmeler korunur. Klasöre sonradan eklenen / değişen ham reader dosyaları açılışta algılanır ve kullanıcı onayıyla işlenir; aynı dosya ya da aynı ham satır tekrar eklenmez. Aktarım yarıda kalırsa dosya klasöre bağlanmaz.
+- Büyük klasör ilerleme penceresiyle arka planda açılır (gerçek İstanbul Maratonu 2026 klasörü: 23.711 sporcu, 811.813 okuma, yaklaşık 20–40 sn).
+- Yeni Yarış değişmedi: normal yeni yarışta Start ve TP elle eklenir.
+- Yeni tanılama `--r20` (ayrı `--data-root`, isteğe bağlı `--r20-real <eski yarış klasörü>`).
+
+Bilinen sınırlar / karar bekleyen: Gerçek klasörde Gun Time eski programla 2.400 / 2.409 aynı; **Mat Time 2.396 sporcuda yaklaşık 2 sn kısa** — YBT motoru start halısındaki geçişin SON okumasını, eski program büyük olasılıkla İLK okumasını kullanıyor. Kural değiştirilmedi (IPICO / FS-LS kuralı doğrulanmadan kesinleştirilmeyecek; kullanıcı kararı bekleniyor). Archief alt klasörü de tarandığı için (talep gereği) eski arşiv dosyalarındaki okumalar da ham kayıt olarak eklendi; mükerrerler atlandı. Dosya reader'ları Reader Yönetimi'nde OFFLINE görünür (bağlantı kurulmaz). Mesafe kartındaki geçen süre resmi starttan bu yana geçen süredir (eski yarışta çok büyük görünür; mevcut davranış). Eski dosyaların UTF-8 olduğu varsayılır (ANSI kodlu dosyada Türkçe karakter bozulabilir). Arayüz fareyle elle denenmedi.
+
+## 2026-12-04 — Sürüm 0.8.0: Revizyon 19-C — Genel FSLS dosya okuma sistemi; program adı YBT
+
+(0.8.0 için ayrı EXE üretilmedi; bu değişiklikler 0.8.1 EXE'sindedir.)
+
+Kullanıcı talebi: tüm FSLS reader dosyaları (5K, 10K, 25K, 30K, 35K, Start, Finish…) tek ortak okuyucuyla okunsun; nokta adı dosyadan alınsın; `C:\YBT\Offline` klasörü seçilince tüm dosyalar otomatik işlensin; program adı YBT, EXE adı YBT.exe, varsayılan veri klasörü `C:\YBT`.
+
+Eklendi / değişti:
+- **Ortak FSLS okuyucu (`FslsParser`):** her satır `IPICO ham chip satırı;NOKTA ADI` (ör. `…;25K`, `…;Start`, `…;HM`) ya da `…;NOKTA ADI;MESAFE ADI` (ör. `…;Finish;15.5K`, gerçek 15.5K Finish dosyalarındaki biçim). Nokta ve mesafe adları sabit kodlanmaz; km'ye özel okuyucu yok. Özgün IPICO satırı ve reader zamanı değiştirilmeden saklanır; LRC işareti korunur.
+- **Veri → Çevrimdışı Klasör İçe Aktar — FSLS dosyaları (Start / TP / Finish)…:** klasör seçilir (varsayılan `C:\YBT\Offline`), klasördeki tüm TXT dosyaları ad sırasıyla okunur. Nokta adı mesafelerin parkurlarındaki noktalarla (büyük / küçük harf duyarsız) eşleştirilir; satırda mesafe adı yazılıysa yalnızca o mesafenin parkurunda aranır. **Parkurda olmayan nokta ya da mesafe oluşturulmaz**; okumaları aktarılmaz ve sonuç penceresinde "Eşleşmeyen noktalar" altında bildirilir. Reader'ı atanmamış nokta da bildirilir. FSLS olmayan TXT dosyaları okunmaz, listelenir.
+- **Mükerrer ve sıra:** aynı noktanın birden fazla dosyası (ör. `5K-FSLS` + `5K-01-FSLS`) birlikte işlenir; noktanın herhangi bir reader'ında zaten bulunan ham satır eklenmez. Böylece aynı dosya ikinci kez yüklenince hiçbir şey eklenmez, ana makinedeki canlı / önceki Finish kayıtları korunur ve yükleme sırası sonucu değiştirmez.
+- **Sonuçlar:** aktarım sonunda sonuçlar bir kez yeniden hesaplanır; Gun Time, Mat Time, F.Lap, Geçiş Süreleri sütunu ve TP sayaçları geçerli verilerden ve resmi starttan güncellenir. Eksik geçiş uydurulmaz. Hangi okumanın (ilk / son görülme) geçerli sayılacağı IPICO protokolü doğrulanmadığı için kesinleştirilmedi; motorun mevcut kuralı kullanılır.
+- **Program adı YBT:** pencere başlığı, raporlar ve dışa aktarma başlıkları "YBT"; EXE `dist\YBT.exe` / `dist\YBT-0.8.0.exe`.
+- **Veri klasörü `C:\YBT`:** yarışlar, ayarlar, günlükler (`C:\YBT\kayitlar`) ve `C:\YBT\Offline` burada. Eski `%LOCALAPPDATA%\TimingControlCenter` klasöründeki yarış dosyaları **taşınmaz ve silinmez**, açılış listesinde görünmeye devam eder; `C:\YBT\ayarlar.json` yoksa eski ayarlar kopyalanır (son açık yarış otomatik açılır). `C:\YBT`'ye yazılamazsa eski klasör kullanılır ve günlüğe yazılır.
+- Yeni tanılama `--r19`.
+
+Bilinen sınırlar: Her nokta için Reader Yönetimi'nde bir reader atanmış olmalı (okumalar o reader'ın ham kaydı olarak saklanır). Aynı ad birden fazla mesafenin bağımsız noktasıyla eşleşirse (mesafe adı yazılmamışsa) okumalar her birine eklenir. Alt klasörler okunmaz. Gerçek İstanbul Maratonu dosyalarındaki "TP" noktası örnek kurguda parkurda olmadığından aktarılmadı ve bildirildi (doğru davranış). Gerçek reader ile ve arayüzden fareyle elle denenmedi.
+
+## 2026-12-04 — Sürüm 0.7.9: Revizyon 18 — Mesafe Düzenle penceresi sadeleştirildi
+
+Kullanıcı talebi: Mesafe Düzenle penceresi kompakt ve kolay kullanılır olsun; teknik açıklamalar ve gereksiz kontroller kalksın.
+
+Değişti (yalnızca Mesafe Düzenle / Mesafe Yönetimi penceresi):
+- **Sol panel (Mesafe Ayarları):** yalnızca mesafe adı, uzunluk (km), Gun Time (resmi başlangıç; yalnızca gösterilir, Manuel Start'tan verilir), durum, Select Lap Type (Cumulative / Lap Time) ve zaman referansı (Gun Time / Mat Time). Min Lap Time, Max Lap Time ve Lap Distance (Mesafe Yönetimi'nde Tur da) varsayılan olarak kapalı **"Gelişmiş Ayarlar"** bölümünde; bu alanlardan birinde hata varsa bölüm kendiliğinden açılır.
+- **Sağ panel (Kontrol Noktaları):** üstte yalnızca "+ Start Ekle" ve "+ TP Ekle". Noktalar kompakt satırlarda: ikon, düzenlenebilir ad, km, silme ikonu. Start elle eklenir / silinir, km 0 sabit. TP'lerin adı ve km'si kullanıcıdan; satırlar **km'ye göre kendiliğinden sıralanır** (km kutusundan çıkınca ve kayıtta). Finish en altta sabit, km = mesafe uzunluğu, "Ana Makine" ve kilit ikonu; silinemez.
+- **Kaldırılanlar:** Start / Finish aynı / farklı lokasyon seçimi, "+ Ortak TP" düğmesi, reader atama açıklamaları, uzun açıklama paragrafları, sıra numarası sütunu ve taşıma okları, TÜR sütunu, sporcu sayaçları (kayıtlı / start / finish), Saat Senkronizasyonu düğmesi, ayrı Geri Al ve Kapat düğmeleri. Açıklamalar kısa ipuçlarına (tooltip) taşındı.
+- **Alt düğmeler:** sağ altta yalnızca **Kaydet** (kaydeder, ana ekranı günceller ve pencereyi kapatır; hata varsa pencere açık kalır ve mesaj gösterilir) ve **Vazgeç** (kaydetmeden kapatır). Pencere köşesindeki × ile kapatırken kaydedilmemiş değişiklik sorulur (önceki gibi).
+- **Saat:** saat senkronizasyonu Reader Yönetimi / Veri menüsünde kalır; pencerede yalnızca bu mesafenin bir reader'ının saati doğrulanmadıysa kısa bir uyarı satırı görünür.
+- **Korunanlar:** her mesafenin Start ve TP noktaları bağımsız (Revizyon 16); yeni mesafe yalnızca Finish ile oluşur; aynı fiziksel reader'ı birden fazla mesafede kullanma altyapısı (ortak nokta, `SharedCandidates` / `AddShared`) ve kayıtlı Start / Finish lokasyonu değeri (Min Lap Time kuralı dahil) silinmedi — pencere kaydı bu değeri değiştirmez. Hesaplama kuralları, ham veriler, kalıcı kayıt ve koyu antrasit / turuncu tasarım değişmedi. Mesafe Yönetimi (dişli) penceresindeki mesafe listesi, Yeni / Sil / Sporculara Ata düğmeleri yerinde.
+- Yeni tanılama `--r18` (14 denetim); `--r14` (taşıma yerine km sıralaması) ve `--r15b` (lokasyon seçimi yerine çalışma katmanı kuralı ve değerin korunması) uyarlandı.
+
+Bilinen sınırlar: Pencerede "Ortak TP" düğmesi olmadığından aynı reader'ı yeni bir mesafede ortak TP olarak eklemenin arayüz yolu şu an yok (mevcut ortak noktalar çalışmaya devam eder). Start / Finish lokasyonu artık arayüzden değiştirilemez (kayıtlı değer korunur). Gun Time bu pencerede yalnızca gösterilir. Gerçek reader ile denenmedi; pencere fareyle elle denenmedi.
+
+Sınandı: 369/369 otomatik test (Debug; Release paketleme betiği üçüncü çalıştırmada 369/369 — `EventRuntimeTests.Reader_sayaci_olay_kaydi_ve_canli_gecisler_simulasyonda_tutarli` ilk iki çalıştırmada başarısız oldu, tek başına ve App.Tests tek başına çalıştırıldığında geçti; yük altında aralıklı). `--r18` 14/14 [OK] (Debug ve Release EXE). Regresyon (Debug): R17 6/6, R16 14/14, R15B 19/19 (bir çalıştırmada çevrimdışı dosya satırı 18/19, iki tekrarında 19/19), R15 10/10, R14 21/21 (Release de), R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12, R13 6/6 + 18/18.
+
+## 2026-12-04 — Sürüm 0.7.8: Revizyon 17 — Ana ekran canlı geçiş süreleri
+
+Kullanıcı talebi: ana tabloda, F.Lap'tan hemen sonra, sporcunun kendi mesafesindeki tüm kontrol noktası sürelerini tek hücrede gösteren geniş bir "Geçiş Süreleri" sütunu.
+
+Değişti:
+- **Tek "GEÇİŞ SÜRELERİ" sütunu (F.Lap'tan hemen sonra):** sporcunun mesafesindeki Start (yalnızca elle tanımlandıysa), tüm TP'ler ve en sonda Finish, parkur sırasıyla tek hücrede virgülle ayrılır (ör. `00:02:10, 00:25:22, 00:48:30, 01:12:40, 01:36:15, 01:45:30`). TP başına ayrı sütun artık yok (0.7.7'deki TP sütunları bu sütunla değiştirildi). Sütun genişletilebilir (varsayılan 380 px); değerler Consolas ile hizalı.
+- **Geçilmemiş nokta `--:--:--`:** eksik bir TP sonraki değerleri kaydırmaz; her değer kendi yerindedir.
+- **Mesafe bazlı:** her sporcu yalnızca kendi mesafesinin parkurundaki noktaları görür; bir mesafeye eklenen nokta diğerlerini etkilemez (Revizyon 16).
+- **Cumulative / Lap Time:** değerler mesafenin Select Lap Type ve başlangıç (Gun / Mat) ayarına göre hesaplanır. Start değeri: Gun başlangıçta resmi starttan start halısına geçen süre, Mat başlangıçta 00:00:00. Finish değeri Cumulative'de resmi finish geçişidir.
+- **İpucu:** her değerin üzerine gelince hangi noktaya ait olduğu yazılır (ör. "10K (TP · 10 km) — Cumulative — resmi starttan").
+- **Canlı:** yeni geçiş, elle girilen zaman ve çevrimdışı dosya (Geçiş Dosyası İçe Aktar) yenileme gerekmeden tabloya işlenir; çevrimdışı dosya yalnızca boş yeri doldurur, mevcut geçerli değerleri değiştirmez, ikinci yüklemede mükerrer eklenmez.
+- Gun Time, Mat Time, F.Lap, resmi `Splits` ve dışa aktarma (Excel / PDF / CSV) değişmedi. Veriler yarış dosyasında olduğundan yeniden açılışta aynı değerler gelir (şema değişmedi).
+- Yeni tanılama `--r17` (6 denetim); `--r14`, `--r15` ve `--r16` tanılamaları tek sütuna uyarlandı.
+
+Bilinen sınırlar: Lap Time'da bir TP eksikse sonraki etap da boş kalır (iki nokta arası köprülenmez; Revizyon 15 kuralı). Simülasyon örnek verisinin mesafelerinde parkur kayıtlı olmadığından tüm noktalar (Start dahil) gösterilir. Senaryo tanılamasındaki "Gun / Mat Time" satırı yoğun simülasyonda ara sıra 1 sporcuda KALDI veriyor; aynı durum 0.7.7 EXE'sinde de görüldü (3 denemede 1), bu revizyondan kaynaklanmıyor. Gerçek reader ile denenmedi.
+
+Sınandı: 369/369 otomatik test (Debug ve Release; Protocol 35, Racing 142, Storage 44, Reader 15, App 133; yeni `Racing.Tests/Revizyon17Tests` 3, `App.Tests/Revizyon17Tests` 4). `--r17` 6/6 [OK] (Debug ve Release EXE). Regresyon: R16 14/14, R15B 19/19, R15 10/10, R14 21/21, R12 6/6, R10 8/8, R03 15/15, R05 24 [OK] + 1 [BİLGİ] (performans satırı), R06 25/25, senaryolar 12/12 (bir çalıştırmada 11/12, yukarıdaki not), R13 6/6 + 18/18.
+
+## 2026-12-04 — Sürüm 0.7.7: Revizyon 16 — Mesafe bazlı bağımsız kontrol noktaları
+
+Kullanıcı talebi: her mesafenin Start ve ara TP noktaları birbirinden tamamen bağımsız yönetilsin; 5K'ya eklenen TP 10K ve 21K'ya yansımasın.
+
+Değişti:
+- **Yeni nokta yalnızca kendi mesafesine aittir:** Mesafe Düzenle'de "Start Ekle" ya da "TP Ekle" ile eklenen nokta, başka mesafede aynı adlı nokta olsa bile her zaman o mesafeye ait yeni bir nokta olarak kaydedilir (eskiden aynı ad = ortak nokta). "Start Ekle" artık başka mesafenin Start'ını almaz.
+- **Düzenleme / silme diğer mesafeleri etkilemez:** bir mesafede nokta adı, km'si, sırası değişir ya da nokta çıkarılırsa yalnızca o mesafe değişir. Ortak kullanılan bir noktanın (ör. tüm mesafelerin Finish'i) adı / türü tek mesafeden değiştirilemez; pencerede adı gri ve kilitli görünür, kayıtta açık hata mesajı verilir.
+- **Ortak TP yalnızca elle (yeni "+ Ortak TP" düğmesi):** aynı fiziksel reader birden fazla mesafenin TP'si olacaksa, başka mesafedeki TP listeden seçilerek bu mesafeye eklenir. km değeri her mesafede ayrıdır.
+- **Eski yarışlar:** parkuru hiç kaydedilmemiş (tüm noktaları kullanan) eski mesafeler, başka bir mesafeye ilk kez yeni nokta eklendiğinde o anki noktalarıyla sabitlenir; böylece yeni nokta onlara eklenmez. Mevcut noktalar, parkurlar, reader'lar ve ham okumalar silinmez.
+- **Geçiş süreleri mesafeye göre:** sonuç motoru ara geçiş sürelerini yalnızca sporcunun kendi mesafesinin parkurundaki TP'lerden üretir (başka mesafenin halısından geçmek geçiş süresi yazmaz). Kart sayaçları da yalnızca o mesafenin parkur noktalarını sayar.
+- **Ana tablo:** bir mesafe kartı seçiliyken yalnızca o mesafenin TP sütunları görünür; Tüm Sporcular'da tüm TP sütunları görünür (sporcunun yalnızca kendi parkurundaki hücreleri dolar). Aynı adlı TP'lerin başlığında mesafe adı yazılır (ör. "5K · 10K").
+- Reader ayarları ve Manuel Zaman pencerelerindeki nokta listesinde nokta adının yanında kullanıldığı mesafeler yazılır (ör. "Start (5K)").
+- Gun Time, Mat Time, F.Lap ve Cumulative / Lap Time mesafenin kendi parkuru ve ayarlarıyla (önceki sürümlerdeki gibi) hesaplanır.
+- Yeni tanılama `--r16` (14 denetim). `--r13` tanılaması yeni kurala uyarlandı (ortak TP artık PointId ile).
+
+Bilinen sınırlar: Reader Yönetimi'ndeki genel "Kontrol Noktaları" penceresinde eklenen nokta, parkuru hiç kaydedilmemiş eski mesafelerde (varsayılan parkur) eskisi gibi görünür. Dışa aktarma (Excel / PDF / CSV) sütunları tüm TP'leri içerir; sporcunun parkurunda olmayan hücreler boştur. Gerçek reader ile denenmedi.
+
+Sınandı: 362/362 otomatik test (Debug ve Release; Protocol 35, Racing 139, Storage 44, Reader 15, App 129; yeni `Revizyon16Tests` 4; Revizyon 10'un "aynı ad = ortak nokta" testleri yeni kurala göre güncellendi). `--r16` 14/14 [OK] (Debug ve Release EXE). Regresyon (Debug): R15B 19/19, R15 10/10, R14 21/21, R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12, R13 6/6 + 18/18.
+
+## 2026-12-03 — Sürüm 0.7.6: Revizyon 15-B (düzeltme) — Start ve Finish noktaları
+
+Kullanıcı talebi: yeni mesafede yalnızca Finish kendiliğinden oluşsun; Start ve ara TP'leri kullanıcı eklesin.
+
+Değişti:
+- **Yeni yarış:** "Yeni Yarış" artık yalnızca "Finish" (Ana Makine) noktasıyla açılır; Start noktası kendiliğinden oluşturulmaz.
+- **Yeni mesafe:** elle eklenen ya da başlangıç listesinden oluşan her yeni mesafenin parkuru yalnızca Finish'tir (km = mesafe uzunluğu; uzunluk değişince Finish km'si de güncellenir). Start ve ara TP kendiliğinden eklenmez.
+- **Mesafe Düzenle penceresi:** "+ Start Ekle" ve "+ TP Ekle" düğmeleri. Start en üste 0 km olarak eklenir (yarışta Start noktası varsa o kullanılır, yoksa yeni "Start" noktası oluşur); parkurda zaten Start varken "Start Ekle" pasiftir. Start satırının silme düğmesi var (parkurdan çıkarır; nokta, reader ataması ve ham okumalar yarışta kalır). Ara TP'lerin adı ve km değeri kullanıcı tarafından girilir. Finish kilitli, en altta, Ana Makine.
+- **Start olmadan hesap:** parkurunda Start bulunmayan mesafede Gun Time = Finish geçişi − resmi start (Manuel Start); Mat Time ve F.Lap boş kalır. Başka mesafenin Start halısındaki okuma ya da Manuel Start, start halısı geçişi sayılmaz. Start sonradan eklenirse aynı ham okumalardan Mat Time ve F.Lap hesaplanır.
+- Parkur kuralı: Start isteğe bağlıdır; varsa en üstte ve 0 km olmalıdır. Finish zorunlu ve en sondadır.
+- **Mevcut yarışlar korunur:** eski dosyalardaki kontrol noktaları, parkurlar, reader'lar ve ham okumalar silinmez ya da değiştirilmez. Parkuru hiç kaydedilmemiş eski mesafe eskisi gibi tüm noktaları kullanır.
+- Start ve TP noktalarına reader / bilgisayar ataması eskisi gibi Reader ayarlarından yapılır; Finish reader'ı her zaman Ana Makine'dir.
+- `--r15b` tanılamasına yeni mesafe denetimleri eklendi (19 denetim); `--r14` ve `--r13` yeni kurala uyarlandı.
+
+Bilinen sınırlar: simülasyon örnek verisindeki mesafelerin parkuru kayıtlı olmadığından tüm noktaları (Start dahil) kullanmaya devam eder. Gerçek reader ile denenmedi.
+
+Sınandı: 358/358 otomatik test (Debug; Protocol 35, Racing 139, Storage 44, Reader 15, App 125; yeni `Revizyon15BStartDuzeltmeTests` 5). `--r15b` 19/19 [OK] (Debug ve Release EXE). Regresyon (Debug): R15 10/10, R14 21/21, R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12, R13 6/6 + 18/18.
+
+## 2026-12-03 — Sürüm 0.7.5: Revizyon 15-B (güncelleme) — Sabit Finish yapılandırması
+
+Kullanıcı talebi: Finish her zaman ana bilgisayardır; Finish reader'ı ana bilgisayara Ethernet ile bağlı fiziksel reader'dır. Finish için bilgisayar / reader seçimi sorulmaz. Start ve ara TP'ler ana bilgisayarda ya da saha bilgisayarında olabilir.
+
+Değişti:
+- **Finish sabit (Ana Makine):** Finish noktası her yarışta bulunur; silinemez, türü değiştirilemez, başka bir nokta Finish yapılamaz ve ikinci Finish noktası eklenemez (kural çalışma zamanında: `SavePoint`, `DeletePoint`, `SaveCourse`; parkur kaydı hiçbir şey yazmadan önce denetlenir). Finish her zaman parkurun son noktasıdır.
+- **Eski dosya:** Finish noktası olmayan bir yarış dosyası açıldığında "Finish" noktası en sona eklenir (günlüğe yazılır). Diğer noktalar, reader'lar ve ham okumalar değişmez; salt okunur modda hiçbir şey yazılmaz.
+- **Mesafe Düzenle penceresi:** Finish satırında kilit ikonu ve "Ana Makine" ifadesi. Uç nokta satırı "Finish (Ana Makine): …". Alt nottaki kural metni güncellendi.
+- **Reader ayarları:** noktası Finish olan reader'da "Bağlı bilgisayar adı / Bilgisayar IP" alanları gizlenir; yerine "BİLGİSAYAR: Ana Makine (kilitli)" notu çıkar. Reader IP adresi, port, akış türü, zaman aşımı ve yeniden bağlanma ayarları eskisi gibi değiştirilebilir. Kaydedilirken Finish reader'ının saha bilgisayarı bilgisi tutulmaz.
+- **Reader Yönetimi / Reader Dashboard / Saat Senkronizasyonu:** Finish reader'larının bilgisayarı "Ana Makine" olarak görünür (simülasyonda "Ana Makine (simülasyon)").
+- **Kontrol Noktaları penceresi (Reader Yönetimi):** Finish satırı "FINISH · Ana Makine (kilitli)"; Finish silinemez, taşınamaz, düzenlemede türü kilitli; Finish varken tür listesinde FINISH yok.
+- **Geçiş Dosyası İçe Aktar** artık yalnızca Start / TP reader'larını listeler ("çevrimdışı Start / TP…"); Finish ana makinedir ve canlı okunur.
+- **Ortak Finish:** 5K, 10K ve 21K aynı Finish reader'ını kullanabilir; sporcunun mesafesi Tag List / StartList eşleştirmesinden gelir, Gun ve Mat Time kendi mesafesinin startına göre hesaplanır (aynı halı Start + Finish dahil). Bu davranış 0.7.4'te de vardı; yeni testlerle doğrulandı.
+- `--r15b` tanılamasına sabit Finish denetimleri eklendi (16 denetim).
+
+Bilinen sınırlar: Finish noktasının adı değiştirilebilir (yalnızca ad; tür ve konum sabit). Programın çalışma zamanı API'si (testler ve tanılama) Finish reader'ı için dosya içe aktarmayı hâlâ kabul eder; yalnızca menüdeki ekran Finish'i listelemez. Daha önce birden fazla Finish noktası olan eski dosyalarda bu noktalar silinmez; yeni Finish eklenemez. Gerçek reader ve gerçek ana bilgisayar / Ethernet bağlantısıyla denenmedi.
+
+Sınandı: 353/353 otomatik test (Debug; Protocol 35, Racing 139, Storage 44, Reader 15, App 120; yeni `Revizyon15BSabitFinishTests` 6). `--r15b` 16/16 [OK] (Debug ve Release EXE). Önceki revizyonlar (Debug): R15 10/10, R14 20/20, R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12, R13 6/6 + 18/18.
+
+## 2026-12-03 — Sürüm 0.7.4: Revizyon 15-B — Farklı Start ve Finish lokasyonları
+
+Kullanıcı talebi: Start ve Finish'in farklı fiziksel lokasyonlarda olduğu yarışlar; Start ve ara TP'lerin ayrı reader / saha bilgisayarı; internetsiz Start verisinin sonradan içe aktarılması; ortak Start / Finish halısı; cihazlar arası saat senkronizasyonu takibi. Sunucu / uzak bağlantı kurulmadı.
+
+Değişti:
+- **Mesafe Düzenle penceresi — START / FINISH LOKASYONU** (mesafe başına, kalıcı): "Start ve Finish aynı lokasyonda" / "Start ve Finish farklı lokasyonlarda" (varsayılan; önceki davranış). Altında Start ve Finish noktalarına bağlı reader'lar ve bilgisayarları, bu mesafenin reader'larının saat durumu ve **Saat Senkronizasyonu…** düğmesi. Kontrol noktası satırının ipucunda reader ve bilgisayar adı.
+- **Mesafe başına Start / Finish noktası:** parkuru tanımlı mesafede sonuç hesabı parkurdaki Start ve Finish noktalarını kullanır (her mesafe kendi start lokasyonuna sahip olabilir; başka mesafenin start halısındaki okuma start sayılmaz). Parkuru olmayan mesafe eskisi gibi tüm Start / Finish noktalarını kullanır.
+- **Ortak Start / Finish halısı (aynı lokasyon):** Finish reader'ları start matı olarak da kullanılır. Start = resmi starttan sonraki ilk halı geçişi (Min Lap Time dolmadan ve ilk ara nokta geçişinden önce); finish = ondan sonraki, Min Lap Time'ı dolduran ve (varsa) ilk ara nokta geçişinden sonraki geçiş. Start geçişi ve starttaki tekrar okumalar finish sayılmaz. Bu yerleşimde **Min Lap Time zorunludur** (girilmezse kaydedilmez). Turlu yarışlarda tur süreleri start halısından.
+- **Çevrimdışı geçiş dosyası içe aktarma (yeni): Veri → "Geçiş Dosyası İçe Aktar — çevrimdışı Start / TP / Finish…".** Reader seçilir (okumaların noktasını belirler), dosya seçilir. Kabul edilen: satır başına IPICO ham satırı ya da bu programın "Ham okumaları dışa aktar" CSV dosyası. Reader'ın özgün geçiş zamanları ve ham satır olduğu gibi saklanır; bu reader için zaten kayıtlı satırlar tekrar eklenmez (aynı dosya iki kez yüklense de mükerrer kayıt / sonuç yok). Her içe aktarma (dosya adı, SHA-256, sayılar, uyarılar) yarış dosyasına ve günlüğe yazılır. Not: önceki sürümlerde ara TP için de dosya içe aktarma yoktu; bu özellik Start, TP ve Finish için ortaktır.
+- **Finish verisi gelmiş, Start henüz gelmemişse:** resmi start varsa Gun Time hesaplanır, Mat Time boş, F.Lap boş (start bekleniyor). Start dosyası içe aktarıldığında Mat Time, F.Lap ve Mat başlangıçlı ara süreler kendiliğinden hesaplanır. Okumaların geliş sırası sonucu değiştirmez; yalnızca orijinal geçiş zamanları kullanılır.
+- **Saat senkronizasyonu takibi (yeni): Veri → "Saat Senkronizasyonu…"** ve Mesafe Düzenle penceresi. Canlı bağlı reader'larda her chip okumasında reader saati bu bilgisayarın saatiyle karşılaştırılır (son okumalardaki en küçük gecikme; en az 5 okuma). ±0,5 sn içi "Doğrulandı"; aşan fark "Saat farkı" olarak Sistem Uyarıları'na yazılır. Canlı ölçümü olmayan (dosyayla gelen) reader "Doğrulanmadı" görünür; sahada ölçülen fark "Elle Doğrula…" ile kaydedilir (değiştirilemez kayıt). **Okuma zamanları hiçbir durumda düzeltilmez.** Reader'a komut gönderilmez. Simülasyonda ölçüm yapılmaz ("Simülasyon").
+- Yarış dosyası **şema 10** (`races.start_finish_layout`, `pass_imports`, `reader_clock_checks`); eski dosyalar açılışta kendiliğinden yükseltilir (varsayılan: farklı lokasyon).
+- Mesafe kartındaki Start sayacı artık sonuçta kullanılan start geçişinin noktasını sayar (ortak halıda Start satırına yazılır).
+- Yeni tanılama `--r15b`.
+
+Bilinen sınırlar: gerçek IPICO reader'ın kendi hafızasından alınan dosya biçimi gerçek cihazla doğrulanmadı (biçim reader'ın canlı akışıyla aynı ham satır varsayıldı). Saat ölçümü yalnızca bu bilgisayara canlı bağlı reader'lar için yapılır; saha bilgisayarlarının kendi saatleri ölçülmez. Tolerans (0,5 sn) sabit, ayar ekranı yok. Sağ paneldeki "Son chip geçişleri" listesi yalnızca canlı okumaları gösterir (içe aktarılanlar sonuçlarda, sporcu detayında ve Canlı Geçişler penceresinde görünür).
+
+Sınandı: 347/347 otomatik test (Release; Protocol 35, Racing 139, Storage 44, Reader 15, App 114; yeni `Revizyon15BTests` 12, `Revizyon15BStorageTests` 4, `Revizyon15BAppTests` 7). Release EXE ile `--r15b` 11/11 [OK]. Önceki revizyonlar (Debug): R15 10/10, R14 20/20, R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12, R13 6/6 + 18/18.
+
+## 2026-12-03 — Sürüm 0.7.3: Revizyon 15 — Lap Type, Cumulative ve F.Lap
+
+Kullanıcı talebi: mesafe düzenleme penceresine Lap Type, Min / Max Lap Time ve Lap Distance alanları; ana tabloda F.Lap sütunu. Resmi Gun Time ve Mat Time değişmez. (Referans görsel bu kez de iletilmedi.)
+
+Değişti:
+- **Mesafe Düzenle penceresi (sol):** Mesafe adı, uzunluk, **Gun Time** (resmi start; salt okunur, Manuel Start'tan değişir), Durum ve yeni "ARA SÜRE VE ETAP" bölümü: **Select Lap Type** (Cumulative — varsayılan / Lap Time), **Başlangıç** (Gun Time / Mat Time), **Min Lap Time**, **Max Lap Time** (ss:dd:sn; 00:00:00 = sınır yok), **Lap Distance (m)** (0 = kullanılmıyor). Sağdaki Start → TP → Finish yapısı aynı.
+- **Cumulative:** ara süre = geçiş − başlangıç (Gun Time ya da sporcunun start matı). Varsayılan (Cumulative + Gun) önceki ara sürelerle birebir aynıdır.
+- **Lap Time:** her ara nokta için bir önceki noktadan geçen süre (ör. 5K 25:00, 10K 23:00, 15K 24:00). Önceki noktada geçiş yoksa o etap boş kalır; eksik geçişten tahmini süre üretilmez.
+- **F.Lap sütunu** (ana tablo: Gun Time, Mat Time, F.Lap, ara süreler): sporcunun start matı geçişinden parkurdaki ilk sonraki noktaya kadar geçen süre. Start matı ya da o noktadaki geçiş yoksa boş. Kural tek yerde (`LapCalculator.FirstLap`), kolayca değiştirilebilir.
+- **Min / Max Lap Time:** sınır dışındaki etaplar tabloda ⚠ ile işaretlenir; ham okuma silinmez, resmi sonuç değişmez. Min Lap Time önceki kuralını da sürdürür (bu süreden önceki finish okumaları sayılmaz).
+- Ayarlar mesafe başına bağımsızdır, Kaydet ile yarış dosyasına yazılır, kapatıp açınca korunur (yarış dosyası **şema 9**; eski dosyalar açılışta kendiliğinden yükseltilir, varsayılan Cumulative / Gun / sınır yok).
+- Hesap motordaki ham geçişlerden her yeniden hesapta yapılır; sonradan yüklenen offline TP verileri de hesaba girer. Parkur kaydı (nokta sırası) da hesabı günceller.
+- Yeni tanılama `--r15`.
+
+Bilinen sınırlar: Lap Distance şimdilik yalnızca kaydedilir, hesaplamada kullanılmaz. Excel / PDF / CSV dışa aktarma ara süreleri eskisi gibi (Cumulative, Gun Time'dan) verir. Yeni Mesafe iletişim penceresi en kısa turu hâlâ saniye olarak sorar. Daha önce Min Lap Time girilmiş mesafelerde bu süreden kısa etaplar artık ⚠ ile işaretlenir.
+
+Sınandı: 324/324 otomatik test (Release; Protocol 35, Racing 127, Storage 40, Reader 15, App 107; yeni `Revizyon15Tests`, `Revizyon15StorageTests`, `Revizyon15AppTests`). Release EXE ile `--r15` 10/10 [OK]. Önceki revizyonlar (Debug): R14 20/20, R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12, R13 6/6 + 18/18.
+
+## 2026-12-03 — Sürüm 0.7.2: Revizyon 14 (güncelleme) — Mesafe kartı üzerinden tek tek düzenleme
+
+Kullanıcı talebi: genel "Düzenle" yaklaşımı yerine her mesafe kartının sağ üst köşesinde kendi düzenleme ikonu; ikon yalnızca o mesafenin küçük düzenleme penceresini açsın. (Referans görsel bu kez de iletilmedi.)
+
+Değişti:
+- **Kart başına düzenleme ikonu** (kalem, turuncu): her mesafe kartının sağ üst köşesinde, aç/kapat okunun yanında. "Tüm Sporcular" kartında yok. Karta çift tıklama da aynı pencereyi açar.
+- **Küçük Mesafe Düzenle penceresi** (yalnızca o mesafe; başlık "Mesafe Düzenle — <ad>"): solda yalnızca mesafe adı, uzunluk (= Finish km), durum / resmi start bilgisi ve sayılar; sağda Start → ara noktalar → Finish. Mesafe listesi, tur ve en kısa tur alanları bu pencerede yok (değerleri değişmeden korunur). Nokta kuralları ve kayıt sonrası güncellemeler 0.7.1 ile aynı.
+- **Genel "Düzenle" düğmesi kaldırıldı.** Kullanıcının seçimiyle Mesafeler başlığında sade bir **Mesafe Yönetimi** ikonu (dişli) kaldı: yeni mesafe / yarış grubu, sil, sporculara ata ve grup adı burada (bu işlevler başka yerden erişilemediği için).
+
+Sınandı: 307/307 otomatik test (Release). Release EXE ile `--r14` 20/20 [OK] (yeni: kart ikonları ve küçük pencere denetimi). Önceki revizyonlar (Debug): R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12, R13 6/6 + 18/18.
+
+## 2026-12-03 — Sürüm 0.7.1: Revizyon 14 — Mesafe Düzenle penceresi
+
+Kullanıcı talebi: Mesafeler > Düzenle bağımsız, iki bölmeli bir düzenleme penceresi açsın; solda mesafe bilgileri, sağda o mesafenin kontrol noktaları (Start → ara TP'ler → Finish). Yalnızca Mesafe Düzenle penceresi değişti; ana ekran, Tag List, StartList, sporcu eşleştirme ve reader yönetimi değişmedi. (Kullanıcının bahsettiği "eski program" örnek görseli iletilmedi; tasarım yazılı tarife göre yapıldı.)
+
+Değişti:
+- **Mesafeler > Düzenle** (ve karttaki kalem düğmesi) yeni **Mesafe Düzenle** penceresini açar (`DistanceEditorWindow`). Eski tablo görünümlü Düzenle penceresi ve ayrı parkur düzenleme penceresi (`CourseEditorDialog`) bu pencerede birleşti.
+- **Sol bölme:** mesafe / yarış grubu listesi (+ Yeni, Sil, Sporculara Ata… — mevcut pencereler kullanılır), Mesafe adı, Uzunluk (km), Tur, En kısa tur; Durum (Başladı · resmi start · geçen süre ya da Başlamadı) ve kayıtlı / start / finish sayıları.
+- **Sağ bölme:** noktalar sırayla; her satırda sıra, ▲▼, nokta adı, tür, km ve sil simgesi; "+ Ara Nokta Ekle". **Start ve Finish sabit:** silinemez, taşınamaz, türü değişmez (kilit simgesi); Start 0 km; Finish her zaman en sonda ve km'si mesafe uzunluğudur (soldaki Uzunluk alanından). Ara noktalar serbest adlı, kullanıcı km'si ile eklenir, km sırasına göre Finish'in önüne yerleşir.
+- **Kurallar** (`EventRuntime.ValidateDistanceCourse`): aynı ad iki kez kullanılamaz (büyük/küçük harf duyarsız); km negatif olamaz; ara noktanın km'si girilmeli (0'dan büyük) ve Finish'i geçemez; Finish km'si mesafe uzunluğuyla aynı; km değerleri sırayla artmalı. Hata pencerede kırmızı açıklamayla gösterilir, hiçbir şey kaydedilmez.
+- **Kaydet** sonrası sol kartın TP satırları, ana tablodaki km (ara geçiş) sütunları ve Canlı Geçişler yapısı kendiliğinden yenilenir. Kaydedilmemiş değişiklik varken başka mesafeye geçince ya da pencere kapatılınca Kaydet / Bırak / İptal sorulur.
+- Parkurdan çıkarılan ara nokta yarıştan silinmez; reader atamaları, ham okumalar ve özgün reader zamanları değişmez.
+- Yeni tanılama `--r14`.
+
+Sınandı: 307/307 otomatik test (Release; Protocol 35, Racing 114, Storage 38, Reader 15, App 105; yeni `Revizyon14AppTests`). Release EXE ile `--r14` 19/19 [OK]. Önceki revizyonlar: R12 6/6, R10 8/8, R03 15/15, R05 25/25, R06 25/25, senaryolar 12/12, R13 kalıcılık 6/6 + 18/18 (Debug).
+
 ## 2026-12-03 — Sürüm 0.7.0: Revizyon 13 — Kritik veri kalıcılığı hatası
 
 Kullanıcı bildirimi: 0.6.9'da yeni yarış oluşturulup Tag List ve StartList yüklendikten sonra program kapatılıp açıldığında veriler kayboluyordu.

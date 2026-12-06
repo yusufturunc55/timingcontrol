@@ -1,0 +1,9 @@
+﻿[OK] Yarış Aç listesinde eski program yarışı görünüyor (1 seçenek); biçim seçimi sorulmuyor.
+[OK] İlk açılışta aktarıldı ve açıldı: 2 mesafe, 40 sporcu, 40 chip, 101 geçiş.
+[OK] Dosyalar kendiliğinden tanındı (ReaderData alt klasörü dahil, Export işlenmedi): 101 okuma.
+[OK] Gun / Mat / F.Lap hesaplandı: Gun 38, Mat 38, F.Lap 39 (10K Start → 5K: 24 — DNF #7 dahil; 5K Start → Finish: 15); DNF #7 ve DNS #8 sonuçsuz (sahte sonuç yok).
+[OK] Mesafe kartları, genel ve kategori sıralaması ana ekranda.
+[OK] Aktarılmış klasör listede YBT yarışı olarak görünüyor (yeniden aktarılmaz).
+[OK] Aynı klasör yeniden açıldığında kayıtlı YBT dosyası açıldı (yeni dosya oluşmadı).
+[OK] Eski program dosyaları değişmedi.
+[OK] Yeni dosya algılandı ve işlendi: 1 eklendi, 1 mükerrer atlandı; tekrar sorulmuyor.

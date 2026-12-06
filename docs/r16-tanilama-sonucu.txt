@@ -1,0 +1,14 @@
+﻿[OK] Yeni mesafeler (5K, 10K, 21K) yalnızca Finish ile oluştu; Start / TP kendiliğinden eklenmedi.
+[OK] 10K kaydedildi: Start#11 (0) → 5K#12 (5) → Finish#10 (10)
+[OK] 21K kaydedildi ("5K" 10K ile elle ortak; Start'lar ayrı): Start#13 (0) → 5K#12 (5) → 10K#14 (10) → Finish#10 (21,097)
+[OK] 5K kaydedildi: Start#15 (0) → 2,5K#16 (2,5) → Finish#10 (5)
+[OK] 5K'ya eklenen Start ve TP 10K ve 21K'ya yansımadı. 10K: Start#11 (0) → 5K#12 (5) → Finish#10 (10) · 21K: Start#13 (0) → 5K#12 (5) → 10K#14 (10) → Finish#10 (21,097)
+[OK] Eski mesafeler (Marathon, Half Marathon, 15.5K, 10K) değişmedi; 5K'nın yeni noktaları onlara eklenmedi.
+[OK] 5K'nın Start ve TP noktası başka hiçbir mesafede kullanılmıyor.
+[OK] 5K seçiliyken geçiş sütunları: 2,5K
+[OK] 10K seçiliyken geçiş sütunları: 5K · R16 10K/R16 21K
+[OK] 21K seçiliyken geçiş sütunları: 5K · R16 10K/R16 21K, 10K · R16 21K
+[OK] Tüm Sporcular: tüm mesafelerin geçiş sütunları görünür (11).
+[OK] 5K'da ad / km değişti ve Start çıkarıldı (2,5K Köprü#16 (3) → Finish#10 (5)); 10K, 21K ve eski mesafeler aynı.
+[OK] Ortak "5K" noktası 21K'dan yeniden adlandırılamadı: 2. satır: "5K" noktası R16 10K mesafesinde de kullanılıyor (ortak nokta). Diğer mesafeyi etkilememek için adı / türü burada değiştirilemez; bu mesafeye ayrı bir nokta gerekiyorsa satırı silip "TP Ekle" ile yeni nokta ekleyin.
+[OK] Ham okumalar silinmedi (8.113 → 8.465).

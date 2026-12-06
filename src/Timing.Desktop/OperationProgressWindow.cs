@@ -42,6 +42,7 @@ public sealed class OperationProgressWindow : Window
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 12.5;
         UseLayoutRounding = true;
+        WindowFrame.Apply(this); // Revizyon 47: ortak özel başlık çubuğu
         _note.Foreground = (Brush)Application.Current.Resources["MutedBrush"];
         _message.Text = message;
         _percent.Text = "%0";

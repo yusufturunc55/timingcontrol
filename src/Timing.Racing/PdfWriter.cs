@@ -164,7 +164,7 @@ public sealed class PdfWriter
 
         w.Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
         w.Object(2, $"<< /Type /Pages /Count {pageObjs.Count} /Kids [{string.Join(" ", pageObjs.Select(p => p.Page + " 0 R"))}] >>");
-        w.Object(3, $"<< /Producer (Timing Control Center) /Title {PdfString(Title)} /CreationDate (D:{DateTime.Now:yyyyMMddHHmmss}) >>");
+        w.Object(3, $"<< /Producer (YBT) /Title {PdfString(Title)} /CreationDate (D:{DateTime.Now:yyyyMMddHHmmss}) >>");
 
         foreach (var f in fontObjs)
         {

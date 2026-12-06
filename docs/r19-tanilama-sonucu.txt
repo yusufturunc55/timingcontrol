@@ -1,0 +1,8 @@
+﻿[OK] Program adı: "YBT".
+[OK] Veri menüsünde "Çevrimdışı Klasör İçe Aktar — FSLS dosyaları" var.
+[OK] Varsayılan çevrimdışı klasör: C:\Users\HAZR2~1\AppData\Local\Temp\claude\s\900328407840\scratchpad\diag1\data-r19\Offline
+[OK] Aktarıldı: 11 FSLS dosyası: 201 okuma, 200 yeni eklendi, 0 mükerrer atlandı. 1 nokta eşleşmedi.
+[OK] Parkurda olmayan "YOK-TP" oluşturulmadı, raporlandı.
+[OK] FSLS olmayan dosya okunmadı, raporlandı.
+[OK] Aynı klasör ikinci kez: 0 eklendi, 200 mükerrer atlandı.
+[OK] Özgün dosyalar değişmedi.

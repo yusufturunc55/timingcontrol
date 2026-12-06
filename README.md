@@ -1,14 +1,14 @@
-﻿# Timing Control Center
+# YBT (eski adı Timing Control Center)
 
 IPICO Sports Elite RFID timing reader'ları için şirket içi geliştirilen bağımsız yarış zamanlama yazılımı.
 
-**Durum (2026-12-03): Sürüm 0.7.0 — Revizyon 13: program açılışında son açık yarış otomatik yüklenir (Tag List, StartList, mesafeler, parkur ve tüm yarış verileri her işlemde yarış dosyasına kaydedilir; ayrıca Kaydet gerekmez). Yarış dosyaları: `%LOCALAPPDATA%\TimingControlCenter\yarislar\`. 0.6.9 — Revizyon 12: sade Mesafeler paneli (yalnızca Tüm Sporcular ve mesafe kartları; üstte yalnızca Düzenle, mesafe ekleme / silme / atama Düzenle penceresinde); kartta bağlantı göstergesi (gerçek reader durumu; simülasyonda gri), geçen süre (başlamadıysa --:--:--), açılır TP satırları ve alt satırda kayıtlı / start / finish; TP sayaçları yalnızca geçerli geçişleri sayar. 0.6.8 — Revizyon 10: sol paneldeki mesafe kartları açılıp kapanır (Start / TP / Finish listesi: nokta, reader ataması, km, geçiş sayısı); kalem düğmesiyle her mesafenin parkuru düzenlenir (nokta ekle / sil / yeniden adlandır, km, sıra, tür); parkurdan çıkarılan nokta, reader ataması ve ham okumalar silinmez; sonuç hesabı değişmedi; yarış dosyası şema 8. 0.6.7 — Revizyon 09: Gun Time (finish − resmi start) ve Mat Time (finish − sporcunun start matı; eski adı Chip Time) yan yana, ardından ara geçişler; start matı okuması yoksa Mat Time boş (eski "chip = gun, *" kuralı kaldırıldı), resmi start yoksa Gun Time boş; Excel/PDF/CSV ve Canlı Geçişler'de "Mat Time"; ana tablo ve Canlı Geçişler Excel benzeri ızgara görünümünde. 0.6.6 — Revizyon 08: Tag List Veri Kontrolü TagMap.txt biçimine göre otomatik (Num = göğüs no, Tag = Chip ID); üç gösterge; tekrar okunan chip ya da veri hatası varsa onay kesinlikle verilmez, dosya düzeltilip yeniden yüklenir. 0.6.4 — veri modeli: her sporcuda parkur mesafesi (Course Distance), yarış grubu (Race Group: Genel, Elite, Wheelchair… kullanıcı tanımlı) ve yaş kategorisi ayrı alanlar; başlangıç listesinde ayrı sütunlardan eşleştirilir, eksikler tahmin edilmez; yarış dosyası şema 7. Revizyon 06 (0.6.3): mesafeler başlangıç listesindeki mesafe / yarış grubu sütunundan oluşur (mükerrer yok, mesafe kendiliğinden atanmaz); sol panelde Tüm Sporcular, mesafeler, Kayıtsız ve Mesafesi Atanmamış kartları, sayılar ve süzme; mesafe ekle/düzenle (km, parkur mesafesi / yarış grubu), toplu mesafe atama, silmede sporcu ve chip korunur. Revizyon 05: koşu listesi Tag List göğüs numaralarından ("Kayıtsız" satırlar, küçükten büyüğe), Chip ID ana tablolarda gizli, başlangıç listesi göğüs numarasıyla mevcut satırları günceller (Tag List dışı numaralar eklenmez, raporlanır), Canlı Geçişler otomatik güncellenir. Revizyon 04: Veri → İçe Aktar / Dışa Aktar donma hatası giderildi (işler arka planda, % ilerleme ve İptal ile). Revizyon 03: Tag List veri kontrolü ve koşu listesi, sporcu Excel'inin içe aktarılıp göğüs numarasıyla eşleştirilmesi, Excel/PDF sonuç dışa aktarma; bağımsız Reader Yönetimi ve Canlı Geçişler pencereleri (0.5). Yalnızca otomatik testler ve simülasyonla doğrulandı; gerçek reader, gerçek Tag List ve gerçek sporcu listesiyle henüz denenmedi.**
+**Durum (2026-12-06): Sürüm 0.10.7 — Revizyon 47: Bütün YBT pencerelerinde Windows'un beyaz başlık çubuğu yerine temaya uygun ortak başlık çubuğu var (solda simge ve başlık; sağda Küçült, Ekranı Kapla / Önceki Boyut, Kapat; küçük sabit pencerelerde yalnızca Kapat). Sürükleme, çift tık, kenardan boyutlandırma, Alt+F4 ve tam ekran aynı çalışıyor; ekranı kaplayan pencere görev çubuğunu örtmüyor, açılan pencere ekran dışına taşmıyor. Önceki sürüm 0.10.6 — Revizyon 46: Kurulumun "Bilgisayarlar ve Reader'lar" adımında her noktanın kartında önce Bilgisayar (Ana Makine ya da PC 01–PC 20) açılır listeden seçilir, ardından Reader listesi yalnızca o bilgisayarın reader'larını gösterir (çoklu seçim). Başka noktada kullanılan reader seçilemez; Finish artık ana makineye zorunlu değil (uzak Finish). Kırmızı kutular, ek düğmeler ve kutucuk penceresi kaldırıldı. Önceki sürüm 0.10.5 — Revizyon 45: Kurulumda bilgisayar ve reader artık yazılarak girilmiyor, kutucuklarla seçiliyor. Yarışlardan bağımsız cihaz envanteri (`%LOCALAPPDATA%\YBT\cihaz-envanteri.json`: PC 01–PC 20, Reader 01–Reader 20; gerçek adresler tanımlanana kadar boş) var. "Bilgisayar Ekle / Seç" penceresinde bilgisayar kutucuğu seçilince reader kutucukları açılır; işaretlenen reader'lar pencerenin açıldığı noktaya atanır. Aynı reader iki yerde kullanılamaz (nerede kullanıldığı yazar); IP'si tanımlanmamış reader'a bağlanılmaz. Önceki sürüm 0.10.4 — Revizyon 44: Kurulum sihirbazının "Bilgisayarlar ve Reader'lar" adımı Mesafe → Kontrol noktası → Bilgisayar → Reader düzeninde. Her mesafe ayrı açılır kutu ve yalnızca kendi parkurunun Start / TP / Finish noktalarını gösterir; her noktada "Bilgisayar Ekle / Seç" (ad + IP ya da bağlantı kimliği), her bilgisayarın altında sınırsız "Reader Ekle" (ad, IP, port) ile düzenle / sil simgeleri. Başka mesafedeki aynı türden noktanın cihazları "Ortak Cihaz Kullan" ile yeni kayıt açmadan kullanılır (metre her mesafede ayrı). Aynı bilgisayarda aynı IP:port ikinci kez eklenmez; aynı adrese ikinci bağlantı açılmaz. Eksik atamada İleri kapalı, sorun ilgili kutuda kırmızı. Reader Yönetimi aynı kayıtları gösterir. Önceki sürüm (0.10.3, Revizyon 43-C): zorunlu kurulum kontrolü ve metre bazlı mesafe girişi. Tüm sürümlerin ayrıntısı: [CHANGELOG.md](CHANGELOG.md).**
 
 ![Ana ekran](docs/ekran-sonuclar.png)
 
 ## Programı çalıştırma
 
-1. `dist` klasöründeki **TimingControlCenter-0.7.0.exe** (en yeni sürüm; `TimingControlCenter.exe` ile aynı dosya) dosyasına çift tıklayın. Kurulum ve internet gerekmez. Aynı klasördeki `-0.6.9`, `-0.6.8`, `-0.6.7`, `-0.6.6`, `-0.6.5`, `-0.6.4`, `-0.6.3`, `-0.6.2`, `-0.6.1`, `-0.6.0`, `-0.5.1`, `-0.5.0`, `-0.4.1` ve `-0.3.0` dosyaları önceki sürümlerdir; silebilirsiniz.
+1. `dist` klasöründeki **YBT-0.10.7.exe** (en yeni sürüm; `YBT.exe` ile aynı dosya) dosyasına çift tıklayın. Kurulum ve internet gerekmez. Aynı klasördeki `YBT-0.10.6.exe`, `YBT-0.10.5.exe`, `YBT-0.10.4.exe`, `YBT-0.10.3.exe`, `YBT-0.10.2.exe`, `YBT-0.10.1.exe`, `YBT-0.10.0.exe`, `YBT-0.9.9.exe`, `YBT-0.9.8.exe`, `YBT-0.9.7.exe`, `YBT-0.9.6.exe`, `YBT-0.9.5.exe`, `YBT-0.9.4.exe`, `YBT-0.9.3.exe`, `YBT-0.9.2.exe`, `YBT-0.9.1.exe`, `YBT-0.9.0.exe`, `YBT-0.8.9.exe`, `YBT-0.8.8.exe`, `YBT-0.8.7.exe`, `YBT-0.8.6.exe`, `YBT-0.8.5.exe`, `YBT-0.8.4.exe`, `YBT-0.8.3.exe`, `YBT-0.8.2.exe`, `YBT-0.8.1.exe`, `TimingControlCenter.exe` ve `TimingControlCenter-0.7.9`, `-0.7.8`, `-0.7.7`, `-0.7.6`, `-0.7.5`, `-0.7.4`, `-0.7.3`, `-0.7.2`, `-0.7.1`, `-0.7.0`, `-0.6.9`, `-0.6.8`, `-0.6.7`, `-0.6.6`, `-0.6.5`, `-0.6.4`, `-0.6.3`, `-0.6.2`, `-0.6.1`, `-0.6.0`, `-0.5.1`, `-0.5.0`, `-0.4.1` ve `-0.3.0` dosyaları önceki sürümlerdir; silebilirsiniz.
 2. Windows "bilinmeyen yayımcı" uyarısı gösterirse: **Ek bilgi → Yine de çalıştır** (dosya imzalı değil).
 
 ### Simülasyonla deneme (cihaz gerekmez)
@@ -115,18 +115,38 @@ Paneller arasındaki çizgiler sürüklenerek yeniden boyutlandırılır.
 
 ## Veriler nerede?
 
-**Veri → Veri klasörünü aç** (`%LOCALAPPDATA%\TimingControlCenter`):
+0.8.2'den itibaren (Revizyon 21) her yarış kendi klasöründedir. **Veri → Veri klasörünü aç** açık yarışın klasörünü açar.
+
+`C:\YBT` (Ayarlar → "Yarış klasörü" ile değiştirilebilir) içinde yalnızca yarış klasörleri bulunur:
+
+| Yol (`C:\YBT\<yarış adı>\`) | İçerik |
+|---|---|
+| `YBT.db` | Yarışın asıl veritabanı (SQLite) |
+| `Contestants.txt`, `EventData.txt`, `EventSettings.txt`, `TagMap.txt` | Veritabanıyla eşitlenen metin dosyaları |
+| `QuickExport.csv` | Hızlı sonuç dosyası (aralıklarla ve kapanışta yazılır) |
+| `ReaderData\` | Ham reader dosyaları. Canlı kayıtlar buraya eklenir; USB'den kopyalanan dosyalar kendiliğinden işlenir |
+| `Import\` | Yüklenen Tag List / başlangıç listesinin özgün kopyası; eski programdan dönüştürülen yarışta `Import\Eski program` |
+| `Export\` | Sonuç dışa aktarmaları |
+| `Backup\` | Bu yarışın otomatik ve elle alınan yedekleri |
+
+Eski program yarışında (0.8.3+) kökteki `EventData.txt`, `Contestants.txt`, `TagMap.txt`, `EventSettings.txt` (ve varsa `QuickExport.csv`) eski programın özgün dosyalarıdır. YBT bunların üzerine yazmaz; asıl kaynak `YBT.db`'dir.
+
+Program dosyaları `%LOCALAPPDATA%\YBT` klasöründedir:
 
 | Yol | İçerik |
 |---|---|
-| `yarislar\gercek\*.tcc` | Gerçek yarış dosyaları |
-| `yarislar\simulasyon\*.tcc` | Simülasyon yarış dosyaları |
-| `kayitlar\tcc-YYYYAAGG.log` | Olay ve hata kayıtları (start, manuel zaman, bağlantı sorunları) |
-| `disa-aktarim\` | CSV dosyaları için varsayılan klasör |
-| `yedekler\` | Yarış yedekleri ve ham veri arşivleri (Ayarlar'dan değiştirilebilir) |
 | `ayarlar.json` | Dil, son yarış, gizli sütunlar, varsayılan reader adresi |
+| `kayitlar\tcc-YYYYAAGG.log` | Olay ve hata kayıtları |
+| `Simulasyon\` | Simülasyon yarışları (gerçek yarışlardan ayrı) |
+| `Gecici\` | Yarış klasörüne erişilemediğinde canlı ham kayıtların geçici yeri |
 
-Ham chip okumaları veritabanında yalnızca eklenir; değiştirilemez ve silinemez. Yarış dosyasını yedeklemek için `.tcc` dosyasını kopyalamak yeterlidir (program kapalıyken).
+Önceki sürümlerin dosyaları silinmez ve taşınmaz:
+- 0.8.0 / 0.8.1: `C:\YBT\yarislar`, `C:\YBT\kayitlar`, `C:\YBT\ayarlar.json`;
+- 0.7.9 ve öncesi: `%LOCALAPPDATA%\TimingControlCenter`.
+
+Bu sürümlerin yarışları Yarış Aç'ta "[Önceki sürüm]" olarak görünür ve açılınca yeni yarış klasörüne kopyalanır.
+
+Ham chip okumaları veritabanında yalnızca eklenir; değiştirilemez ve silinemez. Yarış klasörü (program kapalıyken) başka bir bilgisayarın `C:\YBT` klasörüne kopyalanıp Yarış Aç ile açılabilir.
 
 ## Sporcu CSV biçimi
 
@@ -147,7 +167,7 @@ Gereken: .NET 10 SDK (bu bilgisayarda `%LOCALAPPDATA%\Microsoft\dotnet` altında
 powershell -ExecutionPolicy Bypass -File .\derle.ps1
 ```
 
-Önce 160 otomatik testi çalıştırır; hepsi geçerse EXE'yi `dist` klasörüne yazar. Program açıksa EXE kilitli olur; betik yeni sürümü `TimingControlCenter-yeni.exe` adıyla yazar.
+Önce 160 otomatik testi çalıştırır; hepsi geçerse EXE'yi `dist` klasörüne yazar. Program açıksa EXE kilitli olur; betik yeni sürümü `YBT-yeni.exe` adıyla yazar.
 
 Yük testi (yaklaşık 2 dakika, geçici olarak ~1,2 GB disk kullanır):
 

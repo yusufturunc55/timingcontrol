@@ -13,6 +13,9 @@ namespace Timing.App;
 /// <param name="ChipStartMissing">Start matı okuması yok; bu yüzden Mat Time boş.</param>
 /// <param name="IsValidFinish">Sonuç motorunun kabul ettiği finish geçişi (tur sayısı ve zaman kuralları sağlanmış).</param>
 /// <param name="Manual">Geçiş manuel zaman girişinden geliyor.</param>
+/// <param name="Supersedes">Revizyon 35: bu geçerli finish satırı aynı sporcunun daha önce verilen finish satırının (o satırın Seq'i)
+/// YERİNE geçer — ör. sırasız gelen erken okuma aynı geçişle birleşip resmi finish zamanını öne çekti. Ekran eski satırı kaldırır;
+/// sporcu başına tek geçerli finish satırı kalır. Ham okumalar ve sonuçlar değişmez.</param>
 public sealed record LivePass(
     long Seq,
     int AthleteId,
@@ -30,7 +33,8 @@ public sealed record LivePass(
     TimeSpan? MatTime,
     bool IsValidFinish,
     bool Manual,
-    bool ChipStartMissing = false);
+    bool ChipStartMissing = false,
+    long? Supersedes = null);
 
 /// <summary>
 /// Sonuç motorundaki geçişleri izler ve YENİ geçişleri <see cref="LivePass"/> olarak verir. Arayüzden bağımsızdır.
@@ -43,6 +47,8 @@ public sealed class LivePassTracker(RaceEngine engine)
     private readonly Lock _gate = new();
     private readonly Dictionary<int, Dictionary<int, int>> _known = [];
     private readonly Dictionary<int, DateTime> _finishEmitted = [];
+    // Revizyon 35: sporcunun ekrana verilmiş geçerli finish satırının sırası (yeni finish satırı bunun yerine geçer).
+    private readonly Dictionary<int, long> _finishRow = [];
     private long _seq;
 
     /// <summary>Mevcut tüm geçişleri baştan okur (pencere açılışında). En yeni <paramref name="max"/> geçişi eskiden yeniye döner.</summary>
@@ -52,6 +58,7 @@ public sealed class LivePassTracker(RaceEngine engine)
         {
             _known.Clear();
             _finishEmitted.Clear();
+            _finishRow.Clear();
             var all = new List<(DateTime Time, Func<LivePass> Make)>();
             var context = Context();
             foreach (var a in engine.Athletes)
@@ -70,7 +77,9 @@ public sealed class LivePassTracker(RaceEngine engine)
                 if (result?.FinishTime is DateTime f) _finishEmitted[a.Id] = f;
             }
             all.Sort((x, y) => x.Time.CompareTo(y.Time));
-            return [.. all.Skip(Math.Max(0, all.Count - max)).Select(x => x.Make())];
+            List<LivePass> shown = [.. all.Skip(Math.Max(0, all.Count - max)).Select(x => x.Make())];
+            foreach (var p in shown.Where(p => p.IsValidFinish)) _finishRow[p.AthleteId] = p.Seq;
+            return shown;
         }
     }
 
@@ -105,20 +114,26 @@ public sealed class LivePassTracker(RaceEngine engine)
                         foreach (var c in list.Skip(before))
                         {
                             var pass = Make(athlete, result, c, context);
+                            if (pass.IsValidFinish)
+                            {
+                                pass = Finish(id, pass, output);
+                                _finishEmitted[id] = c.First;
+                            }
                             output.Add(pass);
-                            if (pass.IsValidFinish) _finishEmitted[id] = c.First;
                         }
                     }
                     known[group.Key] = list.Count; // Azalabilir de (ör. cooldown değişince birleşme).
                 }
 
-                // Geçiş sayısı değişmeden geçerli hale gelen finish (ör. gun sonradan verildi): bir kez finish satırı olarak gösterilir.
+                // Geçiş sayısı değişmeden geçerli hale gelen ya da zamanı değişen finish (ör. gun sonradan verildi; sırasız gelen erken okuma
+                // aynı geçişle birleşip finish zamanını öne çekti): finish satırı olarak gösterilir ve önceki finish satırının YERİNE geçer.
                 if (result?.FinishTime is DateTime f && (!_finishEmitted.TryGetValue(id, out var emitted) || emitted != f))
                 {
                     var c = crossings.FirstOrDefault(x => x.First == f && context.Kinds.GetValueOrDefault(x.PointId) == PointKind.Finish);
                     if (c is not null)
                     {
-                        output.Add(Make(athlete, result, c, context));
+                        var pass = Make(athlete, result, c, context);
+                        output.Add(pass.IsValidFinish ? Finish(id, pass, output) : pass);
                         _finishEmitted[id] = f;
                     }
                 }
@@ -126,6 +141,24 @@ public sealed class LivePassTracker(RaceEngine engine)
             output.Sort((x, y) => x.PassTime != y.PassTime ? x.PassTime.CompareTo(y.PassTime) : x.Seq.CompareTo(y.Seq));
             return output;
         }
+    }
+
+    /// <summary>
+    /// Sporcunun yeni geçerli finish satırı: daha önce verilmiş finish satırı varsa onun yerine geçer (<see cref="LivePass.Supersedes"/>).
+    /// Aynı güncellemede daha önce eklenen finish satırı çıktıdan çıkarılır (sporcu başına tek geçerli finish satırı).
+    /// </summary>
+    private LivePass Finish(int athleteId, LivePass pass, List<LivePass> output)
+    {
+        long? previous = _finishRow.TryGetValue(athleteId, out long seq) ? seq : null;
+        int index = previous is long p ? output.FindIndex(x => x.Seq == p) : -1;
+        if (index >= 0)
+        {
+            // Önceki satır aynı güncellemedeydi (hiç gösterilmedi): çıkarılır, onun yerine geçtiği eski satırı devralır.
+            previous = output[index].Supersedes;
+            output.RemoveAt(index);
+        }
+        _finishRow[athleteId] = pass.Seq;
+        return previous is null ? pass : pass with { Supersedes = previous };
     }
 
     private sealed record Ctx(Dictionary<int, Race> Races, Dictionary<int, TimingPoint> Points, Dictionary<int, PointKind> Kinds);

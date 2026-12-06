@@ -35,7 +35,7 @@ public class Revizyon10AppTests
     {
         var dir = new TempDir();
         var log = new AppLog(dir.File("log"));
-        var rt = EventRuntime.CreateNew(dir.File("r10.tcc"), "Revizyon 10", DataClass.Real, log, new RuntimeOptions());
+        var rt = TestEvents.CreateNew(dir.File("r10.tcc"), "Revizyon 10", DataClass.Real, log, new RuntimeOptions());
         var start = rt.Engine.Points.Single(p => p.Kind == PointKind.Start);
         var finish = rt.Engine.Points.Single(p => p.Kind == PointKind.Finish);
         var s = rt.SaveReader(new ReaderConfig(0, "Start", "127.0.0.1", 10000, start.Id, true));
@@ -69,6 +69,11 @@ public class Revizyon10AppTests
     {
         await using var s = Create();
         Prepare(s);
+        // Revizyon 15-B düzeltmesi: yeni mesafenin parkuru yalnızca Finish'tir (Start / TP kendiliğinden eklenmez).
+        Assert.Equal([s.Finish.Id], s.Rt.GetCourse(RaceNamed(s, "10K").Id).Points.Select(e => e.Point.Id));
+        // Eski sürümde oluşturulmuş, parkuru hiç düzenlenmemiş mesafe (parkur kaydı yok): varsayılan parkur tüm noktalar.
+        s.Rt.Db.SaveCourse(RaceNamed(s, "10K").Id, []);
+        s.Rt.Rebuild();
         var course = s.Rt.GetCourse(RaceNamed(s, "10K").Id);
         Assert.True(course.IsDefault);
         Assert.Equal(s.Rt.Engine.Points.Select(p => p.Id), course.Points.Select(e => e.Point.Id));
@@ -78,7 +83,7 @@ public class Revizyon10AppTests
     }
 
     [Fact]
-    public async Task Yeni_TP_olusturulur_ayni_adli_nokta_diger_mesafede_ortak_kullanilir()
+    public async Task Yeni_TP_kendi_mesafesine_aittir_ortak_kullanim_yalnizca_elle()
     {
         await using var s = Create();
         Prepare(s);
@@ -99,14 +104,23 @@ public class Revizyon10AppTests
 
         var halfCourse = s.Rt.SaveCourse(half.Id, [
             new(s.Start.Id, "Start", PointKind.Start, 0),
-            new(0, "5k", PointKind.Checkpoint, 5000), // aynı ad (büyük/küçük harf farklı) → ortak nokta
+            new(0, "5k", PointKind.Checkpoint, 5000), // Revizyon 16: aynı ad olsa da 21K'ya ait YENİ nokta (kendiliğinden ortak kullanılmaz)
             new(0, "15K", PointKind.Checkpoint, 15000),
             new(s.Finish.Id, "Finish", PointKind.Finish, 21097),
         ]);
-        Assert.Equal(tp.Id, halfCourse.Points[1].Point.Id);
-        Assert.Equal(4, s.Rt.Engine.Points.Count);
-        Assert.Equal(["21K"], s.Rt.RacesUsingPoint(tp.Id, tenK.Id));
+        Assert.NotEqual(tp.Id, halfCourse.Points[1].Point.Id);
+        Assert.Equal(5, s.Rt.Engine.Points.Count);
+        Assert.Empty(s.Rt.RacesUsingPoint(tp.Id, tenK.Id));
         Assert.Empty(s.Rt.RacesUsingPoint(s.Rt.Engine.Points.Single(p => p.Name == "15K").Id, half.Id));
+
+        // Ortak kullanım (aynı reader) yalnızca kullanıcının açık seçimiyle: 10K'nın 5K noktası PointId ile 21K'ya eklenir.
+        s.Rt.SaveCourse(half.Id, [
+            new(s.Start.Id, "Start", PointKind.Start, 0),
+            new(tp.Id, "5K", PointKind.Checkpoint, 5000),
+            new(s.Finish.Id, "Finish", PointKind.Finish, 21097),
+        ]);
+        Assert.Equal(["21K"], s.Rt.RacesUsingPoint(tp.Id, tenK.Id));
+        Assert.Equal(5, s.Rt.Engine.Points.Count); // yeni nokta oluşmadı
     }
 
     [Fact]
@@ -121,17 +135,19 @@ public class Revizyon10AppTests
 
         s.Rt.SaveCourse(tenK.Id, [new(s.Start.Id, "Start", PointKind.Start, 0), new(0, "TP1", PointKind.Checkpoint, 3000), new(s.Finish.Id, "Finish", PointKind.Finish, 10000)]);
         int tpId = s.Rt.Engine.Points.Single(p => p.Name == "TP1").Id;
-        var course = s.Rt.SaveCourse(tenK.Id, [new(tpId, "Köprü", PointKind.Checkpoint, 3000), new(s.Finish.Id, "Bitiş", PointKind.Finish, 10000)]);
+        var course = s.Rt.SaveCourse(tenK.Id, [new(tpId, "Köprü", PointKind.Checkpoint, 3000), new(s.Finish.Id, "Finish", PointKind.Finish, 10000)]);
 
-        Assert.Equal(["Köprü", "Bitiş"], course.Points.Select(e => e.Point.Name));
-        Assert.Equal("Bitiş", s.Rt.Engine.Points.Single(p => p.Id == s.Finish.Id).Name); // ad fiziksel noktaya yazıldı
+        Assert.Equal(["Köprü", "Finish"], course.Points.Select(e => e.Point.Name));
+        Assert.Equal("Köprü", s.Rt.Engine.Points.Single(p => p.Id == tpId).Name); // yalnızca bu mesafenin noktası: ad noktaya yazıldı
+        // Revizyon 16: ortak Finish (21K de kullanıyor) bu mesafeden yeniden adlandırılamaz — diğer mesafeyi etkilerdi.
+        Assert.NotNull(s.Rt.ValidateCourse(tenK.Id, [new(tpId, "Köprü", PointKind.Checkpoint, 3000), new(s.Finish.Id, "Bitiş", PointKind.Finish, 10000)]));
         Assert.Contains(s.Rt.Engine.Points, p => p.Id == s.Start.Id); // parkurdan çıkan Start yarıştan silinmedi
         Assert.Equal(readers, s.Rt.Readers.Count);
         Assert.Equal(s.Start.Id, s.Rt.Readers.Single(r => r.Config.Id == s.StartReader).Config.PointId);
         Assert.Equal(raw, s.Rt.Db.RawCount);
 
         // Tür değişikliği de fiziksel noktaya yazılır.
-        s.Rt.SaveCourse(tenK.Id, [new(tpId, "Köprü", PointKind.Start, 0), new(s.Finish.Id, "Bitiş", PointKind.Finish, 10000)]);
+        s.Rt.SaveCourse(tenK.Id, [new(tpId, "Köprü", PointKind.Start, 0), new(s.Finish.Id, "Finish", PointKind.Finish, 10000)]);
         Assert.Equal(PointKind.Start, s.Rt.Engine.Points.Single(p => p.Id == tpId).Kind);
     }
 
@@ -147,10 +163,10 @@ public class Revizyon10AppTests
         Assert.NotNull(s.Rt.ValidateCourse(id, [new(s.Finish.Id, "Finish", PointKind.Finish, 0), new(s.Start.Id, "Start", PointKind.Start, 0)]));
         Assert.NotNull(s.Rt.ValidateCourse(id, [new(0, "5K", PointKind.Checkpoint, 5000), new(0, "3K", PointKind.Checkpoint, 3000)]));
         Assert.NotNull(s.Rt.ValidateCourse(id, [new(0, "X", PointKind.Checkpoint, -1)]));
-        Assert.NotNull(s.Rt.ValidateCourse(id, [new(s.Start.Id, "Finish", PointKind.Start, 0)])); // başka noktanın adı
+        Assert.NotNull(s.Rt.ValidateCourse(id, [new(s.Finish.Id, "Bitiş", PointKind.Finish, 10000)])); // ortak noktanın (21K de kullanıyor) adı değiştirilemez
         Assert.NotNull(s.Rt.ValidateCourse(id, [new(0, new string('x', 41), PointKind.Checkpoint, 0)]));
         Assert.Throws<ArgumentException>(() => s.Rt.SaveCourse(id, []));
-        Assert.True(s.Rt.GetCourse(id).IsDefault);
+        Assert.Equal([s.Finish.Id], s.Rt.GetCourse(id).Points.Select(e => e.Point.Id)); // yeni mesafe: yalnızca Finish, değişmedi
         Assert.Null(s.Rt.ValidateCourse(id, [new(s.Start.Id, "Start", PointKind.Start, 0), new(0, "TP", PointKind.Checkpoint, 0), new(s.Finish.Id, "Finish", PointKind.Finish, 10000)]));
     }
 

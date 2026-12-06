@@ -39,7 +39,7 @@ public class SettingsRuntimeTests
         await using var server = new TcpSimulatorServer();
         string path = dir.File("cd.tcc");
         int athleteId;
-        await using (var rt = EventRuntime.CreateNew(path, "Pist", DataClass.Real, log, Fast))
+        await using (var rt = TestEvents.CreateNew(path, "Pist", DataClass.Real, log, Fast))
         {
             var race = rt.SaveRace(new Race(0, "Pist 4 tur", 1, 1600, 4, Gun, 0));
             int finish = rt.Engine.Points.Single(p => p.Kind == PointKind.Finish).Id;
@@ -82,7 +82,7 @@ public class SettingsRuntimeTests
         using var dir = new TempDir();
         var log = new AppLog(dir.File("log"));
         await using var server = new TcpSimulatorServer();
-        await using var rt = EventRuntime.CreateNew(dir.File("ro.tcc"), "RO", DataClass.Real, log, Fast);
+        await using var rt = TestEvents.CreateNew(dir.File("ro.tcc"), "RO", DataClass.Real, log, Fast);
         var race = rt.SaveRace(new Race(0, "10K", 1, 10000, 1, null, 0));
         int finish = rt.Engine.Points.Single(p => p.Kind == PointKind.Finish).Id;
         var athlete = rt.SaveAthlete(new Athlete(0, "1", "058000000001", "A", "B", race.Id, "", "", "", "", null));
@@ -122,7 +122,7 @@ public class SettingsRuntimeTests
         using var dir = new TempDir();
         var log = new AppLog(dir.File("log"));
         await using var server = new TcpSimulatorServer();
-        await using var rt = EventRuntime.CreateNew(dir.File("r.tcc"), "R", DataClass.Real, log, Fast);
+        await using var rt = TestEvents.CreateNew(dir.File("r.tcc"), "R", DataClass.Real, log, Fast);
         int finish = rt.Engine.Points.Single(p => p.Kind == PointKind.Finish).Id;
         var once = rt.SaveReader(new ReaderConfig(0, "Tek sefer", "127.0.0.1", server.Port, finish, true, "SN-1", 0, AutoReconnect: false, ConnectTimeoutSeconds: 2));
         Assert.Equal(("SN-1", false, 2), (rt.Db.GetReaders().Single().DeviceId, rt.Db.GetReaders().Single().AutoReconnect, rt.Db.GetReaders().Single().ConnectTimeoutSeconds));
@@ -164,7 +164,7 @@ public class SettingsRuntimeTests
     {
         using var dir = new TempDir();
         var log = new AppLog(dir.File("log"));
-        await using var rt = EventRuntime.CreateNew(dir.File("b.tcc"), "Yedekli", DataClass.Sim, log, new RuntimeOptions { SimSpeed = 2000 }, SampleData.Generate(200));
+        await using var rt = TestEvents.CreateNew(dir.File("b.tcc"), "Yedekli", DataClass.Sim, log, new RuntimeOptions { SimSpeed = 2000 }, SampleData.Generate(200));
         rt.ConnectAll();
         await WaitUntil(() => rt.ConnectedCount == rt.Readers.Count, "bağlantı");
         foreach (var race in rt.Engine.Races.Where(r => r.DistanceM > 0)) rt.SetGun(race.Id, rt.Now, "test");
@@ -198,7 +198,7 @@ public class SettingsRuntimeTests
         using var dir = new TempDir();
         var log = new AppLog(dir.File("log"));
         await using var server = new TcpSimulatorServer();
-        await using var rt = EventRuntime.CreateNew(dir.File("t.tcc"), "T", DataClass.Real, log, new RuntimeOptions { TagThreads = threads });
+        await using var rt = TestEvents.CreateNew(dir.File("t.tcc"), "T", DataClass.Real, log, new RuntimeOptions { TagThreads = threads });
         rt.SaveRace(new Race(0, "10K", 1, 10000, 1, Gun, 0));
         int finish = rt.Engine.Points.Single(p => p.Kind == PointKind.Finish).Id;
         rt.ImportAthletes([.. Enumerable.Range(1, 500).Select(i => new ImportedAthlete(i.ToString(), SampleData.ChipFor(i), "A", "B", "10K", "", "", "E", ""))]);

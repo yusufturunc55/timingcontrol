@@ -13,3 +13,11 @@ dist/
 *.tcc-shm
 ayarlar.json
 kayitlar/
+
+# Test çıktıları ve çökme dökümleri (yüzlerce MB olabilir)
+TestResults/
+*.dmp
+# Yarış veritabanları (gerçek yarış verisi depoya gitmez)
+YBT.db
+YBT.db-wal
+YBT.db-shm

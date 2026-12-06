@@ -30,7 +30,7 @@ public class Revizyon13AppTests
         var gun = new DateTime(2026, 12, 3, 9, 0, 0, DateTimeKind.Local);
 
         string before;
-        await using (var rt = EventRuntime.CreateNew(path, "Kalıcı", DataClass.Real, log, new RuntimeOptions()))
+        await using (var rt = TestEvents.CreateNew(path, "Kalıcı", DataClass.Real, log, new RuntimeOptions()))
         {
             var (file, _) = rt.AttachTagList(tagPath);
             var (_, det) = rt.ReadTagMap(file.Id);

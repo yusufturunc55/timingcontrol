@@ -128,6 +128,45 @@ public static class TagListFormatDetector
         return (data, detection);
     }
 
+    /// <summary>
+    /// Revizyon 29: eski program yarış klasörünün TagMap.txt'si için İÇERİKLE tanıma. Önce Num / Tag başlıkları aranır (<see cref="Read"/>);
+    /// yoksa başlıksız iki sütunlu biçim ("1,05800370a28b") denenir: satırların en az %95'i tam iki dolu hücreden oluşmalı, bir sütun
+    /// geçerli Chip ID (12 hex), diğeri geçerli göğüs numarası olmalı ve İLK satır da bu yapıda olmalı (başlık satırı tahmin edilmez).
+    /// Chip ID 12 karakter, göğüs numarası en fazla 10 karakter olduğundan sütunlar karışamaz. Uymayan satırlar analizde raporlanır.
+    /// Bu tanıma yalnızca eski yarış aktarımı / kurtarmada kullanılır; Tag List ekranında başlıksız dosyada sütun tahmin edilmez (Revizyon 08).
+    /// </summary>
+    public static (TabularData Data, TagListDetection Detection) ReadLegacy(byte[] content)
+    {
+        var (data, detection) = Read(content);
+        if (detection.Mapping is not null) return (data, detection);
+        foreach (var candidate in new[] { data, TabularReader.Read(content, ' ') })
+        {
+            var headerless = DetectHeaderless(candidate);
+            if (headerless.Mapping is not null) return (candidate, headerless);
+        }
+        return (data, detection);
+    }
+
+    /// <summary>Başlıksız iki sütunlu (göğüs no, chip) yapı; tanınamazsa Mapping null ve nedeni.</summary>
+    public static TagListDetection DetectHeaderless(TabularData data)
+    {
+        var rows = data.DataRows(false).Where(r => !r.IsBlank).ToList();
+        if (rows.Count == 0) return new TagListDetection(null, "", "Tag List dosyası boş; boş dosya onaylanamaz.");
+        static bool TwoCells(TabularRow r) => r.Cells.Count(c => c.Trim().Length > 0) == 2 && r.Cell(0).Length > 0 && r.Cell(1).Length > 0;
+        for (int chip = 0; chip <= 1; chip++)
+        {
+            int bib = 1 - chip;
+            bool Fits(TabularRow r) => TwoCells(r) && ChipIds.IsValid(r.Cell(chip)) && BibNumbers.IsValid(r.Cell(bib));
+            int fit = rows.Count(Fits);
+            if (!Fits(rows[0]) || fit * 100L < rows.Count * 95L) continue;
+            return new TagListDetection(new TagListMapping(false, chip, bib, data.Delimiter),
+                $"başlıksız: göğüs no ({bib + 1}. sütun), Chip ID ({chip + 1}. sütun), ayırıcı: {TabularReader.DelimiterName(data.Delimiter)}; " +
+                $"{fit:N0} / {rows.Count:N0} satır bu yapıda (içerikle tanındı)", "");
+        }
+        return new TagListDetection(null, "",
+            $"Dosya desteklenen Tag List biçiminde değil: \"{BibHeader}\" / \"{ChipHeader}\" başlıkları yok ve satırların en az %95'i (göğüs no, Chip ID) yapısında değil. Sütunlar tahmin edilmez.");
+    }
+
     private static int Find(TabularRow header, string name)
     {
         for (int i = 0; i < header.Cells.Length; i++)

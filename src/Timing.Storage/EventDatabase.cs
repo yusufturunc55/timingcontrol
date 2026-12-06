@@ -17,6 +17,13 @@ public sealed record RawRead(
     DateTime PcReceivedUtc,
     long PcMonotonicTicks);
 
+/// <summary>Revizyon 25: reader / kaynak grubunun okuma özeti (<see cref="EventDatabase.ReadStatsForReaders"/>).</summary>
+/// <param name="RawRows">Ham chip satırı sayısı (tüm kaynaklar; aynı geçiş iki kaynakta varsa iki kez).</param>
+/// <param name="DistinctReads">Mükerrersiz chip okuması (chip + reader zamanı).</param>
+/// <param name="DistinctChips">Benzersiz chip sayısı (sporcu sayısı DEĞİLDİR; bilinmeyen chip de sayılır).</param>
+/// <param name="LastReaderTime">En geç gerçek chip geçiş zamanı (reader saati).</param>
+public sealed record ReaderReadStats(long RawRows, long DistinctReads, long DistinctChips, DateTime? LastReaderTime);
+
 public sealed record StoredRead(
     long Seq,
     int ReaderId,
@@ -28,7 +35,41 @@ public sealed record StoredRead(
     string? SeenFlag,
     DateTime PcReceivedUtc);
 
-public sealed record EventInfo(string Path, string Name, DataClass DataClass, DateTime CreatedUtc);
+/// <summary>Revizyon 15-B: sonradan içe aktarılan geçiş dosyası (çevrimdışı Start / TP / Finish reader kaydı). Dosya içeriği değiştirilmez.</summary>
+public sealed record PassImport(int Id, int ReaderId, int PointId, string FileName, string SourcePath, string Sha256, DateTime ImportedUtc,
+    int Lines, int Added, int Duplicates, int Skipped, string Note);
+
+/// <summary>Revizyon 15-B: reader saatinin elle doğrulanması (ör. referans saatle karşılaştırma). Zamanlar düzeltilmez; yalnızca kayıt.</summary>
+/// <param name="OffsetMs">Reader saati − referans saat (ms; + = reader ileride).</param>
+public sealed record ClockCheck(int Id, int ReaderId, DateTime CheckedUtc, long OffsetMs, string Method, string Note);
+
+/// <param name="SourceFolder">Revizyon 20-B: yarış eski program klasöründen oluşturulduysa o klasör (meta "legacy_source"); değilse null.</param>
+/// <param name="Damaged">Revizyon 21: yarış klasöründeki YBT.db okunamadı (bozuk ya da yarım); açılırken kurtarma önerilir.</param>
+/// <param name="EventId">Revizyon 21: yarışın benzersiz sistem kimliği (meta "event_id").</param>
+public sealed record EventInfo(string Path, string Name, DataClass DataClass, DateTime CreatedUtc, string? SourceFolder = null,
+    bool Damaged = false, string? EventId = null, string? MigratedFrom = null)
+{
+    /// <summary>Revizyon 21: önceki sürümün tek dosyalık (.tcc) yarışı mı (yarış klasörü yok)?</summary>
+    public bool IsOldVersionFile => Folder is null;
+
+    /// <summary>Yarış klasörü (YBT.db ise); tek dosyalık eski .tcc yarışında null.</summary>
+    public string? Folder => RaceFolder.FolderOf(Path);
+}
+
+/// <summary>
+/// Revizyon 21: ReaderData klasöründe işlenmiş dosya kaydı. Dosya içeriğinin SHA-256 özeti ile tutulur: aynı içerik başka adla
+/// kopyalansa da yeniden işlenmez; içerik değişirse (yeni satırlar) yeniden okunur ve yalnızca yeni ham satırlar eklenir.
+/// </summary>
+/// <param name="RelPath">Yarış klasörüne göre göreli yol.</param>
+public sealed record ReaderFileRecord(int Id, string RelPath, string Sha256, long SizeBytes, long WriteTicks, DateTime ProcessedUtc,
+    int Lines, int Added, int Duplicates, int Unknown, int Unassigned, string Note);
+
+/// <summary>
+/// Revizyon 21: bir ölçüm noktasına güvenle atanamayan ham okuma (tanımsız / belirsiz nokta, sporcunun mesafesinde olmayan nokta,
+/// hatalı paket). Ham satır silinmez; uyarı listesinde gösterilir. Sonradan atanabilirse (ör. chip Tag List'e eklendi) çözülür.
+/// </summary>
+public sealed record UnassignedRead(long Id, string RawLine, string PointName, string RaceName, string? TagId, DateTime? ReaderTime,
+    string Source, string Reason, DateTime CreatedUtc, bool Resolved);
 
 /// <summary>Yarışa bağlı Tag List dosyasının kaydı (içerik ayrıca, bayt bayt saklanır).</summary>
 public sealed record TagListFile(int Id, string FileName, string SourcePath, long SizeBytes, string Sha256, DateTime ImportedUtc);
@@ -39,10 +80,13 @@ public sealed record TagListFile(int Id, string FileName, string SourcePath, lon
 ///  • Ham okumalar yalnızca eklenir; güncelleme ve silme tetikleyicilerle engellidir.
 ///  • Her değişiklik anında diske yazılır (WAL + tam eşitleme); ayrıca "kaydet" adımı yoktur.
 /// </summary>
-public sealed class EventDatabase : IDisposable
+public sealed partial class EventDatabase : IDisposable
 {
     public const string Extension = ".tcc";
-    public const int SchemaVersion = 8;
+    public const int SchemaVersion = 15;
+
+    /// <summary>Revizyon 21: yarış önceki sürümün tek dosyalık yarışından klasör yapısına geçirildiyse kaynak dosyanın tam yolu.</summary>
+    public const string MigratedFromKey = "migrated_from";
 
     private readonly SqliteConnection _c;
     private readonly Lock _gate = new();
@@ -76,10 +120,31 @@ public sealed class EventDatabase : IDisposable
         db.Exec(TagListSchema);
         db.Exec(GroupSchema);
         db.Exec(CourseSchema);
-        db.Exec("INSERT INTO meta(key,value) VALUES ('schema_version','8'), ('name',$a), ('data_class',$b), ('created_utc',$c);",
-            name, ClassName(dataClass), DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture));
+        db.Exec(LapColumns);
+        db.Exec(LayoutColumn);
+        db.Exec(OfflineSchema);
+        db.Exec(GroupGunColumn);
+        db.Exec(ReaderDataSchema);
+        db.Exec(AssistantSchema);
+        db.Exec(Revision34Schema);
+        db.Exec(StartWindowColumn);
+        db.Exec(Revision41Schema);
+        db.Exec("INSERT INTO meta(key,value) VALUES ('schema_version','15'), ('name',$a), ('data_class',$b), ('created_utc',$c), ('event_id',$d);",
+            name, ClassName(dataClass), DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture), Guid.NewGuid().ToString("D"));
         db.LoadMeta();
         return db;
+    }
+
+    /// <summary>Revizyon 21: yarışın benzersiz sistem kimliği. Eski dosyada yoksa bir kez üretilip yazılır.</summary>
+    public string EventId
+    {
+        get
+        {
+            if (GetSetting("event_id") is { Length: > 0 } id) return id;
+            id = Guid.NewGuid().ToString("D");
+            SetSetting("event_id", id);
+            return id;
+        }
     }
 
     public static EventDatabase Open(string path)
@@ -167,7 +232,97 @@ public sealed class EventDatabase : IDisposable
             // Revizyon 10: mesafe parkurları (Start, TP, Finish; mesafeye özel sıra ve km). Yalnızca tablo eklenir.
             Exec("BEGIN; " + CourseSchema + " UPDATE meta SET value='8' WHERE key='schema_version'; COMMIT;");
         }
+        if (version < 9)
+        {
+            // Revizyon 15: mesafe başına ara süre gösterimi ve etap sınırları. Yalnızca sütun eklenir (varsayılanlar eski davranış).
+            string add = HasColumn("races", "lap_type") ? "" : LapColumns;
+            Exec("BEGIN; " + add + " UPDATE meta SET value='9' WHERE key='schema_version'; COMMIT;");
+        }
+        if (version < 10)
+        {
+            // Revizyon 15-B: Start / Finish yerleşimi, geçiş dosyası içe aktarma kayıtları ve reader saat kontrolleri (yalnızca ekleme).
+            string add = HasColumn("races", "start_finish_layout") ? "" : LayoutColumn;
+            Exec("BEGIN; " + add + OfflineSchema + " UPDATE meta SET value='10' WHERE key='schema_version'; COMMIT;");
+        }
+        if (version < 11)
+        {
+            // Revizyon 21: yarış grubu resmi startı, işlenmiş ReaderData dosyaları ve atanamayan okumalar (yalnızca ekleme).
+            string add = HasColumn("race_groups", "gun_ticks") ? "" : GroupGunColumn;
+            Exec("BEGIN; " + add + ReaderDataSchema + " UPDATE meta SET value='11' WHERE key='schema_version'; COMMIT;");
+        }
+        if (version < 12)
+        {
+            // Revizyon 26: tahmini geçişler, asistan işlemleri ve sohbet geçmişi (yalnızca ekleme; ham okumalara dokunulmaz).
+            Exec("BEGIN; " + AssistantSchema + " UPDATE meta SET value='12' WHERE key='schema_version'; COMMIT;");
+        }
+        if (version < 13)
+        {
+            // Revizyon 34: manuel geçiş işlem bilgisi ve ödül kuralları (yalnızca ekleme; manuel ve ham kayıtlar silinmez).
+            Exec("BEGIN; " + Revision34Schema + " UPDATE meta SET value='13' WHERE key='schema_version'; COMMIT;");
+        }
+        if (version < 14)
+        {
+            // Revizyon 36: mesafeye özel Start Geçiş Penceresi (0 = yarışın genel değeri). Yalnızca sütun eklenir; ham okumalar değişmez.
+            string add = HasColumn("races", "start_window_seconds") ? "" : StartWindowColumn;
+            Exec("BEGIN; " + add + " UPDATE meta SET value='14' WHERE key='schema_version'; COMMIT;");
+        }
+        if (version < 15)
+        {
+            // Revizyon 41: kurulum sihirbazı — bilgisayarlar ve mesafe kurulum bilgisi (planlanan start, ödül dayanağı). Yalnızca tablo eklenir.
+            Exec("BEGIN; " + Revision41Schema + " UPDATE meta SET value='15' WHERE key='schema_version'; COMMIT;");
+        }
     }
+
+    /// <summary>Revizyon 36: mesafeye özel Start Geçiş Penceresi (saniye; 0 = yarışın genel değeri, meta <c>start_window_seconds</c>).</summary>
+    private const string StartWindowColumn = "ALTER TABLE races ADD COLUMN start_window_seconds INTEGER NOT NULL DEFAULT 0;";
+
+    /// <summary>Revizyon 21: yarış grubunun resmi start zamanı (yerel saat, ticks); boşsa mesafenin startı kullanılır.</summary>
+    private const string GroupGunColumn = "ALTER TABLE race_groups ADD COLUMN gun_ticks INTEGER;";
+
+    /// <summary>Revizyon 21: ReaderData klasöründen işlenen dosyalar ve hiçbir noktaya güvenle atanamayan ham okumalar (silinmez).</summary>
+    private const string ReaderDataSchema = """
+        CREATE TABLE IF NOT EXISTS reader_files (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, rel_path TEXT NOT NULL, sha256 TEXT NOT NULL, size_bytes INTEGER NOT NULL,
+          write_ticks INTEGER NOT NULL, processed_utc_ticks INTEGER NOT NULL, lines INTEGER NOT NULL, added INTEGER NOT NULL,
+          duplicates INTEGER NOT NULL, unknown INTEGER NOT NULL, unassigned INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '');
+        CREATE INDEX IF NOT EXISTS ix_reader_files_sha ON reader_files (sha256);
+        CREATE TRIGGER IF NOT EXISTS reader_files_no_delete BEFORE DELETE ON reader_files
+        BEGIN SELECT RAISE(ABORT, 'Islenmis dosya kayitlari silinemez'); END;
+        CREATE TABLE IF NOT EXISTS unassigned_reads (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, raw_line TEXT NOT NULL, point_name TEXT NOT NULL, race_name TEXT NOT NULL DEFAULT '',
+          tag_id TEXT, reader_time_ticks INTEGER, source TEXT NOT NULL, reason TEXT NOT NULL, created_utc_ticks INTEGER NOT NULL,
+          resolved INTEGER NOT NULL DEFAULT 0);
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_unassigned ON unassigned_reads (raw_line, point_name);
+        CREATE TRIGGER IF NOT EXISTS unassigned_reads_no_delete BEFORE DELETE ON unassigned_reads
+        BEGIN SELECT RAISE(ABORT, 'Atanamayan okumalar silinemez'); END;
+        """;
+
+    /// <summary>Revizyon 15-B: 0 = Start ve Finish farklı lokasyonda (ayrı noktalar; önceki davranış), 1 = aynı halı.</summary>
+    private const string LayoutColumn = "ALTER TABLE races ADD COLUMN start_finish_layout INTEGER NOT NULL DEFAULT 0;";
+
+    /// <summary>Revizyon 15-B: içe aktarılan geçiş dosyaları ve reader saat kontrolleri (silinmez, güncellenmez).</summary>
+    private const string OfflineSchema = """
+        CREATE TABLE IF NOT EXISTS pass_imports (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, reader_id INTEGER NOT NULL, point_id INTEGER NOT NULL, file_name TEXT NOT NULL,
+          source_path TEXT NOT NULL, sha256 TEXT NOT NULL, imported_utc_ticks INTEGER NOT NULL, lines INTEGER NOT NULL,
+          added INTEGER NOT NULL, duplicates INTEGER NOT NULL, skipped INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '');
+        CREATE TABLE IF NOT EXISTS reader_clock_checks (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, reader_id INTEGER NOT NULL, checked_utc_ticks INTEGER NOT NULL,
+          offset_ms INTEGER NOT NULL, method TEXT NOT NULL, note TEXT NOT NULL DEFAULT '');
+        CREATE TRIGGER IF NOT EXISTS reader_clock_checks_no_update BEFORE UPDATE ON reader_clock_checks
+        BEGIN SELECT RAISE(ABORT, 'Saat kontrol kayitlari degistirilemez'); END;
+        """;
+
+    /// <summary>
+    /// Revizyon 15: lap_type (0 = Cumulative, 1 = Lap Time), split_base (0 = Gun Time, 1 = Mat Time başlangıcı),
+    /// max_lap_seconds (0 = sınır yok), lap_distance_m (0 = tur mesafesi kuralı yok). Varsayılanlar önceki davranıştır.
+    /// </summary>
+    private const string LapColumns = """
+        ALTER TABLE races ADD COLUMN lap_type INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE races ADD COLUMN split_base INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE races ADD COLUMN max_lap_seconds INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE races ADD COLUMN lap_distance_m INTEGER NOT NULL DEFAULT 0;
+        """;
 
     /// <summary>Revizyon 10: parkur mesafesinin noktaları (fiziksel zaman noktasına başvuru + mesafeye özel sıra ve km).</summary>
     private const string CourseSchema = """
@@ -281,7 +436,8 @@ public sealed class EventDatabase : IDisposable
             using var r = cmd.ExecuteReader();
             while (r.Read()) meta[r.GetString(0)] = r.GetString(1);
             return new EventInfo(path, meta["name"], meta["data_class"] == "SIM" ? DataClass.Sim : DataClass.Real,
-                new DateTime(long.Parse(meta["created_utc"], CultureInfo.InvariantCulture), DateTimeKind.Utc));
+                new DateTime(long.Parse(meta["created_utc"], CultureInfo.InvariantCulture), DateTimeKind.Utc), meta.GetValueOrDefault("legacy_source") is { Length: > 0 } src ? src : null,
+                EventId: meta.GetValueOrDefault("event_id"), MigratedFrom: meta.GetValueOrDefault(MigratedFromKey) is { Length: > 0 } m ? m : null);
         }
         catch (Exception)
         {
@@ -335,12 +491,13 @@ public sealed class EventDatabase : IDisposable
         var list = new List<Race>();
         lock (_gate)
         {
-            using var cmd = Cmd("SELECT id,name,sort_order,distance_m,laps,gun_ticks,min_lap_seconds,cooldown_seconds FROM races ORDER BY sort_order,id;");
+            using var cmd = Cmd("SELECT id,name,sort_order,distance_m,laps,gun_ticks,min_lap_seconds,cooldown_seconds,lap_type,split_base,max_lap_seconds,lap_distance_m,start_finish_layout,start_window_seconds FROM races ORDER BY sort_order,id;");
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
-                list.Add(new Race(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4),
-                    r.IsDBNull(5) ? null : new DateTime(r.GetInt64(5)), r.GetInt32(6), r.GetInt32(7)));
+                list.Add(new Race(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.GetDouble(3), r.GetInt32(4),
+                    r.IsDBNull(5) ? null : new DateTime(r.GetInt64(5)), r.GetInt32(6), r.GetInt32(7),
+                    (LapType)r.GetInt32(8), (SplitBase)r.GetInt32(9), r.GetInt32(10), r.GetDouble(11), (StartFinishLayout)r.GetInt32(12), r.GetInt32(13)));
             }
         }
         return list;
@@ -352,10 +509,14 @@ public sealed class EventDatabase : IDisposable
         {
             if (race.Id == 0) race = race with { Id = (int)Scalar("SELECT COALESCE(MAX(id),0)+1 FROM races;") };
             Exec("""
-                INSERT INTO races(id,name,sort_order,distance_m,laps,gun_ticks,min_lap_seconds,cooldown_seconds) VALUES ($a,$b,$c,$d,$e,$f,$g,$h)
+                INSERT INTO races(id,name,sort_order,distance_m,laps,gun_ticks,min_lap_seconds,cooldown_seconds,lap_type,split_base,max_lap_seconds,lap_distance_m,start_finish_layout,start_window_seconds)
+                VALUES ($a,$b,$c,$d,$e,$f,$g,$h,$i,$j,$k,$l,$m,$n)
                 ON CONFLICT(id) DO UPDATE SET name=excluded.name, sort_order=excluded.sort_order, distance_m=excluded.distance_m,
-                  laps=excluded.laps, gun_ticks=excluded.gun_ticks, min_lap_seconds=excluded.min_lap_seconds, cooldown_seconds=excluded.cooldown_seconds;
-                """, race.Id, race.Name, race.SortOrder, race.DistanceM, race.Laps, race.GunTime?.Ticks, race.MinLapSeconds, race.CooldownSeconds);
+                  laps=excluded.laps, gun_ticks=excluded.gun_ticks, min_lap_seconds=excluded.min_lap_seconds, cooldown_seconds=excluded.cooldown_seconds,
+                  lap_type=excluded.lap_type, split_base=excluded.split_base, max_lap_seconds=excluded.max_lap_seconds, lap_distance_m=excluded.lap_distance_m,
+                  start_finish_layout=excluded.start_finish_layout, start_window_seconds=excluded.start_window_seconds;
+                """, race.Id, race.Name, race.SortOrder, race.DistanceM, race.Laps, race.GunTime?.Ticks, race.MinLapSeconds, race.CooldownSeconds,
+                (int)race.LapType, (int)race.SplitBase, race.MaxLapSeconds, race.LapDistanceM, (int)race.Layout, race.StartWindowSeconds);
             return race;
         }
     }
@@ -405,9 +566,9 @@ public sealed class EventDatabase : IDisposable
         var list = new List<RaceGroup>();
         lock (_gate)
         {
-            using var cmd = Cmd("SELECT id,name,sort_order FROM race_groups ORDER BY sort_order,id;");
+            using var cmd = Cmd("SELECT id,name,sort_order,gun_ticks FROM race_groups ORDER BY sort_order,id;");
             using var r = cmd.ExecuteReader();
-            while (r.Read()) list.Add(new RaceGroup(r.GetInt32(0), r.GetString(1), r.GetInt32(2)));
+            while (r.Read()) list.Add(new RaceGroup(r.GetInt32(0), r.GetString(1), r.GetInt32(2), r.IsDBNull(3) ? null : new DateTime(r.GetInt64(3))));
         }
         return list;
     }
@@ -418,12 +579,129 @@ public sealed class EventDatabase : IDisposable
         {
             if (group.Id == 0) group = group with { Id = (int)Scalar("SELECT COALESCE(MAX(id),0)+1 FROM race_groups;") };
             Exec("""
-                INSERT INTO race_groups(id,name,sort_order) VALUES ($a,$b,$c)
-                ON CONFLICT(id) DO UPDATE SET name=excluded.name, sort_order=excluded.sort_order;
-                """, group.Id, group.Name, group.SortOrder);
+                INSERT INTO race_groups(id,name,sort_order,gun_ticks) VALUES ($a,$b,$c,$d)
+                ON CONFLICT(id) DO UPDATE SET name=excluded.name, sort_order=excluded.sort_order, gun_ticks=excluded.gun_ticks;
+                """, group.Id, group.Name, group.SortOrder, group.GunTime?.Ticks);
             return group;
         }
     }
+
+    // ---------------- Revizyon 21: ReaderData dosya kayıtları ve atanamayan okumalar ----------------
+    public List<ReaderFileRecord> GetReaderFiles()
+    {
+        var list = new List<ReaderFileRecord>();
+        lock (_gate)
+        {
+            using var cmd = Cmd("SELECT id,rel_path,sha256,size_bytes,write_ticks,processed_utc_ticks,lines,added,duplicates,unknown,unassigned,note FROM reader_files ORDER BY id;");
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new ReaderFileRecord(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetInt64(4),
+                    new DateTime(r.GetInt64(5), DateTimeKind.Utc), r.GetInt32(6), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10), r.GetString(11)));
+            }
+        }
+        return list;
+    }
+
+    /// <summary>İşlenmiş dosya kaydı ekler (kayıtlar yalnızca eklenir; aynı dosyanın sonraki içerikleri yeni satır olur).</summary>
+    public ReaderFileRecord AddReaderFile(ReaderFileRecord f)
+    {
+        lock (_gate)
+        {
+            Exec("""
+                INSERT INTO reader_files(rel_path,sha256,size_bytes,write_ticks,processed_utc_ticks,lines,added,duplicates,unknown,unassigned,note)
+                VALUES ($a,$b,$c,$d,$e,$f,$g,$h,$i,$j,$k);
+                """, f.RelPath, f.Sha256, f.SizeBytes, f.WriteTicks, f.ProcessedUtc.Ticks, f.Lines, f.Added, f.Duplicates, f.Unknown, f.Unassigned, f.Note);
+            return f with { Id = (int)Scalar("SELECT last_insert_rowid();") };
+        }
+    }
+
+    /// <summary>Atanamayan okumayı saklar; aynı ham satır aynı nokta adıyla zaten varsa eklemez. Eklendiyse true.</summary>
+    public bool AddUnassigned(UnassignedRead u)
+    {
+        lock (_gate)
+        {
+            using var cmd = Cmd("""
+                INSERT OR IGNORE INTO unassigned_reads(raw_line,point_name,race_name,tag_id,reader_time_ticks,source,reason,created_utc_ticks,resolved)
+                VALUES ($a,$b,$c,$d,$e,$f,$g,$h,0);
+                """, u.RawLine, u.PointName, u.RaceName, u.TagId, u.ReaderTime?.Ticks, u.Source, u.Reason, u.CreatedUtc.Ticks);
+            return cmd.ExecuteNonQuery() > 0;
+        }
+    }
+
+    /// <summary>Atanamayan okumaları tek işlemde ekler (büyük dosyalar için). Yeni eklenen sayısını döner; aynı (ham satır, nokta) yok sayılır.</summary>
+    public int AddUnassignedBatch(IReadOnlyList<UnassignedRead> rows)
+    {
+        if (rows.Count == 0) return 0;
+        int added = 0;
+        lock (_gate)
+        {
+            using var tx = _c.BeginTransaction();
+            using var cmd = Cmd("""
+                INSERT OR IGNORE INTO unassigned_reads(raw_line,point_name,race_name,tag_id,reader_time_ticks,source,reason,created_utc_ticks,resolved)
+                VALUES ($a,$b,$c,$d,$e,$f,$g,$h,$i);
+                """, "", "", "", null, null, "", "", 0L, 0);
+            cmd.Transaction = tx;
+            foreach (var u in rows)
+            {
+                cmd.Parameters[0].Value = u.RawLine;
+                cmd.Parameters[1].Value = u.PointName;
+                cmd.Parameters[2].Value = u.RaceName;
+                cmd.Parameters[3].Value = (object?)u.TagId ?? DBNull.Value;
+                cmd.Parameters[4].Value = u.ReaderTime is DateTime t ? t.Ticks : DBNull.Value;
+                cmd.Parameters[5].Value = u.Source;
+                cmd.Parameters[6].Value = u.Reason;
+                cmd.Parameters[7].Value = u.CreatedUtc.Ticks;
+                cmd.Parameters[8].Value = u.Resolved ? 1 : 0;
+                added += cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+        return added;
+    }
+
+    public List<UnassignedRead> GetUnassigned(bool includeResolved = false)
+    {
+        var list = new List<UnassignedRead>();
+        lock (_gate)
+        {
+            using var cmd = Cmd("SELECT id,raw_line,point_name,race_name,tag_id,reader_time_ticks,source,reason,created_utc_ticks,resolved FROM unassigned_reads" +
+                                (includeResolved ? "" : " WHERE resolved=0") + " ORDER BY id;");
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new UnassignedRead(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetString(4),
+                    r.IsDBNull(5) ? null : new DateTime(r.GetInt64(5)), r.GetString(6), r.GetString(7), new DateTime(r.GetInt64(8), DateTimeKind.Utc), r.GetInt32(9) != 0));
+            }
+        }
+        return list;
+    }
+
+    /// <summary>Atanamayan okuma sonradan bir noktaya atandı (ham satır raw_reads'e eklendi). Kayıt silinmez; çözüldü işaretlenir.</summary>
+    public void ResolveUnassigned(long id, string note) =>
+        Exec("UPDATE unassigned_reads SET resolved=1, reason=reason || ' → ' || $b WHERE id=$a;", id, note);
+
+    /// <summary>Birden fazla atanamayan okumayı tek işlemde "çözüldü" işaretler (kayıtlar silinmez).</summary>
+    public void ResolveUnassignedBatch(IEnumerable<long> ids, string note)
+    {
+        lock (_gate)
+        {
+            using var tx = _c.BeginTransaction();
+            using var cmd = Cmd("UPDATE unassigned_reads SET resolved=1, reason=reason || ' → ' || $b WHERE id=$a;", 0L, note);
+            cmd.Transaction = tx;
+            foreach (long id in ids)
+            {
+                cmd.Parameters[0].Value = id;
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+    }
+
+    public long CountUnassigned() => Scalar("SELECT COUNT(*) FROM unassigned_reads WHERE resolved=0;");
+
+    /// <summary>WAL içeriğini ana dosyaya yazar (yarış klasörü kopyalanacak / taşınacakken tek dosya yeterli olsun).</summary>
+    public void Checkpoint() => Exec("PRAGMA wal_checkpoint(TRUNCATE);");
 
     /// <summary>Yarış grubunu siler; o gruptaki sporcular SİLİNMEZ, grubu boş (group_id = 0) olur. Tek işlem. Grubu boşalan sporcu sayısını döner.</summary>
     public int DeleteGroupKeepAthletes(int groupId)
@@ -457,7 +735,7 @@ public sealed class EventDatabase : IDisposable
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
-                list.Add(new TimingPoint(r.GetInt32(0), r.GetString(1), (PointKind)r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5)));
+                list.Add(new TimingPoint(r.GetInt32(0), r.GetString(1), (PointKind)r.GetInt32(2), r.GetInt32(3), r.GetDouble(4), r.GetInt32(5)));
             }
         }
         return list;
@@ -506,7 +784,7 @@ public sealed class EventDatabase : IDisposable
             var list = new List<CoursePoint>();
             using var cmd = Cmd("SELECT race_id,point_id,sort_order,distance_m FROM course_points ORDER BY race_id,sort_order,point_id;");
             using var r = cmd.ExecuteReader();
-            while (r.Read()) list.Add(new CoursePoint(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3)));
+            while (r.Read()) list.Add(new CoursePoint(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetDouble(3)));
             _courseCache = [.. list];
             return list;
         }
@@ -751,6 +1029,38 @@ public sealed class EventDatabase : IDisposable
         }
     }
 
+    /// <summary>Revizyon 25: reader kaydına bağlı herhangi bir geçmiş var mı (ham satır, geçiş dosyası aktarımı, saat denetimi). Varsa kayıt kaldırılmaz.</summary>
+    public bool ReaderHasHistory(int readerId)
+    {
+        lock (_gate)
+        {
+            return Scalar("SELECT EXISTS(SELECT 1 FROM raw_reads WHERE reader_id=$a) OR EXISTS(SELECT 1 FROM pass_imports WHERE reader_id=$a) OR EXISTS(SELECT 1 FROM reader_clock_checks WHERE reader_id=$a);", readerId) > 0;
+        }
+    }
+
+    /// <summary>
+    /// Revizyon 25: bir ölçüm noktasındaki reader / kaynak kayıtlarının birlikte okuma özeti (ham kayıtlardan, salt okunur):
+    /// mükerrersiz chip okuması (aynı chip + aynı reader zamanı farklı kaynakta da olsa bir kez), benzersiz chip sayısı ve en geç
+    /// gerçek chip geçiş zamanı (reader zamanı; içe aktarma ya da bilgisayar alış zamanı değil).
+    /// </summary>
+    public ReaderReadStats ReadStatsForReaders(IReadOnlyCollection<int> readerIds)
+    {
+        if (readerIds.Count == 0) return new ReaderReadStats(0, 0, 0, null);
+        string ids = string.Join(",", readerIds.Select(i => i.ToString(CultureInfo.InvariantCulture)));
+        lock (_gate)
+        {
+            using var cmd = Cmd($"""
+                SELECT COUNT(*),
+                       (SELECT COUNT(*) FROM (SELECT DISTINCT tag_id, reader_ticks FROM raw_reads WHERE reader_id IN ({ids}) AND tag_id IS NOT NULL)),
+                       COUNT(DISTINCT tag_id), MAX(reader_ticks)
+                FROM raw_reads WHERE reader_id IN ({ids}) AND tag_id IS NOT NULL;
+                """);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return new ReaderReadStats(0, 0, 0, null);
+            return new ReaderReadStats(r.GetInt64(0), r.GetInt64(1), r.GetInt64(2), r.IsDBNull(3) ? null : new DateTime(r.GetInt64(3)));
+        }
+    }
+
     private List<StoredRead> Query(string tail, params object?[] args)
     {
         var list = new List<StoredRead>();
@@ -765,6 +1075,101 @@ public sealed class EventDatabase : IDisposable
                     r.IsDBNull(6) ? null : new DateTime(r.GetInt64(6)),
                     r.IsDBNull(7) ? null : r.GetString(7),
                     new DateTime(r.GetInt64(8), DateTimeKind.Utc)));
+            }
+        }
+        return list;
+    }
+
+    // ---------------- Revizyon 15-B: çevrimdışı geçiş dosyaları ve saat kontrolleri ----------------
+    /// <summary>
+    /// Reader'ın kayıtlı chip satırları (ham satır metni). Sonradan içe aktarılan dosyada aynı satır (aynı chip, aynı reader zamanı,
+    /// aynı sayaçlar) zaten varsa tekrar eklenmez; böylece aynı dosya iki kez yüklense de mükerrer kayıt ve sonuç oluşmaz.
+    /// </summary>
+    public HashSet<string> GetTagLinesForReader(int readerId)
+    {
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            using var cmd = Cmd("SELECT raw_line FROM raw_reads WHERE reader_id=$a AND record_kind=0;", readerId);
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) set.Add(r.GetString(0));
+        }
+        return set;
+    }
+
+    /// <summary>Revizyon 21: reader'ın tüm ham satırları (chip okuması, cihaz paketi, hatalı paket) — mükerrer denetimi için, yalnızca okunur.</summary>
+    /// <summary>Revizyon 23: reader başına kayıtlı ham okuma sayısı ve en son reader zamanı (geçmiş veriler; bağlantı gerekmez).</summary>
+    public Dictionary<int, (long Count, DateTime? LastReaderTime)> GetReaderHistory()
+    {
+        lock (_gate)
+        {
+            var result = new Dictionary<int, (long, DateTime?)>();
+            using var cmd = Cmd("SELECT reader_id, COUNT(*), MAX(reader_ticks) FROM raw_reads GROUP BY reader_id;");
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) result[r.GetInt32(0)] = (r.GetInt64(1), r.IsDBNull(2) ? null : new DateTime(r.GetInt64(2)));
+            return result;
+        }
+    }
+
+    public void StreamRawLinesForReader(int readerId, Action<string> onLine)
+    {
+        lock (_gate)
+        {
+            using var cmd = Cmd("SELECT raw_line FROM raw_reads WHERE reader_id=$a;", readerId);
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) onLine(r.GetString(0));
+        }
+    }
+
+    public PassImport SavePassImport(PassImport import)
+    {
+        lock (_gate)
+        {
+            Exec("""
+                INSERT INTO pass_imports(reader_id,point_id,file_name,source_path,sha256,imported_utc_ticks,lines,added,duplicates,skipped,note)
+                VALUES ($a,$b,$c,$d,$e,$f,$g,$h,$i,$j,$k);
+                """, import.ReaderId, import.PointId, import.FileName, import.SourcePath, import.Sha256, import.ImportedUtc.Ticks,
+                import.Lines, import.Added, import.Duplicates, import.Skipped, import.Note);
+            return import with { Id = (int)Scalar("SELECT last_insert_rowid();") };
+        }
+    }
+
+    public List<PassImport> GetPassImports()
+    {
+        var list = new List<PassImport>();
+        lock (_gate)
+        {
+            using var cmd = Cmd("SELECT id,reader_id,point_id,file_name,source_path,sha256,imported_utc_ticks,lines,added,duplicates,skipped,note FROM pass_imports ORDER BY id;");
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new PassImport(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetString(3), r.GetString(4), r.GetString(5),
+                    new DateTime(r.GetInt64(6), DateTimeKind.Utc), r.GetInt32(7), r.GetInt32(8), r.GetInt32(9), r.GetInt32(10), r.GetString(11)));
+            }
+        }
+        return list;
+    }
+
+    public ClockCheck AddClockCheck(ClockCheck check)
+    {
+        lock (_gate)
+        {
+            Exec("INSERT INTO reader_clock_checks(reader_id,checked_utc_ticks,offset_ms,method,note) VALUES ($a,$b,$c,$d,$e);",
+                check.ReaderId, check.CheckedUtc.Ticks, check.OffsetMs, check.Method, check.Note);
+            return check with { Id = (int)Scalar("SELECT last_insert_rowid();") };
+        }
+    }
+
+    public List<ClockCheck> GetClockChecks()
+    {
+        var list = new List<ClockCheck>();
+        lock (_gate)
+        {
+            using var cmd = Cmd("SELECT id,reader_id,checked_utc_ticks,offset_ms,method,note FROM reader_clock_checks ORDER BY id;");
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new ClockCheck(r.GetInt32(0), r.GetInt32(1), new DateTime(r.GetInt64(2), DateTimeKind.Utc), r.GetInt64(3), r.GetString(4), r.GetString(5)));
             }
         }
         return list;

@@ -14,18 +14,17 @@ public partial class MainWindow
     }
 
 
-    /// <summary>Mesafe adı, uzunluk, tur ve parkur noktalarını (ad, tür, km, sıra) düzenleyen pencere.</summary>
-    private void EditCourse(Race race, Window? owner = null)
+    /// <summary>Kartın düzenleme ikonu ya da karta çift tıklama: yalnızca o mesafenin küçük Mesafe Düzenle penceresi (Revizyon 14).</summary>
+    private void EditCourse(Race race)
     {
         var rt = Rt!;
         try
         {
-            var d = new CourseEditorDialog(rt, race, owner ?? this);
-            if (d.ShowDialog() == true) Vm.RefreshAllCourses();
+            ShowDistanceEditor(race.Id);
         }
         catch (Exception ex)
         {
-            rt.LogError("Parkur düzenleme ekranı hatası: " + race.Name, ex);
+            rt.LogError("Mesafe Düzenle penceresi hatası: " + race.Name, ex);
             FormDialog.Error(this, ex.Message);
         }
     }

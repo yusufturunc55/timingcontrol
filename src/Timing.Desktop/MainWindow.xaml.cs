@@ -23,7 +23,6 @@ namespace Timing.Desktop;
 /// </summary>
 public partial class MainWindow : Window
 {
-    private const string CheckKey = "__check";
     private ListCollectionView? _view;
     private List<ColumnDef> _columns = [];
     private string? _sortKey;
@@ -34,6 +33,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        WindowFrame.Apply(this); // Revizyon 47: ortak özel başlık çubuğu
+        InitAssistantButton();   // Revizyon 26
         Language = System.Windows.Markup.XmlLanguage.GetLanguage("tr-TR");
         DataContextChanged += (_, e) =>
         {
@@ -41,6 +42,12 @@ public partial class MainWindow : Window
             _sortKey = vm.Settings.SortKey;
             _sortDescending = vm.Settings.SortDescending;
             vm.RowsReloaded += RebuildTable;
+            vm.RuntimeAttached += OnRuntimeAttached;
+            vm.RuntimeClosing += _ =>
+            {
+                if (Dispatcher.CheckAccess()) CloseSetupWizard();
+                else Dispatcher.Invoke(CloseSetupWizard);
+            };
             vm.FilterChanged += RefreshFilter;
             vm.SettingsApplied += ApplyWindowSettings;
             RestorePlacement();
@@ -60,16 +67,16 @@ public partial class MainWindow : Window
     {
         var sw = Stopwatch.StartNew();
         if (_columns.Count > 0) CaptureColumnPrefs();
-        _columns = ColumnDef.Build(Vm.Checkpoints);
+        _columns = ColumnDef.Build();
         AthleteGrid.ItemsSource = null;
         AthleteGrid.Columns.Clear();
-        AthleteGrid.Columns.Add(BuildCheckColumn());
+        AthleteGrid.Columns.Add(BuildRankColumn());   // Revizyon 27: seçim kutusu yerine Sıra
 
         var s = Vm.Settings;
         var built = new List<(string Key, DataGridColumn Column)>();
         foreach (var def in _columns)
         {
-            DataGridColumn column = def.Key == "Status" ? BuildStatusColumn(def) : new DataGridTextColumn
+            DataGridColumn column = def.Key == "Status" ? BuildStatusColumn(def) : def.Key == ColumnDef.PassesKey ? BuildPassesColumn() : new DataGridTextColumn
             {
                 Binding = new Binding(def.Path) { Mode = BindingMode.OneWay },
                 FontFamily = def.Mono ? new FontFamily("Consolas") : SystemFonts.MessageFontFamily,
@@ -86,13 +93,20 @@ public partial class MainWindow : Window
             built.Add((def.Key, column));
         }
 
-        // Kayıtlı sütun sırası (seçim kutusu her zaman ilk sütun). Kayıtlı sırada olmayan ara nokta sütunları
+        // Kayıtlı sütun sırası (Sıra sütunu her zaman ilk sütun). Kayıtlı sırada olmayan ara nokta sütunları
         // (ör. yeni yarışın kontrol noktaları) Gun Time / Mat Time bloğunun hemen arkasına yerleşir (Revizyon 09).
         var order = s.ColumnOrder.ToList();
-        foreach (var def in _columns.Where(d => d.Key.StartsWith("Split", StringComparison.Ordinal) && !order.Contains(d.Key)))
+        // Revizyon 15: F.Lap, kayıtlı sırada yoksa Mat Time'ın (yoksa Gun Time'ın) hemen arkasına yerleşir: Gun, Mat, F.Lap, ara süreler.
+        if (order.Count > 0 && !order.Contains(ColumnDef.FirstLapKey))
         {
-            int anchor = order.FindLastIndex(k => k is "Gun" or ColumnDef.MatKey || k.StartsWith("Split", StringComparison.Ordinal));
-            if (anchor >= 0) order.Insert(anchor + 1, def.Key);
+            int mat = order.IndexOf(ColumnDef.MatKey) is int m && m >= 0 ? m : order.IndexOf("Gun");
+            if (mat >= 0) order.Insert(mat + 1, ColumnDef.FirstLapKey);
+        }
+        // Revizyon 17: Geçiş Süreleri, kayıtlı sırada yoksa F.Lap'ın (yoksa Mat / Gun Time'ın) hemen arkasına yerleşir.
+        if (order.Count > 0 && !order.Contains(ColumnDef.PassesKey))
+        {
+            int anchor = order.FindLastIndex(k => k is "Gun" or ColumnDef.MatKey or ColumnDef.FirstLapKey);
+            if (anchor >= 0) order.Insert(anchor + 1, ColumnDef.PassesKey);
         }
         int display = 1;
         foreach (var (_, column) in built
@@ -105,34 +119,43 @@ public partial class MainWindow : Window
 
         GridLook.Apply(AthleteGrid); // Revizyon 09: Excel benzeri görünüm
         _view = new ListCollectionView(Vm.Rows) { Filter = o => Vm.Matches((AthleteRow)o) };
-        if (_columns.FirstOrDefault(c => c.Key == _sortKey) is { } sort)
+        // Revizyon 24: yarışın kayıtlı "Sırala" seçimi varsa o, yoksa kayıtlı sütun sıralaması.
+        if (!ApplySavedResultSort() && _columns.FirstOrDefault(c => c.Key == _sortKey) is { } sort)
         {
             _view.CustomSort = new RowComparer(sort.Compare, _sortDescending, sort.Empty);
         }
+        AttachRankNumbering(_view);   // Revizyon 27
         AthleteGrid.ItemsSource = _view;
         Vm.ReportVisibleCount(_view.Count);
         RefreshAthleteDetail();
         if (Vm.Rows.Count >= 20000) Trace.WriteLine($"Tablo bağlandı: {Vm.Rows.Count} satır, {sw.ElapsedMilliseconds} ms");
     }
 
-    private DataGridColumn BuildCheckColumn()
+    /// <summary>
+    /// Revizyon 17: Geçiş Süreleri sütunu — sporcunun kendi mesafesinin parkur sırasıyla tüm süreleri tek hücrede (Start, TP'ler,
+    /// Finish). Değerler sabit genişlikli yazıyla hizalıdır; her değerin ipucunda ait olduğu kontrol noktası yazar; geçilmemiş
+    /// nokta "--:--:--" (soluk). Sütun genişletilebilir (satır yüksekliği sabit kalır; sığmayan değerler sütun genişletilince görünür).
+    /// </summary>
+    private static DataGridColumn BuildPassesColumn()
     {
-        var cell = new FrameworkElementFactory(typeof(CheckBox));
-        cell.SetBinding(ToggleButton.IsCheckedProperty, new Binding(nameof(AthleteRow.IsChecked)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
-        cell.SetValue(FocusableProperty, false);
-        cell.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
-        var header = new CheckBox { ToolTip = En ? "Select / clear all visible rows" : "Görünen tüm satırları seç / kaldır", Focusable = false };
-        header.Click += (_, _) =>
-        {
-            bool value = header.IsChecked == true;
-            if (_view is null) return;
-            foreach (AthleteRow row in _view) row.IsChecked = value;
-        };
-        return new DataGridTemplateColumn
-        {
-            Header = header, CellTemplate = new DataTemplate { VisualTree = cell }, Width = 34, CanUserSort = false, CanUserReorder = false,
-            CanUserResize = false, SortMemberPath = CheckKey,
-        };
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetBinding(TextBlock.TextProperty, new Binding(nameof(PassCell.Text)));
+        text.SetBinding(TextBlock.ToolTipProperty, new Binding(nameof(PassCell.Tip)));
+        text.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(PassCell.Brush)));
+        text.SetValue(TextBlock.FontFamilyProperty, new FontFamily("Consolas"));
+        text.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 6, 0));
+        text.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
+        var panel = new FrameworkElementFactory(typeof(StackPanel));
+        panel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+        var items = new FrameworkElementFactory(typeof(ItemsControl));
+        items.SetBinding(ItemsControl.ItemsSourceProperty, new Binding(nameof(AthleteRow.Passes)));
+        items.SetValue(ItemsControl.ItemTemplateProperty, new DataTemplate { VisualTree = text });
+        items.SetValue(ItemsControl.ItemsPanelProperty, new ItemsPanelTemplate(panel));
+        items.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 0, 4, 0));
+        items.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        items.SetValue(UIElement.FocusableProperty, false);
+        items.SetValue(KeyboardNavigation.IsTabStopProperty, false);
+        return new DataGridTemplateColumn { CellTemplate = new DataTemplate { VisualTree = items }, CanUserResize = true };
     }
 
     private static DataGridColumn BuildStatusColumn(ColumnDef def)
@@ -156,7 +179,7 @@ public partial class MainWindow : Window
     private void CaptureColumnPrefs()
     {
         var s = Vm.Settings;
-        var columns = AthleteGrid.Columns.Where(c => c.SortMemberPath is { Length: > 0 } k && k != CheckKey).ToList();
+        var columns = AthleteGrid.Columns.Where(c => c.SortMemberPath is { Length: > 0 } k && k != RankKey).ToList();
         if (columns.Count == 0) return;
         foreach (var c in columns)
         {
@@ -186,8 +209,11 @@ public partial class MainWindow : Window
     {
         e.Handled = true;
         if (_view is null || _columns.FirstOrDefault(c => c.Key == e.Column.SortMemberPath) is not { } def) return;
-        _sortDescending = _sortKey == def.Key && !_sortDescending;
+        // Revizyon 24: açılır kutu sıralaması etkinse ilk tıklama o sütuna göre artan sıralar.
+        bool fromCombo = SortCombo.SelectedIndex >= 0;
+        _sortDescending = !fromCombo && _sortKey == def.Key && !_sortDescending;
         _sortKey = def.Key;
+        ClearResultSortSelection();
         SortBy(def);
         foreach (var c in AthleteGrid.Columns) c.SortDirection = null;
         e.Column.SortDirection = _sortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending;
@@ -215,12 +241,8 @@ public partial class MainWindow : Window
     /// <summary>Ekrandaki görünümün satırları (süzgeç ve sıralamayla).</summary>
     private List<AthleteRow> VisibleRows() => _view is null ? [] : [.. _view.Cast<AthleteRow>()];
 
-    /// <summary>İşaretli satırlar; yoksa tabloda seçili satırlar.</summary>
-    private List<AthleteRow> TargetRows()
-    {
-        var checkedRows = Vm.CheckedRows.ToList();
-        return checkedRows.Count > 0 ? checkedRows : [.. AthleteGrid.SelectedItems.OfType<AthleteRow>()];
-    }
+    /// <summary>Tabloda seçili satırlar (Ctrl / Shift ile çoklu seçim). Revizyon 27: seçim kutuları kaldırıldı.</summary>
+    private List<AthleteRow> TargetRows() => [.. AthleteGrid.SelectedItems.OfType<AthleteRow>()];
 
     private void Columns_Click(object sender, RoutedEventArgs e)
     {
@@ -265,7 +287,7 @@ public partial class MainWindow : Window
         }
         Add(En ? "Current view → Excel (.xlsx)" : "Ekrandaki görünüm → Excel (.xlsx)", () => ExportRowsAsync(VisibleRows(), "gorunum", excel: true));
         Add(En ? "Current view → CSV" : "Ekrandaki görünüm → CSV", () => ExportRowsAsync(VisibleRows(), "gorunum", excel: false));
-        Add(En ? "Checked / selected → Excel (.xlsx)" : "İşaretli / seçili → Excel (.xlsx)", () => ExportRowsAsync(TargetRows(), "secilenler", excel: true));
+        Add(En ? "Selected → Excel (.xlsx)" : "Seçili → Excel (.xlsx)", () => ExportRowsAsync(TargetRows(), "secilenler", excel: true));
         menu.IsOpen = true;
     }
 
@@ -290,7 +312,7 @@ public partial class MainWindow : Window
         if (MainTabs.SelectedIndex == 3 && RawGrid.ItemsSource is null) LoadRawRows(null);
     }
 
-    /// <summary>Sağ tık menüsü: satırın üzerinde açılır; işlemler işaretli satırlara, yoksa seçili satırlara uygulanır.</summary>
+    /// <summary>Sağ tık menüsü: satırın üzerinde açılır; işlemler seçili satırlara uygulanır.</summary>
     private void AthleteRow_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         if (Rt is not { } rt || sender is not DataGridRow { Item: AthleteRow row } gridRow) return;
@@ -340,11 +362,7 @@ public partial class MainWindow : Window
             Vm.SelectedTab = 3;
             LoadRawRows(row.ChipId);
         }, row.ChipId.Length > 0);
-        Add((En ? "Export checked / selected → Excel" : "İşaretli / seçilileri Excel'e aktar") + count, () => _ = RunDataAction(() => ExportRowsAsync(targets, "secilenler", excel: true)));
-        Add(En ? "Clear all check marks" : "Tüm işaretleri kaldır", () =>
-        {
-            foreach (var r in Vm.CheckedRows.ToList()) r.IsChecked = false;
-        });
+        Add((En ? "Export selected → Excel" : "Seçilileri Excel'e aktar") + count, () => _ = RunDataAction(() => ExportRowsAsync(targets, "secilenler", excel: true)));
         gridRow.ContextMenu = menu;
     }
 
@@ -401,14 +419,18 @@ public partial class MainWindow : Window
             panel.Children.Add(new TextBlock { Text = En ? "No start mat read: Mat Time is left blank." : "Start matı okuması yok: Mat Time boş bırakıldı.", Style = (Style)FindResource("Small"), Margin = new Thickness(0, -8, 0, 10) });
         }
 
-        if (Vm.Checkpoints.Count > 0)
+        // Revizyon 32: ara süreler sporcunun KENDİ mesafesinin parkur noktalarıyla (ana tablodaki Geçiş Süreleri ile aynı düzen ve değer);
+        // parkurda olmayan nokta gösterilmez, parkurdaki geçilmemiş nokta "--:--:--".
+        var passSlots = !a.IsUnregistered && AthleteRow.Layouts.TryGetValue(a.RaceId, out var ls) ? ls : [];
+        if (passSlots.Count > 0)
         {
             panel.Children.Add(new TextBlock { Text = En ? "SPLITS" : "ARA SÜRELER", Style = (Style)FindResource("SectionTitle") });
             var splits = new WrapPanel { Margin = new Thickness(0, 0, 0, 12) };
-            for (int i = 0; i < Vm.Checkpoints.Count; i++)
+            var cells = new AthleteRow(a, r, row.RaceName, row.GroupName).Passes;
+            for (int i = 0; i < passSlots.Count && i < cells.Count; i++)
             {
-                var b = new Border { BorderBrush = (Brush)FindResource("BorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 6) };
-                b.Child = new TextBlock { Text = $"{Vm.Checkpoints[i].Name}  {(i < r.Splits.Length && r.Splits[i] is { } t ? TimeFormat.Lap(t) : "—")}", FontFamily = new FontFamily("Consolas") };
+                var b = new Border { BorderBrush = (Brush)FindResource("BorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 6, 6), ToolTip = cells[i].Tip };
+                b.Child = new TextBlock { Text = $"{passSlots[i].Name}  {cells[i].Text.TrimEnd(',')}", FontFamily = new FontFamily("Consolas"), Foreground = cells[i].Brush };
                 splits.Children.Add(b);
             }
             panel.Children.Add(splits);
@@ -511,6 +533,7 @@ public partial class MainWindow : Window
             {
                 case "readers": OpsWindows.ShowReaderManager(this); break;
                 case "live": OpsWindows.ShowLivePasses(this); break;
+                case "speaker": OpsWindows.ShowSpeaker(this); break;
                 case "data": Data_Click(this, new RoutedEventArgs()); break;
                 case "reports": ShowReports(); break;
                 case "settings": Settings_Click(this, new RoutedEventArgs()); break;

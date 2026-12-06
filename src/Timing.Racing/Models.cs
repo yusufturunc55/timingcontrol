@@ -9,6 +9,17 @@ public enum PointKind
     Finish,
 }
 
+/// <summary>
+/// Revizyon 15-B: mesafenin Start ve Finish halılarının yerleşimi. Separate (varsayılan, önceki davranış): Start ve Finish ayrı
+/// noktalar / reader'lar (farklı lokasyon). Shared: aynı halı ve reader hem Start hem Finish; geçişin hangisi olduğu parkur sırası ve
+/// yarış kurallarıyla (Min Lap Time, ara nokta geçişleri) belirlenir.
+/// </summary>
+public enum StartFinishLayout
+{
+    Separate = 0,
+    Shared = 1,
+}
+
 public enum AthleteStatus
 {
     Registered,
@@ -28,7 +39,16 @@ public enum AthleteStatus
 /// <param name="GunTime">Start (silah) zamanı; reader saatiyle aynı saat düzleminde. Null = henüz başlamadı.</param>
 /// <param name="MinLapSeconds">Starttan sonra bu süreden önce gelen finish okumaları sayılmaz.</param>
 /// <param name="CooldownSeconds">Bu mesafeye özel tag cooldown (0 = yarışın varsayılanı).</param>
-public sealed record Race(int Id, string Name, int SortOrder, int DistanceM, int Laps, DateTime? GunTime, int MinLapSeconds, int CooldownSeconds = 0)
+/// <param name="LapType">Revizyon 15: ara süre gösterimi (Cumulative = başlangıçtan birikimli, Lap Time = ardışık iki nokta arası). Resmi Gun / Mat Time'ı değiştirmez.</param>
+/// <param name="SplitBase">Revizyon 15: ara sürelerin başlangıcı (Gun Time = resmi start, Mat Time = sporcunun start matı geçişi).</param>
+/// <param name="MaxLapSeconds">Revizyon 15: en uzun etap / tur süresi; aşan geçiş şüpheli işaretlenir (0 = sınır yok). Ham okuma silinmez.</param>
+/// <param name="LapDistanceM">Revizyon 15: tur mesafesi (metre; 0 = kural kullanılmıyor). Şimdilik yalnızca saklanır; hesaplamayı değiştirmez.</param>
+/// <param name="Layout">Revizyon 15-B: Start ve Finish aynı lokasyonda (ortak halı) mı, farklı lokasyonlarda mı.</param>
+/// <param name="StartWindowSeconds">Revizyon 36: mesafeye özel Start Geçiş Penceresi (saniye, resmi starttan itibaren); 0 = yarışın genel değeri.
+/// Parkur uzunluğundan türetilmez; kullanıcı belirler.</param>
+public sealed record Race(int Id, string Name, int SortOrder, double DistanceM, int Laps, DateTime? GunTime, int MinLapSeconds, int CooldownSeconds = 0,
+    LapType LapType = LapType.Cumulative, SplitBase SplitBase = SplitBase.Gun, int MaxLapSeconds = 0, double LapDistanceM = 0,
+    StartFinishLayout Layout = StartFinishLayout.Separate, int StartWindowSeconds = 0)
 {
     /// <summary>Sporcunun mesafesi atanmamış (RaceId = 0). Mesafe kendiliğinden atanmaz.</summary>
     public const int Unassigned = 0;
@@ -46,7 +66,8 @@ public sealed record Race(int Id, string Name, int SortOrder, int DistanceM, int
 /// Aynı parkur mesafesinde birden çok grup olabilir; bir grup birden çok parkurda kullanılabilir. Adlar sabit değildir.
 /// (Gruplara ileride ayrı başlangıç saati verilebilmesi için ayrı kayıt olarak tutulur; başlangıç saati henüz yok.)
 /// </summary>
-public sealed record RaceGroup(int Id, string Name, int SortOrder)
+/// <param name="GunTime">Revizyon 21: grubun kendi resmi start zamanı (ör. Elite ayrı start). Boşsa sporcunun mesafesinin startı kullanılır.</param>
+public sealed record RaceGroup(int Id, string Name, int SortOrder, DateTime? GunTime = null)
 {
     /// <summary>Sporcunun yarış grubu atanmamış (GroupId = 0). Grup kendiliğinden atanmaz.</summary>
     public const int None = 0;
@@ -54,7 +75,7 @@ public sealed record RaceGroup(int Id, string Name, int SortOrder)
 
 /// <summary>Zaman alma noktası. Birden çok reader aynı noktaya bağlanabilir (ana + yedek hat).</summary>
 /// <param name="CooldownSeconds">Bu noktaya özel tag cooldown (0 = mesafenin ya da yarışın varsayılanı).</param>
-public sealed record TimingPoint(int Id, string Name, PointKind Kind, int SortOrder, int DistanceM, int CooldownSeconds = 0);
+public sealed record TimingPoint(int Id, string Name, PointKind Kind, int SortOrder, double DistanceM, int CooldownSeconds = 0);
 
 public sealed record Athlete(
     int Id,
@@ -98,7 +119,7 @@ public sealed record Athlete(
 /// Sıra ve km değeri mesafeye özeldir. Sonuç hesabı noktanın türüne göre yapılır; parkur tanımı hesabı değiştirmez.
 /// </summary>
 /// <param name="DistanceM">Bu mesafede noktanın starttan uzaklığı (metre). 0 = belirtilmedi.</param>
-public sealed record CoursePoint(int RaceId, int PointId, int SortOrder, int DistanceM);
+public sealed record CoursePoint(int RaceId, int PointId, int SortOrder, double DistanceM);
 
 /// <summary>Reader'a özel ayarlar; yarış dosyasında reader başına ayrı saklanır.</summary>
 /// <param name="DeviceId">Cihaz kimliği (seri no vb.); bilgi amaçlı.</param>
@@ -117,6 +138,10 @@ public sealed record ManualTime(int Id, string Bib, int PointId, DateTime Time, 
 /// <param name="MatTime">Mat Time = geçerli finish matı geçişi − sporcunun kendi geçerli start matı geçişi. Start ya da finish yoksa boş (tahmin edilmez).</param>
 /// <param name="Splits">Ara kontrol noktaları sırasıyla, resmi starta göre süre.</param>
 /// <param name="ChipStartMissing">Sporcu bitirdi ama geçerli start matı okuması yok; bu yüzden Mat Time boş.</param>
+/// <param name="SplitView">Revizyon 15: ekranda gösterilen ara süreler (mesafenin Lap Type ve başlangıç ayarına göre; <see cref="LapCalculator"/>). Null = <paramref name="Splits"/>.</param>
+/// <param name="SplitSuspicious">Revizyon 15: ara noktaya varan etap Min / Max Lap Time dışında (şüpheli).</param>
+/// <param name="FirstLap">Revizyon 15: F.Lap — ilk etap süresi (<see cref="LapCalculator.FirstLap"/>). Gerekli geçiş yoksa boş.</param>
+/// <param name="LapSuspicious">Revizyon 15: sporcunun en az bir etabı / turu Min / Max Lap Time dışında.</param>
 public sealed record AthleteResult(
     int AthleteId,
     AthleteStatus Status,
@@ -130,7 +155,35 @@ public sealed record AthleteResult(
     int? CategoryRank,
     bool ChipStartMissing,
     int ReadCount,
-    DateTime? FinishTime = null);
+    DateTime? FinishTime = null,
+    TimeSpan?[]? SplitView = null,
+    bool[]? SplitSuspicious = null,
+    TimeSpan? FirstLap = null,
+    bool FirstLapSuspicious = false,
+    bool LapSuspicious = false,
+    // Revizyon 17: Geçiş Süreleri — parkur sırasıyla (RaceEngine.GetCourseLayout) Start (varsa), ara noktalar, Finish;
+    // Cumulative / Lap Time ayarına göre. Geçilmemiş nokta null. Resmi değerler (Gun / Mat / Splits) değişmez.
+    TimeSpan?[]? CoursePasses = null,
+    // Revizyon 24: parkur sırasıyla (CoursePasses ile aynı düzen) noktada geçerli geçiş var mı — Start: geçerli start halısı
+    // geçişi, TP: resmi starttan sonraki geçiş, Finish: resmi finish (tüm turlar). Yalnızca sıralama / uyarı görünümü içindir;
+    // hiçbir süreyi değiştirmez. Resmi start yoksa null.
+    bool[]? CourseReached = null,
+    // Revizyon 26: aynı düzende gerçek geçiş zamanları (Start: geçerli start halısı, TP: resmi starttan sonraki ilk geçiş, Finish: resmi
+    // finish). Yalnızca bilgi: tahmini geçiş (interpolasyon) bunları okur. Tahmini geçişler burada YOKTUR.
+    DateTime?[]? CourseTimes = null,
+    // Revizyon 32: resmi ara süreler (resmi starttan, gösterim ayarından bağımsız) sporcunun KENDİ parkur düzeninde (CoursePasses ile
+    // aynı sıra; Finish = Gun Time). Görünüm ve dışa aktarma bunu kullanır. Splits / SplitView / SplitSuspicious organizasyonun tüm ara
+    // noktalarına göre dizilidir (motorun iç dizini; parkurda olmayan nokta hep boş) ve sonuç görünümünde / çıktılarda kullanılmaz.
+    TimeSpan?[]? CourseSplits = null,
+    // Revizyon 34: aynı düzende geçişin kaynağı — true: elle girilen (reader okuması olmayan) geçiş ya da yetkili onaylı düzeltme.
+    // Yalnızca görünüm / çıktı ayrımı içindir (mavi yazı, "(M)"); tahmini geçişler burada YOKTUR.
+    bool[]? CourseManual = null,
+    // Revizyon 42: mesafenin Finish noktasında, resmi starttan sonra En Kısa Geçerli Derece (Min Lap Time) dolmadan gelen ve bu yüzden
+    // finiş sayılmayan reader geçişi sayısı. Yalnızca uyarıdır (tabloda Gun Time ⚠, "Uyarılar" sıralaması); süre, sıra ve ham okuma değişmez.
+    int EarlyFinishReads = 0);
+
+/// <summary>Revizyon 32: mesafe parkurundaki bir nokta ve bu parkurdaki rolü (Start / Checkpoint (TP) / Finish).</summary>
+public sealed record CourseLayoutSlot(TimingPoint Point, PointKind Role);
 
 public sealed record RaceSummary(int RaceId, int Registered, int Started, int Finished);
 
@@ -139,7 +192,8 @@ public sealed record PanelCounts(RaceSummary All, RaceSummary Unregistered, Race
 
 public sealed record UnknownTag(string TagId, DateTime First, DateTime Last, int Count, int LastPointId);
 
-public sealed record CrossingInfo(int PointId, DateTime First, DateTime Last, int Reads, bool Manual);
+/// <summary>Geçiş (tekrar okumalar birleşik). <c>RealReads</c> (Revizyon 34): reader okuması sayısı; 0 ise geçiş yalnızca elle girilmiştir.</summary>
+public sealed record CrossingInfo(int PointId, DateTime First, DateTime Last, int Reads, bool Manual, int RealReads = 0);
 
 /// <summary>
 /// Zaman GÖSTERİM seçenekleri. Yalnızca ekranda nasıl yazıldığını belirler; saklanan reader zamanlarını,
@@ -224,3 +278,9 @@ public static class TimeFormat
         return true;
     }
 }
+
+/// <summary>
+/// Revizyon 36: mesafenin Start Geçiş Penceresi durumu (yalnızca bilgi). <paramref name="OutsideWindow"/> = geçerli startı olmayan ama
+/// pencere sonundan sonra start okuması bulunan sporcu sayısı (okumalar silinmez; pencere uzatılınca yeniden değerlendirilir).
+/// </summary>
+public sealed record StartWindowStats(int RaceId, TimeSpan Window, int Athletes, int ValidStarts, int OutsideWindow);

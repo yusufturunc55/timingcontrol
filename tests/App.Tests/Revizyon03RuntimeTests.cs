@@ -31,8 +31,9 @@ public class Revizyon03RuntimeTests
     private static async Task<Setup> CreateAsync(DataClass cls = DataClass.Real)
     {
         var dir = new TempDir();
-        var rt = EventRuntime.CreateNew(dir.File("r03.tcc"), "Revizyon 03 Koşusu", cls, new AppLog(dir.File("log")), new RuntimeOptions());
+        var rt = TestEvents.CreateNew(dir.File("r03.tcc"), "Revizyon 03 Koşusu", cls, new AppLog(dir.File("log")), new RuntimeOptions());
         var race = rt.SaveRace(new Race(0, "10K", 1, 10000, 1, null, 0));
+        TestEvents.AddStartToCourses(rt);
         var points = rt.Engine.Points;
         var s = rt.SaveReader(new ReaderConfig(0, "Start", "127.0.0.1", 10000, points.Single(p => p.Kind == PointKind.Start).Id, true));
         var f = rt.SaveReader(new ReaderConfig(0, "Finish", "127.0.0.1", 10001, points.Single(p => p.Kind == PointKind.Finish).Id, true));
@@ -255,7 +256,12 @@ public class Revizyon03RuntimeTests
     public async Task Excel_ciktisi_gercek_xlsx_ve_istenen_sutunlarla_olusur()
     {
         await using var s = await CreateWithResultsAsync();
-        var cp = s.Rt.SavePoint(new TimingPoint(0, "5 km", PointKind.Checkpoint, 1, 5000));
+        // Revizyon 32: ara nokta sütunu yalnızca mesafenin KENDİ parkurundaki TP için açılır; nokta parkura Mesafe Düzenle ile eklenir.
+        // (Önceden organizasyonun tüm noktaları sütun oluyordu: parkurda olmayan nokta da çıktıya giriyordu.)
+        var course = s.Rt.GetCourse(s.Race.Id).Points;
+        s.Rt.SaveCourse(s.Race.Id, [.. course.Take(course.Count - 1).Select(e => new CourseEditItem(e.Point.Id, e.Point.Name, e.Point.Kind, e.DistanceM)),
+            new CourseEditItem(0, "5 km", PointKind.Checkpoint, 5000), new CourseEditItem(course[^1].Point.Id, course[^1].Point.Name, PointKind.Finish, 10000)]);
+        var cp = s.Rt.Engine.Points.Single(p => p.Name == "5 km");
         s.Rt.Rebuild();
         string path = s.Dir.File("sonuc.xlsx");
         var ids = ResultExporter.SelectAthletes(s.Rt, new ExportRequest(ExportScope.All));

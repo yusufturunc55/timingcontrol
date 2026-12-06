@@ -24,6 +24,12 @@ public sealed class AppLog(string logsDir)
 
     public string LogsDir { get; } = logsDir;
 
+    /// <summary>
+    /// Program sürümü (Revizyon 38), ör. "YBT v1.2.3 (Revizyon 45, derleme …)". Doluysa her HATA kaydının ayrıntısının başına
+    /// "Program: …" olarak eklenir; hata raporu hangi sürümde oluştuğunu kendiliğinden söyler. Uygulama açılışta EXE'den atar.
+    /// </summary>
+    public string? ProgramTag { get; set; }
+
     public void Info(string message) => Write(LogLevel.Bilgi, message, null);
 
     public void Warn(string message, string? detail = null) => Write(LogLevel.Uyari, message, detail);
@@ -34,6 +40,10 @@ public sealed class AppLog(string logsDir)
 
     private void Write(LogLevel level, string message, string? detail)
     {
+        // Sürüm yalnızca dosyadaki hata satırına eklenir; ekrandaki olay listesi (EntryAdded) değişmez.
+        string? fileDetail = level == LogLevel.Hata && !string.IsNullOrWhiteSpace(ProgramTag)
+            ? (string.IsNullOrEmpty(detail) ? $"Program: {ProgramTag}" : $"Program: {ProgramTag} | {detail}")
+            : detail;
         var entry = new LogEntry(DateTime.Now, level, message, detail);
         lock (_gate)
         {
@@ -44,9 +54,9 @@ public sealed class AppLog(string logsDir)
                 var sb = new StringBuilder();
                 sb.Append(entry.Time.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture));
                 sb.Append(" [").Append(level.ToString().ToUpperInvariant()).Append("] ").Append(message);
-                if (!string.IsNullOrEmpty(detail))
+                if (!string.IsNullOrEmpty(fileDetail))
                 {
-                    sb.Append(" | ").Append(detail.ReplaceLineEndings(" ⏎ "));
+                    sb.Append(" | ").Append(fileDetail.ReplaceLineEndings(" ⏎ "));
                 }
                 sb.AppendLine();
                 File.AppendAllText(path, sb.ToString(), Encoding.UTF8);

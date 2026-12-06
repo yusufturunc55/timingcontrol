@@ -48,9 +48,21 @@ public static class Theme
         app.Resources.MergedDictionaries.Add(colors);
         app.Resources.MergedDictionaries.Add(new ResourceDictionary
         {
-            Source = new Uri("/TimingControlCenter;component/Styles.xaml", UriKind.Relative),
+            Source = new Uri("/YBT;component/Styles.xaml", UriKind.Relative),
         });
     }
 
     public static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+
+    /// <summary>
+    /// Revizyon 33: onaylı paletin KOYU (antrasit + turuncu) değeri, seçili temadan bağımsız. Spiker Ekranı uzaktan okunacağı için
+    /// açık temada da koyu zemin, beyaz ad, turuncu göğüs no ve yeşil süre kullanır.
+    /// </summary>
+    public static Brush DarkBrush(string key)
+    {
+        var dark = Colors.First(c => c.Key == key).Dark;
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark));
+        brush.Freeze();
+        return brush;
+    }
 }

@@ -562,7 +562,7 @@ public partial class MainWindow
         int m1 = driver.Messages.Count;
         try
         {
-            await OperationProgressWindow.RunAsync(this, "Dışa Aktar — Timing Control Center", "deneme", (p, ct) =>
+            await OperationProgressWindow.RunAsync(this, "Dışa Aktar — YBT", "deneme", (p, ct) =>
                 ResultExporter.WriteXlsx(rt, badTarget, [.. rt.Engine.Athletes.Take(10).Select(a => a.Id)], p, ct));
             Ok(false, "Yazılamayan hedef hata vermedi.");
         }

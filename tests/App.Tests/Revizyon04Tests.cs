@@ -60,7 +60,7 @@ public class Revizyon04Tests(ITestOutputHelper output)
 
     private static EventRuntime NewRuntime(TempDir dir, out Race race)
     {
-        var rt = EventRuntime.CreateNew(dir.File("r04.tcc"), "Revizyon 04", DataClass.Real, new AppLog(dir.File("log")), Fast);
+        var rt = TestEvents.CreateNew(dir.File("r04.tcc"), "Revizyon 04", DataClass.Real, new AppLog(dir.File("log")), Fast);
         race = rt.SaveRace(new Race(0, "10K", 1, 10000, 1, null, 0));
         return rt;
     }

@@ -14,6 +14,8 @@ public sealed record TagListApprovalResult(TagListAnalysis Analysis, int Created
     public int ConflictedBibs { get; init; }
     /// <summary>Göğüs numarası yazılmamış chip (satır oluşturmadı).</summary>
     public int ChipsWithoutBib { get; init; }
+    /// <summary>Revizyon 29: eski yarış TagMap'i kısmi bağlandı (çakışmalı / hatalı satırlar bağlanmadı; nedenleri Notes'ta).</summary>
+    public bool Partial { get; init; }
 }
 
 public enum ExportScope
@@ -25,13 +27,27 @@ public enum ExportScope
     Filtered,
 }
 
-/// <summary>Dışa aktarma kapsamı. <see cref="FilteredIds"/> yalnız "mevcut filtrelenmiş liste" için (ekrandaki sırayla).</summary>
+/// <summary>
+/// Dışa aktarma kapsamı. <see cref="FilteredIds"/> yalnız "mevcut filtrelenmiş liste" için (ekrandaki sırayla).
+/// Revizyon 37: <see cref="RaceId"/> (0 = tüm mesafeler) ve <see cref="Category"/> ("" = tüm kategoriler; sporcunun YAŞ KATEGORİSİ alanı,
+/// cinsiyet değil) kapsam türünden BAĞIMSIZ ek süzgeçlerdir: her kapsamda (tümü, finish yapanlar, filtrelenmiş liste) birlikte uygulanır.
+/// </summary>
 public sealed record ExportRequest(ExportScope Scope, int RaceId = 0, string Category = "", IReadOnlyList<int>? FilteredIds = null);
 
 public sealed record PdfExportOptions(bool Landscape, string ResultType, PdfImage? Logo, string CompanyName);
 
-/// <summary>Sonuç tablosu: başlıklar ve satırlar (her satırın mesafe adı PDF'te gruplama için ayrıca tutulur).</summary>
-public sealed record ResultTable(IReadOnlyList<string> Header, IReadOnlyList<(string Distance, string[] Cells)> Rows, IReadOnlyList<string> CheckpointNames);
+/// <summary>Revizyon 32: sonuç tablosunun bir mesafe bölümü — kendi başlığı (temel sütunlar + mesafenin KENDİ ara noktaları + durum) ve satırları.</summary>
+public sealed record ResultSection(string Distance, IReadOnlyList<string> Header, IReadOnlyList<string> CheckpointNames, IReadOnlyList<string[]> Rows);
+
+/// <summary>Sonuç tablosu: mesafe bölümleri (her mesafe yalnızca kendi parkur noktalarının sütunlarıyla; Revizyon 32).</summary>
+public sealed record ResultTable(IReadOnlyList<ResultSection> Sections)
+{
+    /// <summary>Revizyon 34: tabloda manuel ("(M)") ya da tahmini ("~") değer varsa açıklama satırları; yoksa boş.</summary>
+    public IReadOnlyList<string> Legend { get; init; } = [];
+
+    /// <summary>Toplam sporcu satırı.</summary>
+    public int Count => Sections.Sum(s => s.Rows.Count);
+}
 
 /// <summary>
 /// Sonuçların Excel (.xlsx) ve PDF olarak dışa aktarılması. Süreler tam çözünürlüklüdür (gösterim ayarından bağımsız).
@@ -42,30 +58,54 @@ public static class ResultExporter
     public const int ColOverall = 0, ColCategoryRank = 1, ColBib = 2, ColChip = 3, ColName = 4, ColGender = 5, ColCategory = 6,
         ColDistance = 7, ColCountry = 8, ColClub = 9, ColGun = 10, ColMatTime = 11;
 
-    public static string ScopeLabel(EventRuntime rt, ExportRequest req) => req.Scope switch
+    /// <summary>
+    /// Kapsam metni (ekranda ve PDF başlığında). Revizyon 37: mesafe / kategori süzgeci varsa "15.5K / FEMALE" biçiminde
+    /// ("Tüm mesafeler" / "Tüm kategoriler" ile); kapsam türü tümü değilse önüne eklenir.
+    /// </summary>
+    public static string ScopeLabel(EventRuntime rt, ExportRequest req)
     {
-        ExportScope.All => "Tüm yarış sonuçları",
-        ExportScope.Distance => "Mesafe: " + (rt.Engine.Races.FirstOrDefault(r => r.Id == req.RaceId)?.Name ?? "?"),
-        ExportScope.Category => "Kategori: " + req.Category,
-        ExportScope.Finishers => "Sadece finish yapan sporcular",
-        _ => "Mevcut filtrelenmiş sonuç listesi",
-    };
+        string kind = req.Scope switch
+        {
+            ExportScope.Finishers => "Sadece finish yapan sporcular",
+            ExportScope.Filtered => "Mevcut filtrelenmiş sonuç listesi",
+            _ => "",
+        };
+        string race = req.RaceId != 0 ? rt.Engine.Races.FirstOrDefault(r => r.Id == req.RaceId)?.Name ?? "?" : "";
+        string cat = req.Category.Trim();
+        string filters = race.Length == 0 && cat.Length == 0 ? "" : $"{(race.Length > 0 ? race : "Tüm mesafeler")} / {(cat.Length > 0 ? cat : "Tüm kategoriler")}";
+        if (kind.Length == 0) return filters.Length > 0 ? filters : "Tüm yarış sonuçları";
+        return filters.Length > 0 ? $"{kind} — {filters}" : kind;
+    }
 
-    /// <summary>Kapsamdaki sporcular, aktarılacak sırayla: mesafe sırası, sonra genel sıra, sonra durum, sonra göğüs no.</summary>
+    /// <summary>
+    /// Revizyon 37: seçilen mesafedeki (0 = tüm mesafeler) GERÇEK yaş kategorileri — sporcu kayıtlarındaki dolu
+    /// <see cref="Athlete.AgeCategory"/> değerleri, büyük / küçük harf duyarsız tekil, alfabetik. Cinsiyet ayrı alandır, burada yoktur.
+    /// </summary>
+    public static List<string> CategoriesOf(EventRuntime rt, int raceId) =>
+        rt.Engine.Athletes.Where(a => raceId == 0 || a.RaceId == raceId).Select(a => a.AgeCategory.Trim()).Where(c => c.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c, StringComparer.CurrentCulture).ToList();
+
+    /// <summary>
+    /// Kapsamdaki sporcular, aktarılacak sırayla: mesafe sırası, sonra genel sıra, sonra durum, sonra göğüs no
+    /// (filtrelenmiş listede ekrandaki sıra). Mesafe ve kategori süzgeçleri her kapsamda uygulanır (Revizyon 37).
+    /// </summary>
     public static List<int> SelectAthletes(EventRuntime rt, ExportRequest req)
     {
         var engine = rt.Engine;
-        if (req.Scope == ExportScope.Filtered) return [.. (req.FilteredIds ?? []).Where(id => engine.GetAthlete(id) is not null)];
+        string cat = req.Category.Trim();
+        bool Pass(Athlete a) => (req.RaceId == 0 || a.RaceId == req.RaceId)
+                                && (cat.Length == 0 || string.Equals(a.AgeCategory.Trim(), cat, StringComparison.OrdinalIgnoreCase));
+        if (req.Scope == ExportScope.Filtered)
+        {
+            return [.. (req.FilteredIds ?? []).Where(id => engine.GetAthlete(id) is { } a && Pass(a))];
+        }
+        // Eski kapsam türleri (asistan / testler): "Seçili mesafe" mesafe seçilmeden hiçbir sporcu vermez (önceki davranış).
+        if (req.Scope == ExportScope.Distance && req.RaceId == 0) return [];
+        if (req.Scope == ExportScope.Category && cat.Length == 0) return [];
         var raceOrder = engine.Races.ToDictionary(r => r.Id, r => r.SortOrder);
         return engine.Athletes
             .Select(a => (A: a, R: engine.GetResult(a.Id)!))
-            .Where(x => req.Scope switch
-            {
-                ExportScope.Distance => x.A.RaceId == req.RaceId,
-                ExportScope.Category => string.Equals(x.A.AgeCategory, req.Category, StringComparison.OrdinalIgnoreCase),
-                ExportScope.Finishers => x.R.Status == AthleteStatus.Finished,
-                _ => true,
-            })
+            .Where(x => Pass(x.A) && (req.Scope != ExportScope.Finishers || x.R.Status == AthleteStatus.Finished))
             .OrderBy(x => raceOrder.GetValueOrDefault(x.A.RaceId, int.MaxValue))
             .ThenBy(x => x.R.OverallRank ?? int.MaxValue)
             .ThenBy(x => StatusOrder(x.R.Status))
@@ -95,21 +135,23 @@ public static class ResultExporter
         _ => "Kayıtlı",
     };
 
+    /// <summary>
+    /// Revizyon 32: sonuç tablosu MESAFE BÖLÜMLERİ halinde. Her bölümün ara nokta sütunları yalnızca o mesafenin kendi parkurundaki
+    /// TP'lerdir (<see cref="RaceEngine.GetCourseSlots"/>, parkur sırasıyla); değerler <see cref="AthleteResult.CourseSplits"/> (resmi
+    /// starttan). Başka mesafenin noktası için sütun / boş alan açılmaz. Bölümler sporcuların verilen sırasındaki ilk görünüşe göre
+    /// sıralanır; bölüm içinde verilen sıra korunur.
+    /// </summary>
     public static ResultTable BuildTable(EventRuntime rt, IReadOnlyList<int> ids, IProgress<int>? progress = null, CancellationToken ct = default)
     {
         var percent = new PercentReporter(progress);
         var engine = rt.Engine;
         var races = engine.Races.ToDictionary(r => r.Id, r => r.Name);
-        var checkpoints = engine.Checkpoints;
-        var header = new List<string>
-        {
-            "Genel Sıra", "Kategori Sırası", "Göğüs No", "Chip ID", "Ad Soyad", "Cinsiyet", "Kategori", "Mesafe", "Ülke", "Kulüp", "Gun Time", "Mat Time",
-        };
-        header.AddRange(checkpoints.Select(c => c.Name));
-        header.Add("Yarış Durumu");
-
-        var rows = new List<(string, string[])>(ids.Count);
+        var sections = new List<(int RaceId, string Distance, List<string> Header, List<string> Names, int[] Slots, List<string[]> Rows, IReadOnlyList<CourseLayoutSlot> Layout)>();
+        var byRace = new Dictionary<int, int>();
         int done = 0;
+        // Revizyon 34: etkin tahmini geçişler (yalnızca geçişi olmayan hücrede "~" ile; resmi değerlerin yerine geçmez).
+        var estimates = rt.Db.GetEstimates(activeOnly: true).GroupBy(e => (e.AthleteId, e.PointId)).ToDictionary(g => g.Key, g => g.Last().Time);
+        bool anyManual = false, anyEstimate = false;
         foreach (int id in ids)
         {
             if ((++done & 511) == 0)
@@ -118,20 +160,68 @@ public static class ResultExporter
                 percent.Report(done, ids.Count);
             }
             if (engine.GetAthlete(id) is not { } a || engine.GetResult(id) is not { } r) continue;
-            string distance = races.GetValueOrDefault(a.RaceId, "");
-            var cells = new List<string>
+            int raceId = a.IsUnregistered || !races.ContainsKey(a.RaceId) ? Race.Unassigned : a.RaceId;
+            if (!byRace.TryGetValue(raceId, out int si))
+            {
+                // Mesafenin kendi parkur TP'leri (Start / Finish ayrı sütunlarda: Gun Time / Mat Time). Mesafesizde ara nokta yok.
+                IReadOnlyList<CourseLayoutSlot> layout = raceId == Race.Unassigned ? [] : engine.GetCourseSlots(raceId);
+                var tps = layout.Select((s, i) => (s, i)).Where(x => x.s.Role == PointKind.Checkpoint).ToList();
+                var header = new List<string>(BaseHeader);
+                header.AddRange(tps.Select(x => x.s.Point.Name));
+                header.Add("Yarış Durumu");
+                si = sections.Count;
+                byRace[raceId] = si;
+                sections.Add((raceId, races.GetValueOrDefault(raceId, ""), header, [.. tps.Select(x => x.s.Point.Name)], [.. tps.Select(x => x.i)], [], layout));
+            }
+            var sec = sections[si];
+            // Revizyon 34: veri türü ayrımı — manuel / yetkili düzeltilmiş geçiş "(M)", hesaplanan tahmini geçiş "~" (resmi süre değil).
+            var manual = r.CourseManual;
+            bool Man(int slot) => manual is not null && slot >= 0 && slot < manual.Length && manual[slot];
+            bool finishManual = r.GunTime is not null && sec.Layout.Count > 0 && sec.Layout[^1].Role == PointKind.Finish && Man(sec.Layout.Count - 1);
+            bool startManual = r.MatTime is not null && sec.Layout.Count > 0 && sec.Layout[0].Role == PointKind.Start && Man(0);
+            string M(string text, bool m) => m && text.Length > 0 ? text + ManualMark : text;
+            if (finishManual || startManual) anyManual = true;
+            var cells = new List<string>(sec.Header.Count)
             {
                 r.OverallRank?.ToString(CultureInfo.InvariantCulture) ?? "", r.CategoryRank?.ToString(CultureInfo.InvariantCulture) ?? "",
-                a.Bib, a.ChipId, a.FullName, a.Gender, a.AgeCategory, distance, a.Country, a.Club,
-                TimeFormat.Duration(r.GunTime), TimeFormat.Duration(r.MatTime),
+                a.Bib, a.ChipId, a.FullName, a.Gender, a.AgeCategory, sec.Distance, a.Country, a.Club,
+                M(TimeFormat.Duration(r.GunTime), finishManual), M(TimeFormat.Duration(r.MatTime), finishManual || startManual),
             };
-            for (int k = 0; k < checkpoints.Count; k++) cells.Add(k < r.Splits.Length ? TimeFormat.Duration(r.Splits[k]) : "");
+            var splits = r.CourseSplits;
+            var gun = engine.GetOfficialStart(a.Id);
+            foreach (int slot in sec.Slots)
+            {
+                var v = splits is not null && slot < splits.Length ? splits[slot] : null;
+                if (v is null && gun is DateTime g && estimates.TryGetValue((a.Id, sec.Layout[slot].Point.Id), out var est))
+                {
+                    cells.Add(EstimateMark + TimeFormat.Duration(est - g));
+                    anyEstimate = true;
+                    continue;
+                }
+                if (v is not null && Man(slot)) anyManual = true;
+                cells.Add(M(TimeFormat.Duration(v), Man(slot)));
+            }
             cells.Add(StatusText(r.Status));
-            rows.Add((distance, cells.ToArray()));
+            sec.Rows.Add([.. cells]);
         }
         percent.Report(1);
-        return new ResultTable(header, rows, [.. checkpoints.Select(c => c.Name)]);
+        var legend = new List<string>();
+        if (anyManual) legend.Add($"{ManualMark.Trim()} = manuel girilen ya da yetkili onayla düzeltilmiş geçiş (reader ölçümü değil; ham okumalar değişmedi)");
+        if (anyEstimate) legend.Add($"{EstimateMark} = hesaplanan tahmini geçiş (doğrusal interpolasyon; resmi ölçüm ve parkur tamamlama kanıtı değildir)");
+        return new ResultTable([.. sections.Select(s => new ResultSection(s.Distance, s.Header, s.Names, s.Rows))]) { Legend = legend };
     }
+
+    /// <summary>Revizyon 34: manuel / düzeltilmiş değerin çıktıdaki işareti.</summary>
+    public const string ManualMark = " (M)";
+
+    /// <summary>Revizyon 34: tahmini geçişin çıktıdaki işareti (Geçiş Süreleri'ndeki gibi).</summary>
+    public const string EstimateMark = "~";
+
+    /// <summary>Her bölümde ilk sütunlar (sonra mesafenin kendi ara noktaları ve "Yarış Durumu").</summary>
+    public static readonly IReadOnlyList<string> BaseHeader =
+    [
+        "Genel Sıra", "Kategori Sırası", "Göğüs No", "Chip ID", "Ad Soyad", "Cinsiyet", "Kategori", "Mesafe", "Ülke", "Kulüp", "Gun Time", "Mat Time",
+    ];
 
     /// <summary>
     /// Dosyayı önce aynı klasörde geçici bir dosyaya yazar; yalnızca yazma TAMAMLANINCA hedef adına taşır. İptal ya da hata
@@ -161,44 +251,87 @@ public static class ResultExporter
         }
     }
 
-    /// <summary>Satırları sayarak ilerleme bildirir ve iptali denetler (yazıcıya akış halinde verilir).</summary>
-    private static IEnumerable<T> Tracked<T>(IReadOnlyList<T> items, PercentReporter percent, CancellationToken ct)
-    {
-        for (int i = 0; i < items.Count; i++)
-        {
-            if ((i & 511) == 0)
-            {
-                ct.ThrowIfCancellationRequested();
-                percent.Report(i, items.Count);
-            }
-            yield return items[i];
-        }
-        percent.Report(1);
-    }
-
+    /// <summary>
+    /// Excel: tek mesafe → tek sayfa ("Sonuçlar"); birden çok mesafe → mesafe başına bir sayfa (Revizyon 32), her sayfa yalnızca o
+    /// mesafenin ara noktalarını içerir. Simülasyon verisinde sayfa adları "SİMÜLASYON" / "SİM" ile başlar.
+    /// </summary>
     public static int WriteXlsx(EventRuntime rt, string path, IReadOnlyList<int> ids, IProgress<int>? progress = null, CancellationToken ct = default)
     {
         var table = BuildTable(rt, ids, PercentReporter.Range(progress, 0, 30), ct);
-        string sheet = (rt.DataClass == DataClass.Sim ? "SİMÜLASYON " : "") + "Sonuçlar";
+        bool sim = rt.DataClass == DataClass.Sim;
         var percent = new PercentReporter(progress, 30, 98);
-        WriteSafely(path, temp => Xlsx.Write(temp, sheet, table.Header,
-            Tracked(table.Rows, percent, ct).Select(r => (IReadOnlyList<string>)r.Cells), AutoWidths(table)));
+        var all = table.Sections.SelectMany(s => s.Rows).ToList();
+        int written = 0;
+        IEnumerable<IReadOnlyList<string>> Rows(ResultSection s)
+        {
+            foreach (var row in s.Rows)
+            {
+                if ((written++ & 511) == 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    percent.Report(written, all.Count);
+                }
+                yield return row;
+            }
+        }
+        List<XlsxSheet> sheets = table.Sections.Count <= 1
+            ? [new XlsxSheet((sim ? "SİMÜLASYON " : "") + "Sonuçlar", table.Sections.FirstOrDefault()?.Header ?? BaseHeader.Append("Yarış Durumu").ToList(),
+                table.Sections.Count == 0 ? [] : Rows(table.Sections[0]), table.Sections.Count == 0 ? null : AutoWidths(table.Sections[0]))]
+            : [.. table.Sections.Select(s => new XlsxSheet((sim ? "SİM " : "") + (s.Distance.Length > 0 ? s.Distance : "Mesafesiz"), s.Header, Rows(s), AutoWidths(s)))];
+        // Revizyon 34: manuel / tahmini değer varsa ayrı "Veri türleri" sayfası (sonuç sayfalarının biçimi değişmez).
+        if (table.Legend.Count > 0)
+        {
+            sheets.Add(new XlsxSheet("Veri türleri", ["İşaret ve anlamı"],
+                [.. table.Legend.Select(l => (IReadOnlyList<string>)[l]), ["İşaretsiz süre = reader (ham chip) ölçümü."]], [110]));
+        }
+        WriteSafely(path, temp => Xlsx.Write(temp, sheets));
         progress?.Report(100);
-        rt.LogInfo($"Excel dışa aktarma: {table.Rows.Count} sporcu → {path}");
-        return table.Rows.Count;
+        rt.LogInfo($"Excel dışa aktarma: {table.Count} sporcu, {sheets.Count} sayfa → {path}");
+        return table.Count;
     }
 
-    private static double[] AutoWidths(ResultTable t)
+    private static double[] AutoWidths(ResultSection s)
     {
-        var w = t.Header.Select(h => (double)h.Length).ToArray();
-        foreach (var (_, cells) in t.Rows.Take(2000))
+        var w = s.Header.Select(h => (double)h.Length).ToArray();
+        foreach (var cells in s.Rows.Take(2000))
         {
             for (int i = 0; i < cells.Length && i < w.Length; i++) w[i] = Math.Max(w[i], cells[i].Length);
         }
         return [.. w.Select(x => Math.Clamp(x + 2, 6, 45))];
     }
 
-    /// <summary>PDF yazar: A4 (dikey ya da yatay), her sayfada logo, yarış adı, tarih, sonuç türü ve "Sayfa X / Y".</summary>
+    /// <summary>
+    /// PDF'te bir mesafe bölümünün sütunları: dikeyde temel alanlar; yatayda ek olarak kategori sırası, kulüp ve mesafenin KENDİ ara geçişleri
+    /// (Revizyon 32: başka mesafenin noktası sütun olmaz). Index = bölüm satırındaki hücre sırası.
+    /// </summary>
+    public static List<(string Header, int Index, bool Right, bool Flexible)> PdfColumns(ResultSection s, bool landscape)
+    {
+        var cols = new List<(string Header, int Index, bool Right, bool Flexible)>
+        {
+            ("Sıra", ColOverall, true, false), ("Göğüs No", ColBib, false, false), ("Ad Soyad", ColName, false, true),
+        };
+        if (landscape)
+        {
+            cols.Add(("Cins.", ColGender, false, false));
+            cols.Add(("Kategori", ColCategory, false, false));
+            cols.Add(("Kat. Sıra", ColCategoryRank, true, false));
+            cols.Add(("Kulüp", ColClub, false, true));
+        }
+        else cols.Add(("Kategori", ColCategory, false, false));
+        cols.Add(("Gun Time", ColGun, true, false));
+        cols.Add(("Mat Time", ColMatTime, true, false));
+        if (landscape)
+        {
+            for (int k = 0; k < s.CheckpointNames.Count; k++) cols.Add((s.CheckpointNames[k], ColMatTime + 1 + k, true, false));
+        }
+        cols.Add(("Durum", s.Header.Count - 1, false, false));
+        return cols;
+    }
+
+    /// <summary>
+    /// PDF yazar: A4 (dikey ya da yatay), her sayfada logo, yarış adı, tarih, sonuç türü ve "Sayfa X / Y". Her mesafe kendi başlığı ve
+    /// kendi sütun başlığıyla yazılır; yatayda ara geçiş sütunları yalnızca o mesafenin parkur noktalarıdır (Revizyon 32).
+    /// </summary>
     public static int WritePdf(EventRuntime rt, string path, IReadOnlyList<int> ids, PdfExportOptions options, IProgress<int>? progress = null, CancellationToken ct = default)
     {
         var table = BuildTable(rt, ids, PercentReporter.Range(progress, 0, 25), ct);
@@ -209,61 +342,48 @@ public static class ResultExporter
         var pdf = new PdfWriter(pw, ph, regular, bold) { Title = rt.Name + " — " + options.ResultType };
         int logo = options.Logo is null ? 0 : pdf.AddImage(options.Logo);
 
-        // Sütunlar: dikeyde istenen temel alanlar; yatayda ek olarak kategori sırası, mesafe, kulüp ve ara geçişler.
-        var cols = new List<(string Header, int Index, bool Right, bool Flexible)>
-        {
-            ("Sıra", ColOverall, true, false), ("Göğüs No", ColBib, false, false), ("Ad Soyad", ColName, false, true),
-        };
-        if (options.Landscape)
-        {
-            cols.Add(("Cins.", ColGender, false, false));
-            cols.Add(("Kategori", ColCategory, false, false));
-            cols.Add(("Kat. Sıra", ColCategoryRank, true, false));
-            cols.Add(("Kulüp", ColClub, false, true));
-        }
-        else cols.Add(("Kategori", ColCategory, false, false));
-        cols.Add(("Gun Time", ColGun, true, false));
-        cols.Add(("Mat Time", ColMatTime, true, false));
-        if (options.Landscape)
-        {
-            for (int k = 0; k < table.CheckpointNames.Count; k++) cols.Add((table.CheckpointNames[k], ColMatTime + 1 + k, true, false));
-        }
-        cols.Add(("Durum", table.Header.Count - 1, false, false));
-
         const double margin = 32, pad = 4;
         double available = pw - 2 * margin;
-        double size = 8.5;
-        double[] widths = [];
-        for (; size >= 6; size -= 0.5)
+
+        (double Size, double[] Widths) Fit(ResultSection s, List<(string Header, int Index, bool Right, bool Flexible)> cols)
         {
-            widths = cols.Select(c => Math.Max(pdf.Measure(c.Header, size, true),
-                table.Rows.Take(3000).Select(r => pdf.Measure(r.Cells[c.Index], size)).DefaultIfEmpty(0).Max()) + 2 * pad).ToArray();
-            // Esnek sütunlar (ad, kulüp) en fazla 190 pt; kalanı sığmazsa yazı küçültülür.
-            for (int i = 0; i < cols.Count; i++) if (cols[i].Flexible) widths[i] = Math.Min(widths[i], 190);
-            if (widths.Sum() <= available) break;
-        }
-        double total = widths.Sum();
-        if (total > available)
-        {
-            // En küçük puntoda da sığmıyorsa esnek sütunlar daraltılır (metin "…" ile kısalır).
-            double excess = total - available;
+            double size = 8.5;
+            double[] widths = [];
+            for (; size >= 6; size -= 0.5)
+            {
+                widths = cols.Select(c => Math.Max(pdf.Measure(c.Header, size, true),
+                    s.Rows.Take(3000).Select(r => pdf.Measure(r[c.Index], size)).DefaultIfEmpty(0).Max()) + 2 * pad).ToArray();
+                // Esnek sütunlar (ad, kulüp) en fazla 190 pt; kalanı sığmazsa yazı küçültülür.
+                for (int i = 0; i < cols.Count; i++) if (cols[i].Flexible) widths[i] = Math.Min(widths[i], 190);
+                if (widths.Sum() <= available) break;
+            }
+            size = Math.Max(size, 6);
+            double total = widths.Sum();
             double flex = cols.Select((c, i) => c.Flexible ? widths[i] : 0).Sum();
-            for (int i = 0; i < cols.Count; i++) if (cols[i].Flexible && flex > 0) widths[i] = Math.Max(40, widths[i] - excess * widths[i] / flex);
-        }
-        else
-        {
-            double extra = available - total;
-            double flex = cols.Select((c, i) => c.Flexible ? widths[i] : 0).Sum();
-            for (int i = 0; i < cols.Count; i++) if (cols[i].Flexible && flex > 0) widths[i] += extra * widths[i] / flex;
+            if (total > available)
+            {
+                // En küçük puntoda da sığmıyorsa esnek sütunlar daraltılır (metin "…" ile kısalır).
+                double excess = total - available;
+                for (int i = 0; i < cols.Count; i++) if (cols[i].Flexible && flex > 0) widths[i] = Math.Max(40, widths[i] - excess * widths[i] / flex);
+            }
+            else
+            {
+                double extra = available - total;
+                for (int i = 0; i < cols.Count; i++) if (cols[i].Flexible && flex > 0) widths[i] += extra * widths[i] / flex;
+            }
+            return (size, widths);
         }
 
         var accent = PdfColor.Hex(0xE8742A);
-        double rowH = size + 5.5;
-        double headerBottom = 0, y = 0;
         bool sim = rt.DataClass == DataClass.Sim;
         string eventDate = EventDate(rt);
+        double y = 0;
+        double bottomLimit = ph - margin - 22;
+        List<(string Header, int Index, bool Right, bool Flexible)> curCols = [];
+        double[] curWidths = [];
+        double size = 8.5, rowH = size + 5.5;
 
-        void PageHeader()
+        void NewPage()
         {
             pdf.NewPage();
             double top = margin;
@@ -280,54 +400,73 @@ public static class ResultExporter
             if (options.CompanyName.Length > 0) pdf.TextRight(pw - margin, top + 14, options.CompanyName, 9, bold: true);
             if (sim) pdf.TextRight(pw - margin, top + 28, "SİMÜLASYON VERİSİ — GERÇEK SONUÇ DEĞİLDİR", 9, bold: true, PdfColor.Hex(0xC62828));
             pdf.Line(margin, top + 44, pw - margin, top + 44, 1.2, accent);
-            headerBottom = top + 54;
-            y = headerBottom;
-            TableHeader();
+            y = top + 54;
+        }
+
+        void SectionTitle(string distance, bool continued)
+        {
+            pdf.Text(margin, y + rowH, (distance.Length > 0 ? distance : "(mesafe yok)") + (continued ? " (devam)" : ""), size + 2, bold: true, accent);
+            y += rowH + 5;
         }
 
         void TableHeader()
         {
             pdf.FillRect(margin, y, available, rowH + 2, PdfColor.Gray(0.88));
             double x = margin;
-            for (int i = 0; i < cols.Count; i++)
+            for (int i = 0; i < curCols.Count; i++)
             {
-                string h = pdf.Fit(cols[i].Header, size, true, widths[i] - 2 * pad);
-                if (cols[i].Right) pdf.TextRight(x + widths[i] - pad, y + rowH - 2, h, size, bold: true);
+                string h = pdf.Fit(curCols[i].Header, size, true, curWidths[i] - 2 * pad);
+                if (curCols[i].Right) pdf.TextRight(x + curWidths[i] - pad, y + rowH - 2, h, size, bold: true);
                 else pdf.Text(x + pad, y + rowH - 2, h, size, bold: true);
-                x += widths[i];
+                x += curWidths[i];
             }
             y += rowH + 4;
         }
 
-        double bottomLimit = ph - margin - 22;
-        PageHeader();
-        string? lastDistance = null;
-        int index = 0;
+        NewPage();
+        int total = table.Count, done = 0;
         var percent = new PercentReporter(progress, 30, 95);
-        foreach (var (distance, cells) in Tracked(table.Rows, percent, ct))
+        bool firstSection = true;
+        foreach (var section in table.Sections)
         {
-            if (distance != lastDistance)
+            curCols = PdfColumns(section, options.Landscape);
+            (size, curWidths) = Fit(section, curCols);
+            rowH = size + 5.5;
+            if (!firstSection)
             {
-                if (y + rowH * 3 > bottomLimit) PageHeader();
-                if (lastDistance is not null) y += 4;
-                pdf.Text(margin, y + rowH, distance.Length > 0 ? distance : "(mesafe yok)", size + 2, bold: true, accent);
-                y += rowH + 5;
-                lastDistance = distance;
-                index = 0;
+                if (y + rowH * 5 > bottomLimit) NewPage();
+                else y += 8;
             }
-            if (y + rowH > bottomLimit) PageHeader();
-            if (index++ % 2 == 1) pdf.FillRect(margin, y, available, rowH, PdfColor.Gray(0.955));
-            double x = margin;
-            for (int i = 0; i < cols.Count; i++)
+            firstSection = false;
+            SectionTitle(section.Distance, false);
+            TableHeader();
+            int index = 0;
+            foreach (var cells in section.Rows)
             {
-                string text = pdf.Fit(cells[cols[i].Index], size, false, widths[i] - 2 * pad);
-                if (cols[i].Right) pdf.TextRight(x + widths[i] - pad, y + rowH - 3.5, text, size);
-                else pdf.Text(x + pad, y + rowH - 3.5, text, size);
-                x += widths[i];
+                if ((done++ & 511) == 0)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    percent.Report(done, total);
+                }
+                if (y + rowH > bottomLimit)
+                {
+                    NewPage();
+                    SectionTitle(section.Distance, true);
+                    TableHeader();
+                }
+                if (index++ % 2 == 1) pdf.FillRect(margin, y, available, rowH, PdfColor.Gray(0.955));
+                double x = margin;
+                for (int i = 0; i < curCols.Count; i++)
+                {
+                    string text = pdf.Fit(cells[curCols[i].Index], size, false, curWidths[i] - 2 * pad);
+                    if (curCols[i].Right) pdf.TextRight(x + curWidths[i] - pad, y + rowH - 3.5, text, size);
+                    else pdf.Text(x + pad, y + rowH - 3.5, text, size);
+                    x += curWidths[i];
+                }
+                y += rowH;
             }
-            y += rowH;
         }
-        if (table.Rows.Count == 0) pdf.Text(margin, y + rowH, "Bu kapsamda sporcu yok.", size);
+        if (total == 0) pdf.Text(margin, y + rowH, "Bu kapsamda sporcu yok.", size);
 
         string generated = DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
 
@@ -336,14 +475,16 @@ public static class ResultExporter
             pdf.SelectPage(p);
             double fy = ph - margin + 4;
             pdf.Line(margin, fy - 12, pw - margin, fy - 12, 0.5, PdfColor.Gray(0.7));
-            pdf.Text(margin, fy, $"Timing Control Center · {(sim ? "SİMÜLASYON" : "GERÇEK")} · oluşturma {generated}", 7, color: PdfColor.Gray(0.35));
+            pdf.Text(margin, fy, $"YBT · {(sim ? "SİMÜLASYON" : "GERÇEK")} · oluşturma {generated}", 7, color: PdfColor.Gray(0.35));
+            // Revizyon 34: veri türü açıklaması (manuel "(M)", tahmini "~").
+            if (table.Legend.Count > 0) pdf.Text(margin, fy - 15, string.Join("   ·   ", table.Legend), 6.5, color: PdfColor.Gray(0.25));
             pdf.TextRight(pw - margin, fy, $"Sayfa {p + 1} / {pdf.PageCount}", 8, bold: true);
         }
         ct.ThrowIfCancellationRequested();
         WriteSafely(path, pdf.Save);
         progress?.Report(100);
-        rt.LogInfo($"PDF dışa aktarma: {table.Rows.Count} sporcu, {pdf.PageCount} sayfa ({(options.Landscape ? "yatay" : "dikey")}) → {path}");
-        return table.Rows.Count;
+        rt.LogInfo($"PDF dışa aktarma: {total} sporcu, {pdf.PageCount} sayfa ({(options.Landscape ? "yatay" : "dikey")}) → {path}");
+        return total;
     }
 
     /// <summary>Yarış tarihi: ilk verilen start (gun) zamanının günü; yoksa yarış dosyasının oluşturulduğu gün.</summary>

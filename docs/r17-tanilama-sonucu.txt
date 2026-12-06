@@ -1,0 +1,7 @@
+﻿[OK] "GEÇİŞ SÜRELERİ" sütunu F.Lap'tan hemen sonra (sıra 12), genişliği 380 px, genişletilebilir; TP başına ayrı sütun yok.
+[OK] Sütun genişletildi: 380 → 500 px.
+[OK] 300 sporcunun Geçiş Süreleri kendi parkur sırası ve uzunluğunda, biçim ss:dd:sn / --:--:--, Finish en sonda.
+[OK] İpuçları nokta adını gösteriyor (No 1053): Start (Start · 0 km) — resmi starttan start halısına geçen süre | 5K (TP · 5 km) — Cumulative — resmi starttan | 10K (TP · 10 km) — Cumulative — resmi starttan | 15K (TP · 15 km) — Cumulative — resmi starttan | 20K (TP · 20 km) — Cumulative — resmi starttan | 25K (TP · 25 km) — Cumulative — resmi starttan | 30K (TP · 30 km) — Cumulative — resmi starttan | 35K (TP · 35 km) — Cumulative — resmi starttan | 40K (TP · 40 km) — Cumulative — resmi starttan | Finish (Finish · Ana Makine · 42,195 km) — Cumulative — resmi starttan
+[BİLGİ] Örnek satır No 1053 (Marathon): 00:04:29, 00:21:43, 00:39:17, 00:57:11, 01:15:24, 01:33:56, 01:52:48, 02:12:00, 02:31:30, 02:40:10
+[OK] Canlı: No 1 "35K" geçişi tabloya kendiliğinden işlendi (02:30:08); önceki geçerli değerler aynı. Satır: 00:01:25, 00:24:55, 00:48:52, 01:13:16, 01:38:06, 02:03:23, 02:29:07, 02:30:08, --:--:--, --:--:--
+[OK] Çevrimdışı: "30K-1" dosyası No 2 için "30K" boşluğunu doldurdu (02:52:05); önceki geçerli değerler değişmedi; ikinci yükleme mükerrer eklenmedi. Satır: 00:03:24, 00:35:40, 01:08:34, 01:42:04, 02:16:10, 02:50:52, 02:52:05, --:--:--, --:--:--, --:--:--

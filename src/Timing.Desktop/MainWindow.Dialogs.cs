@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -19,87 +19,6 @@ namespace Timing.Desktop;
 public partial class MainWindow
 {
     // ================================================================== yarış
-    /// <summary>
-    /// Yeni Yarış: yalnızca yarış adı ve Tag List dosyası. Yarış her zaman GERÇEK sınıfındadır;
-    /// simülasyon ayrı test modülündedir (Ctrl+Shift+T). Reader'lar yarış oluşturulduktan sonra eklenir.
-    /// </summary>
-    private async void NewEvent_Click(object sender, RoutedEventArgs e)
-    {
-        var d = new FormDialog(Loc.T("New.Title"), this, 520, Loc.T("New.Create"));
-        var name = d.AddText(Loc.T("New.Name"), "");
-
-        d.AddElement(new TextBlock { Text = Loc.T("New.TagList"), Style = (Style)FindResource("Small"), Margin = new Thickness(0, 12, 0, 4) });
-        var pathBox = new TextBox { IsReadOnly = true, FontFamily = new FontFamily("Consolas"), FontSize = 12 };
-        var browse = new Button { Content = Loc.T("New.TagListBrowse"), Margin = new Thickness(6, 0, 0, 0) };
-        var clear = new Button { Content = "✕", Margin = new Thickness(4, 0, 0, 0), Padding = new Thickness(9, 4, 9, 4), Visibility = Visibility.Collapsed };
-        var row = new DockPanel();
-        DockPanel.SetDock(clear, Dock.Right);
-        DockPanel.SetDock(browse, Dock.Right);
-        row.Children.Add(clear);
-        row.Children.Add(browse);
-        row.Children.Add(pathBox);
-        d.AddElement(row);
-        var fileInfo = d.AddElement(new TextBlock { Style = (Style)FindResource("Small"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
-
-        browse.Click += (_, _) =>
-        {
-            var open = new OpenFileDialog { Title = Loc.T("New.TagList"), Filter = Loc.T("New.TagListFilter") };
-            if (open.ShowDialog(d) != true) return;
-            pathBox.Text = open.FileName;
-            var info = new FileInfo(open.FileName);
-            fileInfo.Text = $"{info.Name} · {info.Length:N0} " + (En ? "bytes" : "bayt");
-            clear.Visibility = Visibility.Visible;
-        };
-        clear.Click += (_, _) =>
-        {
-            pathBox.Text = "";
-            fileInfo.Text = "";
-            clear.Visibility = Visibility.Collapsed;
-        };
-
-        d.Validate = () =>
-        {
-            if (name.Text.Trim().Length == 0) return Loc.T("New.NameRequired");
-            string path = pathBox.Text;
-            if (path.Length == 0)
-            {
-                return FormDialog.Confirm(d, Loc.T("New.NoTagListConfirm")) ? null : Loc.T("New.TagListRequired");
-            }
-            var info = new FileInfo(path);
-            if (!info.Exists) return Loc.T("New.TagListMissing");
-            if (info.Length == 0) return Loc.T("New.TagListEmpty");
-            if (info.Length > TagListInspector.MaxSizeBytes) return Loc.T("New.TagListTooBig");
-            try
-            {
-                using var probe = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            }
-            catch (Exception ex)
-            {
-                return Loc.T("New.TagListUnreadable") + " " + ex.Message;
-            }
-            return null;
-        };
-        if (d.ShowDialog() != true) return;
-
-        string raceName = name.Text.Trim();
-        string? tagList = pathBox.Text.Length > 0 ? pathBox.Text : null;
-        (TagListFile File, TagListInspection Inspection)? attached = null;
-        bool created = false;
-        await Guard(async () =>
-        {
-            try
-            {
-                attached = await Vm.NewRaceAsync(raceName, tagList);
-            }
-            finally
-            {
-                created = Rt?.Name == raceName;
-            }
-        });
-        // Tag List yüklenir yüklenmez otomatik veri kontrolü; onaylanınca yarışın chip kayıt listesi oluşturulur.
-        if (created && attached is { } a && Rt is { } rt) OpenTagListWindow(rt, a.File);
-    }
-
     /// <summary>Tag List ön inceleme özeti: toplam, yinelenen ve okunamayan satırlar; dosyanın korunduğu bilgisi.</summary>
     private void ShowTagListSummary(string path, TagListInspection r)
     {
@@ -151,33 +70,8 @@ public partial class MainWindow
         await Guard(() => Vm.NewEventAsync(name.Text.Trim(), DataClass.Sim, (int)size.SelectedValue!));
     }
 
-    private async void OpenEvent_Click(object sender, RoutedEventArgs e)
-    {
-        var events = Vm.Paths.ListEvents();
-        if (events.Count == 0)
-        {
-            FormDialog.Info(this, Loc.T("Open.Title"), Loc.T("Open.Empty"));
-            return;
-        }
-        var d = new FormDialog(Loc.T("Open.Title"), this, 660, Loc.T("Dlg.Open"));
-        var list = d.AddElement(new ListBox
-        {
-            Height = 320, Background = (Brush)FindResource("InputBrush"), ItemContainerStyle = (Style)FindResource("CardItem"), Padding = new Thickness(6),
-        });
-        foreach (var ev in events)
-        {
-            string cls = Loc.T(ev.DataClass == DataClass.Sim ? "Class.Sim" : "Class.Real");
-            list.Items.Add(new ListBoxItem
-            {
-                Content = $"[{cls}]  {ev.Name}   —   {ev.CreatedUtc.ToLocalTime():dd.MM.yyyy HH:mm}   —   {Path.GetFileName(ev.Path)}",
-                Tag = ev.Path, Style = (Style)FindResource("CardItem"),
-            });
-        }
-        list.SelectedIndex = 0;
-        list.MouseDoubleClick += (_, _) => d.DialogResult = true;
-        if (d.ShowDialog() != true || list.SelectedItem is not ListBoxItem { Tag: string path }) return;
-        await Guard(() => Vm.OpenEventAsync(path));
-    }
+    // Revizyon 20-B: Yarış Aç penceresi YBT yarış dosyalarını ve eski program yarış klasörlerini birlikte listeler (MainWindow.Revision20.cs).
+    private async void OpenEvent_Click(object sender, RoutedEventArgs e) => await ShowOpenEventAsync();
 
     private void Refresh_Click(object sender, RoutedEventArgs e) => Vm.RequestRefresh();
 
@@ -202,14 +96,21 @@ public partial class MainWindow
         ("İçe Aktar — Sporcu Kayıt Listesi (Excel / CSV)…", () => { ShowAthleteImport(); return Task.CompletedTask; }),
         ("Dışa Aktar — Sonuçlar (Excel / PDF)…", ShowExportAsync),
         ("", null),
+        ("Yarış Kurulumu / Kurulum Özeti…", () => { ShowSetupWizard(); return Task.CompletedTask; }),
         ("Tag List Yükle / Kontrol Et…", ShowTagListImportAsync),
+        ("Geçiş Dosyası İçe Aktar — çevrimdışı Start / TP…", ShowPassImportAsync),
+        ("Çevrimdışı Klasör İçe Aktar — FSLS dosyaları (Start / TP / Finish)…", ShowFslsFolderImportAsync),
+        ("YBT Kontrol — veri bütünlüğü ve hata tespiti…", () => { ShowControlCenter(); return Task.CompletedTask; }),
+        ("Saat Senkronizasyonu…",() => { new ClockSyncWindow(Rt!, this).ShowDialog(); return Task.CompletedTask; }),
         (Loc.T("Data.AddAthlete"), () => { ShowAthleteDialog(null); return Task.CompletedTask; }),
         (Loc.T("Data.AddPoint"), () => { AddCheckpoint(); return Task.CompletedTask; }),
         (Loc.T("Data.ExportRaw"), ExportRawAsync),
+        (Rt?.ResultsFinal == true ? "Sonuç Kesinleştirmesini Kaldır…" : "Sonuçları Kesinleştir…", ToggleResultsFinalAsync),
         (Loc.T("Data.OpenFolder"), () =>
         {
-            Directory.CreateDirectory(Vm.Paths.DataRoot);
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Vm.Paths.DataRoot}\"") { UseShellExecute = true });
+            string dir = Rt?.RaceFolderPath ?? Vm.Paths.DataRoot;
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
             return Task.CompletedTask;
         }),
     ];
@@ -351,12 +252,12 @@ public partial class MainWindow
             FormDialog.Info(this, Loc.T("Table.Export"), En ? "No rows to export." : "Dışa aktarılacak satır yok.");
             return;
         }
-        Directory.CreateDirectory(Vm.Paths.ExportDir);
+        Directory.CreateDirectory(Vm.ExportDir);
         string cls = rt.DataClass == DataClass.Sim ? "SIMULASYON" : "GERCEK";
         var save = new SaveFileDialog
         {
             Filter = excel ? "Excel (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv" : "CSV (*.csv)|*.csv|Excel (*.xlsx)|*.xlsx",
-            InitialDirectory = Vm.Paths.ExportDir,
+            InitialDirectory = Vm.ExportDir,
             FileName = $"{baseName}_{cls}_{DateTime.Now:yyyyMMdd_HHmmss}{(excel ? ".xlsx" : ".csv")}",
         };
         if (save.ShowDialog(this) != true) return;
@@ -368,11 +269,11 @@ public partial class MainWindow
     private async Task ExportRawAsync()
     {
         var rt = Rt!;
-        Directory.CreateDirectory(Vm.Paths.ExportDir);
+        Directory.CreateDirectory(Vm.ExportDir);
         string cls = rt.DataClass == DataClass.Sim ? "SIMULASYON" : "GERCEK";
         var save = new SaveFileDialog
         {
-            Filter = "CSV (*.csv)|*.csv", InitialDirectory = Vm.Paths.ExportDir, FileName = $"ham_okumalar_{cls}_{DateTime.Now:yyyyMMdd_HHmmss}.csv",
+            Filter = "CSV (*.csv)|*.csv", InitialDirectory = Vm.ExportDir, FileName = $"ham_okumalar_{cls}_{DateTime.Now:yyyyMMdd_HHmmss}.csv",
         };
         if (save.ShowDialog(this) != true) return;
         long count = await WithBusyCursor(() => Task.Run(() => rt.ExportRawCsv(save.FileName)));
@@ -413,32 +314,26 @@ public partial class MainWindow
     }
 
     // ================================================================== manuel zaman / start
+    /// <summary>
+    /// Revizyon 34: Manuel Zaman menüsü iki seçenek sunar — Manuel Derece Girişi (sporcunun kendi parkuru satır satır) ve Toplu Derece
+    /// Hesaplama (eksik ara geçişlerin ödül korumalı tahmini). Eski tek noktalı manuel zaman penceresi yerine Manuel Derece Girişi açılır.
+    /// </summary>
     private void ManualTimes_Click(object sender, RoutedEventArgs e)
     {
         if (!NeedEvent()) return;
-        ShowManualTime(AthleteGrid.SelectedItem is AthleteRow row ? row.Bib : "");
+        string bib = AthleteGrid.SelectedItem is AthleteRow row ? row.Bib : "";
+        var menu = new ContextMenu { PlacementTarget = sender as UIElement, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var entry = new MenuItem { Header = "Manuel Derece Girişi" + (bib.Length > 0 ? $" (#{bib})" : "") };
+        entry.Click += (_, _) => ShowManualTime(bib);
+        var batch = new MenuItem { Header = "Toplu Derece Hesaplama" };
+        batch.Click += (_, _) => OpsWindows.ShowBatchEstimate(this);
+        menu.Items.Add(entry);
+        menu.Items.Add(batch);
+        menu.IsOpen = true;
     }
 
-    private void ShowManualTime(string presetBib)
-    {
-        var rt = Rt!;
-        var d = new FormDialog(Loc.T("Manual.Title"), this, 440, Loc.T("Dlg.Save"));
-        var bib = d.AddText(Loc.T("Manual.Bib"), presetBib);
-        var points = rt.Engine.Points;
-        var point = d.AddCombo(Loc.T("Manual.Point"), points.Select(p => (p.Name, (object?)p.Id)),
-            points.LastOrDefault(p => p.Kind == PointKind.Finish)?.Id);
-        var time = d.AddText(Loc.T("Manual.Time"), TimeFormat.Clock(rt.Now));
-        var note = d.AddText(Loc.T("Manual.NoteField"), "");
-        d.AddNote(Loc.T("Manual.Note"));
-        d.Validate = () =>
-        {
-            if (!TimeFormat.TryParseClock(time.Text, EventDay, out var t)) return Loc.T("Time.Invalid");
-            rt.AddManualTime(bib.Text, (int)point.SelectedValue!, t, note.Text.Trim());
-            Vm.SetStatus(Loc.F("Manual.Saved", $"#{bib.Text.Trim()} {TimeFormat.Clock(t)}"));
-            return null;
-        };
-        d.ShowDialog();
-    }
+    /// <summary>Revizyon 34: Manuel Derece Girişi penceresini (varsa göğüs no ile) açar.</summary>
+    private void ShowManualTime(string presetBib) => OpsWindows.ShowManualEntry(this, presetBib);
 
     private void ManualStart_Click(object sender, RoutedEventArgs e)
     {
@@ -453,6 +348,9 @@ public partial class MainWindow
         var d = new FormDialog(Loc.T("Start.Title"), this, 460);
         var items = new List<(string, object?)> { (Loc.T("Start.AllWaiting"), 0) };
         items.AddRange(races.Select(r => (r.GunTime is null ? r.Name : $"{r.Name}  ({TimeFormat.Clock(r.GunTime)})", (object?)r.Id)));
+        // Revizyon 21: yarış grubunun kendi startı (değer = -grup no). Grubun startı yoksa sporcular mesafelerinin startını kullanır.
+        var groups = rt.Groups;
+        items.AddRange(groups.Select(g => ((En ? "Group: " : "Grup: ") + (g.GunTime is null ? g.Name : $"{g.Name}  ({TimeFormat.Clock(g.GunTime)})"), (object?)(-g.Id))));
         var race = d.AddCombo(Loc.T("Start.Race"), items, preselectRaceId);
         var time = d.AddText(Loc.T("Start.Time"), TimeFormat.Clock(rt.Now));
         var clear = d.AddCheck(Loc.T("Start.Clear"), false);
@@ -466,6 +364,16 @@ public partial class MainWindow
                 gun = t;
             }
             int id = (int)race.SelectedValue!;
+            if (id < 0 && groups.FirstOrDefault(g => g.Id == -id) is { } group)
+            {
+                string q = gun is DateTime gg
+                    ? (En ? $"Set gun time {TimeFormat.Clock(gg)} for race group {group.Name}?" : $"{group.Name} yarış grubu için start saati {TimeFormat.Clock(gg)} olarak verilsin mi?")
+                    : (En ? $"Clear the start of race group {group.Name}? Its athletes will use their distance start." : $"{group.Name} yarış grubunun startı kaldırılsın mı? Gruptaki sporcular mesafelerinin startını kullanır.");
+                if (group.GunTime is not null && gun is not null) q += "\n\n" + (En ? "Warning: a start already exists and will be overwritten." : "Dikkat: daha önce verilmiş start'ın üzerine yazılacak.");
+                if (!FormDialog.Confirm(d, q)) return En ? "Cancelled." : "Vazgeçildi.";
+                rt.SetGroupGun(group.Id, gun, "Manuel Start penceresi");
+                return null;
+            }
             var targets = id == 0 ? races.Where(r => r.GunTime is null && gun is not null).ToList() : races.Where(r => r.Id == id).ToList();
             if (targets.Count == 0) return En ? "No distance to start." : "Start verilecek mesafe yok.";
             // Kritik işlem: tüm hedefler ve saat tek onayda gösterilir.
@@ -517,7 +425,9 @@ public partial class MainWindow
         EditReader(reader, owner);
     }
 
-    internal void EditReader(ReaderRuntime? existing, Window? owner = null)
+    /// <param name="presetComputer">Revizyon 41 (kurulum sihirbazı "Reader Ekle"): yeni reader'ın bağlanacağı bilgisayar adı / IP'si ve önerilen nokta.</param>
+    /// <returns>Reader kaydedildiyse true.</returns>
+    internal bool EditReader(ReaderRuntime? existing, Window? owner = null, (string Name, string Ip, int PointId)? presetComputer = null)
     {
         var rt = Rt!;
         bool sim = rt.DataClass == DataClass.Sim;
@@ -529,11 +439,27 @@ public partial class MainWindow
         d.AddRow((Loc.T("Reader.Host"), host), (Loc.T("Reader.Port"), port));
         // Revizyon 02: bağlı bilgisayar, kontrol noktası (kilometre) ve atanan yarış. Bilgisayar bilgileri yalnızca kayıt amaçlıdır;
         // Timing Agent henüz olmadığı için bu bilgisayara bağlanılmaz ve durumu doğrulanmaz.
-        var pcName = new TextBox { Text = existing?.Config.ComputerName ?? "" };
-        var pcIp = new TextBox { Text = existing?.Config.ComputerIp ?? "", FontFamily = new FontFamily("Consolas") };
-        d.AddRow((En ? "Connected computer name" : "Bağlı bilgisayar adı", pcName), (En ? "Computer IP" : "Bilgisayar IP", pcIp));
-        var point = d.AddCombo((En ? "Kilometre / checkpoint" : "Kilometre / kontrol noktası"), points.Select(p => (p.Name, (object?)p.Id)),
-            existing?.Config.PointId ?? points.LastOrDefault(p => p.Kind == PointKind.Finish)?.Id);
+        var pcName = new TextBox { Text = existing?.Config.ComputerName ?? presetComputer?.Name ?? "" };
+        var pcIp = new TextBox { Text = existing?.Config.ComputerIp ?? presetComputer?.Ip ?? "", FontFamily = new FontFamily("Consolas") };
+        var pcRow = d.AddRow((En ? "Connected computer name" : "Bağlı bilgisayar adı", pcName), (En ? "Computer IP" : "Bilgisayar IP", pcIp));
+        // Revizyon 15-B / 31: ana Finish her zaman ana bilgisayardır; ana Finish reader'ı için bilgisayar sorulmaz. Diğer Finish ölçüm
+        // noktalarının reader'ı saha bilgisayarına bağlı olabilir (bilgisayar adı / IP sorulur).
+        var mainMachine = d.AddNote(En
+            ? "COMPUTER: Main PC (locked) — the Finish reader is a physical reader connected to this main computer over Ethernet; no computer selection is needed."
+            : "BİLGİSAYAR: Ana Makine (kilitli) — Finish reader'ı bu ana bilgisayara Ethernet ile bağlı fiziksel reader'dır; bilgisayar seçimi gerekmez. " +
+              "Reader IP adresi, port ve bağlantı ayarları yukarıdan değiştirilebilir.");
+        int mainFinishId = rt.MainFinish?.Id ?? 0;
+        var point = d.AddCombo((En ? "Kilometre / checkpoint" : "Kilometre / kontrol noktası"), points.Select(p => (p.Id == mainFinishId ? p.Name + (En ? " · Main PC" : " · Ana Makine") : rt.PointLabel(p), (object?)p.Id)),
+            existing?.Config.PointId ?? (presetComputer is { PointId: > 0 } pc ? pc.PointId : mainFinishId > 0 ? mainFinishId : null));
+        bool FinishSelected() => point.SelectedValue is int sel && sel == mainFinishId;   // Revizyon 31: yalnızca ana Finish ana makinedir
+        void SyncComputer()
+        {
+            bool finish = FinishSelected();
+            pcRow.Visibility = finish ? Visibility.Collapsed : Visibility.Visible;
+            mainMachine.Visibility = finish ? Visibility.Visible : Visibility.Collapsed;
+        }
+        point.SelectionChanged += (_, _) => SyncComputer();
+        SyncComputer();
         var race = d.AddCombo(En ? "Assigned race / distance" : "Atanan yarış / mesafe",
             new[] { (En ? "All distances" : "Tüm mesafeler", (object?)0) }.Concat(rt.Engine.Races.Select(r => (r.Name, (object?)r.Id))),
             existing?.Config.RaceId ?? 0);
@@ -584,11 +510,14 @@ public partial class MainWindow
             {
                 return En ? "Timeout must be 1–60 seconds." : "Zaman aşımı 1–60 saniye olmalı.";
             }
-            string ip = pcIp.Text.Trim();
+            bool finish = FinishSelected();
+            // Ana Finish reader'ı ana makineye bağlıdır: saha bilgisayarı bilgisi tutulmaz.
+            string ip = finish ? "" : pcIp.Text.Trim();
             if (ip.Length > 0 && !System.Net.IPAddress.TryParse(ip, out _))
             {
                 return En ? "Enter a valid computer IP address or leave it empty." : "Geçerli bir bilgisayar IP adresi girin ya da boş bırakın.";
             }
+            if (finish) pcName.Text = "";
             if (point.SelectedValue is not int pointId) return Loc.T("Reader.Point") + " ?";
             rt.SaveReader(new ReaderConfig(existing?.Config.Id ?? 0, name.Text, host.Text, p, pointId, existing?.Config.Enabled ?? true,
                 deviceId.Text.Trim(), stream.SelectedValue is int k ? k : 0, reconnect.IsChecked == true, timeoutSeconds,
@@ -601,12 +530,12 @@ public partial class MainWindow
             }
             return null;
         };
-        d.ShowDialog();
+        return d.ShowDialog() == true;
     }
 
     private void ReaderAction_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is ReaderRow row) _ = ToggleReaderAsync(row.Runtime);
+        if ((sender as FrameworkElement)?.DataContext is ReaderRow { Runtime: { } reader }) _ = ToggleReaderAsync(reader);
     }
 
     internal async Task ToggleReaderAsync(ReaderRuntime reader, Window? owner = null)
@@ -638,7 +567,9 @@ public partial class MainWindow
             if (d is Button) return;
             if (d is ListBoxItem { DataContext: ReaderRow row })
             {
-                OpsWindows.ShowReaderDashboard(this, row.Runtime.Config.Id);
+                // Revizyon 25: tek kaynaklı satır reader ekranını, çok kaynaklı nokta (ör. Finish) nokta dashboard'unu açar.
+                if (row.Group.Members.Count == 1 && row.Runtime is { } single) OpsWindows.ShowReaderDashboard(this, single.Config.Id);
+                else OpsWindows.ShowPointDashboard(this, row.Key);
                 return;
             }
         }
@@ -735,10 +666,13 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Parkur mesafesi oluşturma/düzenleme: ad, uzunluk (km), tur, en kısa süre. Yeni kayıtta tür seçilebilir:
+    /// Parkur mesafesi oluşturma/düzenleme: ad, uzunluk (m), tur, en kısa süre. Yeni kayıtta tür seçilebilir:
     /// "Yarış grubu" seçilirse ayrı bir yarış grubu (yalnızca ad) oluşturulur. Mevcut kaydın türü değiştirilemez.
     /// </summary>
-    private void EditRace(Race? existing, Window? owner = null)
+    internal void EditRace(Race? existing, Window? owner = null) => BuildEditRaceDialog(existing, owner, out _).ShowDialog();
+
+    /// <summary>Revizyon 42: <see cref="EditRace"/> penceresini kurar (göstermez); tanılama pencereyi modal olmadan açar.</summary>
+    internal FormDialog BuildEditRaceDialog(Race? existing, Window? owner, out DurationBoxes minLapBoxes)
     {
         var rt = Rt!;
         var d = new FormDialog(existing is null ? (En ? "New course distance / race group" : "Yeni Parkur Mesafesi / Yarış Grubu") : (En ? "Course distance — " : "Parkur Mesafesi — ") + existing.Name,
@@ -748,11 +682,19 @@ public partial class MainWindow
             [(En ? "Course distance (e.g. Marathon, 10K)" : "Parkur mesafesi (ör. Marathon, 10K)", (object?)false),
              (En ? "Race group (e.g. General, Elite, Wheelchair)" : "Yarış grubu (ör. Genel, Elite, Wheelchair)", (object?)true)], false);
         if (existing is null) d.AddRow((En ? "TYPE" : "TÜR", kind));
-        // Uzunluk km olarak girilir (42,195 ya da 42.195); boş = belirtilmedi. Varsayılan değer uydurulmaz.
-        var km = new TextBox { Text = existing?.KmText ?? "" };
+        // Revizyon 43-C: uzunluk METRE olarak girilir (ör. 5000, 21097,5, 42195); boş = belirtilmedi. Varsayılan değer uydurulmaz.
+        var km = new TextBox { Text = existing is null ? "" : MetreInput.Text(existing.DistanceM), ToolTip = En ? "Metres, e.g. 5000, 21097.5, 42195" : "Metre, ör. 5000, 21097,5, 42195" };
         var laps = new TextBox { Text = (existing?.Laps ?? 1).ToString(CultureInfo.InvariantCulture) };
-        d.AddRow((En ? "LENGTH (km)" : "UZUNLUK (km)", km), (Loc.T("Race.Laps"), laps));
-        var minLap = d.AddText(Loc.T("Race.MinLap"), (existing?.MinLapSeconds ?? 0).ToString(CultureInfo.InvariantCulture));
+        d.AddRow((En ? "COURSE LENGTH (m)" : "PARKUR UZUNLUĞU (m)", km), (Loc.T("Race.Laps"), laps));
+        // Revizyon 42: En Kısa Geçerli Derece Saat / Dakika / Saniye kutucuklarıyla (saklama saniye; 00:00:00 = kontrol kapalı).
+        var minLap = new DurationBoxes(existing?.MinLapSeconds ?? 0);
+        d.AddRow((Loc.T("Race.MinLap"), minLap));
+        d.AddElement(new TextBlock
+        {
+            Text = En ? "00:00:00 = minimum time check off. Short distances: leave hours at 0. Finish reads earlier than this after the start are not counted as finish (raw reads are kept); shorter legs are marked ⚠."
+                     : "00:00:00 = minimum süre kontrolü kapalı. Kısa mesafede saati 0 bırakın. Starttan sonra bu süreden önce gelen finish okuması finiş sayılmaz (ham okuma silinmez); daha kısa etaplar ⚠ ile işaretlenir.",
+            Style = (Style)FindResource("Small"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
+        });
         d.AddElement(new TextBlock
         {
             Text = En ? "Course distance, race group and age category are separate fields of an athlete. A course can have several race groups. Deleting never deletes athletes or chips."
@@ -774,9 +716,10 @@ public partial class MainWindow
                 }
                 return null;
             }
-            if (!TryParseKm(km.Text, out int m)) return En ? "Length: enter km, e.g. 42.195 (or leave empty)" : "Uzunluk: km girin, ör. 42,195 (ya da boş bırakın)";
+            if (!MetreInput.TryParse(km.Text, out double m)) return En ? "Course length: enter metres, e.g. 42195 or 21097.5 (or leave empty)" : "Parkur uzunluğu: metre girin, ör. 42195 ya da 21097,5 (ya da boş bırakın)";
+            if ((existing is null || m != existing.DistanceM) && MetreInput.CheckRaceLength(m, required: false) is { } lengthError) return lengthError;
             if (!int.TryParse(laps.Text, out int l) || l is < 1 or > 500) return Loc.T("Race.Laps") + " ?";
-            if (!int.TryParse(minLap.Text, out int s) || s < 0) return Loc.T("Race.MinLap") + " ?";
+            if (!minLap.TryGetSeconds(out int s, out string? minError)) return Loc.T("Race.MinLap") + ": " + minError;
             try
             {
                 rt.SaveRace(existing is null
@@ -789,18 +732,8 @@ public partial class MainWindow
             }
             return null;
         };
-        d.ShowDialog();
-    }
-
-    /// <summary>"42,195", "42.195", "10" → metre. Boş = 0 (belirtilmedi).</summary>
-    internal static bool TryParseKm(string text, out int meters)
-    {
-        meters = 0;
-        string t = text.Trim().Replace(',', '.');
-        if (t.Length == 0) return true;
-        if (!double.TryParse(t, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double km) || km < 0 || km > 1000) return false;
-        meters = (int)Math.Round(km * 1000);
-        return true;
+        minLapBoxes = minLap;
+        return d;
     }
 
     /// <summary>Onaydan sonraki grup silme adımı (tanılama da bunu kullanır). Grubu boşalan sporcu sayısı; hata olursa -1.</summary>
@@ -978,6 +911,16 @@ public partial class MainWindow
                 Text = Loc.F("Athlete.Summary", Dash(TimeFormat.Duration(r?.GunTime)), Dash(TimeFormat.Duration(r?.MatTime)), Dash(r?.OverallRank?.ToString()), Dash(r?.CategoryRank?.ToString())),
                 FontFamily = new FontFamily("Consolas"), Margin = new Thickness(0, 16, 0, 0), Foreground = (Brush)FindResource("AccentBrush"),
             });
+            // Revizyon 42: En Kısa Geçerli Derece dolmadan gelen finish okuması (finiş sayılmadı, silinmedi).
+            if (r is { EarlyFinishReads: > 0 } && rt.Engine.Races.FirstOrDefault(x => x.Id == athlete.RaceId) is { } ar)
+            {
+                d.AddElement(new TextBlock
+                {
+                    Text = (En ? $"⚠ {r.EarlyFinishReads} finish read(s) before the minimum valid time ({DurationInput.Text(ar.MinLapSeconds)}) after the start — not counted as finish; raw reads kept."
+                               : $"⚠ Starttan sonra En Kısa Geçerli Derece ({DurationInput.Text(ar.MinLapSeconds)}) dolmadan {r.EarlyFinishReads} finish geçişi — finiş sayılmadı, ham okuma silinmedi."),
+                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Foreground = (Brush)FindResource("AmberBrush"),
+                });
+            }
             d.AddElement(new TextBlock { Text = Loc.T("Athlete.Crossings"), Style = (Style)FindResource("SectionTitle"), Margin = new Thickness(0, 14, 0, 6) });
             var crossings = rt.Engine.GetCrossings(athlete.Id).Select(c => new
             {
@@ -1016,19 +959,42 @@ public partial class MainWindow
     }
 
     // ================================================================== hakkında
-    private void ShowAbout()
+    private void ShowAbout() => BuildAboutDialog().ShowDialog();
+
+    /// <summary>Hakkında penceresi (Revizyon 39): solda program simgesi (64 px), sağda <see cref="AboutText"/>; yalnızca Tamam.</summary>
+    internal FormDialog BuildAboutDialog()
     {
-        string exe = Environment.ProcessPath ?? "";
-        string build = File.Exists(exe) ? File.GetLastWriteTime(exe).ToString("yyyyMMdd.HHmm", CultureInfo.InvariantCulture) : "?";
+        var d = new FormDialog(Loc.T("Nav.About"), this, width: 560, showCancel: false);
+        var row = new DockPanel();
+        var icon = new System.Windows.Controls.Image
+        {
+            Name = "AboutIcon", Source = AppIcon.Frame(64), Width = 64, Height = 64, VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 2, 16, 0), SnapsToDevicePixels = true,
+        };
+        RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
+        DockPanel.SetDock(icon, Dock.Left);
+        row.Children.Add(icon);
+        row.Children.Add(new TextBlock { Text = AboutText(), TextWrapping = TextWrapping.Wrap });
+        d.AddElement(row);
+        return d;
+    }
+
+    /// <summary>Hakkında metni (Revizyon 38): sürüm, revizyon ve derleme tarihi EXE'nin kendi bilgilerinden (<see cref="ProgramVersion"/>).</summary>
+    internal string AboutText()
+    {
+        var p = MainViewModel.Program;
+        string unknown = En ? "unknown" : "bilinmiyor";
         string company = Vm.Settings.CompanyName.Length > 0 ? Vm.Settings.CompanyName + "\n" : "";
-        FormDialog.Info(this, Loc.T("Nav.About"),
-            $"Timing Control Center\n{Loc.T("App.Subtitle")}\n\n{company}" +
-            (En ? "Version" : "Sürüm") + $": {MainViewModel.Version}   ·   Build: {build}\n" +
+        return
+            $"YBT\n{Loc.T("App.Subtitle")}\n\n{company}" +
+            (En ? "Version" : "Sürüm") + $": {p.Short}" + (p.FileVersion is { } fv ? $"   ·   {(En ? "File version" : "Dosya sürümü")}: {fv}" : "") + "\n" +
+            (En ? "Revision" : "Revizyon") + $": {(p.Revision is int r ? r.ToString(CultureInfo.InvariantCulture) : unknown)}\n" +
+            (En ? "Build date" : "Derleme tarihi") + $": {(p.BuildTime is DateTime b ? b.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) : unknown)}\n" +
             (En ? "Installation ID" : "Kurulum kimliği") + $": {Vm.Settings.InstallationId}\n" +
             $".NET {Environment.Version} · {(Environment.Is64BitProcess ? "x64" : "x86")}\n\n" +
             (En
                 ? "Standalone in-house timing software. Runs fully offline; no server, licence check or subscription. Readers are only listened to — no commands are sent."
-                : "Şirket içi bağımsız timing yazılımı. Tamamen yerelde, internetsiz çalışır; sunucu, lisans doğrulaması ya da abonelik yoktur. Reader'lar yalnızca dinlenir; komut gönderilmez."));
+                : "Şirket içi bağımsız timing yazılımı. Tamamen yerelde, internetsiz çalışır; sunucu, lisans doğrulaması ya da abonelik yoktur. Reader'lar yalnızca dinlenir; komut gönderilmez.");
     }
 }
 
