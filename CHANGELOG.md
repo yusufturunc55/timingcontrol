@@ -1,5 +1,30 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-07 — Sürüm 0.11.0: Revizyon 52 — Ortak Start / Finish'te mükerrer cihaz ataması hatası
+
+Kullanıcı bildirimi: 5K, 10K ve 21K'da "Start / Finish Aynı Yer" işaretliyken Reader adımında üstteki "Ortak Start / Finish" alanına ek olarak her mesafe için ayrı Start bilgisayarı / reader'ı hâlâ isteniyordu. (Revizyon 51 tarafımıza ulaşmadı.)
+
+- **Kök neden:** Revizyon 50'de işaretten sonra Mesafe Düzenle'deki "Start Ekle" her mesafeye yeni, ayrı bir Start noktası yazabiliyordu. Kullanıcının günlüğünde 5K, 10K ve 21K için üç ayrı "Start" noktası görülüyor. Kurulum bu noktalar için ayrıca cihaz istiyor ve İleri'yi engelliyordu. Sorun arayüz gizlemesiyle değil, veri modelinde çözüldü.
+- **Veri modeli kuralı:** "aynı yer" işaretli mesafenin parkuruna ayrı Start yazılmaz.
+  - Kural hangi ekrandan gelirse gelsin servis katmanında uygulanır: `SaveCourse` reddeder, `ValidateDistanceCourse` açık mesaj verir.
+  - Mesafe Düzenle'de "Start Ekle" kapalıdır; nedeni ipucunda yazar.
+  - Ayrı Start gerekiyorsa önce işaret kaldırılır.
+  - Eski program yarışları (ortak halıları parkurda ayrı Start ile dönüştürülmüş) muaftır; davranışları değişmez.
+- **Önceki revizyondan kalan kayıtlar:** yarış açılırken ortak halılı mesafelerin parkurundaki ayrı Start'lar bu mesafelerin parkurundan çıkarılır.
+  - Noktalar, reader'lar ve ham okumalar SİLİNMEZ.
+  - O Start'ta bu mesafenin geçişi varsa dokunulmaz (sonuç sessizce değişmez); kurulumda sorun olarak gösterilir.
+  - Ham okuma varsa önce güvenlik yedeği alınır; yapılan değişiklik günlüğe yazılır.
+- **Reader adımı:**
+  - Ortak noktanın bilgisayar ve reader'ları yalnızca üstteki alanda seçilir.
+  - Mesafe kutularında ortak nokta için yalnızca "Ortak Start / Finish kullanılıyor." satırı vardır; seçim kartı yalnızca bağımsız ara kontrol noktalarında bulunur.
+  - Mesafe kutusunun eksik / reader sayaçları ortak noktayı tekrar saymaz.
+- **Kurulum doğrulaması:** ortak alanda bilgisayar ve reader seçilince bütün ilgili mesafelerin Start ve Finish ataması tamam sayılır. Ayrı Start eksikliği gerekçesiyle İleri engellenmez. Aynı fiziksel reader için ikinci kayıt ya da bağlantı oluşmaz.
+- **Değişmeyenler:** sonuç hesabında Start ve Finish iki ayrı mantıksal geçiştir (Revizyon 50). İşaretsiz mesafelerin bağımsız atamaları ve uzak Finish noktaları değişmedi.
+- **Testler:**
+  - `Revizyon52OrtakStartTekrarTests` (4): kullanıcının durumu (3 mesafe, ayrı Start'lar, tek bilgisayar + 3 reader), servis reddi, geçişli Start'ın korunması, eski program muafiyeti. Bunlardan 3'ü eski kodda BAŞARISIZ.
+  - `Revizyon52GercekYarisTests` (veri güvenliği): C:\YBT yarışlarının geçici kopyalarında açılış düzeltmesi.
+  - `--r50` tanılamasına Mesafe Düzenle "Start Ekle" kapalı, mesafe kutularında yalnızca TP kartı ve doğru eksik sayacı eklendi.
+
 ## 2026-12-07 — Sürüm 0.10.9: Revizyon 50 — Ortak Start / Finish ve otomatik cihaz ataması
 
 Kullanıcı isteği: Kurulumun "Mesafeler ve Parkurlar" adımında her mesafe için "Start / Finish Aynı Yer" seçimi olsun. Aynı fiziksel noktayı kullanan mesafeler için cihazlar tek alanda bir kez seçilsin ve bütün ilgili mesafelere uygulansın. Start ile Finish aynı noktada olsa da iki ayrı geçiş olarak hesaplansın.

@@ -477,7 +477,11 @@ public sealed class DistanceEditorWindow : FormDialog
         _rowsPanel.Children.Clear();
         var res = Application.Current.Resources;
         var icon = (FontFamily)res["IconFont"];
-        _addStart.IsEnabled = _add.IsEnabled && !HasStart;
+        // Revizyon 52: ortak Start / Finish mesafesinde ayrı Start eklenmez (Start = Finish noktası).
+        bool sharedMat = CurrentRace is { } cr && _rt.ForbidsSeparateStart(cr);
+        _addStart.IsEnabled = _add.IsEnabled && !HasStart && !sharedMat;
+        _addStart.ToolTip = sharedMat ? L("Start / Finish aynı yerde: Start, Finish noktasıdır; ayrı Start eklenmez.", "Start and Finish share one mat: no separate Start.") : L("En üste Start (0 m) ekler", "Adds Start (0 m) at the top");
+        ToolTipService.SetShowOnDisabled(_addStart, true);
         foreach (var row in Rows)
         {
             bool isStart = row.Kind == PointKind.Start;
@@ -707,7 +711,7 @@ public sealed class DistanceEditorWindow : FormDialog
     /// </summary>
     public DistancePointRow? AddStart()
     {
-        if (HasStart || CurrentRace is not { } race) return null;
+        if (HasStart || CurrentRace is not { } race || _rt.ForbidsSeparateStart(race)) return null; // Revizyon 52
         var readers = _rt.Readers.Select(r => r.Config).ToList();
         var own = _courseStartId > 0 ? _rt.Engine.Points.FirstOrDefault(p => p.Id == _courseStartId && p.Kind == PointKind.Start) : null;
         var row = own is not null ? NewRow(own, 0, readers, race.Id) : new DistancePointRow { Kind = PointKind.Start, Name = "Start", Km = "0", Readers = L("Atanmadı", "Not assigned") };

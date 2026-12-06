@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-07 · Güncel sürüm: 0.10.9
+Son güncelleme: 2026-12-07 · Güncel sürüm: 0.11.0
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -149,6 +149,20 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 52 — Ortak Start / Finish'te mükerrer cihaz ataması hatası (sürüm 0.11.0)
+
+Revizyon 51 ulaşmadı.
+
+| No | İş | Durum |
+|---|---|---|
+| R52-01 | Kök neden: işaretli mesafede "Start Ekle" ayrı Start noktası oluşturuyordu (kullanıcı günlüğüyle doğrulandı) | ✅ |
+| R52-02 | Servis kuralı: ortak Start / Finish parkuruna ayrı Start yazılmaz (`SaveCourse`, `ValidateDistanceCourse`); Mesafe Düzenle "Start Ekle" kapalı | ✅ test + `--r50` |
+| R52-03 | Açılışta önceki kayıtların düzeltilmesi (noktalar / okumalar silinmez, geçişli Start korunur, yedek) | ✅ test + kullanıcı yarışının kopyası |
+| R52-04 | Mesafe kutularında yalnızca "Ortak Start / Finish kullanılıyor" ve bağımsız TP kartları; sayaçlar ortak noktayı tekrar saymaz | ✅ `--r50` |
+| R52-05 | Ortak alan seçimi bütün mesafeleri tamamlar; İleri engellenmez; mükerrer kayıt / bağlantı yok | ✅ test + `--r50` |
+| R52-06 | Eski program yarışları muaf | ✅ test |
+| R52-07 | **Kullanıcı:** yeni EXE ile aynı yarışı açıp Reader adımını kontrol | ⏳ |
 
 ## Revizyon 50 — Ortak Start / Finish ve otomatik cihaz ataması (sürüm 0.10.9)
 

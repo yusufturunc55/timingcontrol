@@ -7,8 +7,8 @@ Son güncelleme: 2026-12-07 · Sürüm 0.10.9
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **815 / 815 geçti** (son: T-067 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-067) |
+| Otomatik testler | **831 / 831 geçti** (son: T-068 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-068) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,32 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-068 — Revizyon 52: ortak Start / Finish'te mükerrer cihaz ataması hatası, sürüm 0.11.0 (2026-12-07)
+
+**Kök neden (kullanıcı günlüğünden doğrulandı):** "Start / Finish Aynı Yer" işaretlendikten sonra Mesafe Düzenle her mesafeye yeni bir ayrı "Start" noktası ekleyebiliyordu; bu noktalar Reader adımında mesafe başına Start bilgisayar / reader seçimi istiyordu. Düzeltme veri modelinde: `SaveCourse` ortak halılı mesafede ayrı Start'ı reddeder, açılışta `NormalizeSharedStarts` önceki kayıtlarda kalan geçişsiz ayrı Start'ı yalnızca parkurdan çıkarır (nokta, reader, ham okuma silinmez; geçişi olan Start'a dokunulmaz).
+
+**Kalite kapısı (`derle.ps1`, 01:58–02:10, git dd25595 + kaydedilmemiş Revizyon 52 değişiklikleri):** 9 / 9 aşama GEÇTİ, `dist\YBT-0.11.0.exe` (61,5 MB, ürün sürümü 0.11.0; `YBT.exe` ile aynı boyut).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | uyarı = hata · mimari kural testleri 9 / 9 |
+| 2 Derleme | Release, bütün projeler |
+| 3 Birim | 309 / 309 |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 364 / 364 (yeni `Revizyon52OrtakStartTekrarTests` 4 test dahil) |
+| 6 Arayüz | 13 / 13 WPF tanılaması (`--r50` 21 [OK]: Start Ekle kapalı, yalnızca ortak alan + TP kartı, 3 kısa bilgi satırı, eksik sayacı yalnızca TP; r49 30, r47 100, r46 25, r43 45, r41 45, r44 23, r37 16, r34 18, r35 19, r33 30, r24 14, r27 14; 0 [HATA]) |
+| 7 Veri güvenliği | 102 / 102 (yeni `Revizyon52GercekYarisTests`; C:\YBT ve Masaüstündeki yarışların geçici kopyası — ham okuma, nokta, reader sayıları değişmedi) |
+| 8 Paketleme | tek dosya, bağımsız x64 |
+| 9 Sürüm denetimi | csproj 0.11.0 / Revizyon 52 = EXE = CHANGELOG üst başlığı |
+
+Toplam çalışan otomatik test: **831, başarısız 0**.
+
+**Eski kodda başarısız olduğu gösterilen:** Revizyon 52 kaynakları HEAD (0.10.9) sürümüne alınınca `Revizyon52OrtakStartTekrarTests` testlerinden 3'ü BAŞARISIZ (kullanıcı senaryosu: 5K / 10K / 21K ortak + ayrı Start'lar; servis reddi; eski yarış muafiyeti dışındaki durum); dosyalar geri yüklendi, 4 / 4 geçti.
+
+**Gerçek yarış kopyası:** kullanıcının hatalı kayıtlarını içeren yarışın geçici kopyasında açılış düzeltmesi ayrı Start'ları parkurdan çıkardı; ham okuma / nokta / reader sayısı aynı kaldı (özgün klasöre yazılmadı).
+
+**Doğrulanmadı:** gerçek fareyle tıklama (olaylar WPF yönlendirmesiyle), gerçek reader ve gerçek ortak halı verisi, kullanıcının yarışının özgün klasöründe yeni EXE ile açılış (yalnızca kopyada denendi).
 
 ## T-067 — Revizyon 50: ortak Start / Finish ve otomatik cihaz ataması, sürüm 0.10.9 (2026-12-07)
 

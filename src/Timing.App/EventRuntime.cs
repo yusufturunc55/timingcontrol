@@ -345,6 +345,14 @@ public sealed partial class EventRuntime : IAsyncDisposable
             }
             try
             {
+                runtime.NormalizeSharedStarts(); // Revizyon 52: ortak Start / Finish mesafesinde kalmış ayrı Start'lar parkurdan çıkar (nokta / okuma silinmez)
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                log.Error($"Ortak Start / Finish parkurları düzeltilemedi; parkurlar ve ham okumalar değişmedi, bir sonraki açılışta yeniden denenecek: {path}", ex);
+            }
+            try
+            {
                 runtime.ReprocessIfNeeded(); // Revizyon 29: işleme motoru sürümü eskiyse yeni kurallarla yeniden işleme (bir kez, önce yedek)
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or InvalidDataException or Microsoft.Data.Sqlite.SqliteException)

@@ -109,7 +109,15 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.10.9)
+## Mevcut yazılım durumu (v0.11.0)
+
+### Revizyon 52 (0.11.0): Ortak Start / Finish'te mükerrer cihaz ataması
+
+- Kök neden: Revizyon 50'de işaretten sonra Mesafe Düzenle "Start Ekle" her mesafeye ayrı Start yazabiliyordu.
+- Kural: `EventRuntime.ForbidsSeparateStart(race)` (Shared ve eski program yarışı değil) → `SaveCourse` reddeder, `ValidateDistanceCourse` hata verir (`SharedStartError`), `DistanceEditorWindow` "Start Ekle" kapalı.
+- Açılış: `NormalizeSharedStarts` (`EventRuntime.Open`, Reprocess'ten önce) ayrı Start'ı yalnızca parkurdan çıkarır; geçiş varsa dokunmaz; yedek ve günlük.
+- Sihirbaz: mesafe kutusunda ortak nokta yalnızca bilgi satırı (`SharedRefLines`); sayaçlar yalnızca bağımsız noktalardan; tanılama erişimi `PointCardIds`.
+- Testler `Revizyon52OrtakStartTekrarTests`, `Revizyon52GercekYarisTests` (VeriGuvenligi), `--r50` genişletildi.
 
 ### Revizyon 50 (0.10.9): Ortak Start / Finish ve otomatik cihaz ataması
 

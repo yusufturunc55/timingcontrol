@@ -163,6 +163,7 @@ public sealed partial class EventRuntime
         if (ValidateCourse(raceId, items) is { } error) return error;
         if (items[^1].Kind != PointKind.Finish) return "Parkur Finish noktasıyla bitmeli; Finish her zaman en sonda kalır.";
         if (items.Count(i => i.Kind == PointKind.Start) > 1) return "Parkurda yalnızca bir Start noktası olabilir.";
+        if (items.Any(i => i.Kind == PointKind.Start) && Engine.Races.FirstOrDefault(r => r.Id == raceId) is { } shared && ForbidsSeparateStart(shared)) return SharedStartError; // Revizyon 52
         // Revizyon 31: mesafenin Finish'i son noktadır. Ortada yalnızca MEVCUT bir Finish ölçüm noktası (başka mesafenin Finish'i) ara nokta
         // olarak kullanılabilir; parkurun ortasında yeni Finish noktası oluşturulmaz, aynı Finish iki kez yer almaz.
         if (items.Take(items.Count - 1).Any(i => i.Kind == PointKind.Finish && i.PointId <= 0)) return "Parkurun ortasında yeni Finish noktası oluşturulamaz; Finish parkurun son noktasıdır.";
@@ -199,6 +200,8 @@ public sealed partial class EventRuntime
         EnsureWritable();
         var race = Engine.Races.FirstOrDefault(r => r.Id == raceId) ?? throw new ArgumentException("Mesafe bulunamadı.");
         if (ValidateCourse(raceId, items) is { } error) throw new ArgumentException(error);
+        // Revizyon 52: veri modeli kuralı — ortak Start / Finish mesafesinin parkuruna ayrı Start yazılmaz (hangi ekrandan gelirse gelsin).
+        if (ForbidsSeparateStart(race) && items.Any(i => i.Kind == PointKind.Start)) throw new ArgumentException(SharedStartError);
 
         // Revizyon 15-B: Finish sabittir (Ana Makine). Hiçbir şey yazılmadan önce denetlenir: Finish'in türü değişmez,
         // başka bir nokta Finish yapılamaz, Finish varken yeni Finish noktası oluşturulmaz.

@@ -61,6 +61,17 @@ public partial class MainWindow
         Ok(w.DistanceGridRows().All(r => r.Ok && r.Shared), "En Kısa Geçerli Derece girildi: üç mesafe Tamam, işaretler korundu.");
         SaveWindowImage(w, Path.Combine(outDir, "r50-01-mesafeler.png"));
 
+        // ---- 1b) Revizyon 52: işaretli mesafede Mesafe Düzenle ayrı Start eklemez (kullanıcının hatası: her mesafeye yeni Start oluşuyordu)
+        var k5race = rt.Engine.Races.Single(r => r.Name == "5K");
+        var ed = ShowDistanceEditor(k5race.Id, modal: false, owner: w, setup: true);
+        await WaitFor(() => ed.IsLoaded, 5000);
+        Pump();
+        Ok(!ed.AddStartEnabled && ed.AddStart() is null && rt.Engine.Points.All(p => p.Kind != PointKind.Start),
+            "Ortak Start / Finish işaretli 5K'da \"Start Ekle\" kapalı; ayrı Start noktası oluşmadı.");
+        if (ed.IsLoaded) ed.Close();
+        rt.SaveCourse(k5race.Id, [new CourseEditItem(0, "TP 3000", PointKind.Checkpoint, 3000), new CourseEditItem(main.Id, main.Name, PointKind.Finish, 5000)]);
+        var tp = rt.Engine.Points.Single(p => p.Name == "TP 3000");
+
         // ---- 2) Reader adımı: tek ortak alan, Ana Makine varsayılan
         w.Go(SetupStep.Readers);
         Pump();
@@ -81,6 +92,21 @@ public partial class MainWindow
         Ok(rt.Readers.Count(r => r.Config.PointId == main.Id) == 3 && allRaces,
             $"3 reader kaydı ({rt.Readers.Count}) — üç mesafede de aynı cihazlar; mesafe başına kopya yok.");
         Ok(rt.GetReaderGroups().Count(g => g.Point?.Id == main.Id) == 1, "Reader Yönetimi: ortak nokta tek satır (aynı fiziksel cihaz tekrarlanmıyor).");
+
+        // ---- 3b) Revizyon 52: mesafe kutularında ayrı Start / Finish seçimi yok; yalnızca bağımsız TP kartı ve kısa bilgi satırı
+        var cardIds = w.PointCardIds.ToList();
+        Ok(cardIds.Count == 2 && cardIds.Contains(main.Id) && cardIds.Contains(tp.Id) && rt.GetDeviceTree().Races.SelectMany(r => r.Points).All(p => p.Point.Kind != PointKind.Start),
+            $"Seçim kartları yalnızca ortak alan + 5K'nın TP'si ({cardIds.Count}); hiçbir mesafede Start seçimi istenmiyor.");
+        Ok(w.SharedRefLines.Count == 3 && w.SharedRefLines.All(l => l.EndsWith("Ortak Start / Finish kullanılıyor.", StringComparison.Ordinal)),
+            "Mesafe kutularında kısa bilgi: " + string.Join(" | ", w.SharedRefLines));
+        Ok(!w.NextEnabled && rt.GetDeviceTree().AllProblems() is { Count: 1 } only && only[0].StartsWith(tp.Name, StringComparison.Ordinal),
+            $"Eksik sayacı doğru: yalnızca 5K'nın TP'si eksik ({string.Join("; ", rt.GetDeviceTree().AllProblems())}).");
+        w.SelectPointComputer(tp.Id, "PC03");
+        Pump();
+        Ok(w.SetPointReaders(tp.Id, "RD04"), "TP'ye PC 03 + Reader 04 seçildi.");
+        Pump();
+        Ok(w.NextEnabled && rt.GetDeviceTree().AllProblems().Count == 0 && rt.Readers.Count == 4,
+            $"Ortak alan + TP seçilince bütün mesafeler tamam, İleri etkin ({rt.Readers.Count} reader kaydı; mesafe başına kopya yok).");
         SaveWindowImage(w, Path.Combine(outDir, "r50-02-ortak-alan.png"));
 
         // ---- 4) 5K işareti kaldırılır: yeniden değerlendirme, ortak cihazlar silinmez

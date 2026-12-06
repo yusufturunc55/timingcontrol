@@ -673,6 +673,7 @@ public sealed class SetupWizardWindow : ToolWindow
         _inventory = Vm.LoadInventory();
         _rt.Inventory = _inventory;
         _pointCards.Clear();
+        SharedRefLines.Clear();
         panel.Children.Add(StatusLine(_rt.GetSetupSummary().Of(SetupStep.Readers)));
         bool sim = _rt.DataClass == DataClass.Sim;
         var top = Buttons(panel);
@@ -741,13 +742,19 @@ public sealed class SetupWizardWindow : ToolWindow
 
     private Expander RaceDevicesBox(RaceDevices race, bool sim, int raceCount)
     {
-        int problems = race.ProblemCount;
+        // Revizyon 52: ortak Start / Finish noktası yukarıdaki tek alanda seçilir ve orada sayılır; mesafe kutusunun sayaçları yalnızca
+        // mesafenin kendi (bağımsız) noktalarından — aynı eksik / reader her mesafede tekrar sayılmaz.
+        var sharedHere = race.Points.Where(p => _sharedGroups.Any(g => g.Point.Id == p.Point.Id)).ToList();
+        var own = race.Points.Where(p => !sharedHere.Contains(p)).ToList();
+        bool usesShared = _sharedGroups.Any(g => g.Races.Any(r => r.Id == race.Race.Id));
+        int problems = own.Sum(p => p.Problems.Count);
         bool expanded = _raceExpanded.TryGetValue(race.Race.Id, out bool e) ? e : raceCount <= 2 || problems > 0;
         var header = new StackPanel { Orientation = Orientation.Horizontal };
         header.Children.Add(new TextBlock { Text = race.Race.Name, FontWeight = FontWeights.SemiBold, FontSize = 14, Foreground = Theme.Brush("TextBrush") });
         header.Children.Add(new TextBlock
         {
-            Text = $"  ·  {MetreInput.Display(race.Race.DistanceM)}  ·  {race.Points.Count} nokta  ·  {race.Points.Sum(p => p.Computers.Sum(c => c.Readers.Count) + p.NoComputer.Count)} reader",
+            Text = $"  ·  {MetreInput.Display(race.Race.DistanceM)}" + (usesShared ? "  ·  Ortak Start / Finish" : "") +
+                   (own.Count > 0 || !usesShared ? $"  ·  {own.Count} nokta  ·  {own.Sum(p => p.Computers.Sum(c => c.Readers.Count) + p.NoComputer.Count)} reader" : ""),
             Foreground = Theme.Brush("MutedBrush"), VerticalAlignment = VerticalAlignment.Center,
         });
         header.Children.Add(new TextBlock
@@ -758,14 +765,15 @@ public sealed class SetupWizardWindow : ToolWindow
         var content = new StackPanel { Margin = new Thickness(8, 2, 0, 4) };
         foreach (var p in race.Points)
         {
-            // Revizyon 50: ortak Start / Finish noktası yukarıdaki tek alanda seçilir; burada yalnızca durum ve yönlendirme (tekrar seçim alanı yok).
-            if (_sharedGroups.FirstOrDefault(g => g.Point.Id == p.Point.Id) is { } g)
+            // Revizyon 50 / 52: ortak noktada burada seçim alanı YOK — yalnızca kısa bilgi.
+            if (sharedHere.Contains(p))
             {
+                bool sf = usesShared && _sharedGroups.Any(g => g.Point.Id == p.Point.Id && g.Races.Any(r => r.Id == race.Race.Id));
+                SharedRefLines.Add($"{race.Race.Name}: {(sf ? "Ortak Start / Finish kullanılıyor." : "Finish ortak noktada.")}");
                 content.Children.Add(new TextBlock
                 {
-                    Text = $"{(g.Races.Any(r => r.Id == race.Race.Id) ? "Start / Finish" : "Finish")} · {p.Point.Name} — cihazlar \"Ortak Start / Finish\" alanında seçilir" +
-                           (p.Problems.Count == 0 ? "  ● Tamam" : "  ● " + string.Join("; ", p.Problems)),
-                    Foreground = Theme.Brush(p.Problems.Count == 0 ? "MutedBrush" : "AmberBrush"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+                    Text = sf ? "Ortak Start / Finish kullanılıyor." : $"Finish · {p.Point.Name}: Ortak Start / Finish noktası kullanılıyor.",
+                    Foreground = Theme.Brush("MutedBrush"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
                     Tag = "sharedref:" + p.Point.Id,
                 });
                 continue;
@@ -821,6 +829,11 @@ public sealed class SetupWizardWindow : ToolWindow
 
     /// <summary>Revizyon 50: tanılama — ortak Start / Finish alanları (nokta no → kullanan mesafeler).</summary>
     internal IReadOnlyList<SharedStartFinishGroup> SharedGroups => _sharedGroups;
+
+    /// <summary>Revizyon 52: tanılama — seçim kartı olan noktalar ve mesafe kutularındaki "Ortak Start / Finish kullanılıyor" satırları.</summary>
+    internal IReadOnlyCollection<int> PointCardIds => _pointCards.Keys;
+
+    internal List<string> SharedRefLines { get; } = [];
 
     private Border PointBox(Race race, PointDevices p, bool sim, SharedStartFinishGroup? group = null)
     {
