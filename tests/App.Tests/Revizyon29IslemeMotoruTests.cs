@@ -19,6 +19,7 @@ namespace App.Tests;
 /// <item>Önceki sürümün oluşturduğu YBT.db açılınca yeni kurallar uygulanmıyordu; kesinleştirilmiş sonuçta onay gerekir.</item>
 /// </list>
 /// </summary>
+[Trait("Kategori", "VeriGuvenligi")]
 public class Revizyon29IslemeMotoruTests(ITestOutputHelper output)
 {
     private static readonly DateTime Day = new(2026, 4, 12);

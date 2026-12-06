@@ -13,6 +13,7 @@ namespace App.Tests;
 /// klasörleri kendiliğinden yazar. Değişken yoksa test HİÇBİR ŞEY DENETLEMEDEN geçer ve bunu çıktıya yazar. Özgün klasöre yazılmaz.
 /// Yarışa özel ad / mesafe / nokta sabit kodlanmaz: her mesafenin her ara noktası denetlenir.
 /// </summary>
+[Trait("Kategori", "VeriGuvenligi")]
 public class Revizyon35GercekYarisTests(ITestOutputHelper output)
 {
     public static IEnumerable<object[]> Folders()
@@ -36,7 +37,7 @@ public class Revizyon35GercekYarisTests(ITestOutputHelper output)
         using var dir = new TempDir();
         string copy = dir.File("Kopya");
         Directory.CreateDirectory(copy);
-        foreach (string f in Directory.EnumerateFiles(real, "YBT.db*")) File.Copy(f, Path.Combine(copy, Path.GetFileName(f)));
+        foreach (string f in Directory.EnumerateFiles(real, "YBT.db*").Where(f => !f.EndsWith(RaceLock.Extension, StringComparison.OrdinalIgnoreCase))) File.Copy(f, Path.Combine(copy, Path.GetFileName(f)));
         await using var rt = EventRuntime.Open(Path.Combine(copy, RaceFolder.DbFileName), new AppLog(dir.File("kopya.log")), new RuntimeOptions { FolderServices = false });
         long raw = rt.Db.RawCount;
         int estimatesBefore = rt.Db.GetEstimates(activeOnly: false).Count;

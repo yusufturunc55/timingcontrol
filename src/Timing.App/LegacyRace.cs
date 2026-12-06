@@ -10,7 +10,7 @@ public sealed record LegacyCheckpoint(string Name, int? Meters);
 /// Revizyon 20-B: EventData.txt satırı — "Distance;Status;Mintime,Maxtime,Lapdistance;StartMats;NoLaps;LapTimeType;StartTimeInTicks;CheckPoints".
 /// Değerler dosyada yazıldığı gibi tutulur; anlamı doğrulanmamış alanlar (Status, NoLaps, Mintime / Maxtime birimi) hesaplamaya alınmaz.
 /// </summary>
-public sealed record LegacyDistance(string Name, string Status, string MinTime, string MaxTime, int LapDistanceM, bool StartMats, string NoLaps,
+public sealed record LegacyDistance(string Name, string Status, string MinTime, string MaxTime, double LapDistanceM, bool StartMats, string NoLaps,
     string LapTimeType, long? StartTicks, IReadOnlyList<LegacyCheckpoint> Checkpoints)
 {
     /// <summary>Resmi başlangıç (StartTimeInTicks; .NET tick, yerel saat — reader saatleriyle aynı düzlem). Yoksa / geçersizse null.</summary>
@@ -86,7 +86,8 @@ public static class LegacyFormats
                 continue;
             }
             string[] times = f[2].Split(',');
-            int lapDistance = times.Length > 2 && int.TryParse(times[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int ld) && ld > 0 ? ld : 0;
+            // Revizyon 49: YBT tur uzunluğunu ondalıklı yazar (43-C, InvariantCulture "400.5"); eski program tamsayı yazar. Tamsayı okuma ondalığı 0 yapıyordu.
+            double lapDistance = times.Length > 2 && double.TryParse(times[2].Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double ld) && ld > 0 ? ld : 0;
             long? ticks = long.TryParse(f[6].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long tk) && tk > 0 ? tk : null;
             var checkpoints = new List<LegacyCheckpoint>();
             foreach (string cp in string.Join(";", f.Skip(7)).Split('#', StringSplitOptions.RemoveEmptyEntries))
@@ -182,7 +183,7 @@ public static class LegacyRaceFolder
     private static readonly string[] KnownFiles = [EventDataFile, "EventSettings.txt", "Contestants.txt", "TagMap.txt", "QuickExport.csv"];
     private static readonly string[] SkippedDirs = ["Export", "Import", "TMP", "Temp"];
     // Revizyon 23: YBT'nin kendi dosyaları (yerinde dönüştürülmüş klasör) tanınmayan dosya olarak raporlanmaz.
-    private static readonly string[] YbtFiles = ["YBT.db", "YBT.db-shm", "YBT.db-wal", "YBT.db-journal", "YBT-Event.json"];
+    private static readonly string[] YbtFiles = ["YBT.db", "YBT.db-shm", "YBT.db-wal", "YBT.db-journal", "YBT-Event.json", "YBT.db" + Timing.Storage.RaceLock.Extension];
     private static readonly string[] YbtDirs = ["Backup"];
 
     /// <summary>Klasörde (büyük / küçük harf duyarsız) adı verilen dosya; yoksa null.</summary>

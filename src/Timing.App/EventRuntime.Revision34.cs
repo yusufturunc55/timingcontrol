@@ -201,6 +201,13 @@ public sealed partial class EventRuntime
         source = (source ?? "").Trim();
         if (reason.Length == 0) return Fail("İşlem nedeni zorunludur.");
         if (correction && approvedBy.Length == 0) return Fail("Gerçek ölçümün düzeltilmesi için yetkili onayı (onaylayan yetkilinin adı) zorunludur.");
+        if (correction && sheet.Race.Laps > 1)
+        {
+            // Revizyon 49 (denetim bulgusu): düzeltme noktadaki BÜTÜN geçişlerin yerine tek geçiş koyar; çok turlu yarışta tur sayısına ulaşılamaz ve
+            // bitirmiş sporcu "Yarışta" durumuna düşerdi. Hangi turun düzeltildiği bu ekranda belirlenemediği için düzeltme engellenir (hiçbir şey yazılmaz).
+            return Fail($"\"{sheet.Race.Name}\" {sheet.Race.Laps} turlu: çok turlu yarışta ölçüm düzeltmesi bu sürümde yapılamaz (düzeltme noktadaki " +
+                        "bütün tur geçişlerinin yerine geçer ve sporcunun turları silinmiş olurdu). Ham okumalar ve mevcut sonuç değişmedi.");
+        }
         if (sheet.ResultsFinal && approvedBy.Length == 0)
         {
             return Fail("Sonuçlar kesinleştirilmiş: resmi sonuç değişikliği için yetkili onayı (onaylayan yetkilinin adı) zorunludur.");

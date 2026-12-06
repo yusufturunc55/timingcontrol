@@ -58,6 +58,7 @@ namespace Timing.Desktop;
 ///   --r39 &lt;klasör&gt;           (--demo ile) Revizyon 39: program simgesi (EXE kaynağı, ICO boyutları, pencereler, Hakkında)
 ///   --r42 &lt;klasör&gt;           (--demo ile) Revizyon 42: En Kısa Geçerli Derece Saat / Dakika / Saniye girişi
 ///   --r47 &lt;klasör&gt;           (--demo ile) Revizyon 47: bütün pencerelerde özel başlık çubuğu, ekranı kaplama, küçültme, kapatma, tam ekran
+///   --r49 &lt;klasör&gt;           (--demo ile) Revizyon 49: bütün pencerelerde metin parçalarına (Run) fare olayları — Visual / Visual3D hatası regresyonu
 ///   --r19 &lt;klasör&gt;           (--demo ile) Revizyon 19-C: çevrimdışı FSLS klasörü içe aktarma
 ///   --r20 &lt;klasör&gt; [--r20-real &lt;eski yarış klasörü&gt;]  (--demo OLMADAN, ayrı --data-root ile) Revizyon 20-B: Yarış Aç ile eski yarış klasörü
 ///   --r21 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 21: yarış klasörü, ReaderData izleme, Yarış Aç listesi, klasör kaybı
@@ -120,6 +121,7 @@ public partial class App : Application
         if (rootNote is not null) _log.Info(rootNote);
         // Yarış klasörü ve tema, pencere oluşturulmadan önce ayarlardan okunur.
         var startup = AppSettings.Load(Path.Combine(root, "ayarlar.json"));
+        if (startup.LoadProblem is not null) _log.Error(startup.LoadProblem); // Revizyon 49: bozuk ayar dosyası sessizce ezilmez
         var (racesRoot, racesNote) = DataPaths.PrepareRacesRoot(dataRoot is null ? startup.BaseFolder : Path.Combine(dataRoot, "YBT"), root);
         if (racesNote is not null) _log.Error(racesNote);
         // Önceki sürümlerin tek dosyalık yarışları (0.7.x: eski kullanıcı klasörü, 0.8.x: C:\YBT\yarislar) Yarış Aç'ta "önceki sürüm" olarak
@@ -424,6 +426,12 @@ public partial class App : Application
             {
                 string report = await window.RunRevision47DiagnosticsAsync(r47Dir);
                 File.WriteAllText(Path.Combine(r47Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r49") is { } r49Dir)
+            {
+                string report = await window.RunRevision49DiagnosticsAsync(r49Dir);
+                File.WriteAllText(Path.Combine(r49Dir, "sonuc.txt"), report, Encoding.UTF8);
             }
 
             if (GetArg(Environment.GetCommandLineArgs(), "--r39") is { } r39Dir)

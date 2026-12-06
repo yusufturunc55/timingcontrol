@@ -12,6 +12,7 @@ namespace App.Tests;
 /// yeniden adlandırılan yansır, hayalet yarış yok, silinen yeniden oluşturulmaz); eski program klasörü arşivde YERİNDE dönüştürülür;
 /// önceki sürümün .tcc dosyası kopyalanarak geçirilir; açık yarışın klasörü kaybolursa geçersiz konuma yazılmaz. Tüm veriler sentetiktir.
 /// </summary>
+[Trait("Kategori", "VeriGuvenligi")]
 public class Revizyon21KlasorTests(ITestOutputHelper output)
 {
     private static readonly DateTime G10 = new(2026, 11, 1, 9, 0, 0);
@@ -207,7 +208,7 @@ public class Revizyon21KlasorTests(ITestOutputHelper output)
         await using (var rt = EventRuntime.Open(migrated, new AppLog(dir.File("m.log")), new RuntimeOptions()))
         {
             Assert.Equal(1, rt.Engine.AthleteCount);
-            Assert.Empty(RaceFolder.MissingParts(Path.GetDirectoryName(migrated)!).Where(p => p != RaceFolder.DbFileName));
+            Assert.DoesNotContain(RaceFolder.MissingParts(Path.GetDirectoryName(migrated)!), p => p != RaceFolder.DbFileName);
         }
     }
 

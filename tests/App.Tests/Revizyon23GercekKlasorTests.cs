@@ -11,6 +11,7 @@ namespace App.Tests;
 /// klasörünü göstermiyorsa test hiçbir şey denetlemeden geçer. Özgün klasöre yazılmaz; her şey geçici kopyada yapılır. Rapora yalnızca
 /// sayılar yazılır (ad / göğüs no yok). YBT_R23_OUT verilirse rapor oraya da kaydedilir.
 /// </summary>
+[Trait("Kategori", "VeriGuvenligi")]
 public class Revizyon23GercekKlasorTests(ITestOutputHelper output)
 {
     [Fact]

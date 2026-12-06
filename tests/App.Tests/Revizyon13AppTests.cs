@@ -12,6 +12,7 @@ namespace App.Tests;
 /// manuel zamanlar, sonuçlar ve elle düzeltmeler aynen geri gelir; mükerrer kayıt oluşmaz. (Ayrı süreçlerle yapılan uçtan uca
 /// sınama uygulamadaki --r13-create / --r13-verify tanılamasıdır.)
 /// </summary>
+[Trait("Kategori", "VeriGuvenligi")]
 public class Revizyon13AppTests
 {
     private static string Chip(int bib) => "05810000" + bib.ToString("D4");

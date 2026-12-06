@@ -622,15 +622,7 @@ public sealed class SetupWizardWindow : ToolWindow
         })];
     }
 
-    private static T? FindParent<T>(DependencyObject child) where T : DependencyObject
-    {
-        for (var p = child; p is not null; p = VisualTreeHelper.GetParent(p) ?? LogicalTreeHelper.GetParent(p))
-        {
-            if (p is T t) return t;
-            if (p is DataGridRow) return null;
-        }
-        return null;
-    }
+    private static T? FindParent<T>(DependencyObject child) where T : DependencyObject => UiTree.FindAncestor<T>(child, d => d is DataGridRow); // Revizyon 49: ortak güvenli yürüyüş
 
     /// <summary>Kurulum düzeninde Mesafe Düzenle: uzunluk, tur ve en kısa geçerli derece üstte; parkur sağda.</summary>
     private void EditCourse(int raceId) => Act("parkur düzenleme", () =>

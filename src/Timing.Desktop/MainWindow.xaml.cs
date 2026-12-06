@@ -294,7 +294,7 @@ public partial class MainWindow : Window
     private void AthleteGrid_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (Rt is not null && AthleteGrid.SelectedItem is AthleteRow row && e.OriginalSource is DependencyObject source
-            && ItemsControl.ContainerFromElement(AthleteGrid, source) is DataGridRow && source is not ToggleButton)
+            && UiTree.ContainerFor(AthleteGrid, source) is DataGridRow && UiTree.FindAncestor<ToggleButton>(source, x => x is DataGridRow) is null)
         {
             Vm.SelectedTab = 2; // Sporcu Detayı
         }

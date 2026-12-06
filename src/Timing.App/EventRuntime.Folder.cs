@@ -342,6 +342,8 @@ public sealed partial class EventRuntime
     {
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         string db = RaceFolder.DbPathIn(folder) ?? Path.Combine(folder, RaceFolder.DbFileName);
+        // Revizyon 49: yarış başka bir YBT örneğinde açıksa veritabanı bozuk değildir; hiçbir dosya taşınmadan durulur (RaceLockedException).
+        using (RaceLock.Acquire(db)) { }
         string damaged = Path.Combine(folder, RaceFolder.BackupDir, $"Bozuk-{DateTime.Now:yyyyMMdd-HHmmss}");
         for (int n = 2; Directory.Exists(damaged); n++) damaged = Path.Combine(folder, RaceFolder.BackupDir, $"Bozuk-{DateTime.Now:yyyyMMdd-HHmmss}-{n}");
         Directory.CreateDirectory(damaged);
@@ -481,7 +483,7 @@ public sealed partial class EventRuntime
                         SplitBase = Enum.TryParse<Racing.SplitBase>(r.GetProperty("splitBase").GetString(), out var sbase) ? sbase : race.SplitBase,
                         MinLapSeconds = r.GetProperty("minLapSeconds").GetInt32(),
                         MaxLapSeconds = r.GetProperty("maxLapSeconds").GetInt32(),
-                        LapDistanceM = r.GetProperty("lapDistanceM").GetInt32(),
+                        LapDistanceM = r.GetProperty("lapDistanceM").GetDouble(), // Revizyon 49: metre ondalıklı (43-C); GetInt32 "400.5"te kurtarmayı durduruyordu
                         Layout = Enum.TryParse<Racing.StartFinishLayout>(r.GetProperty("layout").GetString(), out var lay) ? lay : race.Layout,
                         Laps = Math.Max(1, r.GetProperty("laps").GetInt32()),
                         // Revizyon 36: mesafeye özel Start Geçiş Penceresi (eski YBT-Event.json dosyasında yok → genel değer).

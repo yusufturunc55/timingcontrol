@@ -77,12 +77,15 @@ public sealed class TcpSimulatorServer : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
+            // Beklenen: sunucu durdurulurken kabul döngüsü iptal edilir.
         }
         catch (SocketException)
         {
+            // Beklenen: sunucu durdurulurken dinleyici soketi kapanır.
         }
         catch (ObjectDisposedException)
         {
+            // Beklenen: sunucu durdurulurken dinleyici bırakılır.
         }
     }
 

@@ -7,7 +7,8 @@ Son güncelleme: 2026-12-06 · Sürüm 0.10.7
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **779 / 779 geçti** (son: T-065; gerçek yarışların geçici kopyası dahil) |
+| Otomatik testler | **806 / 806 geçti** (son: T-066 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **12 / 12 geçti** (T-066) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -189,6 +190,80 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-066 — Revizyon 49: genel denetim, mimari güçlendirme, kalite kapısı, sürüm 0.10.8 (2026-12-06)
+
+**Kalite kapısı (`derle.ps1`, son çalıştırma 22:33–22:52, git d7e3266 + kaydedilmemiş Revizyon 49 değişiklikleri):** 9 / 9 aşama GEÇTİ, `dist\YBT-0.10.8.exe` (61,5 MB, ürün sürümü 0.10.8; `YBT.exe` ile aynı özet).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | Derleme uyarı = hata (tek dosya çözümleyicisi dahil) · mimari kural testleri 9 / 9 |
+| 2 Derleme | Release, bütün projeler |
+| 3 Birim | 309 / 309 (Protocol 58, Racing 173, Storage 63, Reader 15) |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 353 / 353 |
+| 6 Arayüz | 12 / 12 WPF tanılaması (r49 30, r47 100, r46 25, r43 45, r41 45, r44 23, r37 16, r34 18, r35 19, r33 30, r24 14, r27 14 [OK]; 0 [HATA]) |
+| 7 Veri güvenliği | 88 / 88 (C:\YBT ve Masaüstündeki 8 yarışın geçici kopyası; özgün klasörlere yazılmadı) |
+| 8 Paketleme | tek dosya, bağımsız x64 |
+| 9 Sürüm denetimi | csproj 0.10.8 / Revizyon 49 = EXE 0.10.8 = CHANGELOG üst başlığı |
+
+Toplam çalışan otomatik test: **806, başarısız 0**. Liste 478 App testi gösterir; gerçek yarış testleri her yarış klasörü için ayrı durum ürettiği için çalışan sayı daha fazladır.
+
+Kapının ilk üç çalıştırması durdu ve `dist`'e yazmadı (beklenen davranış). Nedenler düzeltildi: R27 gerçek kopya testi WAL dosyasını kopyalamıyordu; `--r34` duvar saatine bağlıydı (gece yarısı); `--r38` `Assembly.Location` (IL3000).
+
+**Eski kodda başarısız olduğu gösterilen regresyonlar** (dosya HEAD sürümüne alınıp test çalıştırıldı, sonra geri yüklendi):
+
+| Düzeltme | Eski kodda |
+|---|---|
+| Run / Visual (`--r49`) | 36 hata |
+| Canlı kayıt | zaman aşımı (okuma kayboldu) |
+| ReaderData yazma hatası | (0, 2) — beklenen (2, 0) |
+| Grup startı | 45 dk — beklenen 60 dk |
+| Turlu düzeltme | kaydedildi — beklenen red |
+| Id yeniden kullanımı | yeni mesafe Id 1, yeni nokta Id 2 = silinenlerin Id'si |
+| Ondalıklı tur uzunluğu | 0 — beklenen 400,5 |
+
+Yarış kilidi, güvenlik yedeği, Tümünü Bağla ve ayarlar.json testleri yeni davranışı sınar (eski kodda ilgili sınıf / parametre yoktu).
+
+**Performans (bu bilgisayar, Debug):** 5.000 sporcu + 200.000 ham okuma: içe aktarma + ilk hesap 4,1 sn, veritabanından tam yeniden kurma 0,85 sn. Var olan ölçümler: 100.000 sporcu / 10 milyon okuma (T-006), 20 eş zamanlı reader (T-007), 25.000 ve 100.000 sporcuyla Excel / PDF (`Revizyon04Tests`). Canlı kayıt ve hesap `Task.Run` döngülerinde; WPF yalnızca Timing.Desktop'ta.
+
+**Arayüz testinin sınırı (açıkça):** tanılamalar gerçek WPF pencerelerini açar; tıklama, çift tıklama, metin yazma, açılır liste ve süzgeç olayları WPF yönlendirmesiyle programdan üretilir. Gerçek fare imleci, klavye, ekran dokunuşu, sürükle-bırak, dosya seçme penceresi ve Windows ileti kutularıyla etkileşim YAPILMADI.
+
+**Veri güvenliği eşlemesi:**
+
+| İstenen | Kapsayan test | Durum |
+|---|---|---|
+| Çökme | R13 ayrı süreç zorla kapatma (T-028), yarış kilidi (çökmede kilit kalkar), canlı kayıt yeniden deneme | ✅ benzetim; gerçek elektrik kesintisi denenmedi |
+| İnternet / reader kopması | ReaderSession yeniden bağlanma testleri (Reader.Tests), EventRuntime TCP testleri | ✅ yerel simülatörle; gerçek reader / ağ yok |
+| Mükerrer ham veri | Revizyon 15-B / 19 / 21 / 23 mükerrer testleri | ✅ |
+| Bozuk / eksik dosya | Revizyon 21 kurtarma, ondalıklı kurtarma, bozuk ayarlar.json | ✅ |
+| Farklı biçimler | Revizyon 19 FSLS, 23 eski ReaderData biçimleri, gerçek yarış kopyaları | ✅ |
+| Eski verinin yeni yarışa sızması | Id yeniden kullanımı, `--r49` Manuel / Toplu Derece yarış değişimi, Revizyon 21 ReaderData yalıtımı | ✅ |
+| Klasör taşıma | Revizyon 21 klasör testleri (taşınan / silinen yeniden oluşturulmaz) | ✅ |
+| Veritabanı yükseltmesi | Revizyon 13 / 29 / 41 şema geçişleri, gerçek eski yarış kopyaları | ✅ |
+| Manuel düzeltmenin korunması | Revizyon 34 testleri, turlu düzeltme reddi | ✅ |
+| Tahminin ayrı tutulması | Revizyon 26 / 34 / 35 testleri | ✅ |
+| Farklı Start / Finish | Revizyon 15-B / 31 / 32 / 36 testleri | ✅ |
+| Büyük yarış | T-006, T-007, performans testi | ✅ |
+
+**Kalan riskler — denetimde bildirilen, bu revizyonda DÜZELTİLMEYEN bulgular:**
+- Doğrulandı, karar gerekli: Manuel Derece saat girişi her zaman yarış gününe yerleşir. Gece yarısını geçen yarışta "00:44" girilemez ("starttan önce" diye reddedilir). Bugün çözüm yolu Gun derecesiyle giriş. Ertesi güne kendiliğinden taşımak tarih tahmini olur.
+- Doğrulandı, hata değil: tahminler Revizyon 34'ten beri Excel / PDF'te "~" işaretiyle yazılıyor. Revizyon 26'nın "yazılmaz" notu eskimişti; CLAUDE.md düzeltildi.
+- Doğrulanmadı (denetim ajanlarının kod okumasıyla bildirdiği; testle kanıtlanmadı):
+  - kesinleşmiş sonuçta onaysız geri alma;
+  - manuel zamanların göğüs no ile anahtarlanması (göğüs no değişince bağ kopabilir);
+  - bekleme süresi içinde manuel / gerçek geçiş birleşmesi;
+  - eşit derecelerde sıra tutarsızlığı;
+  - FSLS satır sonu ";";
+  - yalnızca UTF-8 okuma;
+  - geçersiz paket uyarı seli (Revizyon 49'da reader başına sınırlandı);
+  - eski yarış dönüşümünün yarıda kesilmesi;
+  - şema yükseltmesinden önce yedek alınmaması;
+  - kurtarmada simülasyon yarışının gerçek sınıfa geçmesi ihtimali;
+  - YBT Kontrol onarımının hata yakalama dışında olması;
+  - Yarış Aç listesi yenilenince seçimin kaybolması;
+  - yeni yarış oluşturma başarısız olursa kurulum durumu.
+- Gerçek donanım gerektirenler: IPICO reader bağlantısı ve ham satır biçimi, gerçek ağ kopması, iki saha bilgisayarının aynı reader'a bağlanması (Tümünü Bağla kuralı), gerçek elektrik kesintisi, çoklu monitör / yüksek DPI, gerçek fareyle kullanım.
 
 ## T-065 — Revizyon 47: özel pencere başlığı, sürüm 0.10.7 (2026-12-06)
 

@@ -327,7 +327,7 @@ public sealed partial class EventRuntime
         if (Db.GetSetting("legacy_imported_utc") is not { Length: > 0 } || Db.GetSetting(LegacyR23Key) == "1") return null;
         var notes = new List<string>();
         long unassignedBefore = Db.CountUnassigned(), rawBefore = Db.RawCount;
-        string backup = Backup(Path.Combine(folder, RaceFolder.BackupDir), int.MaxValue);
+        string backup = SafetyBackup(Path.Combine(folder, RaceFolder.BackupDir));
         _log.Warn($"ESKİ YARIŞ YENİDEN İŞLENİYOR (Revizyon 23): \"{Name}\". Önce yedek alındı: {backup}. Sporcular, chip'ler, elle düzeltmeler ve ham kayıtlar korunur.");
         notes.Add($"Yeniden işlemeden önce veritabanı yedeklendi: {RaceFolder.Relative(folder, backup)}");
 

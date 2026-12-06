@@ -220,23 +220,36 @@ public static class BackupManager
     /// (<c>_2</c>, <c>_3</c> …) eklenir (Revizyon 29: aynı saniyede ikinci yedek "Yedek dosyası zaten var" hatasıyla işlemi durduruyordu).
     /// Ek, sıralamada eklenmemiş addan sonra gelir; <see cref="Prune"/> en yenileri doğru seçer.
     /// </summary>
-    public static string Create(EventDatabase db, string backupDir, DateTime now)
+    public static string Create(EventDatabase db, string backupDir, DateTime now, bool safety = false)
     {
-        string stem = $"{DataPaths.SafeFileName(db.Name)}_{EventDatabase.ClassName(db.DataClass)}_{now:yyyyMMdd_HHmmss}";
+        string stem = $"{DataPaths.SafeFileName(db.Name)}_{EventDatabase.ClassName(db.DataClass)}_{(safety ? SafetyMarker : "")}{now:yyyyMMdd_HHmmss}";
         string path = Path.Combine(backupDir, stem + EventDatabase.Extension);
         for (int n = 2; File.Exists(path); n++) path = Path.Combine(backupDir, $"{stem}_{n}{EventDatabase.Extension}");
         db.BackupTo(path);
         return path;
     }
 
-    /// <summary>Aynı yarışın en yeni <paramref name="keep"/> yedeği dışındakileri siler. Silinen sayısını döner.</summary>
-    public static int Prune(EventDatabase db, string backupDir, int keep)
+    /// <summary>
+    /// Revizyon 49: işlem öncesi güvenlik yedeğinin ad işareti. Bu yedekler <see cref="Prune"/> ile SİLİNMEZ (önceden aynı ad önekiyle düzenli
+    /// yedeklerle birlikte seyreltiliyor, birkaç düzenli yedekten sonra geri dönüş noktası kayboluyordu).
+    /// </summary>
+    public const string SafetyMarker = "islem-oncesi_";
+
+    /// <summary>Aynı yarışın en yeni <paramref name="keep"/> düzenli yedeği dışındakileri siler (işlem öncesi güvenlik yedekleri hariç). Silinen sayısını döner.</summary>
+    /// <param name="protect">Az önce alınan yedek: hiçbir durumda silinmez (Revizyon 49: aynı saniyede birden çok yedek alınınca ad sırası
+    /// yeni yedeği en eskiymiş gibi gösterip siliyordu).</param>
+    public static int Prune(EventDatabase db, string backupDir, int keep, string? protect = null)
     {
         if (!Directory.Exists(backupDir)) return 0;
         string prefix = $"{DataPaths.SafeFileName(db.Name)}_{EventDatabase.ClassName(db.DataClass)}_";
-        var files = Directory.GetFiles(backupDir, prefix + "*" + EventDatabase.Extension).OrderByDescending(f => f, StringComparer.Ordinal).ToList();
+        var files = Directory.GetFiles(backupDir, prefix + "*" + EventDatabase.Extension)
+            .Where(f => !Path.GetFileName(f).StartsWith(prefix + SafetyMarker, StringComparison.Ordinal))
+            .Where(f => protect is null || !string.Equals(Path.GetFullPath(f), Path.GetFullPath(protect), StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(File.GetLastWriteTimeUtc).ThenByDescending(f => f, StringComparer.Ordinal).ToList();
+        // Korunan yeni yedek de tutulan sayıya dahildir; en az bir yedek her zaman kalır.
+        int keepOthers = protect is null ? Math.Max(1, keep) : Math.Max(0, keep - 1);
         int deleted = 0;
-        foreach (string file in files.Skip(Math.Max(1, keep)))
+        foreach (string file in files.Skip(keepOthers))
         {
             try
             {
@@ -245,6 +258,7 @@ public static class BackupManager
             }
             catch (IOException)
             {
+                // Kullanımdaki eski yedek bu sefer silinemedi; bir sonraki seyreltmede yeniden denenir. Hiçbir yedek kaybolmaz.
             }
         }
         return deleted;

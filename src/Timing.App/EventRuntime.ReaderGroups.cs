@@ -152,12 +152,12 @@ public sealed partial class EventRuntime
         string? backup = null;
         if (RaceFolderPath is { } folder && Directory.Exists(folder))
         {
-            backup = Backup(Path.Combine(folder, RaceFolder.BackupDir), int.MaxValue);
+            backup = SafetyBackup(Path.Combine(folder, RaceFolder.BackupDir));
         }
         else
         {
             string dir = Path.Combine(Path.GetDirectoryName(Db.Path) ?? ".", RaceFolder.BackupDir);
-            backup = Backup(dir, int.MaxValue);
+            backup = SafetyBackup(dir);
         }
         _log.Warn($"Reader kayıtları düzeltiliyor (Revizyon 25): \"{Name}\". Önce yedek alındı: {backup}. Ham okumalar, fiziksel reader'lar ve sonuçlar değişmez.");
         int renamed = 0, removed = RemoveEmptyFileReaders();

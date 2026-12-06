@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-04 · Güncel sürüm: 0.8.7
+Son güncelleme: 2026-12-06 · Güncel sürüm: 0.10.8
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -149,6 +149,30 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 49 — Genel yazılım denetimi, mimari güçlendirme, kalıcı kalite kontrolü (sürüm 0.10.8)
+
+Revizyon 48 ulaşmadı; 49 doğrudan 47'nin ardından. Yeni özellik eklenmedi.
+
+| No | İş | Durum |
+|---|---|---|
+| R49-01 | Run / Visual hatasının kök nedeni (`UiTree`), program genelinde mimari kuralla yasak | ✅ regresyon `--r49` (eski kodda 36 hata) + `Revizyon49MimariKurallarTests` |
+| R49-02 | Canlı kayıt: yazılamayan paket motora verilmez, yeniden denenir; yetim oturum yok | ✅ `Revizyon49CanliKayitTests` (eski kodda zaman aşımı) |
+| R49-03 | ReaderData: yazma hatasında satır "görüldü" sayılmaz | ✅ `Revizyon49ReaderDataYazmaTests` |
+| R49-04 | Grup startı değişince yeniden hesap | ✅ `Revizyon49GrupStartTests` |
+| R49-05 | Çok turlu yarışta yetkili düzeltme reddi | ✅ `Revizyon49TurluDuzeltmeTests` |
+| R49-06 | İşlem öncesi güvenlik yedeği seyreltilmez | ✅ `Revizyon49YedekTests` |
+| R49-07 | Yarış kilidi (aynı yarış iki pencerede açılamaz; kurtarma önerilmez) | ✅ `Revizyon49YarisKilidiTests` |
+| R49-08 | Silinen mesafe / noktanın Id'si yeniden verilmez | ✅ `Revizyon49IdYenidenKullanimTests` |
+| R49-09 | Ondalıklı tur uzunluğu kurtarmada / yeniden işlemede korunur | ✅ `Revizyon49KurtarmaOndalikTests` |
+| R49-10 | Tümünü Bağla: aynı reader'a iki bilgisayardan bağlanmaz | ✅ `Revizyon49TumunuBaglaTests` · gerçek ağda ⏳ |
+| R49-11 | Yarış değişince Manuel / Toplu Derece temiz başlar | ✅ `--r49` |
+| R49-12 | Bozuk ayarlar.json kopyalanır ve günlüğe yazılır | ✅ `Revizyon49AyarDosyasiTests` |
+| R49-13 | `async void` hata yakalama, boş catch açıklamaları, her uyarı hata | ✅ derleme + mimari kurallar |
+| R49-14 | `derle.ps1` 9 aşamalı kalite kapısı, `tools\arayuz-testleri.ps1` | ✅ (sonuç TEST_REPORT T-066) |
+| R49-15 | Performans ölçümü (5.000 sporcu, 200.000 okuma) | ✅ 4,1 sn içe aktarma, 0,85 sn tam yeniden kurma (bu bilgisayar) |
+| R49-16 | Raporlanan, düzeltilmeyen Orta / Düşük bulgular (TEST_REPORT T-066 "Kalan riskler") | ⏳ kullanıcı kararı |
+| R49-17 | **Kullanıcı:** gerçek fare ve gerçek reader ile deneme | ⏳ |
 
 ## Revizyon 47 — Özel pencere başlığı ve modern pencere tasarımı (sürüm 0.10.7)
 

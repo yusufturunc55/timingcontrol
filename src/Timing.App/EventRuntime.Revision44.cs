@@ -362,4 +362,51 @@ public sealed partial class EventRuntime
                 && string.Equals(r.Config.Host.Trim(), c.Host.Trim(), StringComparison.OrdinalIgnoreCase) && r.Config.Port == c.Port);
         }
     }
+
+    /// <summary>
+    /// Revizyon 49: "Tümünü Bağla" planı (yalnızca okur). Adresi tek bilgisayarda tanımlı reader'lar eskisi gibi bağlanır. Aynı IP:port birden çok
+    /// bilgisayarın kaydındaysa yalnızca BU bilgisayarın kaydı (ana makine ya da adı / IP'si bu bilgisayar olan saha bilgisayarı) bağlanır; bu
+    /// bilgisayarın kaydı yoksa ya da birden fazlaysa hiçbiri bağlanmaz (hangi cihaz olduğu belirsiz) ve nedeni bildirilir.
+    /// </summary>
+    public (IReadOnlyList<ReaderRuntime> Connect, IReadOnlyList<(ReaderRuntime Reader, string Why)> Skipped) PlanConnectAll()
+    {
+        var enabled = Readers.Where(r => r.Config.Enabled).ToList();
+        // Simülasyon reader'ları aynı sanal adresi paylaşır ve fiziksel cihaza bağlanmaz: kural yalnızca gerçek yarışta (SameAddressSession ile aynı).
+        if (DataClass != DataClass.Real) return (enabled, []);
+        var connect = new List<ReaderRuntime>();
+        var skipped = new List<(ReaderRuntime, string)>();
+        var computers = Db.GetComputers();
+        bool Local(ReaderRuntime r)
+        {
+            string key = ComputerKey(r.Config);
+            if (key.Length == 0) return true; // ana makine
+            var pc = computers.FirstOrDefault(c => SameName(c.Name, r.Config.ComputerName));
+            return IsThisComputer(r.Config.ComputerName.Trim(), pc?.Ip ?? "");
+        }
+        foreach (var group in enabled.GroupBy(r => IsFileReader(r.Config) || HasNoAddress(r.Config)
+                     ? "#" + r.Config.Id // dosya / adressiz kayıt: kendi başına (Connect kendi kuralını uygular)
+                     : r.Config.Host.Trim().ToLowerInvariant() + ":" + r.Config.Port))
+        {
+            var list = group.ToList();
+            if (list.Count == 1 || list.Select(r => ComputerKey(r.Config)).Distinct().Count() == 1)
+            {
+                connect.AddRange(list); // eski davranış (aynı bilgisayardaki ikinci kaydı Connect zaten engeller)
+                continue;
+            }
+            var local = list.Where(Local).ToList();
+            string where = string.Join(", ", list.Select(r => $"\"{r.Config.Name}\" ({(ComputerKey(r.Config).Length == 0 ? MainComputerName() : r.Config.ComputerName)})"));
+            if (local.Count == 1)
+            {
+                connect.Add(local[0]);
+                foreach (var r in list.Where(r => !ReferenceEquals(r, local[0])))
+                    skipped.Add((r, $"{group.Key} adresi birden çok bilgisayarda tanımlı ({where}); bu bilgisayardan yalnızca \"{local[0].Config.Name}\" kaydıyla bağlanıldı. Bu kayıt kendi saha bilgisayarında bağlanmalı."));
+            }
+            else
+            {
+                foreach (var r in list)
+                    skipped.Add((r, $"{group.Key} adresi birden çok bilgisayarda tanımlı ({where}) ve bu bilgisayara ait {(local.Count == 0 ? "kayıt yok" : "birden fazla kayıt var")}; hangi cihaz olduğu belirsiz olduğundan bağlanılmadı."));
+            }
+        }
+        return (connect, skipped);
+    }
 }

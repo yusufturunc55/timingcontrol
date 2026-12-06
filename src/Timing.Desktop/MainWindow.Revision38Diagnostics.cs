@@ -23,7 +23,8 @@ public partial class MainWindow
         string exe = Environment.ProcessPath ?? "";
         var info = File.Exists(exe) ? FileVersionInfo.GetVersionInfo(exe) : null;
         // Uygulama YBT.exe (yerel başlatıcı) + YBT.dll olarak da derlenebilir; yönetilen derlemenin bilgisi de karşılaştırılır.
-        string dll = typeof(App).Assembly.Location;
+        // Tek dosyalı EXE'de derleme ayrı bir dosya değildir (Assembly.Location boş döner, IL3000); yol uygulama klasöründen kurulur.
+        string dll = Path.Combine(AppContext.BaseDirectory, typeof(App).Assembly.GetName().Name + ".dll");
         var dllInfo = File.Exists(dll) ? FileVersionInfo.GetVersionInfo(dll) : null;
         report.AppendLine($"EXE: {exe}");
         report.AppendLine($"Dosya özellikleri: ürün {info?.ProductVersion ?? "—"}, dosya {info?.FileVersion ?? "—"}; derleme: ürün {dllInfo?.ProductVersion ?? "—"}");

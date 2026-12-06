@@ -123,7 +123,9 @@ public sealed partial class EventRuntime : IAsyncDisposable
     private readonly SimClock? _simClock;
     private Dictionary<int, int> _readerPoint = [];
     private long _lastRecordUtcTicks;
+    private RaceLock? _raceLock; // Revizyon 49: aynı yarış iki örnekte açılamaz
     private long _invalidLines;
+    private readonly Dictionary<int, int> _invalidByReader = []; // Revizyon 49: reader başına hatalı paket sayısı (_applyGate altında)
     private int _unknownWarnings;
     private long _enqueued;
     private long _done;
@@ -247,7 +249,18 @@ public sealed partial class EventRuntime : IAsyncDisposable
         {
             throw new InvalidOperationException("Örnek (sahte) veri yalnızca simülasyon yarışına yüklenebilir.");
         }
-        var db = EventDatabase.Create(path, name, dataClass);
+        if (Path.GetDirectoryName(Path.GetFullPath(path)) is { Length: > 0 } dir) Directory.CreateDirectory(dir); // yeni yarışın klasörü (EventDatabase.Create de oluşturur)
+        var raceLock = RaceLock.Acquire(path); // Revizyon 49: yarış aynı anda tek örnekte açık
+        EventDatabase db;
+        try
+        {
+            db = EventDatabase.Create(path, name, dataClass);
+        }
+        catch
+        {
+            raceLock.Dispose();
+            throw;
+        }
         // Tag cooldown yarışa özeldir: oluşturulurken yarış dosyasına yazılır; genel varsayılan sonradan değişse de bu yarış etkilenmez.
         db.SetSetting(CooldownKey, ((int)options.CrossingGap.TotalSeconds).ToString(CultureInfo.InvariantCulture));
         // Revizyon 29: yeni yarış (eski program aktarımı dahil) güncel kurallarla işlenir; ilk açılışta gereksiz yeniden işleme / yedek yapılmaz.
@@ -271,6 +284,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
             }
             log.Info($"Yeni yarış oluşturuldu: \"{name}\" [{ClassLabel(dataClass)}] → {path} (kimlik {db.EventId})");
             var created = new EventRuntime(db, log, options);
+            created._raceLock = raceLock;
             if (options.FolderServices && !created.ReadOnly)
             {
                 created.StartFolderServices();
@@ -287,17 +301,31 @@ public sealed partial class EventRuntime : IAsyncDisposable
         catch
         {
             db.Dispose();
+            raceLock.Dispose();
             throw;
         }
     }
 
     public static EventRuntime Open(string path, AppLog log, RuntimeOptions options)
     {
-        var db = EventDatabase.Open(path);
+        // Revizyon 49: yarış aynı anda tek örnekte açık (şema yükseltmesinden de önce). Dosya yoksa kilit alınmaz; EventDatabase.Open eskisi gibi
+        // FileNotFoundException verir ve taşınmış / silinmiş yarışın klasörü YENİDEN OLUŞTURULMAZ.
+        var raceLock = File.Exists(path) ? RaceLock.Acquire(path) : null;
+        EventDatabase db;
+        try
+        {
+            db = EventDatabase.Open(path);
+        }
+        catch
+        {
+            raceLock?.Dispose();
+            throw;
+        }
         try
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var runtime = new EventRuntime(db, log, options);
+            runtime._raceLock = raceLock;
             runtime.EnsureMainFinish(); // Revizyon 15-B: Finish her yarışta bulunur (eski dosyada yoksa eklenir)
             try
             {
@@ -330,6 +358,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
         catch
         {
             db.Dispose();
+            raceLock?.Dispose();
             throw;
         }
     }
@@ -593,9 +622,20 @@ public sealed partial class EventRuntime : IAsyncDisposable
         ReaderChanged?.Invoke(runtime);
     }
 
+    /// <summary>
+    /// Etkin reader'lara bağlanır. Revizyon 49: aynı IP:port birden çok bilgisayarda tanımlıysa (Revizyon 44: farklı saha ağlarında aynı yerel
+    /// adres olabilir) YALNIZCA bu bilgisayarın kaydıyla bağlanılır — önceden en küçük Id'li kayıt bağlanıyor, başka noktanın okumaları yanlış noktaya
+    /// yazılabiliyordu (<see cref="PlanConnectAll"/>).
+    /// </summary>
     public void ConnectAll()
     {
-        foreach (var r in Readers.Where(r => r.Config.Enabled)) Connect(r.Config.Id);
+        var (connect, skipped) = PlanConnectAll();
+        foreach (var (reader, why) in skipped)
+        {
+            reader.AddEvent(true, why);
+            _log.Warn($"Reader bağlantısı yapılmadı: \"{reader.Config.Name}\" — {why}");
+        }
+        foreach (var r in connect) Connect(r.Config.Id);
     }
 
     public Task DisconnectAllAsync() => Task.WhenAll(Readers.Select(r => DisconnectAsync(r.Config.Id)));
@@ -638,78 +678,31 @@ public sealed partial class EventRuntime : IAsyncDisposable
                     p.Tag?.ReaderTime, p.Tag?.SeenFlag, line.PcReceivedUtc, line.MonotonicTicks));
             }
 
-            lock (_applyGate)
+            // Revizyon 49 (denetim bulgusu): yazılamayan parti ATILMAZ. Önceden tek bir yazma hatasında (USB disk takıldı, disk doldu) 2000 satıra
+            // kadar okuma yalnızca hata kaydına yazılıp sonuca hiç girmiyordu. Şimdi aynı parti artan beklemeyle yeniden denenir; yarış kapanırken
+            // de yazılamıyorsa satırlar hata kaydına ham olarak yazılır (tek kayıp yolu, ayrıntılı kayıtlı).
+            bool written = false;
+            for (int attempt = 0; ; attempt++)
             {
-                try
+                lock (_applyGate)
                 {
-                    Db.AppendReads(rows);
-                    _dbOk = true;
+                    written = TryAppendReads(rows, attempt);
+                    if (written) ApplyWrittenBatch(batch, parsed, rows);
                 }
-                catch (Exception ex)
+                if (written) break;
+                bool closing = Volatile.Read(ref _disposed) == 1;
+                if (closing && attempt >= 2)
                 {
-                    // Veri kaybını gizleme: ham satırlar hata kaydına yazılır, sonuçlara yansıtılmaz.
-                    _dbOk = false;
-                    _log.Error($"YEREL KAYIT HATASI: {rows.Count} satır veritabanına yazılamadı.", ex);
+                    _log.Error($"YEREL KAYIT HATASI: yarış kapanırken {rows.Count} satır {attempt + 1} denemede yazılamadı; ham satırlar aşağıda (sonuca girmedi).");
                     foreach (var row in rows) _log.Error("KAYDEDİLEMEYEN HAM SATIR", row.RawLine);
-                    Interlocked.Add(ref _done, batch.Count);
-                    continue;
+                    break;
                 }
-
-                var map = _readerPoint;
-                var liveLog = _liveLog;
-                var pointNames = liveLog is null ? null : Engine.Points.ToDictionary(x => x.Id, x => x.Name);
-                for (int i = 0; i < batch.Count; i++)
-                {
-                    var (r, line) = batch[i];
-                    var p = parsed[i];
-                    r.AddLines(1);
-                    r.LastReadUtc = line.PcReceivedUtc;
-                    // Revizyon 21: ham satır yarışın ReaderData klasörüne de eklenir ve noktanın mükerrer kümesine işlenir
-                    // (aynı satır sonradan USB ile gelirse tekrar eklenmez).
-                    int livePoint = map.GetValueOrDefault(r.Config.Id);
-                    RememberLiveRaw(livePoint, p.Raw);
-                    liveLog?.Append(pointNames!.GetValueOrDefault(livePoint, "Nokta" + livePoint.ToString(CultureInfo.InvariantCulture)), r.Config.Name, p.Raw);
-                    string? bib = null, name = null;
-                    // Reader sayacı, veritabanındaki chip kayıtlarıyla aynı ölçütle sayılır (chip alanı çözülen her satır).
-                    if (rows[i].TagId is { } readTag) r.AddTagRead(line.PcReceivedUtc, p.Tag?.ReaderTime, readTag);
-                    if (p.Kind == RecordKind.TagRead && p.LrcOk && p.Tag is { } tag)
-                    {
-                        string id = rows[i].TagId!;
-                        ObserveClock(r.Config.Id, tag.ReaderTime, line.PcReceivedUtc);
-                        int unknownBefore = Engine.UnknownTagCount;
-                        bool matched = Engine.ApplyRead(id, map.GetValueOrDefault(r.Config.Id), tag.ReaderTime);
-                        if (!matched && Engine.UnknownTagCount > unknownBefore && Interlocked.Increment(ref _unknownWarnings) <= 200)
-                        {
-                            _log.Warn($"Bilinmeyen chip: {id} ({r.Config.Name})"); // chip başına bir kez; ilk 200
-                        }
-                        if (matched && Engine.FindByChip(id) is { } a)
-                        {
-                            bib = a.Bib;
-                            name = a.DisplayName;
-                        }
-                        if (matched && LiveTagApplied is { } liveTag)
-                        {
-                            try
-                            {
-                                liveTag(id, map.GetValueOrDefault(r.Config.Id), tag.ReaderTime);
-                            }
-                            catch (Exception ex)
-                            {
-                                _log.Error("Canlı geçiş dinleyicisi hatası (okuma kaydedildi ve işlendi)", ex);
-                            }
-                        }
-                    }
-                    else if (p.Kind != RecordKind.ReaderReport || !p.LrcOk)
-                    {
-                        if (Interlocked.Increment(ref _invalidLines) <= 100)
-                        {
-                            r.AddEvent(true, $"Hatalı veri paketi: {p.Note}");
-                            _log.Warn($"Hatalı veri paketi ({r.Config.Name}): {p.Note}", p.Raw.Length > 80 ? p.Raw[..80] : p.Raw);
-                        }
-                    }
-                    LiveReads.Enqueue(new LiveRead(line.PcReceivedUtc, r.Config.Name, map.GetValueOrDefault(r.Config.Id), p, bib, name));
-                }
-                liveLog?.Flush();
+                await Task.Delay(closing ? 500 : Math.Min(10_000, 500 * (1 << Math.Min(attempt, 5)))).ConfigureAwait(false);
+            }
+            if (!written)
+            {
+                Interlocked.Add(ref _done, batch.Count);
+                continue;
             }
             Interlocked.Exchange(ref _lastRecordUtcTicks, batch[^1].Line.PcReceivedUtc.Ticks);
             Interlocked.Add(ref _done, batch.Count);
@@ -718,6 +711,123 @@ public sealed partial class EventRuntime : IAsyncDisposable
             }
         }
     }
+
+    /// <summary>Revizyon 49: partiyi veritabanına yazmayı dener (çağıran _applyGate'i tutar). Hata ayrıntılı kaydedilir; parti atılmaz.</summary>
+    private bool TryAppendReads(List<RawRead> rows, int attempt)
+    {
+        try
+        {
+            Db.AppendReads(rows);
+            if (attempt > 0) _log.Info($"YEREL KAYIT yeniden denendi ve yazıldı: {rows.Count} satır ({attempt + 1}. deneme). Okuma kaybı yok.");
+            _dbOk = true;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _dbOk = false;
+            if (attempt == 0) _log.Error($"YEREL KAYIT HATASI: {rows.Count} satır veritabanına yazılamadı; parti bellekte tutuluyor ve yeniden denenecek.", ex);
+            else if (attempt % 10 == 0) _log.Error($"YEREL KAYIT HATASI sürüyor: {rows.Count} satır {attempt + 1}. denemede de yazılamadı.", ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Veritabanına yazılmış partiyi motora, canlı ReaderData dosyasına ve canlı görünüme işler (çağıran _applyGate'i tutar). Revizyon 49: bir satırın
+    /// işlenmesindeki hata yalnızca o satırı etkiler ve ayrıntılı kaydedilir — önceden döngüyü sessizce durduruyordu (reader'lar "Bağlı" görünürken
+    /// hiçbir okuma diske yazılmıyordu). Ham satır zaten veritabanında olduğundan yeniden hesapta sonuca girer.
+    /// </summary>
+    private void ApplyWrittenBatch(List<(ReaderRuntime Reader, ReceivedLine Line)> batch, List<ParsedLine> parsed, List<RawRead> rows)
+    {
+        var map = _readerPoint;
+        var liveLog = _liveLog;
+        Dictionary<int, string>? pointNames = null;
+        if (liveLog is not null)
+        {
+            try { pointNames = Engine.Points.ToDictionary(x => x.Id, x => x.Name); }
+            catch (Exception ex) { _log.Error("Canlı ReaderData kaydı için nokta adları okunamadı (okumalar veritabanında)", ex); }
+        }
+        for (int i = 0; i < batch.Count; i++)
+        {
+            var (r, line) = batch[i];
+            var p = parsed[i];
+            try
+            {
+                ApplyWrittenLine(r, line, p, rows[i], map, liveLog, pointNames);
+            }
+            catch (Exception ex)
+            {
+                _log.Error($"Okuma veritabanına kaydedildi ancak işlenemedi ({r.Config.Name}); yeniden hesapta sonuca girer.", ex);
+            }
+        }
+        try
+        {
+            liveLog?.Flush();
+        }
+        catch (Exception ex)
+        {
+            _log.Error("Canlı ReaderData dosyası diske yazılamadı (okumalar veritabanında)", ex);
+        }
+    }
+
+    private void ApplyWrittenLine(ReaderRuntime r, ReceivedLine line, ParsedLine p, RawRead row, Dictionary<int, int> map, ReaderDataLog? liveLog,
+        Dictionary<int, string>? pointNames)
+    {
+        r.AddLines(1);
+        r.LastReadUtc = line.PcReceivedUtc;
+        // Revizyon 21: ham satır yarışın ReaderData klasörüne de eklenir ve noktanın mükerrer kümesine işlenir
+        // (aynı satır sonradan USB ile gelirse tekrar eklenmez).
+        int livePoint = map.GetValueOrDefault(r.Config.Id);
+        RememberLiveRaw(livePoint, p.Raw);
+        if (pointNames is not null) liveLog?.Append(pointNames.GetValueOrDefault(livePoint, "Nokta" + livePoint.ToString(CultureInfo.InvariantCulture)), r.Config.Name, p.Raw);
+        string? bib = null, name = null;
+        // Reader sayacı, veritabanındaki chip kayıtlarıyla aynı ölçütle sayılır (chip alanı çözülen her satır).
+        if (row.TagId is { } readTag) r.AddTagRead(line.PcReceivedUtc, p.Tag?.ReaderTime, readTag);
+        if (p.Kind == RecordKind.TagRead && p.LrcOk && p.Tag is { } tag)
+        {
+            string id = row.TagId!;
+            ObserveClock(r.Config.Id, tag.ReaderTime, line.PcReceivedUtc);
+            int unknownBefore = Engine.UnknownTagCount;
+            bool matched = Engine.ApplyRead(id, map.GetValueOrDefault(r.Config.Id), tag.ReaderTime);
+            if (!matched && Engine.UnknownTagCount > unknownBefore && Interlocked.Increment(ref _unknownWarnings) <= 200)
+            {
+                _log.Warn($"Bilinmeyen chip: {id} ({r.Config.Name})"); // chip başına bir kez; ilk 200
+            }
+            if (matched && Engine.FindByChip(id) is { } a)
+            {
+                bib = a.Bib;
+                name = a.DisplayName;
+            }
+            if (matched && LiveTagApplied is { } liveTag)
+            {
+                try
+                {
+                    liveTag(id, map.GetValueOrDefault(r.Config.Id), tag.ReaderTime);
+                }
+                catch (Exception ex)
+                {
+                    _log.Error("Canlı geçiş dinleyicisi hatası (okuma kaydedildi ve işlendi)", ex);
+                }
+            }
+        }
+        else if (p.Kind != RecordKind.ReaderReport || !p.LrcOk)
+        {
+            Interlocked.Increment(ref _invalidLines);
+            // Revizyon 49: hatalı paket uyarısı reader BAŞINA ilk 100 (önceden yarış genelinde 100'dü; sabahki gürültü sonraki arızayı gizliyordu).
+            int seen = _invalidByReader.TryGetValue(r.Config.Id, out int n) ? n + 1 : 1;
+            _invalidByReader[r.Config.Id] = seen;
+            if (seen <= 100)
+            {
+                r.AddEvent(true, $"Hatalı veri paketi: {p.Note}");
+                _log.Warn($"Hatalı veri paketi ({r.Config.Name}): {p.Note}", p.Raw.Length > 80 ? p.Raw[..80] : p.Raw);
+            }
+            else if (seen % 1000 == 0)
+            {
+                _log.Warn($"Hatalı veri paketi sürüyor ({r.Config.Name}): toplam {seen:N0}.");
+            }
+        }
+        LiveReads.Enqueue(new LiveRead(line.PcReceivedUtc, r.Config.Name, map.GetValueOrDefault(r.Config.Id), p, bib, name));
+    }
+
 
     private async Task RecalcLoopAsync()
     {
@@ -733,6 +843,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
         }
         catch (OperationCanceledException)
         {
+            // Beklenen: yarış kapatılırken hesap döngüsü iptal edilir.
         }
     }
 
@@ -1109,8 +1220,20 @@ public sealed partial class EventRuntime : IAsyncDisposable
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         string path = BackupManager.Create(Db, backupDir, DateTime.Now);
-        int pruned = BackupManager.Prune(Db, backupDir, keep);
+        int pruned = BackupManager.Prune(Db, backupDir, keep, protect: path);
         _log.Info($"Yedek alındı: {path} ({new FileInfo(path).Length / 1048576.0:0.0} MB, {sw.ElapsedMilliseconds} ms). Silinen eski yedek: {pruned}.");
+        return path;
+    }
+
+    /// <summary>
+    /// Revizyon 49: veriyi toplu değiştiren işlemden (yeniden işleme, eski yarış yükseltmesi, reader kayıt düzeni) önce alınan güvenlik yedeği.
+    /// Düzenli yedek seyreltmesi bu yedekleri silmez (<see cref="BackupManager.SafetyMarker"/>).
+    /// </summary>
+    public string SafetyBackup(string backupDir)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        string path = BackupManager.Create(Db, backupDir, DateTime.Now, safety: true);
+        _log.Info($"İşlem öncesi güvenlik yedeği alındı (seyreltmeyle silinmez): {path} ({new FileInfo(path).Length / 1048576.0:0.0} MB, {sw.ElapsedMilliseconds} ms).");
         return path;
     }
 
@@ -1657,6 +1780,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
         await _recalcTask.ConfigureAwait(false);
         _cts.Dispose();
         Db.Dispose();
+        _raceLock?.Dispose(); // Revizyon 49: yarış kilidi veritabanı kapandıktan sonra bırakılır
         _log.Info($"Yarış kapatıldı: \"{Name}\".");
     }
 }

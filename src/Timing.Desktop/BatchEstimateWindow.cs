@@ -187,6 +187,12 @@ public sealed class BatchEstimateWindow : OpsWindow
 
     protected override void OnBind(EventRuntime rt)
     {
+        // Revizyon 49: yarışa ait durum (yetkili onayı, neden, önizleme) yeni yarışa TAŞINMAZ — ödül koruması yeniden açık başlar.
+        ++_analysisSeq;
+        _protectionOffBy = "";
+        _protection.IsChecked = true;
+        _reason.Text = "";
+        _preview = null;
         _race.Items.Clear();
         foreach (var r in rt.Engine.Races) _race.Items.Add(new ComboBoxItem { Content = r.Name, Tag = r.Id });
         if (_race.Items.Count > 0) _race.SelectedIndex = 0;
@@ -320,7 +326,7 @@ public sealed class BatchEstimateWindow : OpsWindow
         if (_apply is not null) _apply.IsEnabled = false;
         _analysis = Task.Run(() => rt.Batch.Analyze(req)).ContinueWith(t => Dispatcher.Invoke(() =>
         {
-            if (seq != _analysisSeq) return;   // daha yeni bir seçim var
+            if (seq != _analysisSeq || !ReferenceEquals(rt, Rt)) return;   // daha yeni bir seçim var ya da yarış değişti
             _progress.Visibility = Visibility.Collapsed;
             if (t.IsFaulted)
             {
@@ -453,6 +459,7 @@ public sealed class BatchEstimateWindow : OpsWindow
     public BatchApplyResult? Apply(BatchPreview shown)
     {
         if (Rt is not { } rt) return null;
+        if (!ReferenceEquals(shown, _preview)) return null; // Revizyon 49: önizleme bu yarışın güncel önizlemesi değil (yarış değişti)
         var req = BuildRequest(out _) ?? shown.Request;
         var result = rt.Batch.Apply(req, shown);
         Vm.SetStatus(result.Message);
@@ -522,6 +529,8 @@ public sealed class BatchEstimateWindow : OpsWindow
     }
 
     internal BatchPreview? CurrentForDiagnostics => _preview;
+    internal (bool Checked, string OffBy, string Reason) ProtectionForDiagnostics => (_protection.IsChecked == true, _protectionOffBy, _reason.Text);
+    internal void SetProtectionOffForDiagnostics(string who) { _protection.IsChecked = false; _protectionOffBy = who; }
     /// <summary>"Yeniden analiz et" düğmesinin yaptığı (ör. ödül kuralları pencere dışından değiştiğinde).</summary>
     internal void ReanalyzeForDiagnostics() => StartAnalysis();
     internal int SelectedPointForDiagnostics => _point.SelectedItem is ComboBoxItem i ? (int)i.Tag : 0;

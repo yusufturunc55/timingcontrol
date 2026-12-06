@@ -72,6 +72,7 @@ public sealed class AppLog(string logsDir)
         }
         catch (Exception)
         {
+            // Dinleyicinin (arayüz) hatası kaydı ve çağıranı durdurmamalı; kayıt satırı zaten dosyaya yazıldı.
         }
     }
 }

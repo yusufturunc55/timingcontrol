@@ -61,6 +61,7 @@ public sealed class ReaderSession(Func<ILineTransport> transportFactory, ReaderS
         }
         catch (OperationCanceledException)
         {
+            // Beklenen: oturum durdurulurken okuma döngüsü iptal edilir.
         }
         cts.Dispose();
     }

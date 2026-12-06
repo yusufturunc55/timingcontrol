@@ -7,6 +7,8 @@
     <Product>Timing Control Center</Product>
     <!-- Derleme çıktıları tek klasörde toplanır. Uzun klasör yollarında sorun çıkmaması için
          TCC_ARTIFACTS ortam değişkeniyle kısa bir yola yönlendirilebilir. -->
+    <!-- Revizyon 49: kaynak kodu analizi kalite kapısının ilk adımı — her uyarı derlemeyi durdurur. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <UseArtifactsOutput>true</UseArtifactsOutput>
     <ArtifactsPath Condition="'$(TCC_ARTIFACTS)' != ''">$(TCC_ARTIFACTS)</ArtifactsPath>
   </PropertyGroup>

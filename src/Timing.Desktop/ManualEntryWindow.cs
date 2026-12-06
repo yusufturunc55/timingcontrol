@@ -29,6 +29,7 @@ public sealed class ManualEntryWindow : OpsWindow
     private readonly TextBlock _messages = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private readonly List<RowInputs> _inputs = [];
     private ManualSheet? _sheet;
+    private EventRuntime? _sheetRt; // Revizyon 49: sayfanın yüklendiği yarış — başka yarışa ASLA yazılmaz
     private bool _dirty;
 
     private sealed record RowInputs(ManualSheetRow Row, TextBox? Clock, TextBox? Degree, TextBlock Note);
@@ -105,15 +106,13 @@ public sealed class ManualEntryWindow : OpsWindow
         if (Rt is not { } rt) return;
         _bib.Text = (bib ?? "").Trim();
         _sheet = rt.GetManualSheet(_bib.Text, out string error);
+        _sheetRt = _sheet is null ? null : rt;
         _messages.Text = "";
         _acceptWarnings.IsChecked = false;
         _acceptWarnings.Visibility = Visibility.Collapsed;
         if (_sheet is null)
         {
-            _info.Children.Clear();
-            _table.Children.Clear();
-            _table.RowDefinitions.Clear();
-            _inputs.Clear();
+            ClearSheet();
             SetStatus(error, true);
             return;
         }
@@ -123,10 +122,42 @@ public sealed class ManualEntryWindow : OpsWindow
                   (_sheet.ResultsFinal ? " Sonuçlar KESİNLEŞTİRİLMİŞ: kayıt için onaylayan yetkili zorunlu." : ""), false);
     }
 
+    /// <summary>Sayfayı ve yazılmış girişleri temizler.</summary>
+    private void ClearSheet()
+    {
+        _sheet = null;
+        _sheetRt = null;
+        _dirty = false;
+        _info.Children.Clear();
+        _table.Children.Clear();
+        _table.RowDefinitions.Clear();
+        _inputs.Clear();
+        _messages.Text = "";
+        _acceptWarnings.IsChecked = false;
+        _acceptWarnings.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Revizyon 49 (denetim bulgusu): yarış değişince önceki yarışın sayfası ve yazılmış girişleri temizlenir. Önceden sayfa kalıyordu ve Kaydet
+    /// yeni yarışta aynı göğüs numaralı BAŞKA bir sporcuya manuel geçiş yazabiliyordu.
+    /// </summary>
+    protected override void OnUnbind(EventRuntime rt)
+    {
+        bool had = _sheet is not null;
+        ClearSheet();
+        _bib.Text = "";
+        _reason.Text = "";
+        _approver.Text = "";
+        if (had) SetStatus("Yarış değişti: önceki yarışın sporcu sayfası ve yazılmış girişler temizlendi (hiçbir şey kaydedilmedi).", true);
+    }
+
+    /// <summary>Sayfa şu anki yarışa mı ait (kayıt / doğrulama yalnızca bu durumda).</summary>
+    private bool SheetBelongsTo(EventRuntime rt) => _sheet is not null && ReferenceEquals(_sheetRt, rt);
+
     protected override void OnTick()
     {
         // Açık sayfa sonuç değişince yenilenir (yazılmış girişler korunur: yalnızca giriş yokken).
-        if (_sheet is null || Rt is not { } rt || _inputs.Any(i => (i.Clock?.Text.Length ?? 0) + (i.Degree?.Text.Length ?? 0) > 0)) return;
+        if (_sheet is null || Rt is not { } rt || !SheetBelongsTo(rt) || _inputs.Any(i => (i.Clock?.Text.Length ?? 0) + (i.Degree?.Text.Length ?? 0) > 0)) return;
         var fresh = rt.GetManualSheet(_sheet.Athlete.Bib, out _);
         if (fresh is null) return;
         if (_dirty || !SameRows(fresh, _sheet))
@@ -301,7 +332,7 @@ public sealed class ManualEntryWindow : OpsWindow
     /// <summary>Girişleri doğrular ve satırlarda sonucu gösterir (hiçbir şey yazmaz). Kayıt yapılabilirse true.</summary>
     public bool Check()
     {
-        if (_sheet is null || Rt is not { } rt) return false;
+        if (_sheet is null || Rt is not { } rt || !SheetBelongsTo(rt)) return false;
         var (inputs, errors) = CollectInputs();
         if (inputs.Count == 0 && errors.Count == 0)
         {
@@ -343,7 +374,7 @@ public sealed class ManualEntryWindow : OpsWindow
     /// <summary>Kaydeder (tanılama da kullanır). Doğrulama hatası varsa hiçbir şey yazılmaz.</summary>
     public ManualSaveResult? Save()
     {
-        if (_sheet is null || Rt is not { } rt) return null;
+        if (_sheet is null || Rt is not { } rt || !SheetBelongsTo(rt)) return null;
         if (!Check()) return null;
         var (inputs, _) = CollectInputs();
         var result = rt.SaveManualPasses(new ManualSaveRequest(_sheet.Athlete.Bib, inputs, _source.Text, _reason.Text,
@@ -377,7 +408,7 @@ public sealed class ManualEntryWindow : OpsWindow
 
     private void CorrectClicked(ManualSheetRow row)
     {
-        if (_sheet is not { } sh || Rt is not { } rt) return;
+        if (_sheet is not { } sh || Rt is not { } rt || !SheetBelongsTo(rt)) return;
         var d = new FormDialog($"Ölçüm düzeltme — {sh.Athlete.Bib} {row.Point.Name}", this, 520, "Düzelt");
         d.AddNote($"Mevcut değer: {TimeFormat.Clock(row.Time)} ({row.SourceText}). Ham reader kaydı SİLİNMEZ ve değişmez; sonuç hesabı düzeltilmiş zamanı kullanır. " +
                   "Düzeltme geri alınınca ham ölçüm yeniden geçerli olur.");
@@ -410,7 +441,7 @@ public sealed class ManualEntryWindow : OpsWindow
 
     private void UndoClicked()
     {
-        if (_sheet is not { } sh || Rt is not { } rt) return;
+        if (_sheet is not { } sh || Rt is not { } rt || !SheetBelongsTo(rt)) return;
         var last = rt.Db.GetManualEntries().Where(m => !m.Cancelled && m.Bib == sh.Athlete.Bib && m.OperationId > 0).Select(m => m.OperationId).DefaultIfEmpty().Max();
         if (last == 0)
         {

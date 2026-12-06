@@ -1,5 +1,32 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-06 — Sürüm 0.10.8: Revizyon 49 — Genel yazılım denetimi, mimari güçlendirme ve kalıcı kalite kontrolü
+
+Kullanıcı isteği: Yeni özellik eklenmeden bütün yazılım denetlensin; tekrarlayan hataların kök nedeni bulunsun, her doğrulanmış hataya regresyon testi yazılsın; gerçek WPF arayüz testleri, gerçek yarış kopyalarında veri güvenliği testleri, her EXE'den önce zorunlu kalite kapısı kurulsun. (Revizyon 48 tarafımıza ulaşmadı; bu revizyon 47'nin ardından gelir.)
+
+Düzeltilen hatalar (her biri için eski kodda BAŞARISIZ olan regresyon testi yazıldı):
+- **"… bir Visual veya Visual3D değil" (Run) hatası — kök neden:** tıklama / çift tıklama olayının kaynağı metin parçası (`Run`) olabiliyordu; `VisualTreeHelper.GetParent` ona uygulanınca istisna. Ağaçta yürüme artık yalnızca ortak `UiTree` servisinden (mantıksal ağaca geçerek); doğrudan `VisualTreeHelper.GetParent` kullanımı mimari kural testiyle yasak. Tanılama `--r49` bütün pencerelerde ~1.700 metin parçasına ~8.000 fare olayı gönderir (eski kodda 36 hata).
+- **Canlı kayıt:** veritabanına yazılamayan canlı okuma paketi motora işlenip kayboluyordu; artık yazılmadan motora verilmez, artan bekleme ile yeniden denenir, kapanışta yazılamayan ham satırlar günlüğe ayrıntılı yazılır. Yarım kalan yazmada oturum kimliği önbelleğe girmez (yetim oturum yok).
+- **ReaderData içe aktarma:** yazma hatasında aynı dosyadaki satırlar "görüldü" sayılıp sonraki taramada atlanıyordu; artık yalnızca yazılan bölüm görüldü sayılır.
+- **Grup startı:** sporcu kendi resmi startı olan gruba atanınca / gruptan çıkınca sonuç yeniden hesaplanmıyordu.
+- **Çok turlu yarışta yetkili düzeltme** bütün tur geçişlerinin yerine tek geçiş koyup bitirmiş sporcuyu "Yarışta"ya düşürüyordu; artık açık nedenle reddedilir, hiçbir şey yazılmaz.
+- **İşlem öncesi güvenlik yedekleri** düzenli yedek seyreltmesiyle siliniyordu; artık ayrı adla (`islem-oncesi_`) saklanır, seyreltilmez.
+- **Aynı yarış iki YBT penceresinde** açılabiliyordu (aynı ham satırlar iki kez yazılabilirdi). Yarış dosyasının yanında paylaşımsız `YBT.db.kilit`; ikinci açılış açık mesajla durur, kurtarma önerilmez; program kapanınca / çökünce kilit kalkar.
+- **Silinen mesafe / noktanın Id'si yeni kayda veriliyordu** (en büyük Id + 1): yeni mesafe eskisinin ödül kuralını ve planlanan startını, yeni nokta eskisinin elle zamanlarını devralıyordu. Yeni Id artık başvuran bütün sütunlar hesaba katılarak verilir; bağlı kayıtlar silinmez.
+- **Ondalıklı tur uzunluğu** (43-C'den beri metre ondalıklı) kurtarmada / eski yarış yeniden işlemede 0'a düşüyordu.
+- **"Tümünü Bağla":** aynı reader adresi farklı bilgisayarlara kayıtlıysa iki bilgisayar aynı reader'a bağlanıyordu; artık yalnızca bu bilgisayarın kaydı bağlanır, belirsiz durum atlanıp günlüğe yazılır (simülasyonda değişiklik yok).
+- **Yarış değişince** Manuel Derece eski sporcunun sayfasıyla yeni yarışa yazabiliyor, Toplu Derece ödül korumasını kapatan yetkili onayını yeni yarışa taşıyordu; artık pencereler yeni yarışta temiz başlar.
+- **Bozuk `ayarlar.json`** sessizce varsayılana dönüyordu; artık bozuk dosyanın kopyası saklanır (`ayarlar.json.bozuk-<zaman>`) ve hata günlüğe yazılır.
+- Zaman uyumsuz (`async void`) iki olay işleyicisi hatayı yakalamıyordu (program kapanabilirdi); 12 boş `catch` bloğuna neden açıklaması yazıldı.
+- Kalite kapısının ilk çalıştırmalarında bulunanlar: (a) gerçek yarış kopyası testi (`YBT_R27_REAL`) kapatılmamış yarışta yalnızca `YBT.db`'yi kopyalayıp boş veritabanı açıyordu (veri `-wal` dosyasındaydı); değişken şimdiye kadar hiç verilmediği için görünmüyordu. (b) `--r34` tanılaması duvar saatine bağlıydı: akşam geç saatte simülasyon gece yarısını geçince saat kutusuna yazılan değer yarış gününe yerleşiyor, sınanmak istenen kural sınanmıyordu. (c) `--r38` tanılaması tek dosyalı EXE'de her zaman boş olan `Assembly.Location`'ı kullanıyordu; bu uyarı yalnızca paketlemede görünüyordu, artık 1. aşamada tek dosya çözümleyicisiyle yakalanır.
+
+Kalıcı kalite kontrolü:
+- **Derleme:** her derleyici / çözümleyici uyarısı hata (`TreatWarningsAsErrors`).
+- **Mimari kural testleri** (`Revizyon49MimariKurallarTests`, kaynak kodu tarar): görsel ağaçta yürüme yalnızca `UiTree`; açıklamasız boş `catch` yok; her pencere `WindowFrame.Apply`; `async void` gövdesi hatayı yakalar; ham okumayı silen / değiştiren SQL yok; kodda kullanıcıya özel yol yok; IP adresi sabit kodlanmaz.
+- **`derle.ps1` kalite kapısı (9 aşama, sırayla):** statik analiz → derleme → birim → entegrasyon → regresyon → arayüz (`tools\arayuz-testleri.ps1`, 12 WPF tanılaması) → veri güvenliği (C:\YBT ve Masaüstü yarışlarının GEÇİCİ KOPYALARI) → paketleme → sürüm denetimi. Bir aşama başarısızsa `dist` klasörüne hiçbir şey yazılmaz (mevcut EXE değişmez). Rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\<zaman>\rapor.txt`.
+- **Performans ölçümü:** 5.000 sporcu + 200.000 ham okuma (`Revizyon49PerformansTests`).
+- Tanılama `--r49` (`--demo` ile): bütün pencerelerde tıklama taraması, sporcu arama kutusu ve durum süzgeci, yarış değişiminde Manuel / Toplu Derece.
+
 ## 2026-12-06 — Sürüm 0.10.7: Revizyon 47 — Özel pencere başlığı ve modern pencere tasarımı
 
 Kullanıcı isteği: Bütün YBT pencerelerinde Windows'un standart beyaz başlık çubuğu kaldırılsın; tek ortak, temaya uygun özel başlık kullanılsın; pencere davranışları bozulmasın.

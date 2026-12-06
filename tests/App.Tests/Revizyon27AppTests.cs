@@ -71,6 +71,8 @@ public class Revizyon27AppTests(ITestOutputHelper output)
         using var dir = new TempDir();
         string db = dir.File(RaceFolder.DbFileName);
         File.Copy(src, db);
+        // Revizyon 49: kapatılmamış (WAL kipindeki) yarışta veri henüz YBT.db-wal dosyasındadır; yalnızca YBT.db kopyalanırsa boş veritabanı açılır.
+        if (File.Exists(src + "-wal")) File.Copy(src + "-wal", db + "-wal");
         await using var rt = EventRuntime.Open(db, new AppLog(dir.File("r.log")), new RuntimeOptions { FolderServices = false });
         foreach (var race in rt.Engine.Races)
         {

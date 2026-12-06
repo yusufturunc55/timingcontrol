@@ -12,6 +12,7 @@ namespace App.Tests;
 /// ReaderData / Backup); ReaderData dosyaları satır içeriğine göre (chip → sporcu → mesafe → o mesafenin noktası) dağıtılır; mükerrer dosya
 /// ve satır düzeyinde engellenir; kesinleştirilmiş yarışta onay beklenir; bozuk veritabanı kurtarılır. Tüm veriler sentetiktir.
 /// </summary>
+[Trait("Kategori", "VeriGuvenligi")]
 public class Revizyon21Tests(ITestOutputHelper output)
 {
     private static readonly DateTime G10 = new(2026, 11, 1, 9, 0, 0), G5 = new(2026, 11, 1, 9, 30, 0);

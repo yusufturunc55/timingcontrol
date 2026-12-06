@@ -71,7 +71,7 @@ public partial class MainWindow
     }
 
     // Revizyon 20-B: Yarış Aç penceresi YBT yarış dosyalarını ve eski program yarış klasörlerini birlikte listeler (MainWindow.Revision20.cs).
-    private async void OpenEvent_Click(object sender, RoutedEventArgs e) => await ShowOpenEventAsync();
+    private async void OpenEvent_Click(object sender, RoutedEventArgs e) => await Guard(ShowOpenEventAsync, busy: false);
 
     private void Refresh_Click(object sender, RoutedEventArgs e) => Vm.RequestRefresh();
 
@@ -562,7 +562,8 @@ public partial class MainWindow
     private void ReaderList_Click(object sender, MouseButtonEventArgs e)
     {
         if (Rt is null) return;
-        for (var d = e.OriginalSource as DependencyObject; d is not null; d = VisualTreeHelper.GetParent(d))
+        // Revizyon 49: kaynak metin parçası (Run) olabilir — ağaç yürüyüşü yalnızca ortak UiTree ile.
+        foreach (var d in UiTree.SelfAndAncestors(e.OriginalSource))
         {
             if (d is Button) return;
             if (d is ListBoxItem { DataContext: ReaderRow row })
@@ -755,17 +756,6 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Mesafeyi siler; sporcular ve chip kayıtları silinmez, "Mesafesi Atanmamış" olur. Sonuçların yeniden hesabı arka planda yapılır.</summary>
-    private async void DeleteRace(int id, string name, Window owner)
-    {
-        var rt = Rt!;
-        int count = rt.Engine.GetSummary(id).Registered;
-        string message = En
-            ? $"Delete \"{name}\"?\n\nThe {count:N0} athletes in it are NOT deleted; their bib numbers, chips and raw reads stay. They become \"No Distance Assigned\"."
-            : $"\"{name}\" silinsin mi?\n\nBu mesafedeki {count:N0} sporcu SİLİNMEZ; göğüs no, chip ve ham okumaları korunur. Sporcular \"Mesafesi Atanmamış\" olur.";
-        if (!FormDialog.Confirm(owner, message)) return;
-        await DeleteRaceCoreAsync(id, name, owner);
-    }
 
     /// <summary>Onaydan sonraki silme adımı (tanılama da bunu kullanır). Silinen mesafedeki sporcu sayısını döner; hata olursa -1.</summary>
     internal async Task<int> DeleteRaceCoreAsync(int id, string name, Window owner)

@@ -229,7 +229,7 @@ public sealed partial class EventRuntime
             return null;
         }
 
-        string? backup = RaceFolderPath is { } folder ? Backup(Path.Combine(folder, RaceFolder.BackupDir), int.MaxValue) : null;
+        string? backup = RaceFolderPath is { } folder ? SafetyBackup(Path.Combine(folder, RaceFolder.BackupDir)) : null;
         _log.Warn($"YARIŞ YENİ KURALLARLA YENİDEN İŞLENİYOR (işleme motoru {from} → {ProcessingVersion}): \"{Name}\". Yedek: {backup ?? "—"}. " +
                   "Ham okumalar, elle düzeltmeler ve mevcut chip bağlantıları korunur.");
         var applied = new List<string>();

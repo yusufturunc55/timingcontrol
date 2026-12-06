@@ -285,7 +285,7 @@ public sealed class DistanceEditorWindow : FormDialog
         return answer switch { MessageBoxResult.Yes => Save(), MessageBoxResult.No => true, _ => false };
     }
 
-    private async void RunListAction(Func<Task> action)
+    private async void RunListAction(Func<Task> action) => await Safely("Mesafe listesi işlemi", async () =>
     {
         if (!ConfirmLeave()) return;
         var keep = _current;
@@ -295,11 +295,24 @@ public sealed class DistanceEditorWindow : FormDialog
         Reload(keep?.RaceId ?? 0, keep?.GroupId ?? 0);
         // Yeni oluşturulan mesafe / grup varsa o seçilir.
         if (_items.FirstOrDefault(i => !before.Contains((i.RaceId, i.GroupId))) is { } created) { _list.SelectedItem = created; Load(created); }
+    });
+
+    /// <summary>Revizyon 49: olay işleyicisinden başlayan işlem — hata günlüğe ayrıntılı yazılır ve kullanıcıya gösterilir (programı kapatmaz).</summary>
+    private async Task Safely(string what, Func<Task> body)
+    {
+        try { await body(); }
+        catch (Exception ex)
+        {
+            _rt.LogError(what, ex);
+            FormDialog.Error(this, what + " tamamlanamadı:\n" + ex.Message);
+        }
     }
 
     private void RunListAction(Action action) => RunListAction(() => { action(); return Task.CompletedTask; });
 
-    private async void DeleteSelected()
+    private async void DeleteSelected() => await Safely("Mesafe / grup silme", DeleteSelectedAsync);
+
+    private async Task DeleteSelectedAsync()
     {
         if (_current is not { } item) return;
         if (item.GroupId > 0)

@@ -409,12 +409,15 @@ public sealed partial class EventRuntime
         return results;
     }
 
-    private static bool IsThisComputer(ComputerInfo c)
+    private static bool IsThisComputer(ComputerInfo c) => IsThisComputer(c.Name, c.Ip);
+
+    /// <summary>Bilgisayar kaydı (ad / IP) YBT'nin çalıştığı bu bilgisayar mı.</summary>
+    private static bool IsThisComputer(string name, string ip)
     {
-        if (SameName(c.Name, Environment.MachineName)) return true;
-        if (c.Ip.Length == 0) return false;
-        if (c.Ip is "127.0.0.1" or "::1" || SameName(c.Ip, "localhost")) return true;
-        if (!IPAddress.TryParse(c.Ip, out var address)) return false;
+        if (SameName(name, Environment.MachineName)) return true;
+        if (ip.Length == 0) return false;
+        if (ip is "127.0.0.1" or "::1" || SameName(ip, "localhost")) return true;
+        if (!IPAddress.TryParse(ip, out var address)) return false;
         try
         {
             return NetworkInterface.GetAllNetworkInterfaces().SelectMany(n => n.GetIPProperties().UnicastAddresses).Any(a => a.Address.Equals(address));

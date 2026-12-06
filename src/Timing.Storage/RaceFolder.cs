@@ -86,6 +86,7 @@ public static class RaceFolder
         }
         foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
         {
+            if (file.EndsWith(RaceLock.Extension, StringComparison.OrdinalIgnoreCase)) continue; // açık yarışın kilidi kopyalanmaz (okunamaz)
             string dest = Path.Combine(target, Path.GetRelativePath(source, file));
             if (File.Exists(dest)) continue;
             File.Copy(file, dest);

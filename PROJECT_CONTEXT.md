@@ -109,7 +109,14 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.10.7)
+## Mevcut yazılım durumu (v0.10.8)
+
+### Revizyon 49 (0.10.8): Genel denetim, mimari güçlendirme, kalite kapısı
+
+- Yeni özellik yok. Denetimde doğrulanan hatalar düzeltildi, her birine eski kodda başarısız olan regresyon testi yazıldı (ayrıntı CHANGELOG / TEST_REPORT T-066).
+- Ortak servisler: `Timing.Desktop.UiTree` (görsel / mantıksal ağaç), `Timing.Storage.RaceLock` (yarış kilidi), `EventDatabase.NextId` (başvuru güvenli Id), `EventRuntime.SafetyBackup` + `BackupManager.Prune(protect:)`, `EventRuntime.PlanConnectAll`, canlı kayıt `TryAppendReads` / `ApplyWrittenBatch`, `AppSettings.LoadProblem`.
+- Kalıcı kurallar otomasyonda: `TreatWarningsAsErrors`, `Revizyon49MimariKurallarTests`, `derle.ps1` kalite kapısı (9 aşama; başarısızsa `dist` değişmez), `tools\arayuz-testleri.ps1` (12 WPF tanılaması), test kategorileri `VeriGuvenligi` / `StatikAnaliz`.
+- Doğrulanmadı: gerçek fareyle tıklama (olaylar WPF yönlendirmesiyle), gerçek reader / ağ kesintisi, gerçek elektrik kesintisi, başka bilgisayar.
 
 ### Revizyon 47 (0.10.7): Özel pencere başlığı
 

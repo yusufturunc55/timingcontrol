@@ -12,6 +12,7 @@ namespace App.Tests;
 /// Contestants → sporcular ve durumlar, ReaderData (alt klasörler dahil) → ham geçişler; Export / Import / TMP işlenmez; QuickExport
 /// yalnızca karşılaştırma. Eski dosyalar değişmez; sonradan eklenen dosya algılanır, mükerrer oluşmaz.
 /// </summary>
+[Trait("Kategori", "VeriGuvenligi")]
 public class Revizyon20Tests(ITestOutputHelper output)
 {
     private static readonly DateTime Gun10 = new(2026, 11, 1, 9, 0, 0), Gun5 = new(2026, 11, 1, 9, 30, 0);

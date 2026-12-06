@@ -13,6 +13,7 @@ namespace App.Tests;
 /// (gerçek ad / göğüs no / chip yok): nokta adı yazılmamış ortak START-FINISH dosyası (iki reader), ;CP1 / ;CP2 / ;CP3 etiketli
 /// RemoteStations, RemoteStations okumalarının ham seri port kopyası (ttyS0), ManualTags biçimi, "Unused" grubu, metresiz parkur.
 /// </summary>
+[Trait("Kategori", "VeriGuvenligi")]
 public class Revizyon23EskiYarisTests(ITestOutputHelper output)
 {
     internal static readonly DateTime Day = new(2026, 5, 3);

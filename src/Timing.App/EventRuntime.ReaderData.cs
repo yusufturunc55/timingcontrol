@@ -483,22 +483,35 @@ public sealed partial class EventRuntime
         lock (_applyGate)
         {
             var seen = PointRawSet(point.Id);
+            var keys = new List<UInt128>(lines.Count);
+            var inFile = new HashSet<UInt128>();
             foreach (var p in lines)
             {
-                if (!seen.Add(RawKey(p.Raw)))
+                var key = RawKey(p.Raw);
+                if (seen.Contains(key) || !inFile.Add(key))
                 {
                     duplicates++;
                     continue;
                 }
                 if (p.Kind == RecordKind.TagRead && !p.LrcOk) badLrc++;
                 rows.Add(new RawRead(reader.Id, session, p.Raw, p.Kind, p.LrcOk, p.Tag?.TagId.ToLowerInvariant(), p.Tag?.ReaderTime, p.Tag?.SeenFlag, nowUtc, 0));
+                keys.Add(key);
             }
-            for (int i = 0; i < rows.Count; i += 5000) Db.AppendReads(rows.GetRange(i, Math.Min(5000, rows.Count - i)));
+            // Revizyon 49 (denetim bulgusu): satırın anahtarı mükerrer kümesine ancak veritabanına YAZILDIKTAN sonra eklenir ve her parça yazılınca
+            // hemen motora işlenir. Önceden anahtarlar yazmadan önce ekleniyordu: bir parça yazılamazsa sonraki taramada bu satırlar "mükerrer"
+            // sayılıp hiç eklenmiyor, önceki parçalar da sonuca işlenmemiş kalıyordu. Hata çağırana iletilir (dosya işlenmiş sayılmaz, yeniden denenir).
             int pointId = _readerPoint.GetValueOrDefault(reader.Id, reader.PointId);
-            foreach (var row in rows)
+            for (int i = 0; i < rows.Count; i += 5000)
             {
-                if (row.Kind != RecordKind.TagRead || !row.LrcOk || row.TagId is null || row.ReaderTime is not DateTime t) continue;
-                if (!Engine.ApplyRead(row.TagId, pointId, t)) unknown++;
+                int n = Math.Min(5000, rows.Count - i);
+                Db.AppendReads(rows.GetRange(i, n));
+                for (int j = i; j < i + n; j++)
+                {
+                    seen.Add(keys[j]);
+                    var row = rows[j];
+                    if (row.Kind != RecordKind.TagRead || !row.LrcOk || row.TagId is null || row.ReaderTime is not DateTime t) continue;
+                    if (!Engine.ApplyRead(row.TagId, pointId, t)) unknown++;
+                }
             }
         }
         if (rows.Count > 0 || duplicates > 0)
@@ -1038,6 +1051,7 @@ public sealed partial class EventRuntime
         }
         catch (ObjectDisposedException)
         {
+            // Beklenen: yarış kapanırken zamanlayıcı zaten bırakılmış; tarama gerekmez.
         }
     }
 

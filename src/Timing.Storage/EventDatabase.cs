@@ -507,7 +507,7 @@ public sealed partial class EventDatabase : IDisposable
     {
         lock (_gate)
         {
-            if (race.Id == 0) race = race with { Id = (int)Scalar("SELECT COALESCE(MAX(id),0)+1 FROM races;") };
+            if (race.Id == 0) race = race with { Id = NextId("races") };
             Exec("""
                 INSERT INTO races(id,name,sort_order,distance_m,laps,gun_ticks,min_lap_seconds,cooldown_seconds,lap_type,split_base,max_lap_seconds,lap_distance_m,start_finish_layout,start_window_seconds)
                 VALUES ($a,$b,$c,$d,$e,$f,$g,$h,$i,$j,$k,$l,$m,$n)
@@ -577,7 +577,7 @@ public sealed partial class EventDatabase : IDisposable
     {
         lock (_gate)
         {
-            if (group.Id == 0) group = group with { Id = (int)Scalar("SELECT COALESCE(MAX(id),0)+1 FROM race_groups;") };
+            if (group.Id == 0) group = group with { Id = NextId("race_groups") };
             Exec("""
                 INSERT INTO race_groups(id,name,sort_order,gun_ticks) VALUES ($a,$b,$c,$d)
                 ON CONFLICT(id) DO UPDATE SET name=excluded.name, sort_order=excluded.sort_order, gun_ticks=excluded.gun_ticks;
@@ -745,7 +745,7 @@ public sealed partial class EventDatabase : IDisposable
     {
         lock (_gate)
         {
-            if (p.Id == 0) p = p with { Id = (int)Scalar("SELECT COALESCE(MAX(id),0)+1 FROM points;") };
+            if (p.Id == 0) p = p with { Id = NextId("points") };
             Exec("""
                 INSERT INTO points(id,name,kind,sort_order,distance_m,cooldown_seconds) VALUES ($a,$b,$c,$d,$e,$f)
                 ON CONFLICT(id) DO UPDATE SET name=excluded.name, kind=excluded.kind, sort_order=excluded.sort_order, distance_m=excluded.distance_m, cooldown_seconds=excluded.cooldown_seconds;
@@ -832,7 +832,7 @@ public sealed partial class EventDatabase : IDisposable
     {
         lock (_gate)
         {
-            if (reader.Id == 0) reader = reader with { Id = (int)Scalar("SELECT COALESCE(MAX(id),0)+1 FROM readers;") };
+            if (reader.Id == 0) reader = reader with { Id = NextId("readers") };
             Exec("""
                 INSERT INTO readers(id,name,host,port,point_id,enabled,device_id,stream_kind,auto_reconnect,connect_timeout_s,computer_name,computer_ip,race_id) VALUES ($a,$b,$c,$d,$e,$f,$g,$h,$i,$j,$k,$l,$m)
                 ON CONFLICT(id) DO UPDATE SET name=excluded.name, host=excluded.host, port=excluded.port, point_id=excluded.point_id, enabled=excluded.enabled, device_id=excluded.device_id, stream_kind=excluded.stream_kind, auto_reconnect=excluded.auto_reconnect, connect_timeout_s=excluded.connect_timeout_s, computer_name=excluded.computer_name, computer_ip=excluded.computer_ip, race_id=excluded.race_id;
@@ -877,7 +877,7 @@ public sealed partial class EventDatabase : IDisposable
         var saved = new List<Athlete>(athletes.Count);
         lock (_gate)
         {
-            int nextId = (int)Scalar("SELECT COALESCE(MAX(id),0)+1 FROM athletes;");
+            int nextId = NextId("athletes");
             using var tx = _c.BeginTransaction();
             using var cmd = _c.CreateCommand();
             cmd.Transaction = tx;
@@ -954,11 +954,14 @@ public sealed partial class EventDatabase : IDisposable
             var pPc = cmd.Parameters.Add("$pc", SqliteType.Integer);
             var pMono = cmd.Parameters.Add("$mono", SqliteType.Integer);
             cmd.Prepare();
+            // Revizyon 49: yeni oturum Id'leri işlem BAŞARIYLA bitince önbelleğe alınır; geri alınan işlemin Id'si önbellekte kalırsa yeniden
+            // denemede veritabanında olmayan oturuma yazılıyordu.
+            var fresh = new Dictionary<Guid, long>();
 
             foreach (var row in rows)
             {
                 pR.Value = row.ReaderId;
-                pS.Value = SessionId(row, tx);
+                pS.Value = SessionId(row, tx, fresh);
                 pRaw.Value = row.RawLine;
                 pK.Value = (int)row.Kind;
                 pL.Value = row.LrcOk ? 1 : 0;
@@ -970,14 +973,15 @@ public sealed partial class EventDatabase : IDisposable
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
+            foreach (var (guid, sid) in fresh) _sessionIds[guid] = sid;
             _rawCount += rows.Count;
             return _rawCount;
         }
     }
 
-    private long SessionId(RawRead row, SqliteTransaction tx)
+    private long SessionId(RawRead row, SqliteTransaction tx, Dictionary<Guid, long> fresh)
     {
-        if (_sessionIds.TryGetValue(row.SessionId, out long id)) return id;
+        if (_sessionIds.TryGetValue(row.SessionId, out long id) || fresh.TryGetValue(row.SessionId, out id)) return id;
         using var cmd = _c.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
@@ -988,7 +992,7 @@ public sealed partial class EventDatabase : IDisposable
         cmd.Parameters.AddWithValue("$b", row.ReaderId);
         cmd.Parameters.AddWithValue("$c", row.PcReceivedUtc.Ticks);
         id = (long)cmd.ExecuteScalar()!;
-        _sessionIds[row.SessionId] = id;
+        fresh[row.SessionId] = id;
         return id;
     }
 
@@ -1224,7 +1228,7 @@ public sealed partial class EventDatabase : IDisposable
     {
         lock (_gate)
         {
-            int nextId = (int)Scalar("SELECT COALESCE(MAX(id),0)+1 FROM athletes;");
+            int nextId = NextId("athletes");
             using var tx = _c.BeginTransaction();
             using var cmd = _c.CreateCommand();
             cmd.Transaction = tx;
@@ -1373,6 +1377,41 @@ public sealed partial class EventDatabase : IDisposable
         }
     }
 
+    /// <summary>
+    /// Revizyon 49 (denetim bulgusu): yeni kaydın Id'si. Yalnızca tablonun en büyük Id'si değil, bu Id'ye başvuran bütün sütunlar da hesaba katılır;
+    /// böylece silinmiş bir mesafenin / noktanın / reader'ın / sporcunun Id'si, ona bağlı kayıt (ödül kuralı, planlanan start, elle zaman, tahmin,
+    /// ham okuma oturumu…) kaldığı sürece yeni kayda VERİLMEZ (yeni kayıt eskinin bağlı verisini devralmaz). Bağlı kayıtlar silinmez.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> IdReferences = new(StringComparer.Ordinal)
+    {
+        ["races"] = ["athletes.race_id", "readers.race_id", "course_points.race_id", "award_rules.race_id", "race_setup.race_id", "estimated_passes.race_id"],
+        ["points"] = ["course_points.point_id", "readers.point_id", "manual_times.point_id", "computers.point_id", "pass_imports.point_id",
+                      "estimated_passes.point_id", "estimated_passes.prev_point_id", "estimated_passes.next_point_id"],
+        ["readers"] = ["sessions.reader_id", "pass_imports.reader_id", "reader_clock_checks.reader_id"],
+        ["athletes"] = ["manual_time_info.athlete_id", "estimated_passes.athlete_id"],
+        ["race_groups"] = ["athletes.group_id"],
+    };
+
+    private int NextId(string table)
+    {
+        lock (_gate)
+        {
+            var tables = new HashSet<string>(StringComparer.Ordinal);
+            using (var cmd = Cmd("SELECT name FROM sqlite_master WHERE type='table';"))
+            using (var r = cmd.ExecuteReader())
+            {
+                while (r.Read()) tables.Add(r.GetString(0));
+            }
+            var parts = new List<string> { $"SELECT MAX(id) AS m FROM {table}" };
+            foreach (string reference in IdReferences.GetValueOrDefault(table, []))
+            {
+                string[] tc = reference.Split('.');
+                if (tables.Contains(tc[0])) parts.Add($"SELECT MAX({tc[1]}) FROM {tc[0]}");
+            }
+            return (int)Scalar($"SELECT COALESCE(MAX(m),0)+1 FROM ({string.Join(" UNION ALL ", parts)});");
+        }
+    }
+
     private long Scalar(string sql, params object?[] args)
     {
         lock (_gate)
@@ -1394,6 +1433,7 @@ public sealed partial class EventDatabase : IDisposable
             }
             catch (SqliteException)
             {
+                // Kapanışta WAL birleştirilemedi (ör. başka bağlantı okuyor); veri WAL dosyasında güvende, bir sonraki açılışta birleştirilir.
             }
             _c.Dispose();
         }

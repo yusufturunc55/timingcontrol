@@ -93,7 +93,7 @@ public sealed class PointDashboardWindow : OpsWindow
         _grid.Columns.Add(TextColumn(L("SON CHIP GEÇİŞİ", "LAST CHIP PASS"), "Last", double.NaN, mono: true));
         _grid.MouseDoubleClick += (_, e) =>
         {
-            if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(_grid, d) is DataGridRow { Item: PointSourceRow row }
+            if (UiTree.ContainerFor(_grid, e.OriginalSource) is DataGridRow { Item: PointSourceRow row }
                 && (Sim || EventRuntime.SourceKindOf(row.Runtime.Config) == ReaderSourceKind.LiveReader))
             {
                 OpsWindows.ShowReaderDashboard(Main, row.Runtime.Config.Id);

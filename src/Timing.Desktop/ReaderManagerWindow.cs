@@ -170,7 +170,7 @@ public sealed class ReaderManagerWindow : OpsWindow
         _grid.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(OnRowButton));
         _grid.MouseDoubleClick += (_, e) =>
         {
-            if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement(_grid, d) is DataGridRow { Item: ReaderManagerRow row })
+            if (UiTree.ContainerFor(_grid, e.OriginalSource) is DataGridRow { Item: ReaderManagerRow row })
             {
                 OpenDashboard(row);
             }

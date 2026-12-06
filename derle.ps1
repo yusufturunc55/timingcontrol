@@ -1,13 +1,23 @@
-# YBT (eski adi Timing Control Center) - test et ve bagimsiz x64 EXE uret.
+# YBT (eski adi Timing Control Center) - KALITE KAPISI ve bagimsiz x64 EXE (Revizyon 49).
 # Kullanim (bu klasorde, PowerShell'de):
 #   powershell -ExecutionPolicy Bypass -File .\derle.ps1
-# Cikti: dist\YBT.exe
+# Asamalar (sirayla; biri basarisiz olursa sonrakiler calismaz, dist klasorune HICBIR SEY yazilmaz):
+#   1 Statik analiz (derleyici + .NET cozumleyicileri, her uyari hata; mimari kural testleri)
+#   2 Derleme (Release, butun projeler)
+#   3 Birim testleri (Protocol / Racing / Storage / Reader)
+#   4 Entegrasyon testleri (App.Tests, revizyon disi)
+#   5 Regresyon testleri (App.Tests Revizyon*, veri guvenligi haric)
+#   6 Arayuz testleri (gercek WPF pencereleri, tools\arayuz-testleri.ps1)
+#   7 Veri guvenligi testleri (gercek yarislarin GECICI KOPYALARI; ozgun klasorlere yazilmaz)
+#   8 Paketleme (tek dosya EXE, gecici klasore)
+#   9 Surum denetimi (EXE surumu = csproj Version; CHANGELOG ust basligi = Version + YbtRevision)
+# Yalnizca 9 asamanin hepsi gecerse dist\YBT.exe ve dist\YBT-<surum>.exe yazilir; cikti "Tamam:" satiriyla biter.
+# Rapor: %LOCALAPPDATA%\YBT\kalite-kapisi\<zaman>\rapor.txt
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-# .NET SDK'yi bul: once PATH, sonra kullanici klasorundeki kurulum. PATH'teki dotnet yalnizca calisma zamani
-# (SDK'siz) olabilir; bu yuzden SDK listesine bakilir.
+# .NET SDK'yi bul: once PATH, sonra kullanici klasorundeki kurulum.
 $hasSdk = $false
 if (Get-Command dotnet -ErrorAction SilentlyContinue) {
     $hasSdk = [bool](& dotnet --list-sdks 2>$null | Select-String '^10\.')
@@ -23,84 +33,128 @@ if (-not $hasSdk) {
 }
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
+if ($PSScriptRoot.Length -gt 100 -and -not $env:TCC_ARTIFACTS) { $env:TCC_ARTIFACTS = Join-Path $env:LOCALAPPDATA 'tcc-b' }
+$artifacts = if ($env:TCC_ARTIFACTS) { $env:TCC_ARTIFACTS } else { Join-Path $PSScriptRoot 'artifacts' }
 
-# Proje klasorunun yolu uzunsa derleme ara dosyalarini kisa bir yola al (Windows 260 karakter siniri).
-if ($PSScriptRoot.Length -gt 100 -and -not $env:TCC_ARTIFACTS) {
-    $env:TCC_ARTIFACTS = Join-Path $env:LOCALAPPDATA 'tcc-b'
+$runDir = Join-Path $env:LOCALAPPDATA ('YBT\kalite-kapisi\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+New-Item -ItemType Directory -Force $runDir | Out-Null
+$report = Join-Path $runDir 'rapor.txt'
+function Write-Rapor([string]$text, [string]$color = 'Gray') {
+    Write-Host $text -ForegroundColor $color
+    Add-Content -Path $report -Value $text -Encoding UTF8
 }
 
-# Revizyon 29: kalici regresyon testleri gercek eski program yarislarinin GECICI KOPYASI uzerinde de calisir (ozgun klasorlere yazilmaz).
-# YBT_R29_REAL tanimli degilse C:\YBT altindaki eski program yarislari (kokte ya da Import\Eski program altinda EventData.txt) kullanilir.
-if (-not $env:YBT_R29_REAL) {
-    $ybtRoot = 'C:\YBT'
-    $legacy = @()
-    if (Test-Path $ybtRoot) {
-        $legacy = Get-ChildItem $ybtRoot -Directory -ErrorAction SilentlyContinue | Where-Object {
-            (Test-Path (Join-Path $_.FullName 'EventData.txt')) -or (Test-Path (Join-Path $_.FullName 'Import\Eski program\EventData.txt'))
-        } | ForEach-Object { $_.FullName }
-    }
-    if ($legacy.Count -gt 0) {
-        $env:YBT_R29_REAL = ($legacy -join ';')
-        Write-Host ("Gercek yaris regresyon testi (gecici kopya): " + ($legacy -join ', ')) -ForegroundColor Cyan
-    } else {
-        Write-Host 'UYARI: C:\YBT altinda eski program yarisi bulunamadi; gercek yaris kopyasi regresyon testi DENETLENMEDI.' -ForegroundColor Yellow
-    }
+# Yeni calismadan once depo durumu kaydedilir (geri donus noktasi; kaydedilmemis degisiklikler SILINMEZ).
+$head = (& git rev-parse --short HEAD 2>$null)
+$dirty = @(& git status --porcelain 2>$null).Count
+Write-Rapor ("Kalite kapisi basladi {0:dd.MM.yyyy HH:mm:ss} - git {1} - kaydedilmemis degisiklik {2}" -f (Get-Date), $head, $dirty) 'Cyan'
+
+# Gercek yaris kopyasi testleri: C:\YBT ve Masaustu ust klasorlerindeki yarislar (yalnizca OKUNUR, testler gecici kopya kullanir).
+$roots = @('C:\YBT', [Environment]::GetFolderPath('Desktop')) | Where-Object { $_ -and (Test-Path $_) }
+$candidates = @($roots | ForEach-Object { Get-ChildItem $_ -Directory -ErrorAction SilentlyContinue })
+$legacy = @($candidates | Where-Object {
+    # Eski program yarisi: ozgun dosyalarin kopyasi Import\Eski program altinda ya da kokte EventData.txt var ama YBT.db yok (YBT'nin kendi yarisi EventData.txt'yi kendisi yazar; eski program testine girmez).
+    (Test-Path (Join-Path $_.FullName 'Import\Eski program\EventData.txt')) -or ((Test-Path (Join-Path $_.FullName 'EventData.txt')) -and -not (Test-Path (Join-Path $_.FullName 'YBT.db'))) } | ForEach-Object { $_.FullName })
+$ybtRaces = @($candidates | Where-Object { Test-Path (Join-Path $_.FullName 'YBT.db') } | ForEach-Object { $_.FullName })
+if (-not $env:YBT_R29_REAL -and $legacy.Count -gt 0) { $env:YBT_R29_REAL = ($legacy -join ';') }
+if (-not $env:YBT_R35_REAL -and $ybtRaces.Count -gt 0) { $env:YBT_R35_REAL = ($ybtRaces -join ';') }
+if (-not $env:YBT_R23_REAL -and $legacy.Count -gt 0) { $env:YBT_R23_REAL = $legacy[0] }
+if (-not $env:YBT_R27_REAL -and $ybtRaces.Count -gt 0) { $env:YBT_R27_REAL = (Join-Path $ybtRaces[0] 'YBT.db') }
+$notChecked = @()
+foreach ($v in 'YBT_R29_REAL', 'YBT_R35_REAL', 'YBT_R23_REAL', 'YBT_R27_REAL') {
+    $val = [Environment]::GetEnvironmentVariable($v)
+    if ($val) { Write-Rapor "  $v = $val" } else { $notChecked += $v; Write-Rapor "  UYARI: $v bulunamadi - bu gercek yaris kopyasi testi DENETLENMEDI." 'Yellow' }
 }
 
-# Revizyon 35: Toplu Derece Hesaplama analizi C:\YBT altindaki YBT.db iceren yarislarin GECICI KOPYASI uzerinde de denetlenir.
-if (-not $env:YBT_R35_REAL) {
-    $ybtRoot = 'C:\YBT'
-    $races = @()
-    if (Test-Path $ybtRoot) {
-        $races = Get-ChildItem $ybtRoot -Directory -ErrorAction SilentlyContinue | Where-Object {
-            Test-Path (Join-Path $_.FullName 'YBT.db')
-        } | ForEach-Object { $_.FullName }
+$testResults = Join-Path $runDir 'test-sonuclari'
+function Invoke-Asama([string]$no, [string]$ad, [scriptblock]$body) {
+    Write-Rapor "$no  $ad ..." 'Cyan'
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    & $body
+    if ($LASTEXITCODE -ne 0) {
+        Write-Rapor "$no  $ad BASARISIZ (cikis kodu $LASTEXITCODE). EXE URETILMEDI; dist klasorundeki mevcut EXE degistirilmedi. Rapor: $report" 'Red'
+        throw "Kalite kapisi: $ad basarisiz."
     }
-    if ($races.Count -gt 0) {
-        $env:YBT_R35_REAL = ($races -join ';')
-        Write-Host ("Toplu derece analizi gercek yaris testi (gecici kopya): " + ($races -join ', ')) -ForegroundColor Cyan
-    } else {
-        Write-Host 'UYARI: C:\YBT altinda YBT.db iceren yaris bulunamadi; toplu derece gercek yaris testi DENETLENMEDI.' -ForegroundColor Yellow
-    }
+    Write-Rapor ("$no  $ad GECTI ({0:N0} sn)" -f $sw.Elapsed.TotalSeconds) 'Green'
 }
-
-Write-Host '1/2  Otomatik testler calistiriliyor...' -ForegroundColor Cyan
-# Revizyon 35: test sonuclari ayrintili (trx) kaydedilir; basarisiz testin iletisi ve yigin izi asagida yazilir (aralikli hatalar kaybolmasin).
-$testResults = Join-Path $env:LOCALAPPDATA 'YBT\test-sonuclari'
-Remove-Item -Recurse -Force $testResults -ErrorAction SilentlyContinue
-dotnet test TimingControlCenter.slnx -c Release --nologo -v q --logger 'trx' --results-directory $testResults
-if ($LASTEXITCODE -ne 0) {
-    Get-ChildItem $testResults -Filter '*.trx' -ErrorAction SilentlyContinue | ForEach-Object {
-        [xml]$trx = [System.IO.File]::ReadAllText($_.FullName)
-        $trx.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'Failed' } | ForEach-Object {
-            Write-Host ("BASARISIZ TEST: " + $_.testName) -ForegroundColor Red
-            Write-Host $_.Output.ErrorInfo.Message
-            Write-Host $_.Output.ErrorInfo.StackTrace
+function Invoke-Test([string]$name, [string[]]$projects, [string]$filter) {
+    foreach ($p in $projects) {
+        $a = @('test', $p, '-c', 'Release', '--no-build', '--nologo', '-v', 'q', '--logger', "trx;LogFilePrefix=$name", '--results-directory', $testResults)
+        if ($filter) { $a += @('--filter', $filter) }
+        & dotnet @a
+        if ($LASTEXITCODE -ne 0) {
+            Get-ChildItem $testResults -Filter "$name*.trx" -ErrorAction SilentlyContinue | ForEach-Object {
+                [xml]$trx = [System.IO.File]::ReadAllText($_.FullName)
+                $trx.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'Failed' } | ForEach-Object {
+                    Write-Rapor ("BASARISIZ TEST: " + $_.testName) 'Red'
+                    Write-Rapor ([string]$_.Output.ErrorInfo.Message)
+                    Write-Rapor ([string]$_.Output.ErrorInfo.StackTrace)
+                }
+            }
+            return
         }
     }
-    throw "Testler basarisiz. EXE uretilmedi. Ayrintili sonuclar: $testResults"
+    Get-ChildItem $testResults -Filter "$name*.trx" -ErrorAction SilentlyContinue | ForEach-Object {
+        [xml]$trx = [System.IO.File]::ReadAllText($_.FullName)
+        $c = $trx.TestRun.ResultSummary.Counters
+        Write-Rapor ("     {0}: toplam {1}, gecen {2}, basarisiz {3}, calismayan {4}" -f $_.BaseName, $c.total, $c.passed, $c.failed, $c.notExecuted)
+    }
+}
+$unit = @('tests\Protocol.Tests', 'tests\Racing.Tests', 'tests\Storage.Tests', 'tests\Reader.Tests')
+$app = @('tests\App.Tests')
+
+Invoke-Asama '1/9' 'Statik analiz' {
+    # Tek dosya (PublishSingleFile) cozumleyicisi de acik: paketlemede cikacak uyari (or. IL3000) burada yakalanir.
+    dotnet build TimingControlCenter.slnx -c Release --nologo -v q --no-incremental -p:EnableSingleFileAnalyzer=true
+    if ($LASTEXITCODE -eq 0) { Invoke-Test 'statik' $app 'Kategori=StatikAnaliz' }
+}
+Invoke-Asama '2/9' 'Derleme' {
+    $script:desktopExe = Join-Path $artifacts 'bin\Timing.Desktop\release_win-x64\YBT.exe'
+    if (-not (Test-Path $script:desktopExe)) { Write-Rapor "Derleme ciktisi bulunamadi: $script:desktopExe" 'Red'; $global:LASTEXITCODE = 1 } else { $global:LASTEXITCODE = 0 }
+}
+Invoke-Asama '3/9' 'Birim testleri' { Invoke-Test 'birim' $unit $null }
+Invoke-Asama '4/9' 'Entegrasyon testleri' { Invoke-Test 'entegrasyon' $app 'Kategori!=VeriGuvenligi&Kategori!=StatikAnaliz&FullyQualifiedName!~App.Tests.Revizyon' }
+Invoke-Asama '5/9' 'Regresyon testleri' { Invoke-Test 'regresyon' $app 'FullyQualifiedName~App.Tests.Revizyon&Kategori!=VeriGuvenligi&Kategori!=StatikAnaliz' }
+Invoke-Asama '6/9' 'Arayuz testleri' {
+    & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\arayuz-testleri.ps1') -Exe $script:desktopExe -Out (Join-Path $runDir 'arayuz')
+    Get-Content (Join-Path $runDir 'arayuz\ozet.txt') -ErrorAction SilentlyContinue | ForEach-Object { Add-Content -Path $report -Value "     $_" -Encoding UTF8 }
+}
+Invoke-Asama '7/9' 'Veri guvenligi testleri' { Invoke-Test 'veri-guvenligi' $app 'Kategori=VeriGuvenligi' }
+
+Invoke-Asama '8/9' 'Paketleme' {
+    Get-ChildItem $env:LOCALAPPDATA -Directory -Filter 'tcc-publish*' -ErrorAction SilentlyContinue | ForEach-Object {
+        try { [IO.Directory]::Delete($_.FullName, $true) } catch { Write-Host ("Not: eski gecici klasor silinemedi (kullanimda): " + $_.Exception.Message) }
+    }
+    $script:pub = Join-Path $env:LOCALAPPDATA ('tcc-publish-' + (Get-Date -Format 'yyyyMMddHHmmss'))
+    dotnet publish src\Timing.Desktop\Timing.Desktop.csproj -c Release -r win-x64 --self-contained true `
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $script:pub --nologo -v q
 }
 
-Write-Host '2/2  Bagimsiz x64 EXE uretiliyor...' -ForegroundColor Cyan
-# Her derleme ayri bir gecici klasore yazilir (eski klasordeki EXE acik/kilitli olsa bile derleme durmaz).
-Get-ChildItem $env:LOCALAPPDATA -Directory -Filter 'tcc-publish*' -ErrorAction SilentlyContinue | ForEach-Object {
-    try { [IO.Directory]::Delete($_.FullName, $true) } catch { Write-Host ("Not: eski gecici klasor silinemedi (kullanimda): " + $_.Exception.Message) }
+Invoke-Asama '9/9' 'Surum denetimi' {
+    [xml]$proj = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'src\Timing.Desktop\Timing.Desktop.csproj'))
+    $script:version = @($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
+    $revision = @($proj.Project.PropertyGroup | ForEach-Object { $_.YbtRevision } | Where-Object { $_ })[0]
+    $exeVersion = (Get-Item (Join-Path $script:pub 'YBT.exe')).VersionInfo.ProductVersion
+    $top = Get-Content (Join-Path $PSScriptRoot 'CHANGELOG.md') -Encoding UTF8 | Where-Object { $_ -like '## *' } | Select-Object -First 1
+    $okExe = $exeVersion -and $exeVersion.StartsWith($script:version)
+    $okLog = $top -like "* ${script:version}: Revizyon $revision *"
+    Write-Rapor "     csproj $script:version / Revizyon $revision - EXE $exeVersion - CHANGELOG: $top"
+    $global:LASTEXITCODE = if ($okExe -and $okLog) { 0 } else { 1 }
 }
-$pub = Join-Path $env:LOCALAPPDATA ('tcc-publish-' + (Get-Date -Format 'yyyyMMddHHmmss'))
-dotnet publish src\Timing.Desktop\Timing.Desktop.csproj -c Release -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-    -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $pub --nologo -v q
-if ($LASTEXITCODE -ne 0) { throw 'EXE uretimi basarisiz.' }
 
+# Butun asamalar gecti: EXE dist klasorune yazilir (once surumlu kopya; acik program dist\YBT.exe'yi kilitliyorsa YBT-yeni.exe).
 New-Item -ItemType Directory -Force dist | Out-Null
+$built = Join-Path $script:pub 'YBT.exe'
+Copy-Item $built ("dist\YBT-{0}.exe" -f $script:version) -Force
 $target = 'dist\YBT.exe'
 try {
-    Copy-Item (Join-Path $pub 'YBT.exe') $target -Force -ErrorAction Stop
+    Copy-Item $built $target -Force -ErrorAction Stop
 } catch {
-    # Program acikken EXE kilitlidir; yeni surum ayri adla yazilir.
     $target = 'dist\YBT-yeni.exe'
-    Copy-Item (Join-Path $pub 'YBT.exe') $target -Force
-    Write-Host 'UYARI: Program acik oldugu icin dist\YBT.exe degistirilemedi. Yeni surum dist\YBT-yeni.exe olarak yazildi.' -ForegroundColor Yellow
+    Copy-Item $built $target -Force
+    Write-Rapor 'UYARI: Program acik oldugu icin dist\YBT.exe degistirilemedi. Yeni surum dist\YBT-yeni.exe olarak yazildi.' 'Yellow'
 }
+if ($notChecked.Count -gt 0) { Write-Rapor ("UYARI: denetlenmeyen gercek yaris testleri: " + ($notChecked -join ', ')) 'Yellow' }
 $exe = Get-Item $target
-Write-Host ("Tamam: {0}  ({1:N1} MB)" -f $exe.FullName, ($exe.Length / 1MB)) -ForegroundColor Green
+Write-Rapor ("Tamam: {0}  ({1:N1} MB) - surum {2} - rapor {3}" -f $exe.FullName, ($exe.Length / 1MB), $script:version, $report) 'Green'

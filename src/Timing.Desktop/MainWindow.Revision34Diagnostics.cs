@@ -60,12 +60,17 @@ public partial class MainWindow
         var prev = slots.Take(idx).LastOrDefault(s => s.Real is not null);
         var next = slots.Skip(idx + 1).FirstOrDefault(s => s.Real is not null);
         var gun = engine.GetOfficialStart(athlete.Id)!.Value;
-        // Hatalı: önceki noktadan erken → kaydedilmez.
-        mw.TypeForDiagnostics(cp.Id, TimeFormat.Clock(prev.Real!.Value.AddSeconds(-30)), "");
+        // Hatalı: önceki noktadan erken → kaydedilmez. Revizyon 49: tanılama duvar saatine bağlıydı — simülasyon (400 kat hız) gece yarısını
+        // geçince saat kutusuna yazılan "00:44" yarış gününe yerleşip "starttan önce" kuralına takılıyordu (saat girişi tasarım gereği yarış günüdür,
+        // gün tahmin edilmez). Gün değiştiyse aynı değer Gun derecesiyle girilir; aynı gündeyse saat kutusu yolu sınanır.
+        var early = prev.Real!.Value.AddSeconds(-30);
+        bool sameDay = early.Date == gun.Date;
+        mw.TypeForDiagnostics(cp.Id, sameDay ? TimeFormat.Clock(early) : "", sameDay ? "" : TimeFormat.Duration(early - gun));
         mw.SetFormForDiagnostics("Tanılama", "Tanılama: reader kesintisi", false);
         var bad = mw.Save();
         Ok(bad is null && rt.Db.GetManualEntries().Count == 0 && mw.NotesForDiagnostics[idx].Contains("erken", StringComparison.Ordinal),
-            "Önceki noktadan erken değer reddedildi, satırda açıklandı; sonuca işlenmedi: " + mw.NotesForDiagnostics[idx]);
+            "Önceki noktadan erken değer reddedildi, satırda açıklandı; sonuca işlenmedi: " + mw.NotesForDiagnostics[idx] +
+            $" (girilen {TimeFormat.Clock(early)}, önceki gerçek geçiş {TimeFormat.Clock(prev.Real!.Value)}, resmi start {TimeFormat.Clock(gun)})");
         // Geçerli: Gun derecesiyle, önceki ile sonraki gerçek geçişin ortası.
         var mid = prev.Real!.Value + (next.Real!.Value - prev.Real.Value) / 2;
         mw.SetDegreeModeForDiagnostics(ManualInputMode.GunDegree);

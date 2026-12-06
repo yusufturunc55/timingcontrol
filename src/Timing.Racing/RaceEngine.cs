@@ -413,8 +413,9 @@ public sealed class RaceEngine(TimeSpan crossingGap)
     }
 
     /// <summary>
-    /// Sporcuların yarış grubunu değiştirir. Yarış grubu sonuç hesabını (geçişler, süreler, sıralama) etkilemediği için
-    /// sonuçlar sıfırlanmaz ve yeniden hesaplanmaz. Değişen sporcu sayısını döner.
+    /// Sporcuların yarış grubunu değiştirir. Değişen sporcu sayısını döner. Revizyon 49 (denetim bulgusu): grubun kendi resmi startı varsa
+    /// (Revizyon 21, <see cref="OfficialStartOf"/>) Gun Time ve start penceresi değişir; resmi startı değişen sporcu yeniden hesaplanır. Önceden
+    /// "grup sonucu etkilemez" varsayımıyla hesap yapılmıyor, sonuç ancak yeni okuma gelince / yeniden açılınca düzeliyordu.
     /// </summary>
     public int SetGroups(IReadOnlyCollection<int> athleteIds, int groupId)
     {
@@ -424,8 +425,14 @@ public sealed class RaceEngine(TimeSpan crossingGap)
             foreach (int id in athleteIds)
             {
                 if (!_byId.TryGetValue(id, out var s) || s.A.GroupId == groupId) continue;
+                var before = OfficialStartOf(s.A);
                 s.A = s.A with { GroupId = groupId };
                 changed++;
+                if (OfficialStartOf(s.A) != before)
+                {
+                    MarkDirty(s);
+                    _dirtyRaces.Add(s.A.RaceId);
+                }
             }
             return changed;
         }

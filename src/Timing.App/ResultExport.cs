@@ -244,9 +244,11 @@ public static class ResultExporter
             }
             catch (IOException)
             {
+                // Geçici dosya silinemedi (kullanımda); asıl dosyaya dokunulmadı, kalan geçici dosya zararsızdır.
             }
             catch (UnauthorizedAccessException)
             {
+                // Geçici dosya silinemedi (kilitli); asıl dosyaya dokunulmadı, kalan geçici dosya zararsızdır.
             }
         }
     }

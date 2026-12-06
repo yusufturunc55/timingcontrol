@@ -129,21 +129,67 @@ public sealed class AppSettings
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    /// <summary>Dosya yoksa ya da bozuksa varsayılan ayarları döner. Kurulum kimliği yoksa üretir.</summary>
+    /// <summary>
+    /// Revizyon 49: dosya okunamadıysa ya da bozuksa nedeni (açılışta hata kaydına yazılır); bozuk dosyanın kopyası <see cref="CorruptCopyPath"/>.
+    /// Ayar dosyasına yazılmaz.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? LoadProblem { get; private set; }
+
+    /// <summary>Revizyon 49: bozuk ayar dosyasının saklanan kopyası (varsayılan ayarlar kaydedilince özgün içerik kaybolmasın).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string? CorruptCopyPath { get; private set; }
+
+    /// <summary>
+    /// Dosya yoksa ya da bozuksa varsayılan ayarları döner. Kurulum kimliği yoksa üretir. Revizyon 49: bozuk dosya artık sessizce ezilmez —
+    /// önce yanına zaman damgalı kopyası alınır ve neden <see cref="LoadProblem"/> ile bildirilir.
+    /// </summary>
     public static AppSettings Load(string path)
     {
         AppSettings? settings = null;
+        string? problem = null, copy = null;
         try
         {
             if (File.Exists(path)) settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path));
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
+            problem = "Ayar dosyası bozuk, varsayılan ayarlar kullanıldı: " + ex.Message;
+            copy = KeepCorruptCopy(path, ref problem);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            problem = "Ayar dosyası okunamadı, varsayılan ayarlar kullanıldı: " + ex.Message;
         }
         settings ??= new AppSettings();
+        settings.LoadProblem = problem;
+        settings.CorruptCopyPath = copy;
         if (settings.InstallationId.Length == 0) settings.InstallationId = Guid.NewGuid().ToString("D").ToUpperInvariant();
         settings.Normalize();
         return settings;
+    }
+
+    private static string? KeepCorruptCopy(string path, ref string problem)
+    {
+        try
+        {
+            // Aynı bozuk içerik daha önce saklandıysa (ör. ayarlar açılışta iki kez okunur) yeni kopya alınmaz.
+            byte[] content = File.ReadAllBytes(path);
+            string? dir = Path.GetDirectoryName(Path.GetFullPath(path));
+            if (dir is not null && Directory.EnumerateFiles(dir, Path.GetFileName(path) + ".bozuk-*").FirstOrDefault(f => File.ReadAllBytes(f).AsSpan().SequenceEqual(content)) is { } same)
+            {
+                problem += " (bozuk dosyanın kopyası: " + same + ")";
+                return same;
+            }
+            string copy = path + ".bozuk-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            for (int i = 2; File.Exists(copy); i++) copy = path + ".bozuk-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "_" + i;
+            File.Copy(path, copy);
+            problem += " (bozuk dosyanın kopyası: " + copy + ")";
+            return copy;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            problem += " (bozuk dosyanın kopyası alınamadı: " + ex.Message + ")";
+            return null;
+        }
     }
 
     public void Save(string path)

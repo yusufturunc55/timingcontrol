@@ -21,3 +21,6 @@ TestResults/
 YBT.db
 YBT.db-wal
 YBT.db-shm
+
+# Revizyon 49: acik yarisin kilit dosyasi
+*.kilit

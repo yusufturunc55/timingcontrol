@@ -21,6 +21,7 @@ namespace App.Tests;
 /// <item>Sıfırdan aktarımda satır sayıları tutarlı (satır = eklenen + mükerrer + atanamayan + okunmayan).</item>
 /// </list>
 /// </summary>
+[Trait("Kategori", "VeriGuvenligi")]
 public class Revizyon29GercekYarisTests(ITestOutputHelper output)
 {
     public static IEnumerable<object[]> Folders()
@@ -130,7 +131,7 @@ public class Revizyon29GercekYarisTests(ITestOutputHelper output)
     private static void CopyWithoutBackups(string from, string to)
     {
         Directory.CreateDirectory(to);
-        foreach (string f in Directory.EnumerateFiles(from))
+        foreach (string f in Directory.EnumerateFiles(from).Where(f => !f.EndsWith(RaceLock.Extension, StringComparison.OrdinalIgnoreCase))) // açık yarışın kilidi kopyalanmaz
         {
             File.Copy(f, Path.Combine(to, Path.GetFileName(f)));
         }

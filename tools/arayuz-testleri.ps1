@@ -1,0 +1,63 @@
+# YBT - WPF arayuz tanilamalarini calistirir (Revizyon 49 kalite kapisi, 6. asama).
+# Her tanilama gercek WPF pencerelerini acar, dugme / acilir liste / tablo olaylarini programdan tetikler ve sonuc.txt'ye [OK] / [HATA] yazar.
+# Gercek fare / ekran dokunusu YOKTUR (olaylar WPF yonlendirmesiyle uretilir); bu sinir raporda ayrica belirtilir.
+# Kullanim:
+#   powershell -ExecutionPolicy Bypass -File tools\arayuz-testleri.ps1 -Exe <YBT.exe> [-Out <klasor>] [-Tam]
+# Cikis kodu: 0 = butun tanilamalar [OK]; 1 = en az bir [HATA], zaman asimi, cokme ya da sonuc dosyasi yok.
+param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [string]$Out = (Join-Path $env:TEMP ('ybt-arayuz-' + (Get-Date -Format 'yyyyMMddHHmmss'))),
+    [switch]$Tam,
+    [int]$ZamanAsimiSn = 300
+)
+$ErrorActionPreference = 'Stop'
+if (-not (Test-Path $Exe)) { Write-Host "EXE bulunamadi: $Exe" -ForegroundColor Red; exit 1 }
+
+# demo = simulasyon yarisi ile (--demo); demo olmayanlar kendi gercek-tur test yarisini ayri --data-root icinde olusturur.
+$hizli = @(
+    @{ n = 'r49'; demo = $true;  d = 'butun pencereler: tiklama / cift tiklama taramasi, Manuel / Toplu Derece yaris degisimi' },
+    @{ n = 'r47'; demo = $true;  d = 'pencere basliklari, Kucult / Ekrani Kapla / Kapat' },
+    @{ n = 'r46'; demo = $false; d = 'kurulum sihirbazi Reader adimi: bilgisayar acilir listesi, reader coklu secim' },
+    @{ n = 'r43'; demo = $false; d = 'yeni yaris + kurulum sihirbazi adimlari, mesafe duzenleme' },
+    @{ n = 'r41'; demo = $false; d = 'kurulum sihirbazi 8 adim, yaris olusturma / acma' },
+    @{ n = 'r44'; demo = $false; d = 'cihaz agaci, reader atamalari' },
+    @{ n = 'r37'; demo = $true;  d = 'Disa Aktar penceresi: mesafe / kategori suzgecleri, Excel / PDF / CSV dosya uretimi' },
+    @{ n = 'r34'; demo = $true;  d = 'Manuel Derece / Toplu Derece pencereleri' },
+    @{ n = 'r35'; demo = $true;  d = 'Toplu Derece otomatik analiz' },
+    @{ n = 'r33'; demo = $true;  d = 'Canli Spiker ekrani' },
+    @{ n = 'r24'; demo = $true;  d = 'sonuc siralama acilir kutusu' },
+    @{ n = 'r27'; demo = $true;  d = 'sonuc tablosu Sira sutunu, sporcu arama / suzgec' }
+)
+$ek = @(
+    @{ n = 'r26'; demo = $true }, @{ n = 'r32'; demo = $true }, @{ n = 'r36'; demo = $true }, @{ n = 'r38'; demo = $true }, @{ n = 'r39'; demo = $true },
+    @{ n = 'r42'; demo = $true }, @{ n = 'r12'; demo = $true }, @{ n = 'r14'; demo = $true }, @{ n = 'r10'; demo = $true }, @{ n = 'r15b'; demo = $true },
+    @{ n = 'r16'; demo = $true }, @{ n = 'r18'; demo = $true }, @{ n = 'r31'; demo = $true }, @{ n = 'r29'; demo = $true }
+)
+$runs = if ($Tam) { $hizli + $ek } else { $hizli }
+
+New-Item -ItemType Directory -Force $Out | Out-Null
+$basarisiz = 0
+$ozet = New-Object System.Collections.Generic.List[string]
+foreach ($r in $runs) {
+    $data = Join-Path $Out "$($r.n)-veri"; $res = Join-Path $Out $r.n
+    New-Item -ItemType Directory -Force $data | Out-Null
+    $a = if ($r.demo) { "--demo 300 --seconds 25 --speed 400 --data-root `"$data`" --$($r.n) `"$res`"" } else { "--data-root `"$data`" --$($r.n) `"$res`"" }
+    $p = Start-Process $Exe -ArgumentList $a -PassThru
+    $timeout = -not $p.WaitForExit($ZamanAsimiSn * 1000)
+    if ($timeout) { try { $p.Kill() } catch { Write-Host "Not: surec sonlandirilamadi: $($_.Exception.Message)" } }
+    $lines = @(Get-Content (Join-Path $res 'sonuc.txt') -ErrorAction SilentlyContinue)
+    $ok = @($lines | Where-Object { $_.StartsWith('[OK]') }).Count
+    $bad = @($lines | Where-Object { $_.StartsWith('[HATA]') })
+    $durum = if ($timeout) { 'ZAMAN ASIMI' } elseif ($lines.Count -eq 0) { 'SONUC YOK' } elseif ($bad.Count -gt 0) { 'HATA' } elseif ($ok -eq 0) { 'OK YOK' } else { 'GECTI' }
+    if ($durum -ne 'GECTI') { $basarisiz++ }
+    $satir = "{0,-5} {1,-11} OK {2,4}  HATA {3,3}  {4}" -f $r.n, $durum, $ok, $bad.Count, $r.d
+    $ozet.Add($satir)
+    Write-Host $satir -ForegroundColor $(if ($durum -eq 'GECTI') { 'Green' } else { 'Red' })
+    $bad | Select-Object -First 10 | ForEach-Object { Write-Host "      $_" -ForegroundColor Red }
+    $hata = Join-Path $res 'hata.txt'
+    if (Test-Path $hata) { Get-Content $hata | Select-Object -First 15 | ForEach-Object { Write-Host "      $_" -ForegroundColor Red } }
+}
+$ozet | Set-Content -Encoding UTF8 (Join-Path $Out 'ozet.txt')
+Write-Host ("Arayuz tanilamalari: {0} calisti, {1} basarisiz. Sonuclar: {2}" -f $runs.Count, $basarisiz, $Out)
+if ($basarisiz -gt 0) { exit 1 }
+exit 0

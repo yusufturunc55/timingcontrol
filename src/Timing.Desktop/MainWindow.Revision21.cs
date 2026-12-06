@@ -168,7 +168,7 @@ public partial class MainWindow
             return;
         }
         Vm.Log.Error("Yarış klasörü açılamadı: " + folder, failure.ToString());
-        if (Vm.Settings.ReadOnly || !File.Exists(dbPath) && !File.Exists(Path.Combine(folder, RaceFolder.EventDataFile)))
+        if (failure is RaceLockedException || Vm.Settings.ReadOnly || !File.Exists(dbPath) && !File.Exists(Path.Combine(folder, RaceFolder.EventDataFile)))
         {
             FormDialog.Error(this, "Yarış açılamadı:\n" + folder + "\n\n" + failure.Message);
             return;
