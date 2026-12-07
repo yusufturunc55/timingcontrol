@@ -21,6 +21,7 @@ Kullanıcı merkezi sunucu aşamasını başlattı (Ubuntu, ASP.NET Core 10, Pos
 - **Kurulum paketi `dist\YBT.Server-linux-x64.tar.gz`** (`tools\sunucu-paketle.ps1`; kalite kapısının 8. aşaması): uygulama + `deploy\kur.sh`, `ybt-server.service` (sertleştirilmiş systemd), `ybt-server.env.example`, `KURULUM.md`.
   - `kur.sh` parolayı yalnızca sunucu terminalinde gizli olarak sorar.
   - Nginx, güvenlik duvarı ve PostgreSQL ayarlarına dokunmaz.
+- **Teslim klasörü (kullanıcı isteği):** paket ayrıca `C:\YBT-Server-Deploy\YBT.Server-linux-x64.tar.gz` olarak yazılır, yanında `.sha256` (sunucuda `sha256sum -c`) ve `KURULUM.md` bulunur. `tools\sunucu-teslim.ps1` kopyayı açıp doğrular; kalite kapısı her başarılı derlemede bunu çağırır.
 - **Mimari:** API `/api/v1` altında. Web Admin, cihaz yönetimi, Agent, chip aktarımı, senkronizasyon ve uzaktan yönetim ileride ayrı modüller olarak eklenecek — HİÇBİRİ geliştirilmedi.
 - **Kalite kapısı:** birim aşamasına `Server.Tests`; sürüm denetimi YBT.Server sürümünü de karşılaştırıyor (tek kaynak `Timing.Desktop.csproj`). Linux satır sonları `.gitattributes` ile sabit.
 - **Testler:** `Server.Tests/SunucuTests` (20):

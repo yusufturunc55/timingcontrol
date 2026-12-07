@@ -159,6 +159,7 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R56-03 | Güvenli yapılandırma: parola koddan / paketten değil (LoadCredential), yalnızca localhost dinleme ve PostgreSQL | ✅ test |
 | R56-04 | Hata ve işlem kayıtları (journal + günlük dosyası, iz numarası, parola yok) | ✅ test |
 | R56-05 | `dist\YBT.Server-linux-x64.tar.gz`, systemd servisi, `kur.sh`, `KURULUM.md` | ✅ kalite kapısı (paket içeriği denetimi) |
+| R56-05b | Teslim: `C:\YBT-Server-Deploy\YBT.Server-linux-x64.tar.gz` + `.sha256` + `KURULUM.md` (`tools\sunucu-teslim.ps1`: SHA-256, açma, içerik, sürüm; `bash -n kur.sh`) | ✅ |
 | R56-06 | **Kullanıcı:** paketi SCP ile aktarıp Ubuntu'da kurma, `/health/ready` ile PostgreSQL doğrulaması | ⏳ |
 | R56-07 | Web Admin, 20 PC / 20 reader yönetimi, envanter, Agent, chip aktarımı, senkronizasyon, uzaktan yönetim, SIM router | ⬜ kullanıcı onayı bekliyor |
 

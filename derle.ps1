@@ -11,7 +11,7 @@
 #   7 Veri guvenligi testleri (gercek yarislarin GECICI KOPYALARI; ozgun klasorlere yazilmaz)
 #   8 Paketleme (tek dosya EXE + Revizyon 56 YBT.Server Linux x64 paketi, gecici klasore)
 #   9 Surum denetimi (EXE surumu = csproj Version; CHANGELOG ust basligi = Version + YbtRevision)
-# Yalnizca 9 asamanin hepsi gecerse dist\YBT.exe, dist\YBT-<surum>.exe ve dist\YBT.Server-linux-x64.tar.gz yazilir; cikti "Tamam:" satiriyla biter.
+# Yalnizca 9 asamanin hepsi gecerse dist\YBT.exe, dist\YBT-<surum>.exe ve dist\YBT.Server-linux-x64.tar.gz (+ C:\YBT-Server-Deploy) yazilir; cikti "Tamam:" satiriyla biter.
 # Rapor: %LOCALAPPDATA%\YBT\kalite-kapisi\<zaman>\rapor.txt
 
 $ErrorActionPreference = 'Stop'
@@ -157,6 +157,9 @@ $built = Join-Path $script:pub 'YBT.exe'
 Copy-Item $built ("dist\YBT-{0}.exe" -f $script:version) -Force
 Copy-Item (Join-Path $script:pub 'YBT.Server-linux-x64.tar.gz') 'dist\YBT.Server-linux-x64.tar.gz' -Force
 Write-Rapor ("Sunucu paketi: {0}" -f (Resolve-Path 'dist\YBT.Server-linux-x64.tar.gz')) 'Green'
+# Revizyon 56 (kullanici istegi): sunucu paketi ayrica C:\YBT-Server-Deploy klasorune yazilir ve acilarak dogrulanir (+ .sha256, KURULUM.md).
+& powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\sunucu-teslim.ps1') -Package (Resolve-Path 'dist\YBT.Server-linux-x64.tar.gz') -Target 'C:\YBT-Server-Deploy' | ForEach-Object { Write-Rapor "     $_" }
+if ($LASTEXITCODE -ne 0) { Write-Rapor 'UYARI: sunucu paketi C:\YBT-Server-Deploy klasorune yazilamadi / dogrulanamadi (dist kopyasi gecerli).' 'Yellow' }
 $target = 'dist\YBT.exe'
 try {
     Copy-Item $built $target -Force -ErrorAction Stop

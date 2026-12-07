@@ -221,6 +221,16 @@ Veri güvenliği aşamasında 110 yerine 95 test çalıştı. Nedeni: aynı saat
 - Veritabanı yapılandırılmadığı için `/health/ready` 503 döndü.
 - `ASPNETCORE_URLS=http://0.0.0.0:5089` verilince güvenlik hatasıyla BAŞLAMADI (port açılmadı).
 
+**Teslim denetimi (14:41):**
+
+- `tools\sunucu-teslim.ps1` → `C:\YBT-Server-Deploy\YBT.Server-linux-x64.tar.gz` (593.186 bayt, 12 dosya, YBT.Server 0.11.4, SHA-256 `c3b5dea5…f178b613`). Kopya kaynakla aynı; `sha256sum -c` geçti.
+- Paket açılarak denetlendi:
+  - `YBT.Server` dosyası Linux x86-64 ELF;
+  - `runtimeconfig` Microsoft.AspNetCore.App 10 istiyor;
+  - `kur.sh`, `ybt-server.service` ve `ybt-server.env.example` LF satır sonlu, parolasız;
+  - `bash -n kur.sh` sözdizimi hatası yok.
+- `derle.ps1`'e eklenen teslim adımı PowerShell sözdizimi denetiminden geçti; tam kalite kapısıyla henüz çalıştırılmadı (betiğin kendisi elle çalıştırılıp doğrulandı).
+
 **Doğrulanmadı:** Ubuntu sunucusunda kurulum (`kur.sh`, systemd); gerçek PostgreSQL bağlantısı (bu bilgisayarda PostgreSQL yok; `YBT_SERVER_TEST_DB` tanımlı değil, gerçek veritabanı testi denetlenmedi); `timedatectl` ile NTP durumu (yalnızca Linux).
 
 ## T-071 — Revizyon 55: ortak Start / Finish ve reader gösterim düzeni, sürüm 0.11.3 (2026-12-07)
