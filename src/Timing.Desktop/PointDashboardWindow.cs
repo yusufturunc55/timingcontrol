@@ -49,7 +49,7 @@ public sealed class PointSourceRow(ReaderRuntime runtime) : ObservableObject
         Port = sim ? "—" : EventRuntime.KnownPort(c)?.ToString(CultureInfo.InvariantCulture) ?? "—";
         Pc = rt.IsMainMachineReader(c) ? ReaderGroupText.L("Ana Makine", "Main PC") : c.ComputerName.Length > 0 ? c.ComputerName : "—";
         (State, StateBrush, StateTip) = live
-            ? OpsStatus.Reader(Runtime, sim)
+            ? OpsStatus.Reader(Runtime, rt)
             : (ReaderGroupText.L("Dosya kaynağı", "File source"), Theme.Brush("MutedBrush"),
                ReaderGroupText.L("Ham veri dosyasından okundu; bağlantı yok, Online gösterilmez. Cihaz kimliği: ", "Read from a raw data file; no connection. Device id: ") + c.DeviceId);
         var s = rt.GetReaderStats(Runtime);

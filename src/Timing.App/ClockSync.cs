@@ -70,21 +70,22 @@ public sealed class ClockSyncTracker
     /// <summary>
     /// Durumu belirler. Canlı ölçüm varsa o esas alınır (doğrudan kanıt); yoksa son elle doğrulama; ikisi de yoksa "doğrulanmadı".
     /// </summary>
-    public static ReaderClockStatus Evaluate(int readerId, string name, (int Samples, TimeSpan? Offset) measured, ClockCheck? lastCheck, bool simulation)
+    public static ReaderClockStatus Evaluate(int readerId, string name, (int Samples, TimeSpan? Offset) measured, ClockCheck? lastCheck, bool simulation, TimeSpan? tolerance = null)
     {
+        var limit = tolerance ?? Tolerance;
         if (simulation)
         {
             return new ReaderClockStatus(readerId, name, ClockState.Simulation, null, measured.Samples, "Simülasyon: sanal reader'lar ortak saat kullanır (ölçülmez).", lastCheck);
         }
         if (measured.Offset is TimeSpan m)
         {
-            var state = m.Duration() <= Tolerance ? ClockState.Verified : ClockState.Drift;
+            var state = m.Duration() <= limit ? ClockState.Verified : ClockState.Drift;
             return new ReaderClockStatus(readerId, name, state, m, measured.Samples, $"Canlı ölçüm ({measured.Samples} okuma)", lastCheck);
         }
         if (lastCheck is { } c)
         {
             var offset = TimeSpan.FromMilliseconds(c.OffsetMs);
-            var state = offset.Duration() <= Tolerance ? ClockState.Verified : ClockState.Drift;
+            var state = offset.Duration() <= limit ? ClockState.Verified : ClockState.Drift;
             return new ReaderClockStatus(readerId, name, state, offset, measured.Samples, $"Elle doğrulama ({c.Method})", lastCheck);
         }
         return new ReaderClockStatus(readerId, name, ClockState.Unverified, null, measured.Samples,

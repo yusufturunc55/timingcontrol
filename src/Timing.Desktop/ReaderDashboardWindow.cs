@@ -174,7 +174,7 @@ public sealed class ReaderDashboardWindow : OpsWindow
         V("pcip", !main && c.ComputerIp.Length > 0 ? c.ComputerIp : "—");
         V("point", Vm.PointName(c.PointId));
         V("race", OpsStatus.RaceName(rt, c.RaceId));
-        var (rs, rb, rtip) = OpsStatus.Reader(r, sim);
+        var (rs, rb, rtip) = OpsStatus.Reader(r, rt);
         V("rstate", rs, rb);
         _values["rstate"].ToolTip = rtip;
         var (ps, pb, ptip) = OpsStatus.Computer(c, sim, main);
@@ -187,8 +187,9 @@ public sealed class ReaderDashboardWindow : OpsWindow
         V("total", r.TagReads.ToString("N0", CultureInfo.CurrentCulture));
         V("lines", r.Lines.ToString("N0", CultureInfo.CurrentCulture));
         V("errors", r.ErrorCount.ToString(CultureInfo.InvariantCulture) + (r.LastError is { } le ? $" — {le}" : ""), Theme.Brush(r.ErrorCount > 0 ? "AmberBrush" : "TextBrush"));
-        V("clock", L("Doğrulanmadı — reader saatini okuma komutu cihazda henüz doğrulanmadığı için gösterilemiyor.",
-                     "Not verified — the reader clock query has not been verified on the device yet."), Theme.Brush("MutedBrush"));
+        // Revizyon 54: reader saati canlı okumalardan ölçülür (saat sorgu komutu gönderilmez) ve referans saatle (NTP) karşılaştırılır.
+        var clock = rt.GetReaderClock(r);
+        V("clock", EventRuntime.ClockText(clock) + " — " + clock.Reason, Theme.Brush(clock.Verified ? "GreenBrush" : "AmberBrush"));
         V("mats", L("Doğrulanmadı — alıcı/mat durumu için doğrulanmış bir protokol kaydı yok.",
                     "Not verified — there is no verified protocol record for receiver/mat status."), Theme.Brush("MutedBrush"));
         _values["clock"].FontFamily = _values["mats"].FontFamily = new FontFamily("Segoe UI");
@@ -333,7 +334,7 @@ public sealed class AllReadersDashboardWindow : OpsWindow
             var c = r.Config;
             name.Text = c.Name;
             point.Text = Vm.PointName(c.PointId) + " · " + OpsStatus.RaceName(rt, c.RaceId);
-            var (rs, rb, rtip) = OpsStatus.Reader(r, sim);
+            var (rs, rb, rtip) = OpsStatus.Reader(r, rt);
             readerText.Text = rs;
             readerText.Foreground = readerDot.Fill = rb;
             readerText.ToolTip = rtip;

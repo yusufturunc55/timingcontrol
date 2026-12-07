@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-07 · Güncel sürüm: 0.11.1
+Son güncelleme: 2026-12-07 · Güncel sürüm: 0.11.2
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -149,6 +149,21 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 54 — Doğrudan reader bağlantısı, reader kartları ve zaman senkronizasyonu (sürüm 0.11.2)
+
+| No | İş | Durum |
+|---|---|---|
+| R54-01 | Ortak Start / Finish ana makinede; sihirbaz cihaz sormaz, eksik bağlantı kurulumu engellemez, hazırlıkta görünür | ✅ test + `--r50` |
+| R54-02 | "+ Reader Ekle" penceresi (IP, port, nokta), çoklu reader, mükerrer kayıt yok | ✅ test + `--r50` (yerel TCP dinleyici) |
+| R54-03 | Yatay reader kartları (ad, nokta, ışık, ham okuma, IP), sol tık Dashboard | ✅ `--r50` (ekran görüntüsü) |
+| R54-04 | Sağ tık menüsü: Bağlan / Kes, Ayarlar, Temizle, Zamanı Eşitle, Sil | ✅ `--r50` |
+| R54-05 | Referans saat (TÜBİTAK UME NTP), fark / dilim / belirsizlik / tolerans | ✅ test (sahte kaynak); gerçek NTP uygulama içinde ⏳ |
+| R54-06 | Yeşil / turuncu / kırmızı kuralı bütün ekranlarda | ✅ test |
+| R54-07 | Temizle / Zamanı Eşitle: doğrulanmış komut yok → komut gönderilmez, günlüğe "UYGULANMADI" | ✅ test |
+| R54-08 | Sil: veri korunur, envanter kaydı silinmez | ✅ test |
+| R54-09 | Sol panel mesafe kartında ortak Start satırı | ✅ test + `--r50` |
+| R54-10 | **Kullanıcı:** gerçek IPICO reader ile Reader Ekle, kart rengi ve saat farkı | ⏳ |
 
 ## Revizyon 53 — Ortak Start / Finish'te eksik Start satırı (sürüm 0.11.1)
 

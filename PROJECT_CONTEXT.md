@@ -109,7 +109,16 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.11.1)
+## Mevcut yazılım durumu (v0.11.2)
+
+### Revizyon 54 (0.11.2): Doğrudan reader bağlantısı, reader kartları, zaman senkronizasyonu
+
+- `EventRuntime.Revision54.cs`: `IsMainDirectPoint` (ortak halının ana Finish'i, başka bilgisayar / reader yok → sihirbaz cihaz sormaz, `PointDevices.MainDirect`), `AddDirectReader` (aynı IP:port yeniden kullanılır), `GetReaderLight` (Kırmızı / Turuncu / Yeşil), `GetReaderClock` + `ReaderClockMath` (reader − PC + PC − referans + dilim farkı; dilim 15 dk katı, belirsizlik RTT/2 + 10 ms), `RemoveReaderFromRaceAsync` (okumalı reader pasif + meta `readers_removed_r54`), `ReaderCommands` (Temizle / saat ayarı doğrulanmadı → komut yok, günlük "UYGULANMADI"), `GetReaderDetails`.
+- `ReferenceClock.cs`: SNTP (`SntpTimeSource`, yanıt doğrulaması), 30 dk geçerlilik, RTT > 1 sn red. `MainViewModel.Revision54.cs` yalnızca gerçek yarışta arka planda ölçer.
+- Arayüz `MainWindow.Revision54.cs`: Reader Ekle, kartlar, sağ tık menüsü, Ayarlar / Temizle / Zamanı Eşitle / Sil pencereleri. Ayarlar: `ClockToleranceMs`, `ReferenceTimeServers`.
+- `RaceEngine.CountAthletesAtCourse`: ortak halıda Start ayrı sayılır (sol panel).
+
+### Önceki: v0.11.1
 
 ### Revizyon 53 (0.11.1): Ortak Start / Finish'te eksik Start satırı
 

@@ -98,6 +98,9 @@ public sealed class ReaderRuntime(ReaderConfig config)
     internal ScenarioTransport? SimTransport { get; set; }
     public long Lines => Interlocked.Read(ref _lines);
     internal ReaderSession? Session { get; set; }
+
+    /// <summary>Revizyon 54: bağlantı oturumu açık mı (bağlı ya da bağlanmaya çalışıyor).</summary>
+    public bool HasSession => Session is not null;
     internal void AddLines(int n) => Interlocked.Add(ref _lines, n);
 }
 
@@ -535,6 +538,12 @@ public sealed partial class EventRuntime : IAsyncDisposable
         lock (_readers) runtime = _readers.FirstOrDefault(r => r.Config.Id == readerId);
         if (runtime is null || runtime.Session is not null) return;
         EnsureWritable();
+        if (IsRemovedReader(readerId))
+        {
+            // Revizyon 54: yarıştan kaldırılmış reader (ham okumaları korunan kayıt) bağlanmaz; yeniden eklemek için "Reader Ekle".
+            runtime.AddEvent(true, "Reader yarıştan kaldırıldı; bağlantı kurulmadı (yeniden eklemek için Reader Ekle).");
+            return;
+        }
         if (DataClass == DataClass.Real && IsFileReader(runtime.Config))
         {
             // Revizyon 23: eski yarışın kaynak dosyası / dosya reader'ı — bağlantı bilgisi doğrulanmadı; geçmiş bilgilerle bağlantı kurulmaz.

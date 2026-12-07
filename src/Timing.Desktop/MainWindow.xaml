@@ -212,9 +212,12 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <DockPanel Grid.Row="0" Margin="8,8,8,4" LastChildFill="False">
+                            <!-- Revizyon 54: Reader Ekle + canlı reader kartları (MainWindow.Revision54.cs) -->
+                            <ContentControl Grid.Row="0" x:Name="ReaderBarHost" Margin="8,6,8,0"/>
+                            <DockPanel Grid.Row="1" Margin="8,6,8,4" LastChildFill="False">
                                 <TextBlock DockPanel.Dock="Left" Text="&#xE721;" FontFamily="{StaticResource IconFont}" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <TextBox DockPanel.Dock="Left" x:Name="SearchBox" Width="190" Padding="7,3" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                                          ToolTip="{l:T Table.SearchHint}"/>
@@ -224,7 +227,7 @@
                                 <Button DockPanel.Dock="Right" x:Name="ColumnsButton" Content="{l:T Table.Columns}" Style="{StaticResource MiniButton}" Click="Columns_Click" Margin="6,0,0,0"/>
                                 <Button DockPanel.Dock="Right" x:Name="ExportButton" Content="{l:T Table.Export}" Style="{StaticResource MiniButton}" Click="ExportMenu_Click"/>
                             </DockPanel>
-                            <DockPanel Grid.Row="1" Margin="8,0,8,6" LastChildFill="False">
+                            <DockPanel Grid.Row="2" Margin="8,0,8,6" LastChildFill="False">
                                 <ListBox DockPanel.Dock="Left" ItemsSource="{Binding StatusFilters}" SelectedIndex="{Binding StatusFilter}"
                                          ItemContainerStyle="{StaticResource ChipItem}" VerticalAlignment="Center">
                                     <ListBox.ItemsPanel>
@@ -237,7 +240,7 @@
                                 <TextBlock DockPanel.Dock="Left" x:Name="SortLabel" Text="Sırala" Style="{StaticResource Small}" VerticalAlignment="Center" Margin="14,0,6,0"/>
                                 <ComboBox DockPanel.Dock="Left" x:Name="SortCombo" Width="170" VerticalAlignment="Center" SelectionChanged="SortCombo_SelectionChanged"/>
                             </DockPanel>
-                            <DataGrid Grid.Row="2" x:Name="AthleteGrid" Style="{StaticResource ExcelGrid}" Sorting="AthleteGrid_Sorting" MouseDoubleClick="AthleteGrid_DoubleClick"
+                            <DataGrid Grid.Row="3" x:Name="AthleteGrid" Style="{StaticResource ExcelGrid}" Sorting="AthleteGrid_Sorting" MouseDoubleClick="AthleteGrid_DoubleClick"
                                       SelectionMode="Extended" SelectionChanged="AthleteGrid_SelectionChanged" ColumnReordered="AthleteGrid_ColumnReordered"
                                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Visible" FrozenColumnCount="1">
                                 <DataGrid.RowStyle>

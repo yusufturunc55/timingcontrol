@@ -1049,12 +1049,21 @@ public sealed class RaceEngine(TimeSpan crossingGap)
     /// Resmi start verilmemişse geçerli geçiş yoktur (0). Tekrar okumalar sayıyı artırmaz; sporcu her noktada bir kez sayılır.
     /// Ham okumalardan beslendiği için sonradan eklenen okumalar (ör. içe aktarılan ara nokta kayıtları) da sayıya yansır.
     /// </summary>
-    public Dictionary<int, int> CountAthletesAtPoints(int raceId)
+    public Dictionary<int, int> CountAthletesAtPoints(int raceId) => CountCore(raceId, separateSharedStart: false).Points;
+
+    /// <summary>
+    /// Revizyon 54: parkur satırları için sayaçlar — <c>Starts</c> start geçişi alan sporcu sayısı (ortak halıda da Finish'ten AYRI), <c>Points</c>
+    /// noktalardaki geçerli geçişler; ortak halıda (ayrı Start noktası yok) start geçişi Finish noktasının sayısına EKLENMEZ.
+    /// </summary>
+    public (int Starts, Dictionary<int, int> Points) CountAthletesAtCourse(int raceId) => CountCore(raceId, separateSharedStart: true);
+
+    private (int Starts, Dictionary<int, int> Points) CountCore(int raceId, bool separateSharedStart)
     {
         lock (_gate)
         {
+            int starts = 0;
             var counts = new Dictionary<int, int>();
-            if (!_byRace.TryGetValue(raceId, out var list)) return counts;
+            if (!_byRace.TryGetValue(raceId, out var list)) return (0, counts);
             var (startSet, finishSet) = EndsOf(raceId);
             foreach (var s in list)
             {
@@ -1062,8 +1071,9 @@ public sealed class RaceEngine(TimeSpan crossingGap)
                 // Start: sonuçta kullanılan start geçişinin noktası (ortak halıda mesafenin Start noktasına yazılır).
                 if (StartOf(s, gun) is { } st)
                 {
+                    starts++;
                     int at = _points[st.PointIndex].Kind == PointKind.Start || startSet.Length == 0 ? st.PointIndex : startSet[0];
-                    counts[_points[at].Id] = counts.GetValueOrDefault(_points[at].Id) + 1;
+                    if (!separateSharedStart || _points[at].Kind == PointKind.Start) counts[_points[at].Id] = counts.GetValueOrDefault(_points[at].Id) + 1;
                 }
                 for (int i = 0; i < s.ByPoint.Length; i++)
                 {
@@ -1081,7 +1091,7 @@ public sealed class RaceEngine(TimeSpan crossingGap)
                     if (valid) counts[_points[i].Id] = counts.GetValueOrDefault(_points[i].Id) + 1;
                 }
             }
-            return counts;
+            return (starts, counts);
         }
     }
 

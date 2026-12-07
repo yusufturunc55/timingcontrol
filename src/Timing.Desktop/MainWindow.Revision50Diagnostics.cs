@@ -89,32 +89,98 @@ public partial class MainWindow
             $"Reader adımında TEK \"Ortak Start / Finish\" alanı ({cards.Count}); üç ayrı Start / Finish yapılandırması yok.");
         Ok(races.Contains("5K", StringComparison.Ordinal) && races.Contains("10K", StringComparison.Ordinal) && races.Contains("21K", StringComparison.Ordinal),
             "Alan kullanan mesafeleri gösteriyor: " + races);
-        Ok(w.PointComputerText(main.Id) == EventRuntime.MainMachineName && w.PointReaderEnabled(main.Id) && !w.NextEnabled,
-            $"Varsayılan bilgisayar Ana Makine; reader seçilmeden İleri kapalı ({w.GateText}).");
+        // Revizyon 54: ortak Start / Finish ana makinede — kurulumda bilgisayar / reader SEÇİMİ İSTENMEZ (reader ana ekrandan IP ile bağlanır).
+        Ok(w.MainDirectCardIds.Contains(main.Id) && !w.PointCardIds.Contains(main.Id)
+           && FindAll<TextBlock>(w).Any(t => t.Tag is string m && m == "maindirect:" + main.Id),
+            "Ortak Start / Finish kartı: \"Ana Makine\" — bilgisayar / reader seçim kutusu yok.");
+        Ok(rt.GetDeviceTree().AllProblems() is { Count: 1 } onlyTp && onlyTp[0].StartsWith(tp.Name, StringComparison.Ordinal),
+            $"Reader'sız ortak nokta kurulumu engellemiyor; yalnızca 5K'nın TP'si eksik ({string.Join("; ", rt.GetDeviceTree().AllProblems())}).");
 
-        // ---- 3) Üç reader bir kez seçilir → bütün mesafelere
-        Ok(w.SetPointReaders(main.Id, "RD01", "RD02", "RD03"), "Ortak alanda Reader 01, 02, 03 işaretlendi.");
+        // ---- 3) Ana ekrandan Reader Ekle: IP ile doğrudan bağlantı (yerel test dinleyicisi; gerçek IPICO cihazı yok), iki reader ana makinede
+        _skipReaderQuestions = true;
+        var l1 = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        var l2 = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        l1.Start();
+        l2.Start();
+        int p1 = ((System.Net.IPEndPoint)l1.LocalEndpoint).Port, p2 = ((System.Net.IPEndPoint)l2.LocalEndpoint).Port;
+        try
+        {
+            ShowAddReader("127.0.0.1", null, p1);
+            var first = LastAddedReader!;
+            ShowAddReader("127.0.0.1", null, p2);
+            var second = LastAddedReader!;
+            ShowAddReader("127.0.0.1", null, p1);   // aynı cihaz tekrar → aynı kayıt
+            var repeat = LastAddedReader!;
+            using var c1 = await l1.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            using var c2 = await l2.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            await WaitFor(() => first.Reader.State == Timing.Reader.ConnectionState.Connected && second.Reader.State == Timing.Reader.ConnectionState.Connected, 10000);
+            Ok(first.Created && second.Created && !repeat.Created && repeat.Reader.Config.Id == first.Reader.Config.Id
+               && first.Reader.Config.PointId == main.Id && first.Reader.Config.ComputerName.Length == 0 && rt.Readers.Count(r => r.Config.PointId == main.Id) == 2,
+                $"Reader Ekle: varsayılan nokta ortak Start / Finish, bilgisayar sorulmadı, 2 reader bağlandı, aynı IP tekrar → aynı kayıt ({rt.Readers.Count} kayıt).");
+            Vm.SelectedTab = 1;
+            _cardShape = "";
+            RefreshReaderCards();
+            Pump();
+            var readerCards = FindAll<Border>(this).Where(b => b.Tag is string t && t.StartsWith("readercard:", StringComparison.Ordinal)).ToList();
+            Ok(readerCards.Count == 2, $"Sonuç tablosunun üstünde fiziksel reader başına TEK kart ({readerCards.Count}); 3 mesafe ortak kullansa da kopya yok.");
+            var light = rt.GetReaderLight(first.Reader);
+            Ok(light.Color == ReaderLightColor.Orange && readerCards.All(c => c.BorderBrush == OpsStatus.LightBrush(ReaderLightColor.Orange)),
+                $"Bağlı ama saat doğrulanmadı → turuncu (yeşil değil): {light.Detail}");
+            SaveWindowImage(this, Path.Combine(outDir, "r54-01-reader-kartlari.png"));
+
+            var menu = BuildReaderMenu(first.Reader);
+            var items = menu.Items.OfType<MenuItem>().ToDictionary(i => (string)i.Tag, i => i);
+            Ok(items.Keys.Order().SequenceEqual(new[] { "clear", "clock", "connect", "delete", "settings" }) && (string)items["connect"].Header == "Bağlantıyı Kes"
+               && !items["clear"].IsEnabled && items["clock"].IsEnabled && items["settings"].IsEnabled && items["delete"].IsEnabled,
+                "Sağ tık menüsü: Bağlantıyı Kes, Ayarlar, Reader'ı Temizle (pasif: komut doğrulanmadı), Zamanı Eşitle, Sil.");
+            ShowReaderSettings(first.Reader.Config.Id);
+            ShowSyncClock(first.Reader.Config.Id);
+            Ok(LastClockResult is { Done: false } && rt.GetReaderLight(first.Reader).Color != ReaderLightColor.Green,
+                "Zamanı Eşitle: saat ayarlama komutu doğrulanmadığından başarılı gösterilmedi, gösterge yeşile dönmedi.");
+            ToggleReaderConnection(second.Reader.Config.Id);
+            await WaitFor(() => !second.Reader.HasSession && second.Reader.State == Timing.Reader.ConnectionState.Disconnected, 5000);
+            Ok(second.Reader.State == Timing.Reader.ConnectionState.Disconnected && rt.GetReaderLight(second.Reader).Color == ReaderLightColor.Red
+               && (string)BuildReaderMenu(second.Reader).Items.OfType<MenuItem>().First().Header == "Bağlan",
+                "Bağlantıyı Kes → kırmızı, menüde \"Bağlan\".");
+            string? removed = await RemoveReaderAsync(second.Reader.Config.Id);
+            RefreshReaderCards();
+            Pump();
+            Ok(removed is not null && rt.Readers.Count(r => r.Config.PointId == main.Id) == 1
+               && FindAll<Border>(this).Count(b => b.Tag is string t && t.StartsWith("readercard:", StringComparison.Ordinal)) == 1,
+                "Sil: okuması olmayan reader kaldırıldı, kart kalktı. " + removed);
+            // Sağ panelde de aynı menü (ortak altyapı).
+            Ok(Vm.Readers.Any(r => r.Runtime?.Config.Id == first.Reader.Config.Id), "Sağ panelde reader satırı var (aynı sağ tık menüsü).");
+            // Sol panel mesafe kartı: Start (0 m) satırı + TP + Finish.
+            var card5 = Vm.Races.First(c => c.IsRace && c.Name == "5K");
+            Vm.RefreshCourse(card5);
+            Ok(card5.CoursePoints.Select(c => c.Name).ToList() is [ "Start", "TP 3000", _ ] && card5.CoursePoints[0].Kind == "Start" && card5.CoursePoints[^1].Kind == "Finish",
+                "Sol panel 5K kartı: " + string.Join(" → ", card5.CoursePoints.Select(c => $"{c.Name} ({c.Kind})")));
+            await rt.DisconnectAllAsync();
+        }
+        finally
+        {
+            l1.Stop();
+            l2.Stop();
+            _skipReaderQuestions = false;
+        }
+        w.Go(SetupStep.Readers);
         Pump();
-        var tree = rt.GetDeviceTree();
-        bool allRaces = tree.Races.All(r => r.Points.Single(p => p.Point.Id == main.Id) is { Problems.Count: 0 } p && p.Computers.Single().Readers.Count == 3);
-        Ok(rt.Readers.Count(r => r.Config.PointId == main.Id) == 3 && allRaces,
-            $"3 reader kaydı ({rt.Readers.Count}) — üç mesafede de aynı cihazlar; mesafe başına kopya yok.");
-        Ok(rt.GetReaderGroups().Count(g => g.Point?.Id == main.Id) == 1, "Reader Yönetimi: ortak nokta tek satır (aynı fiziksel cihaz tekrarlanmıyor).");
 
         // ---- 3b) Revizyon 52: mesafe kutularında ayrı Start / Finish seçimi yok; yalnızca bağımsız TP kartı ve kısa bilgi satırı
         var cardIds = w.PointCardIds.ToList();
-        Ok(cardIds.Count == 2 && cardIds.Contains(main.Id) && cardIds.Contains(tp.Id) && rt.GetDeviceTree().Races.SelectMany(r => r.Points).All(p => p.Point.Kind != PointKind.Start),
-            $"Seçim kartları yalnızca ortak alan + 5K'nın TP'si ({cardIds.Count}); hiçbir mesafede Start seçimi istenmiyor.");
+        Ok(cardIds.Count == 1 && cardIds.Contains(tp.Id) && rt.GetDeviceTree().Races.SelectMany(r => r.Points).All(p => p.Point.Kind != PointKind.Start),
+            $"Seçim kartı yalnızca 5K'nın TP'si ({cardIds.Count}); hiçbir mesafede Start seçimi istenmiyor.");
         Ok(w.SharedRefLines.Count == 3 && w.SharedRefLines.All(l => l.EndsWith("Ortak Start / Finish kullanılıyor.", StringComparison.Ordinal)),
             "Mesafe kutularında kısa bilgi: " + string.Join(" | ", w.SharedRefLines));
-        Ok(!w.NextEnabled && rt.GetDeviceTree().AllProblems() is { Count: 1 } only && only[0].StartsWith(tp.Name, StringComparison.Ordinal),
-            $"Eksik sayacı doğru: yalnızca 5K'nın TP'si eksik ({string.Join("; ", rt.GetDeviceTree().AllProblems())}).");
         w.SelectPointComputer(tp.Id, "PC03");
         Pump();
         Ok(w.SetPointReaders(tp.Id, "RD04"), "TP'ye PC 03 + Reader 04 seçildi.");
         Pump();
-        Ok(w.NextEnabled && rt.GetDeviceTree().AllProblems().Count == 0 && rt.Readers.Count == 4,
-            $"Ortak alan + TP seçilince bütün mesafeler tamam, İleri etkin ({rt.Readers.Count} reader kaydı; mesafe başına kopya yok).");
+        Ok(w.NextEnabled && rt.GetDeviceTree().AllProblems().Count == 0 && rt.Readers.Count == 2,
+            $"TP seçilince bütün mesafeler tamam, İleri etkin ({rt.Readers.Count} reader kaydı; mesafe başına kopya yok).");
+        var readyStep = rt.GetSetupSummary().Items.Single(i => i.Step == SetupStep.Readers);
+        Ok(readyStep.Status == SetupStatus.Warning && readyStep.Detail.Contains("Reader Ekle", StringComparison.Ordinal),
+            "Hazırlık kontrolü: ortak Start / Finish reader'ı bağlı değil → uyarı (engellemez): " + readyStep.Detail);
         SaveWindowImage(w, Path.Combine(outDir, "r50-02-ortak-alan.png"));
 
         // ---- 4) 5K işareti kaldırılır: yeniden değerlendirme, ortak cihazlar silinmez
@@ -125,7 +191,7 @@ public partial class MainWindow
         var k5 = rt.Engine.Races.Single(r => r.Name == "5K");
         var groups = rt.GetSharedStartFinishGroups();
         Ok(k5.Layout == StartFinishLayout.Separate && groups.Count == 1 && groups[0].Races.Count == 2 && groups[0].FinishOnly.Any(r => r.Id == k5.Id)
-           && rt.Readers.Count(r => r.Config.PointId == main.Id) == 3,
+           && rt.Readers.Count(r => r.Config.PointId == main.Id) == 1,
             "5K işareti kaldırıldı: 5K ayrı düzende, ortak alan 10K / 21K; cihazlar silinmedi (diğer mesafeler kullanıyor).");
 
         // ---- 5) Yeniden açılış
@@ -136,7 +202,7 @@ public partial class MainWindow
         await WaitFor(() => Rt is { } x && x.Db.Path == db, 10000);
         Pump();
         var again = Rt!;
-        Ok(again.Engine.Races.Count(r => r.Layout == StartFinishLayout.Shared) == 2 && again.Readers.Count(r => r.Config.PointId == main.Id) == 3
+        Ok(again.Engine.Races.Count(r => r.Layout == StartFinishLayout.Shared) == 2 && again.Readers.Count(r => r.Config.PointId == main.Id) == 1
            && again.Engine.Races.Where(r => r.Layout == StartFinishLayout.Shared).All(r => again.Engine.GetCourseSlots(r.Id)[0].Role == PointKind.Start),
             "Yeniden açılışta ortak seçim ve atamalar korundu; ortak halılı mesafelerde Start yuvası var.");
         if (SetupWizard is { } sw) sw.Close();

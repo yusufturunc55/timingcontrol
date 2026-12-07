@@ -194,24 +194,29 @@ internal static class OpsStatus
 
     private static bool En => Loc.Instance.Language == "en";
 
-    /// <summary>Reader durumu: Online (yeşil) / Offline (kırmızı) / Bağlanıyor (sarı) / Henüz yapılandırılmadı (gri).</summary>
-    public static (string Text, Brush Brush, string Tip) Reader(ReaderRuntime r, bool sim)
+    /// <summary>
+    /// Revizyon 54: reader durumu ortak ışıktan (<see cref="EventRuntime.GetReaderLight"/>) — yeşil: bağlı + referans saat doğrulandı + fark tolerans
+    /// içinde; turuncu: bağlı, saat uyumsuz ya da doğrulanmadı; kırmızı: bağlantı yok / ulaşılamıyor. "Online" yalnızca yeşilde yazılır.
+    /// </summary>
+    public static (string Text, Brush Brush, string Tip) Reader(ReaderRuntime r, EventRuntime rt)
     {
-        var c = r.Config;
-        if (!sim && (string.IsNullOrWhiteSpace(c.Host) || c.Port <= 0))
+        var light = rt.GetReaderLight(r);
+        string text = light.Color switch
         {
-            return (En ? "Not configured" : "Henüz yapılandırılmadı", Theme.Brush("MutedBrush"), En ? "Reader IP / port not entered." : "Reader IP / port girilmedi.");
-        }
-        return r.State switch
-        {
-            ConnectionState.Connected => (sim ? (En ? "Online (virtual)" : "Online (sanal)") : "Online", Theme.Brush("GreenBrush"),
-                sim ? (En ? "Connected to the virtual reader (simulation)." : "Sanal reader'a bağlı (simülasyon).")
-                    : (En ? "TCP connection to the reader is open and verified." : "Reader ile TCP bağlantısı açık ve doğrulandı.")),
-            ConnectionState.Connecting or ConnectionState.Reconnecting => (En ? "Connecting" : "Bağlanıyor", Theme.Brush("AmberBrush"),
-                (En ? "Trying to connect" : "Bağlantı deneniyor") + (r.Detail is { Length: > 0 } d ? $" ({d})" : "")),
-            _ => ("Offline", Theme.Brush("RedBrush"), r.LastError ?? (En ? "Not connected." : "Bağlı değil.")),
+            ReaderLightColor.Green => "Online",
+            ReaderLightColor.Orange => rt.DataClass == DataClass.Sim ? (En ? "Connected (virtual)" : "Bağlı (sanal)") : (En ? "Connected · clock?" : "Bağlı · saat ?"),
+            _ => r.State is ConnectionState.Connecting or ConnectionState.Reconnecting ? (En ? "Connecting" : "Bağlanıyor") : light.Text == "IP yok" ? (En ? "No IP" : "IP yok") : "Offline",
         };
+        return (text, LightBrush(light.Color), light.Detail);
     }
+
+    /// <summary>Revizyon 54: ortak ışık renkleri (bütün ekranlarda aynı).</summary>
+    public static Brush LightBrush(ReaderLightColor color) => Theme.Brush(color switch
+    {
+        ReaderLightColor.Green => "GreenBrush",
+        ReaderLightColor.Orange => "AmberBrush",
+        _ => "RedBrush",
+    });
 
     /// <summary>
     /// Saha bilgisayarı durumu. Timing Agent henüz olmadığı için uzak bilgisayar DOĞRULANAMAZ; yalnızca bilgisayar

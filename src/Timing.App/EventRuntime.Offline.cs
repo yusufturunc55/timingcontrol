@@ -177,14 +177,14 @@ public sealed partial class EventRuntime
     {
         string name = Readers.FirstOrDefault(r => r.Config.Id == readerId)?.Config.Name ?? readerId.ToString(CultureInfo.InvariantCulture);
         var last = Db.GetClockChecks().LastOrDefault(c => c.ReaderId == readerId);
-        return ClockSyncTracker.Evaluate(readerId, name, _clock.Estimate(readerId), last, DataClass == DataClass.Sim);
+        return ClockSyncTracker.Evaluate(readerId, name, _clock.Estimate(readerId), last, DataClass == DataClass.Sim, ClockTolerance);
     }
 
     public IReadOnlyList<ReaderClockStatus> GetClockStatuses()
     {
         var checks = Db.GetClockChecks();
         return [.. Readers.Select(r => ClockSyncTracker.Evaluate(r.Config.Id, r.Config.Name, _clock.Estimate(r.Config.Id),
-            checks.LastOrDefault(c => c.ReaderId == r.Config.Id), DataClass == DataClass.Sim))];
+            checks.LastOrDefault(c => c.ReaderId == r.Config.Id), DataClass == DataClass.Sim, ClockTolerance))];
     }
 
     /// <summary>
@@ -199,7 +199,7 @@ public sealed partial class EventRuntime
         if (string.IsNullOrWhiteSpace(method)) throw new ArgumentException("Doğrulama yöntemi boş olamaz.");
         var check = Db.AddClockCheck(new ClockCheck(0, readerId, DateTime.UtcNow, (long)Math.Round(offset.TotalMilliseconds), method.Trim(), note.Trim()));
         string text = $"SAAT DOĞRULAMASI: {reader.Name} fark {ClockSyncTracker.OffsetText(offset)} ({check.Method}). Not: {check.Note}. Okuma zamanları değiştirilmedi.";
-        if (offset.Duration() > ClockSyncTracker.Tolerance) _log.Warn(text);
+        if (offset.Duration() > ClockTolerance) _log.Warn(text);
         else _log.Info(text);
         StructureChanged?.Invoke();
         return check;
@@ -213,7 +213,7 @@ public sealed partial class EventRuntime
         {
             var (samples, offset) = _clock.Estimate(r.Config.Id);
             if (offset is not TimeSpan o) continue;
-            var state = o.Duration() <= ClockSyncTracker.Tolerance ? ClockState.Verified : ClockState.Drift;
+            var state = o.Duration() <= ClockTolerance ? ClockState.Verified : ClockState.Drift;
             lock (_clockWarned)
             {
                 if (_clockWarned.TryGetValue(r.Config.Id, out var old) && old == state) continue;

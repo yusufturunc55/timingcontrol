@@ -674,6 +674,7 @@ public sealed class SetupWizardWindow : ToolWindow
         _rt.Inventory = _inventory;
         _pointCards.Clear();
         SharedRefLines.Clear();
+        MainDirectCardIds.Clear();
         panel.Children.Add(StatusLine(_rt.GetSetupSummary().Of(SetupStep.Readers)));
         bool sim = _rt.DataClass == DataClass.Sim;
         var top = Buttons(panel);
@@ -835,6 +836,9 @@ public sealed class SetupWizardWindow : ToolWindow
 
     internal List<string> SharedRefLines { get; } = [];
 
+    /// <summary>Revizyon 54: tanılama — seçim istemeyen "Ana Makine" ortak Start / Finish kartları (nokta no).</summary>
+    internal HashSet<int> MainDirectCardIds { get; } = [];
+
     private Border PointBox(Race race, PointDevices p, bool sim, SharedStartFinishGroup? group = null)
     {
         _inventory ??= Vm.LoadInventory();
@@ -882,6 +886,29 @@ public sealed class SetupWizardWindow : ToolWindow
         };
         left.Children.Add(status);
         grid.Children.Add(left);
+
+        // Revizyon 54: ortak Start / Finish ana makinede (Ethernet ile doğrudan reader) — bilgisayar / reader seçimi İSTENMEZ; reader ana ekrandaki
+        // "Reader Ekle" ile IP adresiyle bağlanır. Reader'ın henüz bağlanmamış olması kurulumu engellemez (hazırlık kontrolünde görünür).
+        if (group is { IsMainFinish: true } && p.MainDirect)
+        {
+            var readersHere = _rt.Readers.Where(r => r.Config.PointId == p.Point.Id && !EventRuntime.IsFileReader(r.Config) && !_rt.IsRemovedReader(r.Config.Id)).ToList();
+            summary.Text = "Ana Makine (Ethernet ile doğrudan reader)" + (readersHere.Count > 0
+                ? " · " + string.Join(", ", readersHere.Select(r => r.Config.Name + ReaderState(r, sim)))
+                : " · reader henüz eklenmedi");
+            bool anyConnected = readersHere.Any(r => r.State == ConnectionState.Connected);
+            status.Text = anyConnected ? "● Bağlı" : "● Kurulum için gerekmez — reader'ı ana ekrandaki \"Reader Ekle\" ile bağlayın.";
+            status.Foreground = Theme.Brush(anyConnected ? "GreenBrush" : "MutedBrush");
+            var info = new TextBlock
+            {
+                Text = "Bilgisayar: Ana Makine\nReader: ana ekrandan bağlanır", Foreground = Theme.Brush("MutedBrush"), TextWrapping = TextWrapping.Wrap,
+                Width = 250, VerticalAlignment = VerticalAlignment.Top, Tag = "maindirect:" + p.Point.Id,
+            };
+            Grid.SetColumn(info, 1);
+            grid.Children.Add(info);
+            card.Child = grid;
+            MainDirectCardIds.Add(p.Point.Id);
+            return card;
+        }
 
         // ---- sağ: Bilgisayar ▼ ve Reader ▼
         var right = new Grid { VerticalAlignment = VerticalAlignment.Top };

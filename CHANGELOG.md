@@ -1,5 +1,20 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-07 — Sürüm 0.11.2: Revizyon 54 — Doğrudan reader bağlantısı, reader kartları ve zaman senkronizasyonu
+
+- **Ortak Start / Finish ana makinede:** "Start / Finish Aynı Yer" işaretli mesafelerin ortak noktası ana makineye bağlıdır (IPICO reader Ethernet ile ana makinede). Kurulum sihirbazı bu nokta için bilgisayar / reader SORMAZ; kartta "Bilgisayar: Ana Makine / Reader: ana ekrandan bağlanır" yazar. Reader bağlı değilse kurulum engellenmez, hazırlık kontrolünde kırmızı satır ve Reader adımında uyarı görünür. Ayrı Start / TP / uzak Finish için bağımsız atama aynen sürer.
+- **Reader Ekle:** sonuç tablosunun üstünde "+ Reader Ekle" düğmesi → küçük pencere: IP, port (Gelişmiş), ölçüm noktası (varsayılan Ortak Start / Finish), Bağlan / Vazgeç. Mevcut TCP altyapısı kullanılır; aynı IP:port ikinci kayıt oluşturmaz; birden çok reader eklenebilir; reader ortak noktayı kullanan bütün mesafelere uygulanır.
+- **Reader kartları:** tablonun üstünde yatay kaydırılabilir kartlar (fiziksel reader başına bir kart): ad, nokta, renkli ışık, toplam ham okuma, IP. Sol tık Dashboard'u açar.
+- **Sağ tık menüsü (her reader için ortak):** Bağlan / Bağlantıyı Kes, Ayarlar, Reader'ı Temizle, Zamanı Eşitle, Sil. Bağlantı kesme / yeniden bağlanma veriyi korur, mevcut yeniden okuma / kurtarma yolu kullanılır.
+- **Ayarlar görünümü:** ad, IP, port, bilgisayar, nokta, kullanan mesafeler, reader saati (tahmini), referans saat (Türkiye), fark (ms), tolerans, bağlantı durumu, cihaz / firmware (doğrulanmadıysa "doğrulanmadı").
+- **Referans saat:** Türk NTP kaynağı (varsayılan `time.ume.tubitak.gov.tr`, yedek `tr.pool.ntp.org`; Ayarlar → Reader saat doğrulaması). Ölçüm yalnızca gerçek yarışta arka planda (başarılı 10 dk, başarısız 1 dk). Fark = reader − bilgisayar (canlı okumalardan, en küçük gecikme) + bilgisayar − referans (NTP); saat dilimi farkı gerçek kaymadan ayrılır; ağ gecikmesi belirsizlik olarak eklenir; tolerans ayarlanabilir (varsayılan 500 ms). İnternet yoksa referans "doğrulanamadı" yazar, reader yeşil GÖSTERİLMEZ; okuma ve hesaplar etkilenmez.
+- **Renkler:** YEŞİL = bağlı + referans doğrulanmış + tolerans içinde; TURUNCU = bağlı ama saat uyumsuz / doğrulanmamış; KIRMIZI = bağlantı yok. Ana kartlar, sağ panel, Reader Yönetimi, Dashboard ve kurulum bağlantı kontrolü aynı kuralı kullanır.
+- **Reader'ı Temizle ve Zamanı Eşitle:** IPICO için doğrulanmış komut olmadığından reader'a HİÇBİR komut gönderilmez. Temizle pasiftir (nedeni yazılı). Zamanı Eşitle penceresi saati ve farkı gösterir, referansı yeniden ölçebilir; "Eşitle" onay ister, denemeyi günlüğe "UYGULANMADI" diye yazar ve başarı göstermez. Geçmiş ham zamanlar hiçbir durumda değişmez.
+- **Sil:** etkilenen mesafeleri gösterip onay ister; bağlantıyı ve atamayı kaldırır. Ham okumalar, sonuçlar ve geçmiş korunur (okuması olan reader kaydı pasif tutulur), envanter kaydı silinmez.
+- **Eksik Start satırı:** sol panel mesafe kartı da artık ortak halıda Start 0 m + TP'ler + Finish gösterir (Mesafe Düzenle / sihirbaz Revizyon 53'ten beri aynı satırlar); Start geçişi Finish sayacına eklenmez (`RaceEngine.CountAthletesAtCourse`).
+- **Testler:** `Revizyon54ReaderTests` (10), `Racing.Tests/Revizyon54Tests` (2), `Revizyon50OrtakStartFinishTests` güncellendi, `--r50` tanılaması Reader Ekle / kartlar / menü / bağlantı kesme / silme ile genişletildi.
+- **Doğrulanmadı:** gerçek IPICO reader ile bağlantı ve saat ölçümü; reader temizleme / saat ayarlama komutları (bilinmiyor → pasif).
+
 ## 2026-12-07 — Sürüm 0.11.1: Revizyon 53 — Ortak Start / Finish'te eksik Start satırı
 
 Kullanıcı bildirimi: "Start / Finish Aynı Yer" işaretli mesafelerin Mesafe Düzenle ekranında yalnızca Finish görünüyordu, Start satırı yoktu.

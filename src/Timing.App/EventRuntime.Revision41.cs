@@ -65,7 +65,8 @@ public sealed record SetupSummary(IReadOnlyList<SetupItem> Items, int Athletes, 
 public sealed record ComputerInfo(int Id, string Name, string DeviceId, string Ip, ComputerRole Role, int PointId, bool Stored, IReadOnlyList<ReaderRuntime> Readers);
 
 /// <summary>Bağlantı testi sonucu. <paramref name="Verified"/>: yalnızca gerçekten doğrulanan bağlantı true (ör. reader TCP portu açıldı).</summary>
-public sealed record SetupCheck(string Kind, string Name, string Target, bool Verified, string Message);
+/// <param name="Light">Revizyon 54: ortak reader durum ışığı (reader satırlarında; yoksa eski Verified rengi).</param>
+public sealed record SetupCheck(string Kind, string Name, string Target, bool Verified, string Message, ReaderLightColor? Light = null);
 
 public sealed partial class EventRuntime
 {
@@ -393,7 +394,9 @@ public sealed partial class EventRuntime
             }
             if (r.State == ConnectionState.Connected)
             {
-                results.Add(new SetupCheck("Reader", cfg.Name, target, true, "Bağlı (canlı bağlantı)."));
+                // Revizyon 54: bağlı olmak saatin doğru olduğu anlamına gelmez — ışık ortak kuraldan.
+                var light = GetReaderLight(r);
+                results.Add(new SetupCheck("Reader", cfg.Name, target, true, "Bağlı (canlı bağlantı). " + light.Detail, light.Color));
                 continue;
             }
             if (r.Session is not null)
@@ -403,6 +406,13 @@ public sealed partial class EventRuntime
             }
             var (ok, message) = await TestConnectionAsync(cfg.Host, cfg.Port, timeout);
             results.Add(new SetupCheck("Reader", cfg.Name, target, ok, ok ? "TCP bağlantısı açıldı (reader'a komut gönderilmedi)." : message));
+        }
+        // Revizyon 54: ortak Start / Finish (ana makine) reader'ı henüz bağlanmadıysa hazırlık kontrolünde gösterilir (kurulumu engellemez).
+        foreach (var g in GetSharedStartFinishGroups().Where(g => g.IsMainFinish && IsMainDirectPoint(g.Point.Id)))
+        {
+            if (Readers.Any(r => r.Config.PointId == g.Point.Id && r.State == ConnectionState.Connected)) continue;
+            results.Add(new SetupCheck("Reader", $"Ortak Start / Finish · {g.Point.Name}", "Ana Makine", false,
+                "Reader henüz bağlanmadı — ana ekrandaki \"Reader Ekle\" ile IP adresini girip bağlayın (kurulumu engellemez).", ReaderLightColor.Red));
         }
         _log.Info($"Kurulum bağlantı testi: {results.Count(x => x.Kind == "Bilgisayar")} bilgisayar, {results.Count(x => x.Kind == "Reader")} reader; " +
                   $"doğrulanan {results.Count(x => x.Verified)}. " + string.Join("; ", results.Select(x => $"{x.Kind} {x.Name} ({x.Target}): {x.Message}")));
@@ -624,10 +634,14 @@ public sealed partial class EventRuntime
             if (live.Count > 0 && connected == 0) notes.Add("çevrimdışı (bağlantı gerekmez)");
             int noAddress = live.Count(r => HasNoAddress(r.Config));
             if (noAddress > 0) notes.Add($"{noAddress} reader'ın IP adresi henüz tanımlanmadı");
+            // Revizyon 54: ortak Start / Finish ana makineye bağlı; reader'ı ana ekrandan bağlanır — bağlanmamış olması engellemez, uyarı olarak görünür.
+            var pending = GetSharedStartFinishGroups().Where(g => g.IsMainFinish && IsMainDirectPoint(g.Point.Id)
+                && !live.Any(r => r.Config.PointId == g.Point.Id && r.State == ConnectionState.Connected)).ToList();
+            foreach (var g in pending) notes.Add($"ortak Start / Finish ({g.Point.Name}) Ana Makine'de — reader henüz bağlanmadı (ana ekrandan Reader Ekle)");
             items.Add(errors.Count > 0
                 ? new SetupItem(SetupStep.Readers, T(SetupStep.Readers), all.Count == 0 ? SetupStatus.NotConfigured : SetupStatus.Missing, true,
                     string.Join("; ", errors) + ".")   // Revizyon 46: eksikte yalnızca eksikler (kısa)
-                : new SetupItem(SetupStep.Readers, T(SetupStep.Readers), outside.Count > 0 ? SetupStatus.Warning : SetupStatus.Done, true, string.Join("; ", notes) + "."));
+                : new SetupItem(SetupStep.Readers, T(SetupStep.Readers), outside.Count > 0 || pending.Count > 0 ? SetupStatus.Warning : SetupStatus.Done, true, string.Join("; ", notes) + "."));
         }
 
         // 6) Zamanlama

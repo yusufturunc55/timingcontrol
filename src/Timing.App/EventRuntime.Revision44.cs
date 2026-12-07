@@ -17,8 +17,9 @@ public sealed record PointComputer(ComputerInfo Computer, IReadOnlyList<ReaderRu
 /// <param name="NoComputer">Bilgisayarı belirtilmemiş reader'lar (ana Finish dışında).</param>
 /// <param name="FileSources">ReaderData / eski program dosya kaynakları (bağlantı kurulmaz; noktayı "reader'lı" sayar).</param>
 /// <param name="Problems">Kurulumu engelleyen kısa açıklamalar (boşsa nokta tamam).</param>
+/// <param name="MainDirect">Revizyon 54: ortak Start / Finish'in ana makinedeki noktası — reader ana ekrandan IP ile bağlanır; reader'sız olması kurulumu engellemez.</param>
 public sealed record PointDevices(TimingPoint Point, double Metres, IReadOnlyList<string> OtherRaces, IReadOnlyList<PointComputer> Computers,
-    IReadOnlyList<ReaderRuntime> NoComputer, int FileSources, IReadOnlyList<string> Problems);
+    IReadOnlyList<ReaderRuntime> NoComputer, int FileSources, IReadOnlyList<string> Problems, bool MainDirect = false);
 
 public sealed record RaceDevices(Race Race, IReadOnlyList<PointDevices> Points)
 {
@@ -59,7 +60,8 @@ public sealed partial class EventRuntime
         int mainFinish = MainFinish?.Id ?? -1;
         var main = computers.FirstOrDefault(c => c.Role == ComputerRole.Main);
         var all = Readers.ToList();
-        var live = all.Where(r => !IsFileReader(r.Config)).ToList();
+        var removed = RemovedReaderIds();   // Revizyon 54: yarıştan kaldırılmış (geçmişi korunan) reader'lar atama sayılmaz
+        var live = all.Where(r => !IsFileReader(r.Config) && !removed.Contains(r.Config.Id)).ToList();
         var courses = Engine.Races.ToDictionary(r => r.Id, r => GetCourse(r.Id).Points);
         var usedPoints = courses.Values.SelectMany(c => c.Select(e => e.Point.Id)).ToHashSet();
         var duplicates = DuplicateReaderAddresses(live);
@@ -79,7 +81,8 @@ public sealed partial class EventRuntime
             var noComputer = here.Where(r => list.All(pc => !pc.Readers.Contains(r))).ToList();
             int files = all.Count(r => r.Config.PointId == p.Id && IsFileReader(r.Config));
             var problems = new List<string>();
-            if (here.Count == 0 && files == 0)
+            bool mainDirect = IsMainDirectPoint(p.Id);
+            if (here.Count == 0 && files == 0 && !mainDirect)
             {
                 problems.Add(list.Count == 0 ? "bilgisayar ve reader seçilmedi" : "reader seçilmedi");
             }
@@ -107,7 +110,7 @@ public sealed partial class EventRuntime
                 }
             }
             var others = Engine.Races.Where(r => r.Id != race.Id && courses[r.Id].Any(x => x.Point.Id == p.Id)).Select(r => r.Name).ToList();
-            return new PointDevices(p, e.DistanceM, others, list, noComputer, files, problems);
+            return new PointDevices(p, e.DistanceM, others, list, noComputer, files, problems, mainDirect);
         }
 
         var races = Engine.Races.Select(r => new RaceDevices(r, [.. courses[r.Id].Select(e => Build(r, e))])).ToList();

@@ -68,8 +68,8 @@ public sealed class ReaderManagerRow(ReaderGroup group) : ObservableObject
             ReaderIp = sim ? (Loc.Instance.Language == "en" ? "virtual" : "sanal") : (EventRuntime.KnownHost(c) ?? "—") + (more > 0 ? $" +{more}" : "");
             Port = sim ? "—" : EventRuntime.KnownPort(c)?.ToString(CultureInfo.InvariantCulture) ?? "—";
             (PcStatus, PcBrush, PcTip) = OpsStatus.Computer(c, sim, main);
-            var state = g.Physical.OrderBy(x => x.State switch { ConnectionState.Connected => 0, ConnectionState.Connecting or ConnectionState.Reconnecting => 1, _ => 2 }).First();
-            (ReaderStatus, ReaderBrush, ReaderTip) = OpsStatus.Reader(state, sim);
+            var state = g.Physical.OrderByDescending(x => rt.GetReaderLight(x).Color).ThenBy(x => x.State switch { ConnectionState.Connected => 0, ConnectionState.Connecting or ConnectionState.Reconnecting => 1, _ => 2 }).First();
+            (ReaderStatus, ReaderBrush, ReaderTip) = OpsStatus.Reader(state, rt);
         }
         else
         {
@@ -194,8 +194,9 @@ public sealed class ReaderManagerWindow : OpsWindow
         var legend = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (text, brush) in new[]
                  {
-                     ("Online", "GreenBrush"), ("Offline", "RedBrush"), (L("Bağlanıyor", "Connecting"), "AmberBrush"),
-                     (L("Henüz yapılandırılmadı / doğrulanamıyor", "Not configured / not verified"), "MutedBrush"),
+                     // Revizyon 54: ortak renk sistemi (ana ekran kartları, sağ panel, Dashboard, kurulum ile aynı).
+                     (L("Bağlı · saat doğru", "Connected · clock OK"), "GreenBrush"), (L("Bağlı · saat doğrulanmadı / uyumsuz", "Connected · clock not verified"), "AmberBrush"),
+                     (L("Bağlantı yok", "Not connected"), "RedBrush"), (L("Dosya kaynağı", "File source"), "MutedBrush"),
                  })
         {
             legend.Children.Add(new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = Theme.Brush(brush), Margin = new Thickness(12, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });

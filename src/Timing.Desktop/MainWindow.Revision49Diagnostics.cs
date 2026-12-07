@@ -185,10 +185,13 @@ public partial class MainWindow
         await WaitFor(() => AthleteGrid.Items.OfType<AthleteRow>().All(r => r.StatusValue == Timing.Racing.AthleteStatus.Finished), 5000);
         Pump();
         var finished = AthleteGrid.Items.OfType<AthleteRow>().ToList();
-        Ok(finished.Count == expectedFinished && finished.All(r => r.StatusValue == Timing.Racing.AthleteStatus.Finished),
-            $"Durum süzgeci \"Finished\": {finished.Count:N0} satır (beklenen {expectedFinished:N0}), hepsi bitirmiş.");
         Vm.StatusFilter = 0;
         await WaitFor(() => AthleteGrid.Items.Count == all, 5000);
+        Pump();
+        // Demo simülasyonu canlı: süzgeç uygulanırken yeni sporcular bitirebilir. Süzülmüş sayı, süzgeçten önceki ve sonraki bitirmiş sayısı arasında olmalı.
+        int finishedAfter = AthleteGrid.Items.OfType<AthleteRow>().Count(r => r.StatusValue == Timing.Racing.AthleteStatus.Finished);
+        Ok(finished.Count >= expectedFinished && finished.Count <= finishedAfter && finished.All(r => r.StatusValue == Timing.Racing.AthleteStatus.Finished),
+            $"Durum süzgeci \"Finished\": {finished.Count:N0} satır (önce {expectedFinished:N0}, sonra {finishedAfter:N0} bitirmiş), hepsi bitirmiş.");
         Ok(AthleteGrid.Items.Count == all, "Durum süzgeci kaldırıldı: tüm satırlar geri geldi.");
 
         // ---- 5) Yarış değişince bağımsız pencerelerde önceki yarışın durumu kalmaz (denetim bulgusu: Manuel Derece eski sayfayla yeni yarışa

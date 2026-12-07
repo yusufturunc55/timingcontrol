@@ -59,9 +59,13 @@ public class Revizyon50OrtakStartFinishTests
             Assert.Equal(StartFinishLayout.Shared, rt.Engine.Races.Single(x => x.Id == r.Id).Layout);
             var p = PointOf(rt, r.Id, g.Point.Id);
             Assert.Equal(ComputerRole.Main, Assert.Single(p.Computers).Computer.Role);       // varsayılan bilgisayar Ana Makine
-            Assert.Equal("reader seçilmedi", Assert.Single(p.Problems));                    // reader eksik → uyarı (adım engellenir)
+            // Revizyon 54 (kullanıcı isteği): ortak Start / Finish ana makinede — reader ana ekrandan IP ile bağlanır; reader'ın henüz olmaması
+            // kurulumu ENGELLEMEZ (önceden "reader seçilmedi" ile adım engelleniyordu), hazırlıkta uyarı olarak görünür.
+            Assert.Empty(p.Problems);
+            Assert.True(p.MainDirect);
         }
-        Assert.Contains(rt.GetSetupSummary().Blocking, i => i.Step == SetupStep.Readers);
+        Assert.DoesNotContain(rt.GetSetupSummary().Blocking, i => i.Step == SetupStep.Readers);
+        Assert.Equal(SetupStatus.Warning, rt.GetSetupSummary().Items.Single(i => i.Step == SetupStep.Readers).Status);
         // Min Lap girilmeden ortak halı kurulumu tamamlanamaz (start tekrar okuması finiş sayılabilir).
         Assert.Contains("En Kısa Geçerli Derece", rt.DistanceSetupProblem(races[0].Id));
     }

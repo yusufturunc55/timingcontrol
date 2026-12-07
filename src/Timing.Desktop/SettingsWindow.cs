@@ -537,6 +537,16 @@ public sealed class SettingsWindow : Window
         Check(L("Otomatik yeniden bağlantı", "Auto reconnect"), () => _draft.AutoReconnect, v => _draft.AutoReconnect = v);
         Int(L("Bağlantı zaman aşımı (sn)", "Connection timeout (s)"), () => _draft.ConnectTimeoutSeconds, v => _draft.ConnectTimeoutSeconds = v, 1, 60);
 
+        // Revizyon 54: reader saat doğrulaması (yeşil ışık = bağlı + referans saat doğrulandı + fark bu tolerans içinde).
+        Header(L("Reader saat doğrulaması", "Reader clock check"), Scope.General);
+        Int(L("Kabul edilebilir saat farkı (ms)", "Accepted clock difference (ms)"), () => _draft.ClockToleranceMs, v => _draft.ClockToleranceMs = v, 10, 60000,
+            L("Reader saati ile Türkiye saati (NTP) arasındaki fark, ölçüm belirsizliği dahil bu değeri aşarsa reader turuncu görünür. Okuma zamanları hiçbir durumda değiştirilmez.",
+              "If the reader clock differs from the reference (NTP), including measurement uncertainty, by more than this, the reader is shown orange. Read times are never changed."));
+        Text(L("Referans saat sunucuları (NTP)", "Reference time servers (NTP)"), () => _draft.ReferenceTimeServers, v => _draft.ReferenceTimeServers = v,
+            L("Virgülle ayırın; sırayla denenir. Varsayılan: ulusal zaman (TÜBİTAK UME) ve tr.pool.ntp.org. İnternet yoksa referans doğrulanamaz ve reader'lar yeşil gösterilmez; yerel okuma ve hesaplar çalışmaya devam eder.",
+              "Comma separated, tried in order. Default: national time (TÜBİTAK UME) and tr.pool.ntp.org. Without internet the reference cannot be verified and no reader is shown green; local reading and results keep working."),
+            v => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).All(h => Uri.CheckHostName(h) != UriHostNameType.Unknown) ? null : L("geçerli sunucu adları girin.", "enter valid server names."), 360);
+
         Header(L("Bu yarışın reader'ları", "Readers in this event"), Scope.Reader);
         if (Rt is not { } rt)
         {
@@ -971,7 +981,8 @@ public sealed class SettingsWindow : Window
          nameof(AppSettings.LapDecimals), nameof(AppSettings.TimeZoneId)],
         [nameof(AppSettings.Theme), nameof(AppSettings.UiScalePercent), nameof(AppSettings.RowHeight), nameof(AppSettings.HiddenColumns), nameof(AppSettings.LeftPanelWidth),
          nameof(AppSettings.RightPanelWidth), nameof(AppSettings.RightPanelVisible), nameof(AppSettings.StatusColors), nameof(AppSettings.FullScreen), nameof(AppSettings.RememberWindow)],
-        [nameof(AppSettings.Host), nameof(AppSettings.Port), nameof(AppSettings.AutoReconnect), nameof(AppSettings.ConnectTimeoutSeconds)],
+        [nameof(AppSettings.Host), nameof(AppSettings.Port), nameof(AppSettings.AutoReconnect), nameof(AppSettings.ConnectTimeoutSeconds),
+         nameof(AppSettings.ClockToleranceMs), nameof(AppSettings.ReferenceTimeServers)],
         [nameof(AppSettings.CompanyName)],
         [], [], [], [],
         [nameof(AppSettings.TemplateFinish), nameof(AppSettings.TemplateSplit), nameof(AppSettings.TemplateResult)],

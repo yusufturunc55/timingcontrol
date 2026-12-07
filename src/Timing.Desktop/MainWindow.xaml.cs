@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         WindowFrame.Apply(this); // Revizyon 47: ortak özel başlık çubuğu
         InitAssistantButton();   // Revizyon 26
+        InitReaderBar();         // Revizyon 54: Reader Ekle + reader kartları
         Language = System.Windows.Markup.XmlLanguage.GetLanguage("tr-TR");
         DataContextChanged += (_, e) =>
         {

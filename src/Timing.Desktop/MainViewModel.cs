@@ -750,6 +750,7 @@ public sealed partial class MainViewModel : ObservableObject
             _readersDirty = false;
             if (ReaderShape(runtime) != _readerShape) ReloadReaders();
         }
+        TickReference(runtime);   // Revizyon 54: referans saat ve tolerans
         UpdateReaderRows();
         UpdateRaceCards();
         DrainLiveReads(runtime);
@@ -798,25 +799,29 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Runtime is not { } rt || !card.IsRace) return;
         var course = rt.GetCourse(card.Id);
-        var passes = rt.Engine.CountAthletesAtPoints(card.Id);
+        // Revizyon 54: satırlar Mesafe Düzenle ile aynı kaynaktan (ortak Start / Finish'te Start satırı 0 m, Finish'ten ayrı sayaçla).
+        var courseRows = rt.GetCourseRows(card.Id);
+        var (starts, passes) = rt.Engine.CountAthletesAtCourse(card.Id);
         var readers = rt.Readers.Select(r => r.Config).ToList();
         var accent = (Brush)Application.Current.Resources["AccentBrush"];
-        var rows = course.Points.Select(e =>
+        var rows = courseRows.Select(e =>
         {
             var names = readers.Where(r => r.PointId == e.Point.Id).Select(r => r.Name).ToList();
-            string kind = EventRuntime.KindLabel(e.Point.Kind);
-            string km = e.DistanceM > 0 ? MetreInput.Display(e.DistanceM) : "—";
+            string kind = EventRuntime.KindLabel(e.Role);
+            string km = e.Role == PointKind.Start ? "0 m" : e.DistanceM > 0 ? MetreInput.Display(e.DistanceM) : "—";
+            string name = e.SharedMat ? "Start" : e.Point.Name;
             string reader = names.Count > 0 ? string.Join(", ", names) : (En ? "Not assigned" : "Atanmadı");
-            string tip = $"{e.Point.Name} · {kind} · {km}\nReader: {reader}"
+            string tip = $"{name} · {kind} · {km}" + (e.SharedMat ? (En ? $" (same place as {e.Point.Name})" : $" ({e.Point.Name} ile aynı yer)") : "") + $"\nReader: {reader}"
                          + (course.IsDefault ? (En ? "\nCourse not edited yet: all event points shown." : "\nParkur henüz düzenlenmedi: yarışın tüm noktaları gösteriliyor.") : "");
             // Segoe MDL2: Start = oynat, TP = konum, Finish = bayrak.
-            var (icon, brush) = e.Point.Kind switch
+            var (icon, brush) = e.Role switch
             {
                 PointKind.Start => ("", accent),
                 PointKind.Finish => ("", accent),
                 _ => ("", Muted),
             };
-            return new CoursePointRow(e.Point.Name, kind, icon, brush, passes.GetValueOrDefault(e.Point.Id), tip);
+            int count = e.Role == PointKind.Start ? starts : passes.GetValueOrDefault(e.Point.Id);
+            return new CoursePointRow(name, kind, icon, brush, count, tip);
         }).ToList();
         // Canlı akışta yalnızca değişen satırlar yerinde güncellenir (liste baştan kurulmaz, titreme olmaz).
         if (card.CoursePoints.Count != rows.Count)
@@ -934,14 +939,15 @@ public sealed partial class MainViewModel : ObservableObject
             string endpoint = sim ? (En ? "simulated" : "sanal") : $"{EventRuntime.KnownHost(r.Config) ?? "—"}:{EventRuntime.KnownPort(r.Config)?.ToString(CultureInfo.InvariantCulture) ?? "—"}";
             string extra = sources > 1 ? (En ? $" · {sources} sources" : $" · {sources} kaynak") : "";
             row.Sub = $"{PointName(r.Config.PointId)} · {endpoint}{extra}";
-            var state = g.Physical.OrderBy(x => x.State switch { ConnectionState.Connected => 0, ConnectionState.Connecting => 1, ConnectionState.Reconnecting => 2, _ => 3 }).First().State;
-            (row.StateText, row.StateBrush) = state switch
+            // Revizyon 54: ortak durum ışığı (yeşil = bağlı + referans saat doğrulandı + fark tolerans içinde; turuncu = bağlı, saat doğrulanmadı;
+            // kırmızı = bağlantı yok). Grupta en iyi durumdaki fiziksel reader gösterilir.
+            var best = g.Physical.Select(x => runtime.GetReaderLight(x)).OrderByDescending(l => l.Color).First();
+            (row.StateText, row.StateBrush) = (best.Color switch
             {
-                ConnectionState.Connected => ("ONLINE", _ok),
-                ConnectionState.Connecting => (Loc.T("Conn.Connecting"), Amber),
-                ConnectionState.Reconnecting => (Loc.T("Conn.Reconnecting"), _err),
-                _ => ("OFFLINE", Muted),
-            };
+                ReaderLightColor.Green => "ONLINE",
+                ReaderLightColor.Orange => En ? "CLOCK?" : "SAAT ?",
+                _ => r.State is ConnectionState.Connecting or ConnectionState.Reconnecting ? Loc.T("Conn.Connecting") : "OFFLINE",
+            }, OpsStatus.LightBrush(best.Color));
             long lines = g.Physical.Sum(x => x.Lines);
             if (sources == 1 && (lines > 0 || r.TagReads == 0))
             {

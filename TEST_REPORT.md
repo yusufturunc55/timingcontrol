@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-07 · Sürüm 0.10.9
+Son güncelleme: 2026-12-07 · Sürüm 0.11.2
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **836 / 836 geçti** (son: T-069 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-069) |
+| Otomatik testler | **854 / 854 geçti** (son: T-070 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-070) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,28 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-070 — Revizyon 54: doğrudan reader bağlantısı, reader kartları, zaman senkronizasyonu, sürüm 0.11.2 (2026-12-07)
+
+**Kalite kapısı (`derle.ps1`, 12:37–12:50, git d259bbe + kaydedilmemiş Revizyon 54 değişiklikleri):** 9 / 9 aşama GEÇTİ, `dist\YBT-0.11.2.exe` (61,6 MB, ürün sürümü 0.11.2; `YBT.exe` ile aynı boyut).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | uyarı = hata · mimari kural testleri 9 / 9 |
+| 2 Derleme | Release, bütün projeler |
+| 3 Birim | 311 / 311 (yeni `Racing.Tests/Revizyon54Tests` 2 test dahil) |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 377 / 377 (yeni `Revizyon54ReaderTests`, güncellenen `Revizyon50OrtakStartFinishTests`) |
+| 6 Arayüz | 13 / 13 WPF tanılaması (`--r50` 30 [OK]: sihirbazda ana makine kartı, Reader Ekle iki yerel TCP dinleyiciyle + mükerrer deneme, kartlar, sağ tık menüsü, bağlantı kesme kırmızı, Sil, sol panel Start 0 m; 0 [HATA]) |
+| 7 Veri güvenliği | 110 / 110 (Sil ham okumayı korur, Temizle / Zamanı Eşitle komut göndermez ve günlüğe yazar; C:\YBT yarışlarının geçici kopyası) |
+| 8 Paketleme | tek dosya, bağımsız x64 |
+| 9 Sürüm denetimi | csproj 0.11.2 / Revizyon 54 = EXE = CHANGELOG üst başlığı |
+
+Toplam çalışan otomatik test: **854, başarısız 0**.
+
+**İlk deneme:** `--r49` bir kez başarısız oldu ("Finished" süzgecinde 280 satır, beklenen 279). Kök neden tanılamada: demo simülasyonu canlıyken süzgeç sırasında bir sporcu daha bitirdi. Denetim artık süzgeçten önceki ve sonraki bitirmiş sayısı arasında olmayı bekliyor; ürün kodu değişmedi.
+
+**Doğrulanmadı:** gerçek IPICO reader bağlantısı ve saat farkı; uygulama içinden gerçek NTP ölçümü (testler sahte kaynakla); reader temizleme / saat ayarlama komutları (doğrulanmış komut yok, gönderilmiyor); gerçek fare tıklaması.
 
 ## T-069 — Revizyon 53: ortak Start / Finish'te eksik Start satırı, sürüm 0.11.1 (2026-12-07)
 

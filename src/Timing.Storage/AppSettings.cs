@@ -106,6 +106,12 @@ public sealed class AppSettings
     public bool AutoReconnect { get; set; } = true;
     public int ConnectTimeoutSeconds { get; set; } = 5;
 
+    // ---- Revizyon 54: reader saat doğrulaması ----
+    /// <summary>Kabul edilebilir reader saat farkı (ms; ölçüm belirsizliği dahil). Varsayılan 500 ms.</summary>
+    public int ClockToleranceMs { get; set; } = 500;
+    /// <summary>Referans zaman (NTP) sunucuları, sırayla denenir. Boş = referans saat ölçülmez (hiçbir reader yeşil olmaz).</summary>
+    public string ReferenceTimeServers { get; set; } = "time.ume.tubitak.gov.tr, tr.pool.ntp.org";
+
     // ---- Lisans / kurulum ----
     public string CompanyName { get; set; } = "";
     public string InstallationId { get; set; } = "";
@@ -226,6 +232,8 @@ public sealed class AppSettings
         RightPanelWidth = Math.Clamp(RightPanelWidth, 220, 800);
         Port = Math.Clamp(Port, 1, 65535);
         ConnectTimeoutSeconds = Math.Clamp(ConnectTimeoutSeconds, 1, 60);
+        ClockToleranceMs = Math.Clamp(ClockToleranceMs, 10, 60000);
+        ReferenceTimeServers ??= "";
         BackupIntervalMinutes = Math.Clamp(BackupIntervalMinutes, 1, 1440);
         BackupKeep = Math.Clamp(BackupKeep, 1, 100);
         HiddenColumns ??= [];
