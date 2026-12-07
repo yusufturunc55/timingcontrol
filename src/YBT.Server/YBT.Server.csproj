@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    Revizyon 56: YBT merkezi sunucu servisi (ASP.NET Core 10, Linux x64, framework-dependent).
+    Windows YBT uygulamasından BAĞIMSIZDIR: hiçbir Timing.* projesine başvurmaz; yarış zamanlaması sunucuya bağlı değildir.
+    Sürüm tek kaynaktan: src\Timing.Desktop\Timing.Desktop.csproj (Version + YbtRevision) — aşağıdaki YbtServerVersion hedefi okur.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>YBT.Server</AssemblyName>
+    <RootNamespace>Ybt.Server</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>YBT Server</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="10.0.4" />
+    <InternalsVisibleTo Include="Server.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Kurulum dosyaları yayın paketine kopyalanır (deploy\). Parola İÇERMEZ. -->
+    <None Include="deploy\**\*" CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="Never" />
+  </ItemGroup>
+  <Target Name="YbtServerVersion" BeforeTargets="GetAssemblyVersion">
+    <XmlPeek XmlInputPath="$(MSBuildThisFileDirectory)..\Timing.Desktop\Timing.Desktop.csproj" Query="/Project/PropertyGroup/Version/text()">
+      <Output TaskParameter="Result" PropertyName="Version" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(MSBuildThisFileDirectory)..\Timing.Desktop\Timing.Desktop.csproj" Query="/Project/PropertyGroup/YbtRevision/text()">
+      <Output TaskParameter="Result" PropertyName="YbtRevision" />
+    </XmlPeek>
+    <PropertyGroup>
+      <InformationalVersion>$(Version)</InformationalVersion>
+      <FileVersion>$(Version).0</FileVersion>
+      <AssemblyVersion>$(Version).0</AssemblyVersion>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="YbtRevision" Value="$(YbtRevision)" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -1,0 +1,4 @@
+# Revizyon 56: Linux sunucu kurulum dosyalari her zaman LF (Windows CRLF bash / systemd dosyalarini bozar).
+*.sh text eol=lf
+*.service text eol=lf
+*.env.example text eol=lf

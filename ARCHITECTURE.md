@@ -127,6 +127,16 @@ Yedekleme: SQLite çevrimiçi yedekleme ile kayıt sürerken tutarlı kopya (`Ev
 
 Gerçekleşen kod yapısının ilk plandan farkları: `Timing.Storage.Local` → `Timing.Storage`; `Timing.Reader.Simulator` → `Timing.Simulator`; `Timing.Race` → `Timing.Racing`; ayrı "IPICO Reader Test.exe" yerine tek `Timing.Desktop`; yeni `Timing.App` katmanı.
 
+### Merkezi sunucu — ilk aşama (Revizyon 56, sürüm 0.11.4)
+
+`src/YBT.Server` (ASP.NET Core 10, Linux x64, PostgreSQL). Windows uygulamasından bağımsızdır: Timing.* projelerine başvurmaz. Yarış zamanlaması yerel SQLite ve ana makinedeki reader'larla sunucusuz çalışır.
+
+- Şimdilik yalnızca sağlık, veritabanı denetimi, sürüm, çalışma süresi, UTC saat ve kayıtlar var.
+- Sunucu yalnızca `127.0.0.1:5080` adresinde dinler; PostgreSQL'e yalnızca localhost'tan bağlanır.
+- Parola systemd `LoadCredential` ile verilir.
+- Genişleme noktaları (henüz yok): `/api/v1` altında Web Admin, cihaz envanteri ve yönetimi, Agent bağlantıları, canlı chip aktarımı, çevrimdışı senkronizasyon, uzaktan yönetim, SIM router'lı reader'lar.
+- Dış erişim; kimlik doğrulama, HTTPS ve Nginx ters vekil ile ayrı bir revizyonda, kullanıcı onayıyla eklenir.
+
 ## 1. Genel bakış (hedef mimari)
 
 ```

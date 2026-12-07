@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-07 · Güncel sürüm: 0.11.3
+Son güncelleme: 2026-12-07 · Güncel sürüm: 0.11.4
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -45,7 +45,7 @@ Her revizyonda yapılacaklar:
 | 10 | Finish ve sonuç hesaplama | Kurallar onaylı (2026-12-02); gerçek veriyle denenmedi |
 | 11 | Sonuç doğrulama ve düzeltme | Önceki fazlardan temel var; gerçek iş akışına göre ele alınmadı |
 | 12 | Excel ve PDF sonuç çıktıları | Önceki fazlardan temel var; gerçek iş akışına göre ele alınmadı |
-| 13 | Merkezi sunucu ve uzaktan yönetim | ⬜ başlamadı (sunucu kurulmayacak, VPS istenmeyecek, Web Admin başlamayacak — kullanıcı onayına kadar) |
+| 13 | Merkezi sunucu ve uzaktan yönetim | 🔶 Revizyon 56: kullanıcı başlattı — yalnızca temel sunucu altyapısı (YBT.Server); Web Admin / Agent / dış erişim kullanıcı onayına kadar başlamaz |
 
 "Temel var" demek: o işlev önceki fazlarda kullanıcı talebiyle yapıldı ve çalışıyor, ama o aşama sırası geldiğinde kullanıcının anlatacağı gerçek iş akışına göre yeniden gözden geçirilecek. O sırada yeni bir şey eklenmez; yalnızca kullanıcının istediği değişiklikler yapılır.
 
@@ -149,6 +149,18 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 56 — YBT merkezi sunucu altyapısı (sürüm 0.11.4)
+
+| No | İş | Durum |
+|---|---|---|
+| R56-01 | `YBT.Server` (ASP.NET Core 10, Linux x64), Windows uygulamasından bağımsız | ✅ test |
+| R56-02 | Sağlık, veritabanı denetimi, sürüm, çalışma süresi, UTC zamanı | ✅ test + yerel süreç denemesi (127.0.0.1) |
+| R56-03 | Güvenli yapılandırma: parola koddan / paketten değil (LoadCredential), yalnızca localhost dinleme ve PostgreSQL | ✅ test |
+| R56-04 | Hata ve işlem kayıtları (journal + günlük dosyası, iz numarası, parola yok) | ✅ test |
+| R56-05 | `dist\YBT.Server-linux-x64.tar.gz`, systemd servisi, `kur.sh`, `KURULUM.md` | ✅ kalite kapısı (paket içeriği denetimi) |
+| R56-06 | **Kullanıcı:** paketi SCP ile aktarıp Ubuntu'da kurma, `/health/ready` ile PostgreSQL doğrulaması | ⏳ |
+| R56-07 | Web Admin, 20 PC / 20 reader yönetimi, envanter, Agent, chip aktarımı, senkronizasyon, uzaktan yönetim, SIM router | ⬜ kullanıcı onayı bekliyor |
 
 ## Revizyon 55 — Ortak Start / Finish ve reader gösterim düzeni (sürüm 0.11.3)
 

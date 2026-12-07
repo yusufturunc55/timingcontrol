@@ -4,14 +4,14 @@
 # Asamalar (sirayla; biri basarisiz olursa sonrakiler calismaz, dist klasorune HICBIR SEY yazilmaz):
 #   1 Statik analiz (derleyici + .NET cozumleyicileri, her uyari hata; mimari kural testleri)
 #   2 Derleme (Release, butun projeler)
-#   3 Birim testleri (Protocol / Racing / Storage / Reader)
+#   3 Birim testleri (Protocol / Racing / Storage / Reader / Server)
 #   4 Entegrasyon testleri (App.Tests, revizyon disi)
 #   5 Regresyon testleri (App.Tests Revizyon*, veri guvenligi haric)
 #   6 Arayuz testleri (gercek WPF pencereleri, tools\arayuz-testleri.ps1)
 #   7 Veri guvenligi testleri (gercek yarislarin GECICI KOPYALARI; ozgun klasorlere yazilmaz)
-#   8 Paketleme (tek dosya EXE, gecici klasore)
+#   8 Paketleme (tek dosya EXE + Revizyon 56 YBT.Server Linux x64 paketi, gecici klasore)
 #   9 Surum denetimi (EXE surumu = csproj Version; CHANGELOG ust basligi = Version + YbtRevision)
-# Yalnizca 9 asamanin hepsi gecerse dist\YBT.exe ve dist\YBT-<surum>.exe yazilir; cikti "Tamam:" satiriyla biter.
+# Yalnizca 9 asamanin hepsi gecerse dist\YBT.exe, dist\YBT-<surum>.exe ve dist\YBT.Server-linux-x64.tar.gz yazilir; cikti "Tamam:" satiriyla biter.
 # Rapor: %LOCALAPPDATA%\YBT\kalite-kapisi\<zaman>\rapor.txt
 
 $ErrorActionPreference = 'Stop'
@@ -100,7 +100,7 @@ function Invoke-Test([string]$name, [string[]]$projects, [string]$filter) {
         Write-Rapor ("     {0}: toplam {1}, gecen {2}, basarisiz {3}, calismayan {4}" -f $_.BaseName, $c.total, $c.passed, $c.failed, $c.notExecuted)
     }
 }
-$unit = @('tests\Protocol.Tests', 'tests\Racing.Tests', 'tests\Storage.Tests', 'tests\Reader.Tests')
+$unit = @('tests\Protocol.Tests', 'tests\Racing.Tests', 'tests\Storage.Tests', 'tests\Reader.Tests', 'tests\Server.Tests')
 $app = @('tests\App.Tests')
 
 Invoke-Asama '1/9' 'Statik analiz' {
@@ -129,6 +129,11 @@ Invoke-Asama '8/9' 'Paketleme' {
     dotnet publish src\Timing.Desktop\Timing.Desktop.csproj -c Release -r win-x64 --self-contained true `
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
         -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $script:pub --nologo -v q
+    # Revizyon 56: merkezi sunucu paketi (framework-dependent linux-x64; icerik, LF satir sonu, parola yoklugu ve surum denetlenir).
+    if ($LASTEXITCODE -eq 0) {
+        & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\sunucu-paketle.ps1') -Out $script:pub
+        if ($LASTEXITCODE -eq 0) { Write-Rapor ("     sunucu paketi: " + (Join-Path $script:pub 'YBT.Server-linux-x64.tar.gz')) }
+    }
 }
 
 Invoke-Asama '9/9' 'Surum denetimi' {
@@ -139,14 +144,19 @@ Invoke-Asama '9/9' 'Surum denetimi' {
     $top = Get-Content (Join-Path $PSScriptRoot 'CHANGELOG.md') -Encoding UTF8 | Where-Object { $_ -like '## *' } | Select-Object -First 1
     $okExe = $exeVersion -and $exeVersion.StartsWith($script:version)
     $okLog = $top -like "* ${script:version}: Revizyon $revision *"
-    Write-Rapor "     csproj $script:version / Revizyon $revision - EXE $exeVersion - CHANGELOG: $top"
-    $global:LASTEXITCODE = if ($okExe -and $okLog) { 0 } else { 1 }
+    $serverDll = Join-Path $script:pub 'sunucu-yayin\YBT.Server\YBT.Server.dll'
+    $serverVersion = if (Test-Path $serverDll) { (Get-Item $serverDll).VersionInfo.ProductVersion } else { '' }
+    $okServer = $serverVersion -and $serverVersion.StartsWith($script:version) -and (Test-Path (Join-Path $script:pub 'YBT.Server-linux-x64.tar.gz'))
+    Write-Rapor "     csproj $script:version / Revizyon $revision - EXE $exeVersion - YBT.Server $serverVersion - CHANGELOG: $top"
+    $global:LASTEXITCODE = if ($okExe -and $okLog -and $okServer) { 0 } else { 1 }
 }
 
 # Butun asamalar gecti: EXE dist klasorune yazilir (once surumlu kopya; acik program dist\YBT.exe'yi kilitliyorsa YBT-yeni.exe).
 New-Item -ItemType Directory -Force dist | Out-Null
 $built = Join-Path $script:pub 'YBT.exe'
 Copy-Item $built ("dist\YBT-{0}.exe" -f $script:version) -Force
+Copy-Item (Join-Path $script:pub 'YBT.Server-linux-x64.tar.gz') 'dist\YBT.Server-linux-x64.tar.gz' -Force
+Write-Rapor ("Sunucu paketi: {0}" -f (Resolve-Path 'dist\YBT.Server-linux-x64.tar.gz')) 'Green'
 $target = 'dist\YBT.exe'
 try {
     Copy-Item $built $target -Force -ErrorAction Stop

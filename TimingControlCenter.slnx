@@ -7,6 +7,7 @@
     <Project Path="src/Timing.Storage/Timing.Storage.csproj" />
     <Project Path="src/Timing.App/Timing.App.csproj" />
     <Project Path="src/Timing.Desktop/Timing.Desktop.csproj" />
+    <Project Path="src/YBT.Server/YBT.Server.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Protocol.Tests/Protocol.Tests.csproj" />
@@ -15,5 +16,6 @@
     <Project Path="tests/Storage.Tests/Storage.Tests.csproj" />
     <Project Path="tests/App.Tests/App.Tests.csproj" />
     <Project Path="tests/LoadTests/LoadTests.csproj" />
+    <Project Path="tests/Server.Tests/Server.Tests.csproj" />
   </Folder>
 </Solution>

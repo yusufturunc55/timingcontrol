@@ -109,7 +109,16 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.11.3)
+## Mevcut yazılım durumu (v0.11.4)
+
+### Revizyon 56 (0.11.4): YBT merkezi sunucu altyapısı
+
+- `src/YBT.Server` (ASP.NET Core 10, `Microsoft.NET.Sdk.Web`, Npgsql 10.0.4; Timing.* başvurusu YOK). `ServerHost.Build(args, configure)` — uç noktalar `/health/live`, `/health/ready`, `/health`, `/api/v1/server/info`, `/api/v1/time`.
+- `Configuration/ServerSecurity` (yalnızca döngü adresi; `HTTP_PORTS` ve Kestrel uç noktaları da denetlenir), `Database/DatabaseSettings` (parola: LoadCredential / PasswordFile; JSON'da parola reddi; yalnızca yerel PostgreSQL; maskeli açıklama), `Database/DatabaseProbe` (salt okuma sorgusu), `Diagnostics/ServerClock` (çalışma süresi, `timedatectl` NTP durumu), `Logging/FileLoggerProvider`.
+- Sürüm `Timing.Desktop.csproj`'tan derlemede okunur (`YbtServerVersion` hedefi). Paket `tools\sunucu-paketle.ps1` → `dist\YBT.Server-linux-x64.tar.gz`; kurulum `deploy/kur.sh`, `ybt-server.service`, `KURULUM.md`.
+- Sunucu sohbet / depo bilgisi: sunucu IP'si ve parola depoya yazılmaz.
+
+### Önceki: v0.11.3
 
 ### Revizyon 55 (0.11.3): Ortak Start / Finish ve reader gösterim düzeni
 

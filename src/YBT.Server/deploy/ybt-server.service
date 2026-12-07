@@ -1,0 +1,52 @@
+# YBT Merkezi Sunucu (Revizyon 56) - systemd servis dosyasi.
+# Kurulum: deploy/kur.sh bu dosyayi /etc/systemd/system/ybt-server.service olarak yazar (dotnet yolunu sunucuya gore duzeltir).
+# Sunucu YALNIZCA 127.0.0.1:5080 adresinde dinler; Nginx ve guvenlik duvari ayarlarina dokunulmaz.
+# Veritabani parolasi bu dosyada ve ortam dosyasinda YOKTUR: /etc/ybt-server/db-password (yalnizca root okur) systemd tarafindan
+# servise kimlik bilgisi olarak verilir (LoadCredential); uygulama $CREDENTIALS_DIRECTORY/ybt-db-password dosyasindan okur.
+
+[Unit]
+Description=YBT Merkezi Sunucu (YBT.Server)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=ybt-server
+Group=ybt-server
+WorkingDirectory=/opt/ybt-server
+ExecStart=/usr/bin/dotnet /opt/ybt-server/YBT.Server.dll
+EnvironmentFile=/etc/ybt-server/ybt-server.env
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
+Environment=DOTNET_NOLOGO=1
+LoadCredential=ybt-db-password:/etc/ybt-server/db-password
+LogsDirectory=ybt-server
+LogsDirectoryMode=0750
+SyslogIdentifier=ybt-server
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+# Sertlestirme (servis yalnizca kendi gunluk klasorune yazar).
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

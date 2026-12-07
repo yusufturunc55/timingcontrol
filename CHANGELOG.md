@@ -1,5 +1,41 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-07 — Sürüm 0.11.4: Revizyon 56 — YBT merkezi sunucu altyapısı (YBT.Server)
+
+Kullanıcı merkezi sunucu aşamasını başlattı (Ubuntu, ASP.NET Core 10, PostgreSQL). Bu revizyonda yalnızca temel sunucu altyapısı var. Windows YBT.exe'nin işlevleri DEĞİŞMEDİ: yalnızca sürüm numarası arttı. Yerel SQLite yarış dosyaları ve ana makinedeki reader'lar sunucudan bağımsız; sunucu ya da internet kesilse de zamanlama durmaz.
+
+- **Yeni proje `src/YBT.Server`** (ASP.NET Core 10, Linux x64, framework-dependent). Hiçbir `Timing.*` projesine başvurmaz.
+  - `GET /health/live`: süreç çalışıyor.
+  - `GET /health/ready`: PostgreSQL bağlantısı (200 / 503).
+  - `GET /health`: özet.
+  - `GET /api/v1/server/info`: sürüm, revizyon, başlama zamanı, çalışma süresi.
+  - `GET /api/v1/time`: UTC zaman ve sistem saatinin NTP eşitleme durumu (`timedatectl`; okunamazsa "doğrulanmadı", eşitli varsayılmaz).
+- **Veritabanı denetimi:** yalnızca okuma sorgusu (sürüm, veritabanı, kullanıcı, gecikme). Tablo oluşturulmaz, veri yazılmaz. Hata yanıtında yalnızca genel neden ve SQLSTATE bulunur; ayrıntı günlüğe yazılır, aynı hata tekrar tekrar yazılmaz.
+- **Güvenli yapılandırma:**
+  - Parola kaynak kodda ve pakette yok. Kaynak sırası: systemd `LoadCredential` (`/etc/ybt-server/db-password`, yalnızca root okur), ya da `Ybt__Database__PasswordFile`.
+  - Bağlantı metni ortam dosyasında, parolasız. JSON ayar dosyasında parola bulunursa kullanılmaz.
+  - Dinleme adresi yalnızca 127.0.0.1 / ::1 / localhost olabilir. `0.0.0.0`, `*`, `HTTP_PORTS` ya da dış IP verilirse sunucu BAŞLAMAZ; başladıktan sonra adresler bir kez daha denetlenir.
+  - PostgreSQL ana makinesi yalnızca localhost ya da Unix soketi olabilir.
+  - Yanıtlarda `Server` üst bilgisi yok, `nosniff` ve `no-store` var; istek boyutu en çok 1 MB.
+- **Kayıtlar:** konsol (systemd journal) ve günlük dosyası (`/var/log/ybt-server/ybt-server-YYYYMMDD.log`, UTC, 30 gün saklanır). Her istek süresi ve iz numarasıyla kaydedilir. İşlenmeyen hata yanıtta ayrıntısız, günlükte iz numarasıyla tam. Başlangıç ve durma da kaydedilir.
+- **Kurulum paketi `dist\YBT.Server-linux-x64.tar.gz`** (`tools\sunucu-paketle.ps1`; kalite kapısının 8. aşaması): uygulama + `deploy\kur.sh`, `ybt-server.service` (sertleştirilmiş systemd), `ybt-server.env.example`, `KURULUM.md`.
+  - `kur.sh` parolayı yalnızca sunucu terminalinde gizli olarak sorar.
+  - Nginx, güvenlik duvarı ve PostgreSQL ayarlarına dokunmaz.
+- **Mimari:** API `/api/v1` altında. Web Admin, cihaz yönetimi, Agent, chip aktarımı, senkronizasyon ve uzaktan yönetim ileride ayrı modüller olarak eklenecek — HİÇBİRİ geliştirilmedi.
+- **Kalite kapısı:** birim aşamasına `Server.Tests`; sürüm denetimi YBT.Server sürümünü de karşılaştırıyor (tek kaynak `Timing.Desktop.csproj`). Linux satır sonları `.gitattributes` ile sabit.
+- **Testler:** `Server.Tests/SunucuTests` (20):
+  - sağlık, sürüm, UTC;
+  - veritabanı yapılandırılmamış / ulaşılamaz;
+  - parola yanıtta ve günlükte yok;
+  - parola dosyası / LoadCredential / JSON reddi / uzak PostgreSQL reddi;
+  - yerel olmayan dinleme adresleri;
+  - hata yanıtı ve iz numarası;
+  - günlük temizliği ve yazılamayan günlük;
+  - bağımsızlık ve kaynakta parola taraması.
+
+  Gerçek PostgreSQL testi yalnızca `YBT_SERVER_TEST_DB` tanımlıysa çalışır.
+- **Doğrulanmadı:** Ubuntu sunucusunda kurulum ve gerçek PostgreSQL bağlantısı. Bu bilgisayarda PostgreSQL yok; sunucuya erişim yok.
+
 ## 2026-12-07 — Sürüm 0.11.3: Revizyon 55 — Ortak Start / Finish ve reader gösterim düzeni
 
 Yalnızca cihazların hangi ekranda nasıl gösterildiği düzenlendi. Reader bağlantıları, canlı veri akışı, parkur tanımları ve sonuç hesabı değişmedi.

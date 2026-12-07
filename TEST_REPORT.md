@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-07 · Sürüm 0.11.3
+Son güncelleme: 2026-12-07 · Sürüm 0.11.4
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **859 / 859 geçti** (son: T-071 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-071) |
+| Otomatik testler | **864 / 864 geçti** (son: T-072 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-072) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,38 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-072 — Revizyon 56: YBT merkezi sunucu altyapısı, sürüm 0.11.4 (2026-12-07)
+
+**Kalite kapısı (`derle.ps1`, 13:57–14:13, git 9ae02ad + kaydedilmemiş Revizyon 56 değişiklikleri):** 9 / 9 aşama GEÇTİ. Üretilen dosyalar:
+
+- `dist\YBT-0.11.4.exe` (61,6 MB, ürün sürümü 0.11.4);
+- `dist\YBT.Server-linux-x64.tar.gz` (0,6 MB, 14 dosya, YBT.Server 0.11.4).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | uyarı = hata (YBT.Server dahil) · mimari kural testleri 9 / 9 (YBT.Server kaynağı da taranıyor) |
+| 2 Derleme | Release, bütün projeler |
+| 3 Birim | 331 / 331 (yeni `Server.Tests` 20 test dahil) |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 382 / 382 |
+| 6 Arayüz | 13 / 13 WPF tanılaması (Windows uygulaması değişmedi) |
+| 7 Veri güvenliği | 95 / 95 (C:\YBT ve Masaüstü yarışlarının geçici kopyası) |
+| 8 Paketleme | tek dosya EXE + sunucu paketi (`tools\sunucu-paketle.ps1`: dosyalar, LF satır sonu, parola yokluğu, ASP.NET Core çerçevesi, sürüm) |
+| 9 Sürüm denetimi | csproj 0.11.4 / Revizyon 56 = EXE = YBT.Server = CHANGELOG üst başlığı |
+
+Toplam çalışan otomatik test: **864, başarısız 0**.
+
+Veri güvenliği aşamasında 110 yerine 95 test çalıştı. Nedeni: aynı saatlerde kullanıcı YBT ile çalışırken C:\YBT'deki deneme yarışlarının sayısı değişti. Testler yarış klasörlerinin yalnızca geçici kopyalarını kullanır; özgün klasörlere yazılmadı.
+
+**Yerel süreç denemesi (bu bilgisayar):**
+
+- YBT.Server `http://127.0.0.1:5089` adresinde başlatıldı; yalnızca 127.0.0.1 üzerinde dinledi.
+- `/health/live`, `/api/v1/server/info` (0.11.3 derlemesiyle) ve `/api/v1/time` yanıt verdi.
+- Veritabanı yapılandırılmadığı için `/health/ready` 503 döndü.
+- `ASPNETCORE_URLS=http://0.0.0.0:5089` verilince güvenlik hatasıyla BAŞLAMADI (port açılmadı).
+
+**Doğrulanmadı:** Ubuntu sunucusunda kurulum (`kur.sh`, systemd); gerçek PostgreSQL bağlantısı (bu bilgisayarda PostgreSQL yok; `YBT_SERVER_TEST_DB` tanımlı değil, gerçek veritabanı testi denetlenmedi); `timedatectl` ile NTP durumu (yalnızca Linux).
 
 ## T-071 — Revizyon 55: ortak Start / Finish ve reader gösterim düzeni, sürüm 0.11.3 (2026-12-07)
 
