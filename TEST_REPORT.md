@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-07 · Sürüm 0.11.2
+Son güncelleme: 2026-12-07 · Sürüm 0.11.3
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **854 / 854 geçti** (son: T-070 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-070) |
+| Otomatik testler | **859 / 859 geçti** (son: T-071 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-071) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,28 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-071 — Revizyon 55: ortak Start / Finish ve reader gösterim düzeni, sürüm 0.11.3 (2026-12-07)
+
+**Kalite kapısı (`derle.ps1`, 13:03–13:12, git 00fadc7 + kaydedilmemiş Revizyon 55 değişiklikleri):** 9 / 9 aşama GEÇTİ, `dist\YBT-0.11.3.exe` (61,6 MB, ürün sürümü 0.11.3; `YBT.exe` ile aynı boyut).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | uyarı = hata · mimari kural testleri 9 / 9 |
+| 2 Derleme | Release, bütün projeler |
+| 3 Birim | 311 / 311 |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 382 / 382 (yeni `Revizyon55GosterimTests` 5 test dahil) |
+| 6 Arayüz | 13 / 13 WPF tanılaması (`--r50` 33 [OK]: sonuç kartlarında yalnızca ana makine reader'ı, saha bilgisayarındaki TP reader'ı kart değil; Reader Yönetimi'nde ortak nokta "Start / Finish", 3 mesafe, Ana Makine; 0 [HATA]) |
+| 7 Veri güvenliği | 110 / 110 (C:\YBT yarışlarının geçici kopyası) |
+| 8 Paketleme | tek dosya, bağımsız x64 |
+| 9 Sürüm denetimi | csproj 0.11.3 / Revizyon 55 = EXE = CHANGELOG üst başlığı |
+
+Toplam çalışan otomatik test: **859, başarısız 0**.
+
+**Ekran görüntüsüyle kontrol edildi:** Reader Yönetimi (`r55-01-reader-yonetimi.png`): "Start / Finish · 10K, 21K, 5K · Start / Finish · Ana Makine" tek satır; TP reader'ı "PC 03" ile ayrı satır.
+
+**Doğrulanmadı:** gerçek IPICO reader ile ekranlar; gerçek fare tıklaması.
 
 ## T-070 — Revizyon 54: doğrudan reader bağlantısı, reader kartları, zaman senkronizasyonu, sürüm 0.11.2 (2026-12-07)
 

@@ -183,6 +183,35 @@ public partial class MainWindow
             "Hazırlık kontrolü: ortak Start / Finish reader'ı bağlı değil → uyarı (engellemez): " + readyStep.Detail);
         SaveWindowImage(w, Path.Combine(outDir, "r50-02-ortak-alan.png"));
 
+        // ---- 3c) Revizyon 55: sonuç ekranı kartlarında yalnızca ana makine reader'ı; Reader Yönetimi bütün cihazlar, ortak nokta "Start / Finish"
+        _cardShape = "";
+        RefreshReaderCards();
+        Pump();
+        var tpReader = rt.Readers.Single(r => r.Config.PointId == tp.Id);
+        var mainCards = FindAll<Border>(this).Where(b => b.Tag is string t && t.StartsWith("readercard:", StringComparison.Ordinal)).Select(b => (string)b.Tag).ToList();
+        Ok(mainCards.Count == 1 && mainCards[0] == "readercard:" + rt.Readers.Single(r => r.Config.PointId == main.Id).Config.Id && !rt.IsMainMachineDevice(tpReader.Config),
+            $"Sonuç kartları: yalnızca ana makinedeki Start / Finish reader'ı ({mainCards.Count}); saha bilgisayarındaki TP reader'ı (PC 03) kart değil.");
+        OpsWindows.ShowReaderManager(this);
+        Pump();
+        await Task.Delay(1500);
+        Pump();
+        if (OpsWindows.OpenWindows.OfType<ReaderManagerWindow>().FirstOrDefault() is { } rm55)
+        {
+            var rows = rm55.RowsForDiagnostics;
+            var sf = rows.SingleOrDefault(r => r.Group.Point?.Id == main.Id);
+            Ok(sf is not null && sf.Name == "Start / Finish" && sf.Point == "Start / Finish" && sf.PcName == "Ana Makine"
+               && sf.Race.Split(", ").Order(StringComparer.Ordinal).SequenceEqual(["10K", "21K", "5K"]) && rt.StartFinishRacesAt(main.Id).Count == 3,
+                $"Reader Yönetimi ortak nokta: ad \"{sf?.Name}\", KM / Kontrol \"{sf?.Point}\", yarış \"{sf?.Race}\", bilgisayar \"{sf?.PcName}\" (motorda 3 mesafede Start + Finish).");
+            Ok(rows.Any(r => r.Runtime?.Config.Id == tpReader.Config.Id && r.PcName.Contains("PC 03", StringComparison.Ordinal)) && rows.Count == rt.GetReaderGroups().Count,
+                $"Reader Yönetimi saha bilgisayarı reader'ını da gösteriyor ({rows.Count} satır, {rt.Readers.Count} reader).");
+            SaveWindowImage(rm55, Path.Combine(outDir, "r55-01-reader-yonetimi.png"));
+            rm55.Close();
+        }
+        else
+        {
+            Ok(false, "Reader Yönetimi penceresi açılamadı.");
+        }
+
         // ---- 4) 5K işareti kaldırılır: yeniden değerlendirme, ortak cihazlar silinmez
         w.Go(SetupStep.Distances);
         Pump();

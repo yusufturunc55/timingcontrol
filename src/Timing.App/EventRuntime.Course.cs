@@ -25,6 +25,8 @@ public enum RaceLinkState
     NoReaders,
     /// <summary>Simülasyon yarışı: sanal reader'lar gerçek bağlantı gibi gösterilmez (gri).</summary>
     Simulation,
+    /// <summary>Revizyon 55: hepsi bağlı ama en az birinin saati referansla doğrulanmadı / tolerans dışında (turuncu).</summary>
+    ClockUnverified,
 }
 
 /// <summary>Mesafenin bağlantı durumu ve bağlı / gerekli reader sayıları.</summary>
@@ -262,9 +264,13 @@ public sealed partial class EventRuntime
     public RaceLinkStatus GetRaceLinkStatus(int raceId)
     {
         var pointIds = GetCourse(raceId).Points.Select(e => e.Point.Id).ToHashSet();
-        var required = Readers.Where(r => r.Config.Enabled && pointIds.Contains(r.Config.PointId) && (r.Config.RaceId == 0 || r.Config.RaceId == raceId))
-            .Select(r => (r.State, Configured: !string.IsNullOrWhiteSpace(r.Config.Host) && r.Config.Port > 0)).ToList();
-        return RaceLinkStatus.Evaluate(required, DataClass == Timing.Protocol.DataClass.Sim);
+        var readers = Readers.Where(r => r.Config.Enabled && pointIds.Contains(r.Config.PointId) && (r.Config.RaceId == 0 || r.Config.RaceId == raceId)).ToList();
+        var required = readers.Select(r => (r.State, Configured: !string.IsNullOrWhiteSpace(r.Config.Host) && r.Config.Port > 0)).ToList();
+        var status = RaceLinkStatus.Evaluate(required, DataClass == Timing.Protocol.DataClass.Sim);
+        // Revizyon 55: bağlı olmak saatin doğru olduğu anlamına gelmez — ışık kuralı (GetReaderLight) yeşil değilse turuncu.
+        return status.State == RaceLinkState.Online && readers.Any(r => GetReaderLight(r).Color != ReaderLightColor.Green)
+            ? status with { State = RaceLinkState.ClockUnverified }
+            : status;
     }
 
     public static string KindLabel(PointKind kind) => kind switch { PointKind.Start => "Start", PointKind.Finish => "Finish", _ => "TP" };

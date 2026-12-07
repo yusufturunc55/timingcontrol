@@ -55,13 +55,15 @@ public sealed class ReaderManagerRow(ReaderGroup group) : ObservableObject
         NameTip = ReaderGroupText.SourcesTip(g, sim);
         int raceId = primary?.Config.RaceId ?? g.Members[0].Config.RaceId;
         // Revizyon 44: kayıtta mesafe yoksa (0) noktanın parkurlarda kullanıldığı mesafeler gösterilir (yalnızca görünüm).
-        var usedBy = raceId == 0 && g.Point is { } gp ? rt.RacesUsingPoint(gp.Id) : [];
+        // Revizyon 55: ortak Start / Finish noktası (motor parkurunda hem Start hem Finish) bütün ilgili mesafeleri ve "Start / Finish" adını gösterir.
+        bool startFinish = g.Point is { } sp && rt.IsStartFinishPoint(sp.Id);
+        var usedBy = (raceId == 0 || startFinish) && g.Point is { } gp ? rt.RacesUsingPoint(gp.Id) : [];
         Race = usedBy.Count > 0 ? string.Join(", ", usedBy) : OpsStatus.RaceName(rt, raceId);
-        Point = g.Point?.Name ?? vm.PointName(g.Members[0].Config.PointId);
+        Point = g.Point is { } pt ? rt.PointRoleName(pt) : vm.PointName(g.Members[0].Config.PointId);
         if (primary is { } p)
         {
             var c = p.Config;
-            bool main = rt.IsMainMachineReader(c);
+            bool main = rt.IsMainMachineDevice(c);   // Revizyon 55: noktaya değil, reader'ın gerçek bilgisayarına göre
             PcName = OpsStatus.ComputerLabel(rt, c) is { Length: > 0 } pcLabel ? pcLabel : "—";
             PcIp = !main && c.ComputerIp.Length > 0 ? c.ComputerIp : "—";
             int more = g.Physical.Count - 1;

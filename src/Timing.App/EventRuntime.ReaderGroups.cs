@@ -82,7 +82,8 @@ public sealed partial class EventRuntime
             bool isFinish = point is not null && (point.Id == finishId || point.Kind == PointKind.Finish);
             if (isFinish)
             {
-                groups.Add(($"P{byPoint.Key}", point!.Name, point, true, members, order));
+                // Revizyon 55: ortak Start / Finish noktası (motor parkurunda hem Start hem Finish) "Start / Finish" adıyla; kayıt ve üyeler aynı.
+                groups.Add(($"P{byPoint.Key}", PointRoleName(point!), point, true, members, order));
                 continue;
             }
             var physical = members.Where(m => SourceKindOf(m.Config) == ReaderSourceKind.LiveReader).ToList();

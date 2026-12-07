@@ -803,7 +803,6 @@ public sealed partial class MainViewModel : ObservableObject
         var courseRows = rt.GetCourseRows(card.Id);
         var (starts, passes) = rt.Engine.CountAthletesAtCourse(card.Id);
         var readers = rt.Readers.Select(r => r.Config).ToList();
-        var accent = (Brush)Application.Current.Resources["AccentBrush"];
         var rows = courseRows.Select(e =>
         {
             var names = readers.Where(r => r.PointId == e.Point.Id).Select(r => r.Name).ToList();
@@ -813,13 +812,11 @@ public sealed partial class MainViewModel : ObservableObject
             string reader = names.Count > 0 ? string.Join(", ", names) : (En ? "Not assigned" : "Atanmadı");
             string tip = $"{name} · {kind} · {km}" + (e.SharedMat ? (En ? $" (same place as {e.Point.Name})" : $" ({e.Point.Name} ile aynı yer)") : "") + $"\nReader: {reader}"
                          + (course.IsDefault ? (En ? "\nCourse not edited yet: all event points shown." : "\nParkur henüz düzenlenmedi: yarışın tüm noktaları gösteriliyor.") : "");
-            // Segoe MDL2: Start = oynat, TP = konum, Finish = bayrak.
-            var (icon, brush) = e.Role switch
-            {
-                PointKind.Start => ("", accent),
-                PointKind.Finish => ("", accent),
-                _ => ("", Muted),
-            };
+            // Segoe MDL2: Start = oynat, TP = konum, Finish = bayrak. Revizyon 55: simge rengi noktanın cihaz ışığı (ortak kural: yeşil / turuncu / kırmızı).
+            string icon = e.Role switch { PointKind.Start => "", PointKind.Finish => "", _ => "" };
+            var light = rt.GetPointLight(e.Point.Id);
+            var brush = OpsStatus.LightBrush(light.Color);
+            tip += $"\n{(En ? "Connection" : "Bağlantı")}: {light.Text}";
             int count = e.Role == PointKind.Start ? starts : passes.GetValueOrDefault(e.Point.Id);
             return new CoursePointRow(name, kind, icon, brush, count, tip);
         }).ToList();
@@ -850,6 +847,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             RaceLinkState.Online => (_ok, En ? $"All required readers online ({s.Online}/{s.Total})" : $"Gerekli tüm reader'lar online ({s.Online}/{s.Total})"),
             RaceLinkState.Offline => (Theme.Brush("RedBrush"), En ? $"A reader is offline or not verified ({s.Online}/{s.Total} online)" : $"Reader offline ya da doğrulanmamış ({s.Online}/{s.Total} online)"),
+            RaceLinkState.ClockUnverified => (Theme.Brush("AmberBrush"), En ? $"All readers connected, but a reader clock is not verified against the reference ({s.Online}/{s.Total})" : $"Reader'lar bağlı ama bir reader'ın saati referansla doğrulanmadı ({s.Online}/{s.Total})"),
             RaceLinkState.NoReaders => (Theme.Brush("RedBrush"), En ? "No reader assigned to the course points" : "Parkur noktalarına reader atanmadı"),
             _ => (Muted, En ? $"Simulation: virtual readers, not a real connection ({s.Online}/{s.Total})" : $"Simülasyon: sanal reader'lar, gerçek bağlantı değil ({s.Online}/{s.Total})"),
         };

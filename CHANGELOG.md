@@ -1,5 +1,21 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-07 — Sürüm 0.11.3: Revizyon 55 — Ortak Start / Finish ve reader gösterim düzeni
+
+Yalnızca cihazların hangi ekranda nasıl gösterildiği düzenlendi. Reader bağlantıları, canlı veri akışı, parkur tanımları ve sonuç hesabı değişmedi.
+
+- **Reader Yönetimi'nde ortak nokta:** "Start / Finish Aynı Yer" işaretli mesafelerin ortak noktası artık şöyle görünür:
+  - Reader adı: "Start / Finish";
+  - KM / Kontrol: "Start / Finish";
+  - Atanan yarış: noktayı kullanan bütün mesafeler;
+  - Bilgisayar: Ana Makine ya da gerçekten atanmış saha bilgisayarı.
+- **Ad yalnızca doğrulanınca değişir:** sonuç motorunun parkurunda nokta en az bir mesafede hem Start hem Finish görevindeyse (`EventRuntime.StartFinishRacesAt`) "Start / Finish" yazar. Ayrı Start'lı yarışlarda Finish adı aynen kalır. Start ve Finish için ikinci reader kaydı oluşturulmaz; noktanın kayıtlı adı değişmez.
+- **Bilgisayar sütunu:** önceden ana Finish noktasındaki her reader "Ana Makine" görünüyordu. Artık reader'ın gerçek bilgisayarı yazıyor (`IsMainMachineDevice`): uzak Finish'te saha bilgisayarının adı.
+- **Sonuçların üstündeki kartlar:** yalnızca ana makineye doğrudan bağlı reader'lar gösterilir (Start / Finish, Start, Finish ve ana makineye kablolu diğer reader'lar, her fiziksel cihaz ayrı kart). Saha bilgisayarlarına ve uzak noktalara bağlı reader'lar burada görünmez ama silinmez, pasif yapılmaz; hepsi Reader Yönetimi'nde izlenir. "+ Reader Ekle", IP ile bağlantı ve sağ tık menüsü aynen duruyor.
+- **Sol panel:** tasarım ve sayaçlar aynı; ortak Start / Finish'te Start ve Finish ayrı satır. Nokta simgesinin rengi artık noktanın cihaz ışığı (yeşil / turuncu / kırmızı; cihaz yoksa kırmızı). Mesafe bağlantı göstergesi: hepsi bağlı ama bir reader'ın saati doğrulanmamışsa turuncu (`RaceLinkState.ClockUnverified`; önceden yeşildi).
+- **Testler:** `Revizyon55GosterimTests` (5): ortak Start / Finish tek satır + motor doğrulaması, ayrı Start / karışık kullanım, kartlarda yalnızca ana makine, uzak Finish, ortak ışık kuralı. `--r50` tanılamasına kart ve Reader Yönetimi denetimleri eklendi.
+- **Doğrulanmadı:** gerçek IPICO reader ile ekranlar.
+
 ## 2026-12-07 — Sürüm 0.11.2: Revizyon 54 — Doğrudan reader bağlantısı, reader kartları ve zaman senkronizasyonu
 
 - **Ortak Start / Finish ana makinede:** "Start / Finish Aynı Yer" işaretli mesafelerin ortak noktası ana makineye bağlıdır (IPICO reader Ethernet ile ana makinede). Kurulum sihirbazı bu nokta için bilgisayar / reader SORMAZ; kartta "Bilgisayar: Ana Makine / Reader: ana ekrandan bağlanır" yazar. Reader bağlı değilse kurulum engellenmez, hazırlık kontrolünde kırmızı satır ve Reader adımında uyarı görünür. Ayrı Start / TP / uzak Finish için bağımsız atama aynen sürer.

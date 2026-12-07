@@ -252,7 +252,7 @@ internal static class OpsStatus
 
     /// <summary>Reader'ın bilgisayar adı: Finish reader'ı için "Ana Makine", diğerlerinde girilen ad (boşsa boş metin).</summary>
     public static string ComputerLabel(EventRuntime rt, ReaderConfig c) =>
-        rt.IsMainMachineReader(c) ? (En ? "Main PC" : "Ana Makine") : c.ComputerName;
+        rt.IsMainMachineDevice(c) ? (En ? "Main PC" : "Ana Makine") : c.ComputerName;   // Revizyon 55: gerçekten atanmış bilgisayar (uzak Finish'te saha bilgisayarı)
 
     public static bool IsThisComputer(ReaderConfig c)
     {

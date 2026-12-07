@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-07 · Güncel sürüm: 0.11.2
+Son güncelleme: 2026-12-07 · Güncel sürüm: 0.11.3
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -149,6 +149,16 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 55 — Ortak Start / Finish ve reader gösterim düzeni (sürüm 0.11.3)
+
+| No | İş | Durum |
+|---|---|---|
+| R55-01 | Reader Yönetimi: ortak nokta "Start / Finish" (ad, KM / Kontrol), bütün mesafeler, gerçek bilgisayar; motor parkuruyla doğrulama, mükerrer reader yok | ✅ test + `--r50` (ekran görüntüsü) |
+| R55-02 | Sonuç kartları yalnızca ana makineye doğrudan bağlı reader'lar; saha / uzak reader'lar Reader Yönetimi'nde | ✅ test + `--r50` |
+| R55-03 | Sol panel aynı; nokta simgesi ve mesafe göstergesi ortak ışık kuralıyla | ✅ test |
+| R55-04 | Ortak, ayrı Start / Finish, uzak Finish, bir noktada çok reader senaryoları | ✅ test |
+| R55-05 | **Kullanıcı:** gerçek yarışta Reader Yönetimi ve kartlar | ⏳ |
 
 ## Revizyon 54 — Doğrudan reader bağlantısı, reader kartları ve zaman senkronizasyonu (sürüm 0.11.2)
 

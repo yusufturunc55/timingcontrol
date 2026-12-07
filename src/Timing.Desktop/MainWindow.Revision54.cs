@@ -108,8 +108,8 @@ public partial class MainWindow
 
     private string CardPointText(EventRuntime rt, ReaderRuntime r)
     {
-        int id = r.Config.PointId;
-        return rt.GetSharedStartFinishGroups().Any(g => g.Point.Id == id) ? (En ? "Start / Finish (shared)" : "Ortak Start / Finish") : Vm.PointName(id);
+        // Revizyon 55: Reader Yönetimi ile aynı ad (motor parkurunda hem Start hem Finish → "Start / Finish").
+        return rt.Engine.Points.FirstOrDefault(p => p.Id == r.Config.PointId) is { } point ? rt.PointRoleName(point) : Vm.PointName(r.Config.PointId);
     }
 
     private Border BuildReaderCard(ReaderRuntime r)

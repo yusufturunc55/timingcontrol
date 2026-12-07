@@ -109,7 +109,14 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.11.2)
+## Mevcut yazılım durumu (v0.11.3)
+
+### Revizyon 55 (0.11.3): Ortak Start / Finish ve reader gösterim düzeni
+
+- `EventRuntime.Revision55.cs` (yalnızca okur): `StartFinishRacesAt` / `IsStartFinishPoint` (motor `GetCourseSlots`'ta aynı nokta hem Start hem Finish), `PointRoleName` ("Start / Finish"), `IsMainMachineDevice` / `ComputerDisplayName` (gerçek bilgisayar; uzak Finish saha bilgisayarı), `GetPointLight`.
+- `GetReaderGroups` Finish satır adı `PointRoleName`; `ReaderManagerRow` ortak noktada bütün mesafeler; `OpsStatus.ComputerLabel` cihazın bilgisayarına göre. `CardReaders` yalnızca ana makine cihazları. `GetRaceLinkStatus` → `ClockUnverified` (turuncu); sol panel nokta simgesi `GetPointLight`.
+
+### Önceki: v0.11.2
 
 ### Revizyon 54 (0.11.2): Doğrudan reader bağlantısı, reader kartları, zaman senkronizasyonu
 

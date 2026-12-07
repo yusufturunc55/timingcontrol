@@ -304,11 +304,12 @@ public sealed partial class EventRuntime
         if (removed ? set.Add(readerId) : set.Remove(readerId)) Db.SetSetting(RemovedReadersKey, JsonSerializer.Serialize(set.Order().ToArray()));
     }
 
-    /// <summary>Revizyon 54: ana ekran kartlarındaki reader'lar — gerçek (dosya olmayan), kaldırılmamış cihaz kayıtları; her fiziksel cihaz bir kez.</summary>
+    /// <summary>Revizyon 54 / 55: ana ekran kartlarındaki reader'lar — yalnızca ana makineye doğrudan bağlı olanlar (saha bilgisayarı / uzak nokta Reader Yönetimi'nde) — gerçek (dosya olmayan), kaldırılmamış cihaz kayıtları; her fiziksel cihaz bir kez.</summary>
     public IReadOnlyList<ReaderRuntime> CardReaders()
     {
         var removed = RemovedReaderIds();
-        return [.. Readers.Where(r => (DataClass == DataClass.Sim || !IsFileReader(r.Config)) && !removed.Contains(r.Config.Id) && (r.Config.Enabled || r.Session is not null))
+        return [.. Readers.Where(r => (DataClass == DataClass.Sim || !IsFileReader(r.Config)) && !removed.Contains(r.Config.Id) && (r.Config.Enabled || r.Session is not null)
+                                   && IsMainMachineDevice(r.Config))   // Revizyon 55: yalnızca ana makineye doğrudan bağlı cihazlar
             .OrderBy(r => r.Config.PointId == MainFinish?.Id ? 0 : 1).ThenBy(r => r.Config.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
