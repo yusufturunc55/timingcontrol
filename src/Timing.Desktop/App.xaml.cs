@@ -58,6 +58,7 @@ namespace Timing.Desktop;
 ///   --r39 &lt;klasör&gt;           (--demo ile) Revizyon 39: program simgesi (EXE kaynağı, ICO boyutları, pencereler, Hakkında)
 ///   --r42 &lt;klasör&gt;           (--demo ile) Revizyon 42: En Kısa Geçerli Derece Saat / Dakika / Saniye girişi
 ///   --r47 &lt;klasör&gt;           (--demo ile) Revizyon 47: bütün pencerelerde özel başlık çubuğu, ekranı kaplama, küçültme, kapatma, tam ekran
+///   --r57 &lt;klasör&gt;           (--demo ile) Revizyon 57: NOKTALAR VE GEÇİŞ SÜRELERİ — nokta başlıkları, hizalı kutucuklar, mesafe grupları, sabit başlık, canlı / manuel güncelleme
 ///   --r49 &lt;klasör&gt;           (--demo ile) Revizyon 49: bütün pencerelerde metin parçalarına (Run) fare olayları — Visual / Visual3D hatası regresyonu
 ///   --r19 &lt;klasör&gt;           (--demo ile) Revizyon 19-C: çevrimdışı FSLS klasörü içe aktarma
 ///   --r20 &lt;klasör&gt; [--r20-real &lt;eski yarış klasörü&gt;]  (--demo OLMADAN, ayrı --data-root ile) Revizyon 20-B: Yarış Aç ile eski yarış klasörü
@@ -429,6 +430,12 @@ public partial class App : Application
             {
                 string report = await window.RunRevision47DiagnosticsAsync(r47Dir);
                 File.WriteAllText(Path.Combine(r47Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r57") is { } r57Dir)
+            {
+                string report = await window.RunRevision57DiagnosticsAsync(r57Dir);
+                File.WriteAllText(Path.Combine(r57Dir, "sonuc.txt"), report, Encoding.UTF8);
             }
 
             if (GetArg(Environment.GetCommandLineArgs(), "--r49") is { } r49Dir)

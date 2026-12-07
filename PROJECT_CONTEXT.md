@@ -109,7 +109,14 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.11.4)
+## Mevcut yazılım durumu (v0.11.5)
+
+### Revizyon 57 (0.11.5): Noktalar ve geçiş süreleri tablo düzeni
+
+- Sonuç tablosunda tek "NOKTALAR VE GEÇİŞ SÜRELERİ" sütunu (`ColumnDef.PassesKey`). Başlık `PassesHeader` (ana başlık + nokta kutucukları), hücre kutucukları `MainWindow.PassBoxTemplate` (sabit genişlik `PassBoxWidth`, köşeli, ince çerçeve).
+- Düzen kararı `Timing.App.PassColumnLayout.Decide`: seçili mesafe → o parkur; görünen mesafelerin nokta dizileri farklıysa mesafe grupları (`PassGroupDescription`, girintisiz grup kabı, `IsVirtualizingWhenGrouping`). Gruplu görünümde sütun başlığı en üstteki grubun noktaları (`UpdateStickyPassHeader`).
+- Nokta adları `PassColumnLayout.SlotName` (ortak halıda Start yuvası "Start"); değerler `AthleteRow.Passes` (değişmedi). Hesap / dışa aktarma değişmedi.
+- Tanılama `--r57` (`--demo` ile; kalite kapısı arayüz aşamasında).
 
 ### Revizyon 56 (0.11.4): YBT merkezi sunucu altyapısı
 

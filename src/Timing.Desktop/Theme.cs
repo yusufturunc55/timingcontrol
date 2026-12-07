@@ -30,6 +30,9 @@ public static class Theme
         ("InputBrush", "#0E1116", "#FFFFFF"),         // giriş alanı / liste zemini
         ("GridLineBrush", "#2EFFFFFF", "#D3D7DE"),    // Excel benzeri tablo çizgileri (koyu temada ince, yarı saydam beyaz)
         ("GridSelectBrush", "#8F5600", "#FFD199"),    // Excel benzeri tabloda seçili satır (turuncu)
+        ("PassHeadBrush", "#1C3550", "#D6EAFF"),      // Revizyon 57: nokta başlığı kutucuğu (açık mavi)
+        ("PassHeadTextBrush", "#A9D3FF", "#123A66"),  // Revizyon 57: nokta başlığı yazısı
+        ("PassBoxBrush", "#00000000", "#FFFFFF"),     // Revizyon 57: derece kutucuğu (koyu temada beyaz yazı, açık temada beyaz zemin)
     ];
 
     public static bool IsLight { get; private set; }

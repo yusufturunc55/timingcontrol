@@ -36,7 +36,7 @@ public partial class MainWindow
         // Görünen sıra ile beklenen sıra (süzgeç → sıralama) aynı mı? Canlı akış araya girmesin diye ölçüm aynı turda yapılır.
         List<string> Visible() => [.. VisibleRows().Select(r => r.Bib)];
         List<string> Expected(ResultSortMode mode) =>
-            [.. ResultOrdering.Sort(Vm.Rows.Where(Vm.Matches), r => r.SortKey, mode).Select(r => r.Bib)];
+            [.. InGroupOrder(Vm.Rows.Where(Vm.Matches), g => ResultOrdering.Sort(g, r => r.SortKey, mode)).Select(r => r.Bib)];   // Revizyon 57: gruplu görünümde mesafe içinde
         string Head(List<string> bibs) => string.Join(", ", bibs.Take(8));
 
         var before = Vm.Rows.ToDictionary(r => r.A.Id, r => rt.Engine.GetResult(r.A.Id));
@@ -52,10 +52,17 @@ public partial class MainWindow
 
         // ---- 2) Gun Time: geçerli derece üstte, Gun Time'ı olmayan altta
         SortCombo.SelectedIndex = 1;
-        var rows = VisibleRows();
+        // Revizyon 57: farklı parkurlar mesafe gruplarında → kural her grubun içinde.
+        var segments = ViewSegments().Where(s => s.Count > 0).ToList();
+        bool segOk = segments.Count > 0 && segments.Any(s => s[0].R.GunTime is not null) && segments.All(s =>
+        {
+            int fe = s.FindIndex(r => r.R.GunTime is null);
+            return (fe < 0 || s.Skip(fe).All(r => r.R.GunTime is null)) && (fe == 0 || s[0].StatusValue == AthleteStatus.Finished);
+        });
+        var rows = segments.FirstOrDefault() ?? [];
         int firstEmpty = rows.FindIndex(r => r.R.GunTime is null);
-        Ok(firstEmpty > 0 && rows.Skip(firstEmpty).All(r => r.R.GunTime is null) && rows[0].StatusValue == AthleteStatus.Finished,
-            $"Gun Time: {firstEmpty:N0} sporcu süreli üstte (ilk {rows[0].Bib} {rows[0].GunTime}), {rows.Count - firstEmpty:N0} sporcu Gun Time'sız altta.");
+        Ok(segOk,
+            $"Gun Time: {segments.Count} bölümün (mesafe grubu) her birinde süreli sporcular üstte, Gun Time'sız altta (ilk {rows.FirstOrDefault()?.Bib} {rows.FirstOrDefault()?.GunTime}; ilk bölümde {firstEmpty:N0} süreli).");
 
         // ---- 3) Süzgeçle birlikte: mesafe + durum süzgeci önce, sonra sıralama
         var race = Vm.Races.First(c => c.IsRace);

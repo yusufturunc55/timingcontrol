@@ -150,6 +150,18 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 57 — Noktalar ve geçiş süreleri tablo düzeni (sürüm 0.11.5)
+
+| No | İş | Durum |
+|---|---|---|
+| R57-01 | "NOKTALAR VE GEÇİŞ SÜRELERİ" başlığı, altında mesafenin nokta kutucukları (açık mavi, bir kez) | ✅ test + `--r57` |
+| R57-02 | Köşeli, ince çerçeveli, başlıkla hizalı derece kutucukları; satır yüksekliği aynı; manuel / tahmini renkleri korunur | ✅ `--r57` (ölçüm) |
+| R57-03 | Mesafeye göre dinamik noktalar (gerçek parkur), boş sütun yok, geçilmeyen `--:--:--` | ✅ test + `--r57` |
+| R57-04 | Tüm Sporcular: farklı parkurlar mesafe gruplarında, grup başına kendi nokta başlıkları | ✅ test + `--r57` |
+| R57-05 | Ortak Start / Finish iki ayrı kutucuk | ✅ test + `--r50` |
+| R57-06 | Sabit başlık (gruplu görünümde üstteki mesafe), yatay kaydırma, sanallaştırma, canlı / manuel anında güncelleme | ✅ `--r57` |
+| R57-07 | **Kullanıcı:** gerçek yarışta ve fareyle görsel kontrol | ⏳ |
+
 ## Revizyon 56 — YBT merkezi sunucu altyapısı (sürüm 0.11.4)
 
 | No | İş | Durum |

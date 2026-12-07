@@ -59,6 +59,22 @@ public partial class MainWindow
         w.Go(SetupStep.Distances);
         Pump();
         Ok(w.DistanceGridRows().All(r => r.Ok && r.Shared), "En Kısa Geçerli Derece girildi: üç mesafe Tamam, işaretler korundu.");
+        // ---- 1a) Revizyon 57: ortak Start / Finish ana tabloda iki ayrı nokta kutucuğu (Start ve Finish; aynı fiziksel nokta)
+        await WaitFor(() => rt.Engine.Races.All(r => AthleteRow.Layouts.TryGetValue(r.Id, out var l) && l.Count >= 2 && l[0].PointId == l[^1].PointId), 10000);
+        var mainCard = Vm.SelectedRace;
+        foreach (var r in rt.Engine.Races.ToList())
+        {
+            Vm.SelectedRace = Vm.Races.First(c => c.Id == r.Id);
+            RefreshFilter();
+            Pump();
+            var head = PassesHeaderForDiagnostics!;
+            var hs = head.Slots;
+            int shown = head.Boxes.Items.Count;   // başlık kutucuğu öğeleri (pencere çizilmeden de sayılır)
+            Ok(hs.Count >= 2 && hs[0].Name == "Start" && hs[0].PointId == hs[^1].PointId && shown == hs.Count && hs[^1].Name != "Start",
+                $"Revizyon 57: {r.Name} ortak Start / Finish ana tabloda ayrı sütunlar: {string.Join(" | ", hs.Select(s => s.Name))} ({shown} kutucuk).");
+        }
+        Vm.SelectedRace = mainCard;
+        RefreshFilter();
         SaveWindowImage(w, Path.Combine(outDir, "r50-01-mesafeler.png"));
 
         // ---- 1b) Revizyon 52: işaretli mesafede Mesafe Düzenle ayrı Start eklemez (kullanıcının hatası: her mesafeye yeni Start oluşuyordu)

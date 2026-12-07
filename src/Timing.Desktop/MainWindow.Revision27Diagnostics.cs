@@ -90,14 +90,24 @@ public partial class MainWindow
             Renumber();
             var rows = VisibleRows();
             bool consecutive = rows.Select((r, i) => r.Rank == i + 1).All(x => x);
+            // Revizyon 57: gruplu görünümde (farklı parkurlar) sıralama her mesafe grubunun içinde.
+            bool ascending = true, emptyBottom = true, bestFirst = true;
+            int validTotal = 0;
+            foreach (var seg in ViewSegments().Where(s => s.Count > 0))
+            {
+                var segValid = seg.TakeWhile(r => r.StatusValue == AthleteStatus.Finished && time(r) is not null).ToList();
+                validTotal += segValid.Count;
+                ascending &= segValid.Zip(segValid.Skip(1)).All(p => time(p.First) <= time(p.Second));
+                var segBest = seg.Where(r => r.StatusValue == AthleteStatus.Finished && time(r) is not null).Select(time).Min();
+                bestFirst &= segBest is null || time(seg[0]) == segBest;
+                int fe = seg.FindIndex(r => time(r) is null);
+                emptyBottom &= fe < 0 || seg.Skip(fe).All(r => time(r) is null);
+            }
             var valid = rows.TakeWhile(r => r.StatusValue == AthleteStatus.Finished && time(r) is not null).ToList();
-            bool ascending = valid.Zip(valid.Skip(1)).All(p => time(p.First) <= time(p.Second));
-            var best = Vm.Rows.Where(Vm.Matches).Where(r => r.StatusValue == AthleteStatus.Finished && time(r) is not null).Min(time);
             int firstEmpty = rows.FindIndex(r => time(r) is null);
-            bool emptyBottom = firstEmpty < 0 || rows.Skip(firstEmpty).All(r => time(r) is null);
-            Ok(consecutive && ascending && valid.Count > 2 && time(rows[0]) == best && emptyBottom,
+            Ok(consecutive && ascending && validTotal > 2 && bestFirst && emptyBottom,
                 $"{label}: Sıra 1 = {rows[0].Bib} ({time(rows[0])}), 2 = {rows[1].Bib} ({time(rows[1])}), 3 = {rows[2].Bib} ({time(rows[2])}); " +
-                $"{valid.Count} geçerli süre artan sırada, süresiz {(firstEmpty < 0 ? 0 : rows.Count - firstEmpty)} sporcu altta; numaralar 1…{rows.Count} kesintisiz.");
+                $"{validTotal} geçerli süre artan sırada (gruplu görünümde her mesafe grubunda ayrı; ilk bölümde {valid.Count}), süresizler grubunun altında; numaralar 1…{rows.Count} kesintisiz.");
         }
         CheckTimeRank(2, "Mat Time", r => r.R.MatTime);
         CheckTimeRank(1, "Gun Time", r => r.R.GunTime);

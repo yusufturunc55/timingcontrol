@@ -690,7 +690,7 @@ public sealed partial class MainViewModel : ObservableObject
                 string what = startSlot && race.SplitBase == SplitBase.Gun
                     ? (En ? "time from the official start to the start mat" : "resmi starttan start halısına geçen süre")
                     : mode;
-                string name = startSlot && p.Kind != PointKind.Start ? "Start" : p.Name;
+                string name = PassColumnLayout.SlotName(slot);   // Revizyon 57: başlık adıyla aynı kural (ortak halıda "Start")
                 return new PassSlot(p.Id, name, $"{name} ({kind}{dist}) — {what}");
             })];
         }

@@ -78,7 +78,7 @@ public sealed class Loc : INotifyPropertyChanged
         ["Col.Gun"] = ("GUN TIME", "GUN TIME"),
         ["Col.MatTime"] = ("MAT TIME", "MAT TIME"),
         ["Col.FirstLap"] = ("F.LAP", "F.LAP"),
-        ["Col.Passes"] = ("GEÇİŞ SÜRELERİ", "SPLIT TIMES"),
+        ["Col.Passes"] = ("NOKTALAR VE GEÇİŞ SÜRELERİ", "CHECKPOINTS AND SPLIT TIMES"),   // Revizyon 57
         ["Col.First"] = ("İLK GEÇİŞ", "FIRST PASS"),
         ["Col.Last"] = ("SON GEÇİŞ", "LAST PASS"),
         ["Col.Laps"] = ("TUR SÜRELERİ", "LAP TIMES"),

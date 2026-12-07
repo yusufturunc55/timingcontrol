@@ -33,9 +33,9 @@ public partial class MainWindow
         // ---- 1) Sütun: tek, F.Lap'tan hemen sonra, genişletilebilir
         var passes = AthleteGrid.Columns.FirstOrDefault(c => c.SortMemberPath == ColumnDef.PassesKey);
         var flap = AthleteGrid.Columns.FirstOrDefault(c => c.SortMemberPath == ColumnDef.FirstLapKey);
-        Ok(passes is not null && flap is not null && passes.DisplayIndex == flap.DisplayIndex + 1 && passes.CanUserResize
+        Ok(passes is not null && flap is not null && passes.DisplayIndex == flap.DisplayIndex + 1 && !passes.CanUserResize && passes.ActualWidth >= MainWindow.PassBoxWidth * 2
            && !AthleteGrid.Columns.Any(c => c.SortMemberPath.StartsWith("Split", StringComparison.Ordinal)),
-            $"\"{passes?.Header}\" sütunu F.Lap'tan hemen sonra (sıra {passes?.DisplayIndex}), genişliği {passes?.ActualWidth:0} px, genişletilebilir; TP başına ayrı sütun yok.");
+            $"\"{passes?.Header}\" sütunu F.Lap'tan hemen sonra (sıra {passes?.DisplayIndex}), genişliği {passes?.ActualWidth:0} px (Revizyon 57: nokta kutucuklarına göre otomatik); TP başına ayrı DataGrid sütunu yok.");
         if (passes is not null)
         {
             double w0 = passes.ActualWidth;

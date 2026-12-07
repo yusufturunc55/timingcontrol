@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-07 · Sürüm 0.11.4
+Son güncelleme: 2026-12-07 · Sürüm 0.11.5
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **864 / 864 geçti** (son: T-072 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **13 / 13 geçti** (T-072) |
+| Otomatik testler | **873 / 873 geçti** (son: T-073 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **14 / 14 geçti** (T-073) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,54 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-073 — Revizyon 57: Noktalar ve geçiş süreleri tablo düzeni, sürüm 0.11.5 (2026-12-07)
+
+**Kalite kapısı (`derle.ps1`, 21:37–21:49, git 605e120 + kaydedilmemiş Revizyon 57 değişiklikleri):** 9 / 9 aşama GEÇTİ. Üretilen dosyalar:
+
+- `dist\YBT-0.11.5.exe` (61,6 MB, ürün sürümü 0.11.5);
+- `dist\YBT.Server-linux-x64.tar.gz` (sunucu kodu değişmedi; yalnızca sürüm numarası arttı).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | 10 / 10 (yeni: Revizyon 57 kaynak denetimi) |
+| 2 Derleme | Release, 0 uyarı |
+| 3 Birim | 331 / 331 |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 387 / 387 (yeni `Revizyon57NoktaSutunTests` 5 test) |
+| 6 Arayüz | 14 / 14 WPF tanılaması (yeni `r57` 33 denetim; `r24`, `r27` gruplu görünüme göre güncellendi) |
+| 7 Veri güvenliği | 98 / 98 (C:\YBT ve Masaüstü yarışlarının geçici kopyası) |
+| 8 Paketleme | tek dosya EXE + sunucu paketi |
+| 9 Sürüm denetimi | csproj 0.11.5 / Revizyon 57 = EXE = YBT.Server = CHANGELOG üst başlığı |
+
+Toplam çalışan otomatik test: **873, başarısız 0**.
+
+**İlk kapı denemesi (21:27) başarısız oldu, EXE üretilmedi.** `r24` ve `r27`, "Tüm Sporcular" görünümünde tek bir genel sıralama bekliyordu. Revizyon 57'de farklı parkurlar mesafe gruplarında gösterildiği için sıralama artık her grubun içinde yapılıyor. Tanılamalar bu kurala göre güncellendi; program davranışı değiştirilmedi, CHANGELOG'a not edildi.
+
+**`--r57` (gerçek WPF penceresi, simülasyon yarışı):**
+
+- Başlık "NOKTALAR VE GEÇİŞ SÜRELERİ".
+- Her mesafede (Marathon 10, Half 6, 15.5K 5, 10K 3 nokta) başlık kutucukları parkurdan geliyor; gereksiz boş sütun yok.
+- 23 görünür satırda kutucuk konumu, genişliği ve değeri başlıkla aynı (±0,6 px).
+- Satır yüksekliği 24 px; sütun gizliyken de 24 px.
+- Geçilmemiş nokta soluk `--:--:--`.
+- Tüm Sporcular'da 4 grup, mesafe sırasıyla. Grup başlığı, sütun başlığı ve satırlar aynı hizada. İlk denemede WPF'in varsayılan grup kabı 5 px kayma yapıyordu; düzeltildi.
+- Aşağı kaydırınca sütun başlığı "10K" noktalarına geçiyor, yukarıda yeniden "Marathon".
+- Sanallaştırma: 300 satırdan 44 satır nesnesi oluşturuldu.
+- Canlı reader geçişi ve yetkili düzeltme kutucuğa anında yansıdı (mavi).
+- 173 bitirmiş sporcuda Gun / Mat / F.Lap değişmedi.
+
+**`--r50`:** ortak Start / Finish üç mesafede iki ayrı kutucuk (Start | Finish).
+
+**Diğer tanılamalar:** `--r15`, `--r17`, `--r26` geçti.
+
+**`--r21` (kalite kapısında yok):** ilk denemede 3 hata verdi; Start / 5K geçişi henüz tabloya yansımadan ölçülmüştü. Yeniden çalıştırınca 14 / 14 geçti; 0.11.4 EXE'siyle de geçiyor. Zamanlamaya bağlı görünüyor; kök neden araştırılmadı.
+
+**Doğrulanmadı:**
+
+- Gerçek yarış dosyasıyla (20.000+ sporcu) gruplu görünümde kaydırma hızı;
+- açık tema görünümü (tanılama koyu temada);
+- gerçek fare ile sütun başlığı tıklama.
 
 ## T-072 — Revizyon 56: YBT merkezi sunucu altyapısı, sürüm 0.11.4 (2026-12-07)
 

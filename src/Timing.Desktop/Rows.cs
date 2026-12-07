@@ -126,20 +126,19 @@ public sealed class AthleteRow(Athlete athlete, AthleteResult result, string rac
             for (int i = 0; i < layout.Count; i++)
             {
                 var v = values is not null && i < values.Length ? values[i] : null;
-                string sep = i < layout.Count - 1 ? "," : "";
                 var real = times is not null && i < times.Length ? times[i] : null;
                 if (v is null && real is null && est.Count > 0 && est.TryGetValue((A.Id, layout[i].PointId), out var e))
                 {
                     // Revizyon 26: tahmini geçiş — gerçek değil; turuncu "~" ile, ipucunda yöntem / önceki / sonraki / neden / onay.
-                    cells[i] = new PassCell("~" + PassText(EstimateDisplay(e.Time, prevTime)) + sep, EstimateTip(layout[i], e), false, true);
+                    cells[i] = new PassCell("~" + PassText(EstimateDisplay(e.Time, prevTime)), EstimateTip(layout[i], e), false, true);
                     prevTime = e.Time;
                     continue;
                 }
                 // Revizyon 34: elle girilen / yetkili düzeltilmiş geçiş mavi; ipucunda kaynak, neden, tarih, onaylayan.
                 bool manual = v is not null && R.CourseManual is { } cm && i < cm.Length && cm[i];
                 cells[i] = manual
-                    ? new PassCell(PassText(v) + sep, ManualTip(layout[i], real, ManualInfo.GetValueOrDefault((A.Id, layout[i].PointId))), true, false, true)
-                    : new PassCell(PassText(v) + sep, v is not null ? layout[i].Tip + "\nKaynak: reader ölçümü (gerçek)" : layout[i].Tip, v is not null);
+                    ? new PassCell(PassText(v), ManualTip(layout[i], real, ManualInfo.GetValueOrDefault((A.Id, layout[i].PointId))), true, false, true)
+                    : new PassCell(PassText(v), v is not null ? layout[i].Tip + "\nKaynak: reader ölçümü (gerçek)" : layout[i].Tip, v is not null);
                 if (real is not null) prevTime = real;
             }
             return cells;
@@ -192,7 +191,7 @@ public sealed class AthleteRow(Athlete athlete, AthleteResult result, string rac
     }
 
     /// <summary>Geçiş Süreleri metni (arama, kopyalama ve tanılama için): "00:02:10, 00:25:22, …".</summary>
-    public string PassesText => string.Join(" ", Passes.Select(p => p.Text));
+    public string PassesText => string.Join(", ", Passes.Select(p => p.Text));   // Revizyon 57: kutucuklarda virgül yok
 
     /// <summary>Geçilen nokta sayısı (sıralama: en çok ilerleyen önce).</summary>
     public int PassedCount => R.CoursePasses?.Count(v => v is not null) ?? 0;

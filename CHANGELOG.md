@@ -1,5 +1,26 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-07 — Sürüm 0.11.5: Revizyon 57 — Noktalar ve geçiş süreleri tablo düzeni
+
+Sonuç tablosundaki "Geçiş Süreleri" sütunu yeniden düzenlendi. Yalnızca görünüm değişti: Gun Time, Mat Time, F.Lap, Cumulative / Lap Time hesapları, resmi süreler, ham okumalar ve dışa aktarma (Excel / PDF / CSV / QuickExport) DEĞİŞMEDİ.
+
+- **Başlık:** ana sütun başlığı "NOKTALAR VE GEÇİŞ SÜRELERİ". Altında mesafenin parkur noktaları (Start, kontrol noktaları, Finish) açık mavi kutucuklar halinde, yalnızca bir kez. Nokta adları artık satırlarda tekrar edilmiyor.
+- **Kutucuklar:** her derece aynı genişlikte, köşeli, ince çerçeveli kutucukta; Excel hücreleri gibi başlıkla aynı hizada. Satır yüksekliği değişmedi (ölçüldü: 24 px, sütun gizliyken de 24 px). Gerçek dereceler beyaz; manuel / yetkili düzeltme mavi, tahmini turuncu "~", geçilmemiş nokta soluk `--:--:--`. Tablo çizgileri ve tema korundu. Her kutucuğun ipucu eskisi gibi (nokta, tür, metre, kaynak).
+- **Mesafeye göre:** sol panelde seçilen mesafenin GERÇEK parkurundaki noktalar başlığa gelir (sabit nokta / mesafe yok). Tanımsız nokta için boş sütun açılmaz; sütun genişliği nokta sayısına göre kendiliğinden ayarlanır.
+- **Tüm Sporcular:** görünen mesafelerin nokta dizileri farklıysa satırlar mesafeye göre gruplanır. Her grubun başlığında mesafe adı, sporcu sayısı ve kendi nokta kutucukları satırlarla aynı hizada bulunur. Dizileri aynı olan mesafeler gruplanmaz. Bir mesafenin derecesi başka mesafenin nokta başlığı altında gösterilmez. Gruplu görünümde sıralama (Sırala kutusu ya da sütun başlığı) her mesafe grubunun içinde yapılır; Sıra numarası görünüm boyunca kesintisiz sürer. Tanılamalar `--r24` / `--r27` buna göre güncellendi.
+- **Ortak Start / Finish:** aynı reader / nokta olsa da Start ve Finish iki ayrı kutucuk (motorun parkur yuvaları).
+- **Kaydırma:** nokta başlıkları dikey kaydırmada sabit kalır. Gruplu görünümde sütun başlığı ekranın en üstündeki grubun (mesafenin) noktalarına geçer ve yanında mesafe adı yazar. Çok noktalı mesafelerde tablo yatay kaydırılır. Gruplamada da satır sanallaştırması sürer (300 satırda yalnızca görünür 44 satır nesnesi).
+- **Canlı:** reader'dan gelen geçiş, manuel derece ve yetkili düzeltme ilgili kutucuğa kendiliğinden yansır (tanılamada ölçüldü).
+- **Kod:**
+  - Düzen kararı arayüzden bağımsız `Timing.App.PassColumnLayout` (`Decide`, `PointNames`, `SlotName`).
+  - Arayüz `MainWindow.Revision57.cs`: `PassesHeader`, `PassGroupDescription`, girintisiz grup kabı. WPF'in varsayılan grup kabı satırları 5 px içeri alıp hizayı bozuyordu; bu nedenle girintisiz kap kullanılıyor.
+  - Tema renkleri `PassHeadBrush`, `PassHeadTextBrush`, `PassBoxBrush`.
+  - `PassesText` (arama / tanılama) virgülle ayrılır.
+- **Testler:**
+  - `Revizyon57NoktaSutunTests` (6): düzen kararı, gerçek parkurdan başlıklar, boş sütun yokluğu, ortak Start / Finish, kaynak denetimi.
+  - Yeni arayüz tanılaması `--r57` (kalite kapısı 6. aşamada): başlık / satır hizası, satır yüksekliği, gruplar, sabit başlık, sanallaştırma, canlı ve manuel güncelleme.
+  - `--r50`'ye ortak Start / Finish başlık denetimi eklendi. `--r17` sütun denetimi yeni otomatik genişliğe göre güncellendi.
+
 ## 2026-12-07 — Sürüm 0.11.4: Revizyon 56 — YBT merkezi sunucu altyapısı (YBT.Server)
 
 Kullanıcı merkezi sunucu aşamasını başlattı (Ubuntu, ASP.NET Core 10, PostgreSQL). Bu revizyonda yalnızca temel sunucu altyapısı var. Windows YBT.exe'nin işlevleri DEĞİŞMEDİ: yalnızca sürüm numarası arttı. Yerel SQLite yarış dosyaları ve ana makinedeki reader'lar sunucudan bağımsız; sunucu ya da internet kesilse de zamanlama durmaz.

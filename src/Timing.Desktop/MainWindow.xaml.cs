@@ -84,7 +84,7 @@ public partial class MainWindow : Window
             };
             if (!def.Mono && column is DataGridTextColumn text) text.ClearValue(DataGridTextColumn.FontFamilyProperty);
             if (def.IsTime && column is DataGridTextColumn time) time.ElementStyle = GridLook.TimeText;
-            column.Header = def.Header;
+            column.Header = def.Key == ColumnDef.PassesKey ? _passesHeader : def.Header;   // Revizyon 57: nokta başlıklı başlık
             column.Width = s.ColumnWidths.TryGetValue(def.Key, out double w) && w >= 24 ? w : def.Width;
             column.SortMemberPath = def.Key;
             column.CanUserSort = true;
@@ -128,35 +128,9 @@ public partial class MainWindow : Window
         AttachRankNumbering(_view);   // Revizyon 27
         AthleteGrid.ItemsSource = _view;
         Vm.ReportVisibleCount(_view.Count);
+        UpdatePassesLayout();   // Revizyon 57
         RefreshAthleteDetail();
         if (Vm.Rows.Count >= 20000) Trace.WriteLine($"Tablo bağlandı: {Vm.Rows.Count} satır, {sw.ElapsedMilliseconds} ms");
-    }
-
-    /// <summary>
-    /// Revizyon 17: Geçiş Süreleri sütunu — sporcunun kendi mesafesinin parkur sırasıyla tüm süreleri tek hücrede (Start, TP'ler,
-    /// Finish). Değerler sabit genişlikli yazıyla hizalıdır; her değerin ipucunda ait olduğu kontrol noktası yazar; geçilmemiş
-    /// nokta "--:--:--" (soluk). Sütun genişletilebilir (satır yüksekliği sabit kalır; sığmayan değerler sütun genişletilince görünür).
-    /// </summary>
-    private static DataGridColumn BuildPassesColumn()
-    {
-        var text = new FrameworkElementFactory(typeof(TextBlock));
-        text.SetBinding(TextBlock.TextProperty, new Binding(nameof(PassCell.Text)));
-        text.SetBinding(TextBlock.ToolTipProperty, new Binding(nameof(PassCell.Tip)));
-        text.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(PassCell.Brush)));
-        text.SetValue(TextBlock.FontFamilyProperty, new FontFamily("Consolas"));
-        text.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 6, 0));
-        text.SetValue(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center);
-        var panel = new FrameworkElementFactory(typeof(StackPanel));
-        panel.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-        var items = new FrameworkElementFactory(typeof(ItemsControl));
-        items.SetBinding(ItemsControl.ItemsSourceProperty, new Binding(nameof(AthleteRow.Passes)));
-        items.SetValue(ItemsControl.ItemTemplateProperty, new DataTemplate { VisualTree = text });
-        items.SetValue(ItemsControl.ItemsPanelProperty, new ItemsPanelTemplate(panel));
-        items.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 0, 4, 0));
-        items.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        items.SetValue(UIElement.FocusableProperty, false);
-        items.SetValue(KeyboardNavigation.IsTabStopProperty, false);
-        return new DataGridTemplateColumn { CellTemplate = new DataTemplate { VisualTree = items }, CanUserResize = true };
     }
 
     private static DataGridColumn BuildStatusColumn(ColumnDef def)
@@ -203,6 +177,7 @@ public partial class MainWindow : Window
     {
         if (_view is null) return;
         _view.Refresh();
+        UpdatePassesLayout();   // Revizyon 57: seçilen mesafenin noktaları
         Vm.ReportVisibleCount(_view.Count);
     }
 
