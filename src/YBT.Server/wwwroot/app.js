@@ -256,7 +256,8 @@
           infoCard('PostgreSQL bağlantısı', dbOk ? 'Bağlı' : db.state === 'NotConfigured' ? 'Yapılandırılmadı' : 'Bağlantı yok',
             dbOk ? 'PostgreSQL ' + db.serverVersion + ' — ' + db.database + ' (' + db.latencyMs + ' ms)' : db.message, dbOk ? 'ok' : 'bad'),
           infoCard('Veritabanı şeması', schemaOk ? 'Sürüm ' + d.schema.appliedVersion : 'Kullanılamıyor', d.schema.message, schemaOk ? (d.schema.state === 'Newer' ? 'warn' : 'ok') : 'bad'),
-          infoCard('Zaman senkronizasyonu', ntp === true ? 'NTP eşitli' : ntp === false ? 'Eşitli değil' : 'Doğrulanmadı', d.time.detail, ntp === true ? 'ok' : ntp === false ? 'bad' : 'warn'),
+          infoCard('Zaman senkronizasyonu', ntp === true ? 'NTP eşitli' : ntp === false ? 'Eşitli değil' : 'Doğrulanmadı',
+            'Sunucu saati (UTC): ' + String(d.time.utc || '').replace('T', ' ').substring(0, 19) + ' — ' + d.time.detail, ntp === true ? 'ok' : ntp === false ? 'bad' : 'warn'),
           infoCard('Kayıtlı bilgisayar', inv ? String(inv.computersRegistered) : '—', inv ? inv.computersEnabled + ' etkin' : 'Veritabanı kullanılamıyor'),
           infoCard('Bağlı bilgisayar', d.connectedComputers === null ? '—' : String(d.connectedComputers), d.connectionNote),
           infoCard("Kayıtlı reader", inv ? String(inv.readersRegistered) : '—', inv ? inv.readersEnabled + ' etkin' : 'Veritabanı kullanılamıyor'),
@@ -312,7 +313,8 @@
               onclick: function () { removeDevice('/api/v1/computers/' + c.id, c, 'Bilgisayar', load); } }));
           }
         }
-        const readersCell = c.readers.length === 0 ? '—' : el('span', null, c.readers.map(function (r, i) {
+        // Revizyon 60: bağlı reader sayısı + adları (devre dışı olanlar soluk).
+        const readersCell = c.readers.length === 0 ? '0' : el('span', null, el('strong', { text: c.readers.length + ': ' }), c.readers.map(function (r, i) {
           return el('span', { cls: r.enabled ? null : 'muted', text: (i > 0 ? ', ' : '') + r.name + (r.enabled ? '' : ' (devre dışı)') });
         }));
         return el('tr', { cls: c.enabled ? null : 'disabled' },
@@ -320,7 +322,7 @@
           td(shortUid(c.deviceUid)), td(c.address, 'mono'), td(stateBadge(c.stateName, c.state)), td(fmtTime(c.lastSeenUtc)),
           td(readersCell), td(c.description), actions);
       });
-      holder.appendChild(table(['Bilgisayar adı', 'Cihaz kimliği', 'IP / bağlantı adresi', 'Bağlantı durumu', 'Son bağlantı', "Bağlı reader'lar", 'Açıklama', ''], rows,
+      holder.appendChild(table(['Bilgisayar adı', 'Cihaz kimliği', 'IP / bağlantı adresi', 'Bağlantı durumu', 'Son bağlantı', "Bağlı reader'lar (sayı)", 'Açıklama', ''], rows,
         'Gösterilecek bilgisayar yok.'));
       holder.appendChild(el('div', { cls: 'muted', text: list.length + ' kayıt (' + list.filter(function (c) { return c.enabled; }).length + ' etkin).' }));
     }

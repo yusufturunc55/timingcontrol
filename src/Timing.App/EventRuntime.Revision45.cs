@@ -21,10 +21,57 @@ public sealed partial class EventRuntime
     /// <summary>Kurulum seçiminde "Ana Makine" kutucuğunun adı (ana makine kaydı yoksa bu adla oluşturulur).</summary>
     public const string MainMachineName = "Ana Makine";
 
-    /// <summary>Reader kaydı envanterden atanmışsa envanter kimliği (yoksa null).</summary>
+    /// <summary>
+    /// Reader kaydı envanterden atanmışsa envanter kimliği (yoksa null). Yerel envanter: "envanter:RD03" → "RD03". Revizyon 60: merkezi envanter
+    /// (Web Admin) reader'ı DeviceId'de "merkezi:&lt;GUID&gt;" olarak tutulur; kimlik metnin tamamıdır (IP / ad değişse de aynı kalır).
+    /// </summary>
     public static string? InventoryKeyOf(ReaderConfig c) =>
-        c.DeviceId is { } d && d.StartsWith(InventoryReaderPrefix, StringComparison.Ordinal) && d.Length > InventoryReaderPrefix.Length
-            ? d[InventoryReaderPrefix.Length..] : null;
+        c.DeviceId is not { } d ? null
+        : d.StartsWith(InventoryReaderPrefix, StringComparison.Ordinal) && d.Length > InventoryReaderPrefix.Length ? d[InventoryReaderPrefix.Length..]
+        : DeviceInventory.IsCentralKey(d) && d.Length > DeviceInventory.CentralPrefix.Length ? d.ToLowerInvariant()
+        : null;
+
+    /// <summary>Revizyon 60: envanter kimliğinden yarış reader kaydının DeviceId'si (yerel "envanter:RDnn", merkezi "merkezi:&lt;GUID&gt;").</summary>
+    public static string InventoryDeviceId(string inventoryKey) =>
+        DeviceInventory.IsCentralKey(inventoryKey) ? inventoryKey.Trim().ToLowerInvariant() : InventoryReaderPrefix + inventoryKey.Trim();
+
+    /// <summary>Revizyon 60: yarış meta'sı — merkezi envanterden seçilen bilgisayarların kimliği (yarıştaki ad → Web Admin GUID). Şema değişmez.</summary>
+    public const string CentralComputerUidsKey = "central_computer_uids";
+
+    /// <summary>
+    /// Revizyon 60: yarıştaki bilgisayar adı merkezi envanterden seçildiyse kimliği ("merkezi:&lt;GUID&gt;"; yoksa null). Web Admin'de ad değişse
+    /// de yarış kaydı ve bu bağ değişmez (yarış seçildiği andaki adı tutar).
+    /// </summary>
+    public string? CentralComputerKeyOf(string computerName)
+    {
+        var map = ReadCentralComputerUids();
+        return map.TryGetValue(computerName.Trim(), out string? uid) ? DeviceInventory.CentralPrefix + uid : null;
+    }
+
+    private Dictionary<string, string> ReadCentralComputerUids()
+    {
+        try
+        {
+            return Db.GetSetting(CentralComputerUidsKey) is { Length: > 0 } json
+                ? new Dictionary<string, string>(System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? [], StringComparer.OrdinalIgnoreCase)
+                : new(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (System.Text.Json.JsonException ex)
+        {
+            _log.Warn("Yarış meta'sındaki merkezi bilgisayar kimlikleri okunamadı (yok sayıldı): " + ex.Message);
+            return new(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private void RememberCentralComputer(string computerName, string inventoryKey)
+    {
+        if (!DeviceInventory.IsCentralKey(inventoryKey)) return;
+        var map = ReadCentralComputerUids();
+        string uid = inventoryKey.Trim()[DeviceInventory.CentralPrefix.Length..].ToLowerInvariant();
+        if (map.TryGetValue(computerName.Trim(), out string? had) && had == uid) return;
+        map[computerName.Trim()] = uid;
+        Db.SetSetting(CentralComputerUidsKey, System.Text.Json.JsonSerializer.Serialize(map));
+    }
 
     /// <summary>IP adresi henüz tanımlanmamış (envanterde boş) reader kaydı: kayıt geçerlidir, bağlantı kurulmaz.</summary>
     public static bool HasNoAddress(ReaderConfig c) => c.Host.Trim().Length == 0;
@@ -82,6 +129,20 @@ public sealed partial class EventRuntime
             throw new ArgumentException($"\"{foreign.Name}\" envanterde \"{owner}\" bilgisayarına bağlı; \"{computer?.Name ?? MainMachineName}\" için seçilemez.");
         }
 
+        // Revizyon 60: Web Admin'de devre dışı bırakılmış merkezi cihaz YENİ seçimde kullanılamaz (yarışta zaten kullanılan kayıt korunur).
+        var usesBefore = InventoryReaderUses();
+        if (Inventory is { } inventory)
+        {
+            if (readers.FirstOrDefault(r => !inventory.IsEnabled(r.Key) && !usesBefore.ContainsKey(r.Key)) is { } off)
+            {
+                throw new ArgumentException($"\"{off.Name}\" merkezi envanterde (Web Admin) devre dışı; yeni seçimde kullanılamaz.");
+            }
+            if (computer is not null && !inventory.IsEnabled(computer.Key) && Db.GetComputers().All(c => !SameName(c.Name, computer.Name)))
+            {
+                throw new ArgumentException($"\"{computer.Name}\" bilgisayarı merkezi envanterde (Web Admin) devre dışı; yeni seçimde kullanılamaz.");
+            }
+        }
+
         // ---- bilgisayar
         var stored = Db.GetComputers();
         ComputerRecord? record;
@@ -107,7 +168,7 @@ public sealed partial class EventRuntime
         string readerPcName = mainFinishMain ? "" : pcName;
 
         // ---- reader denetimleri (değişiklikten önce)
-        var uses = InventoryReaderUses();
+        var uses = usesBefore;
         var mine = Readers.Where(r => r.Config.PointId == pointId && InventoryKeyOf(r.Config) is not null && SameComputer(r.Config, pcName, computer is null || record?.Role == 0))
             .ToList();
         foreach (var inv in readers)
@@ -140,6 +201,7 @@ public sealed partial class EventRuntime
                 AssignComputerToPoint(info.Id, pointId);
             }
         }
+        if (computer is not null) RememberCentralComputer(info.Name, computer.Key);
         var removed = new List<string>();
         foreach (var r in remove)
         {
@@ -162,7 +224,7 @@ public sealed partial class EventRuntime
                 continue;
             }
             var config = new ReaderConfig(0, inv.Name, inv.Ip.Trim(), inv.Ip.Trim().Length > 0 ? inv.Port : 0, pointId, true,
-                DeviceId: InventoryReaderPrefix + inv.Key, ComputerName: readerPcName, ComputerIp: mainFinishMain ? "" : info.Ip);
+                DeviceId: InventoryDeviceId(inv.Key), ComputerName: readerPcName, ComputerIp: mainFinishMain ? "" : info.Ip);
             SaveReader(config);
             added.Add(inv.Name);
         }

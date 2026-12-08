@@ -27,10 +27,10 @@ public partial class MainWindow
             $"Yarış kökü ve envanter ayrı tanılama klasöründe: {Vm.Paths.InventoryPath}.");
 
         // ---- 1) Envanter: iki reader'ın bilgisayar bağı tanımlı (RD10 → PC 05, RD11 → PC 04); diğerleri bağsız
-        var inv = Vm.LoadInventory();
+        var inv = Vm.LoadLocalInventory();
         inv.Readers = [.. inv.Readers.Select(r => r.Key == "RD10" ? r with { Computer = "PC05" } : r.Key == "RD11" ? r with { Computer = "PC04" } : r)];
         inv.Save(Vm.Paths.InventoryPath);
-        inv = Vm.LoadInventory();
+        inv = Vm.LoadLocalInventory();
         Ok(!inv.LoadFailed && inv.Reader("RD10")!.Computer == "PC05" && inv.Readers.All(r => r.Ip.Length == 0),
             "Envanter: Reader 10 → PC 05, Reader 11 → PC 04 bağlı; diğer reader'ların bağı boş; IP'ler boş (sahte IP yok).");
 

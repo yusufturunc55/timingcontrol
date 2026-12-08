@@ -137,6 +137,21 @@ Gerçekleşen kod yapısının ilk plandan farkları: `Timing.Storage.Local` →
 - Genişleme noktaları (henüz yok): `/api/v1` altında Web Admin, cihaz envanteri ve yönetimi, Agent bağlantıları, canlı chip aktarımı, çevrimdışı senkronizasyon, uzaktan yönetim, SIM router'lı reader'lar.
 - Dış erişim; kimlik doğrulama, HTTPS ve Nginx ters vekil ile ayrı bir revizyonda, kullanıcı onayıyla eklenir.
 
+### Merkezi envanter senkronizasyonu (Revizyon 60, sürüm 0.11.8)
+
+```
+ Web Admin (YBT.Server) ──GET /api/v1/inventory/snapshot (Bearer inventory:read, ETag)──► CentralInventorySync (Timing.App, arka plan, tek istek)
+                                                                                              │ yalnızca tam + doğrulanmış yanıt
+                                                                                              ▼
+                       %LOCALAPPDATA%\YBT\merkezi-envanter\<adres özeti>.json (atomik; hata → eski sağlam önbellek kalır)
+                                                                                              │
+ cihaz-envanteri.json (yerel) ──► DeviceInventory.WithCentral(önbellek) ──► kurulum sihirbazı seçimi ──► YBT.db (reader DeviceId merkezi:<GUID>, meta central_computer_uids)
+```
+
+- Anahtar: `CentralSecretStore` (DPAPI CurrentUser + ek entropi, sunucu adresinin SHA-256 özetiyle ayrı kayıt). Ayar dosyasında / günlükte / önbellekte yok.
+- Senkronizasyon yarış veritabanlarına, reader oturumlarına, ham okumalara dokunmaz; yarış seçildiği andaki ad / IP / port'u saklar.
+- Merkezi kayıtlar salt okunur; yerel kayıtlarla ad / IP benzerliğinden birleştirilmez. Devre dışı merkezi cihaz yeni seçimde reddedilir (`AssignInventoryDevices`).
+
 ### Docker sunucu altyapısı (Revizyon 59, sürüm 0.11.7)
 
 ```

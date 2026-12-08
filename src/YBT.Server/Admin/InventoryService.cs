@@ -217,11 +217,18 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
         {
             throw new AdminValidationException("\"Saha bilgisayarı üzerinden\" yönteminde bağlı olduğu bilgisayar seçilmelidir.");
         }
+        // Revizyon 60: reader IP'si yerel ağ adresidir — farklı bilgisayarların arkasındaki reader'lar AYNI IP:port'u kullanabilir (her saha
+        // bilgisayarının kendi ağı). Çakışma yalnızca AYNI bilgisayarda (ya da ikisi de bilgisayarsız) aranır. IP cihaz kimliği değildir.
         if (enabled && ip.Length > 0 && input.TcpPort is { } p)
         {
             var clash = (await store.ListReadersAsync(ct).ConfigureAwait(false))
-                .FirstOrDefault(r => r.Id != old?.Id && r.Enabled && r.TcpPort == p && SameIp(r.Ip, ip));
-            if (clash is not null) throw new AdminValidationException($"{ip}:{p} adresi \"{clash.Name}\" reader'ında kullanılıyor.");
+                .FirstOrDefault(r => r.Id != old?.Id && r.Enabled && r.TcpPort == p && SameIp(r.Ip, ip) && r.ComputerId == input.ComputerId);
+            if (clash is not null)
+            {
+                throw new AdminValidationException(input.ComputerId is null
+                    ? $"{ip}:{p} adresi bilgisayarsız \"{clash.Name}\" reader'ında kullanılıyor."
+                    : $"{ip}:{p} adresi aynı bilgisayardaki \"{clash.Name}\" reader'ında kullanılıyor.");
+            }
         }
         return new ValidReader(name, ip, description, computerName);
     }

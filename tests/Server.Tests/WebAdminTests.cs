@@ -501,9 +501,11 @@ public sealed partial class WebAdminTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, (await b.Post("/api/v1/readers", new { name = "RD-x", connectionMethod = "field_computer" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await b.Post("/api/v1/readers", new { name = "RD-y", tcpPort = 70000 })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await b.Post("/api/v1/readers", new { name = "RD-z", connectionMethod = "baska" })).StatusCode);
-        var clash = await b.Post("/api/v1/readers", new { name = "RD-c", ip = "10.0.3.11", tcpPort = 10000, connectionMethod = "sim_vpn" });
+        // Revizyon 60: çakışma yalnızca AYNI bilgisayarda; başka bilgisayardaki (ya da bilgisayarsız) reader aynı yerel IP:port'u kullanabilir.
+        var clash = await b.Post("/api/v1/readers", new { name = "RD-c", ip = "10.0.3.11", tcpPort = 10000, computerId = pc03, connectionMethod = "field_computer" });
         Assert.Equal(HttpStatusCode.BadRequest, clash.StatusCode);
         Assert.Contains("Reader01", await clash.Content.ReadAsStringAsync());
+        await b.Json(await b.Post("/api/v1/readers", new { name = "RD-baska-ag", ip = "10.0.3.11", tcpPort = 10000, connectionMethod = "sim_vpn" }));
         // Gerçek IP girilmeden kayıt (boş) ve SIM / VPN yöntemi kayıt olarak kabul edilir.
         await b.Json(await b.Post("/api/v1/readers", new { name = "Reader21", connectionMethod = "sim_vpn", description = "SIM router hazırlığı" }));
 

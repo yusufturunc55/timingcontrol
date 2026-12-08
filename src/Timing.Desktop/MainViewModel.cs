@@ -66,17 +66,11 @@ public sealed partial class MainViewModel : ObservableObject
         ResetFilterLists();
         _statusMessage = Loc.T("Msg.Ready");
         _log.Info($"Uygulama başladı (v{Version}). Program: {Program.ReportTag}. Veri klasörü: {paths.DataRoot}");
+        StartCentralSyncAtStartup();
     }
 
     public DataPaths Paths { get; }
 
-    /// <summary>Revizyon 45: yerel cihaz envanterini (yarışlardan bağımsız) her çağrıda dosyadan okur; ileride merkezi sunucu besler.</summary>
-    public DeviceInventory LoadInventory()
-    {
-        var inventory = DeviceInventory.Load(Paths.InventoryPath, out string? note);
-        if (note is not null) { if (inventory.LoadFailed) _log.Warn(note); else _log.Info(note); }
-        return inventory;
-    }
     public AppSettings Settings { get; private set; }
     public EventRuntime? Runtime { get; private set; }
 
@@ -469,6 +463,8 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task NewSetupRaceAsync(string name, DateTime date, string organization)
     {
         if (FindSameNamedRace(name) is { } existing) throw new InvalidOperationException($"Bu adla bir yarış zaten var:\n{existing}\n\nMevcut yarışın üzerine yazılmaz; başka bir ad girin.");
+        // Revizyon 60: kurulumdaki cihaz seçimi için merkezi envanter güncellenir (kısa süre; sunucu yoksa yerel envanterle devam).
+        await SyncBeforeNewRaceAsync();
         await NewEventAsync(name.Trim(), DataClass.Real, 0);
         var rt = Runtime ?? throw new InvalidOperationException("Yarış oluşturulamadı.");
         rt.SaveRaceInfo(name, date, organization);
@@ -714,6 +710,7 @@ public sealed partial class MainViewModel : ObservableObject
     // ---- Periyodik güncelleme ----
     private void Tick()
     {
+        CentralSyncTick();
         var runtime = Runtime;
         if (runtime is null)
         {
@@ -1087,6 +1084,7 @@ public sealed partial class MainViewModel : ObservableObject
         Settings = updated;
         SaveSettings();
         LogCriticalChanges(old, updated);
+        OnCentralSettingsChanged(old, updated);
 
         ApplyDisplayOptions();
         if (Runtime is { } runtime)
@@ -1169,6 +1167,8 @@ public sealed partial class MainViewModel : ObservableObject
         Check("Saklanacak yedek sayısı", old.BackupKeep, now.BackupKeep);
         Check("Tema", old.Theme, now.Theme);
         Check("Merkezi sunucu adresi", old.CentralServerUrl, now.CentralServerUrl);
+        Check("Otomatik envanter senkronizasyonu", old.CentralAutoSync, now.CentralAutoSync);
+        Check("Envanter senkronizasyon aralığı (sn)", old.CentralSyncIntervalSeconds, now.CentralSyncIntervalSeconds);
     }
 
     /// <summary>Revizyon 21: dışa aktarma varsayılan klasörü — yarış klasöründeki yarışta &lt;yarış&gt;xport, eski .tcc yarışında genel Export.</summary>

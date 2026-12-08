@@ -823,6 +823,8 @@ public sealed class SetupWizardWindow : ToolWindow
         if (p.Computers.Count == 0) return NoComputerKey;
         var c = p.Computers[0].Computer;
         if (c.Role == ComputerRole.Main) return DeviceInventory.MainOwnerKey;
+        // Revizyon 60: merkezi envanterden seçilmiş bilgisayar kimliğiyle (GUID) bulunur — Web Admin'de ad değişse de seçim kaybolmaz.
+        if (_rt.CentralComputerKeyOf(c.Name) is { } central && _inventory!.Computer(central) is not null) return central;
         return _inventory!.Computers.FirstOrDefault(x => string.Equals(x.Name.Trim(), c.Name.Trim(), StringComparison.OrdinalIgnoreCase))?.Key ?? "elle:" + c.Name;
     }
 
@@ -932,7 +934,9 @@ public sealed class SetupWizardWindow : ToolWindow
         var items = new List<(string Text, object? Value)> { ("— seçilmedi —", NoComputerKey) };
         var main = _rt.GetComputers().FirstOrDefault(c => c.Role == ComputerRole.Main && c.Stored);
         items.Add((main is null || main.Name == EventRuntime.MainMachineName ? EventRuntime.MainMachineName : $"{EventRuntime.MainMachineName} ({main.Name})", DeviceInventory.MainOwnerKey));
-        items.AddRange(_inventory.Computers.Select(c => (c.Name, (object?)c.Key)));
+        // Revizyon 60: kaynak açıkça yazılır (yerel / merkezi); Web Admin'de devre dışı bilgisayar yalnızca bu noktada zaten seçiliyse görünür.
+        items.AddRange(_inventory.Computers.Where(c => _inventory.IsEnabled(c.Key) || string.Equals(c.Key, current, StringComparison.OrdinalIgnoreCase))
+            .Select(c => (ComputerItemText(c), (object?)c.Key)));
         if (current.StartsWith("elle:", StringComparison.Ordinal)) items.Add((current[5..] + " (elle)", current));
         var combo = FormDialog.NewCombo(items, current);
         combo.Tag = "pc:" + p.Point.Id;
@@ -953,12 +957,16 @@ public sealed class SetupWizardWindow : ToolWindow
                 bool here = uses.TryGetValue(inv.Key, out var use) && use.PointId == p.Point.Id && string.Equals(use.ComputerName.Trim(), pcName.Trim(), StringComparison.OrdinalIgnoreCase);
                 bool elsewhere = use is not null && !here;
                 bool direct = inv.Link != DeviceLink.ViaComputer;
+                // Revizyon 60: Web Admin'de devre dışı reader yeni seçimde kullanılamaz; bu noktada zaten seçiliyse işaretli kalır (kaldırılabilir).
+                bool off = !_inventory.IsEnabled(inv.Key);
                 string ip = inv.Ip.Trim();
-                string extra = elsewhere ? " — " + use!.Text : direct ? " — doğrudan ağ (henüz desteklenmiyor)" : ip.Length > 0 ? "   " + ip : "";
+                string extra = elsewhere ? " — " + use!.Text : direct ? " — doğrudan ağ (henüz desteklenmiyor)" : off ? " — devre dışı (Web Admin)"
+                    : ip.Length > 0 ? "   " + ip + (inv.Port > 0 ? ":" + inv.Port : "") : "";
                 var check = new CheckBox
                 {
-                    Content = inv.Name + extra, IsChecked = here, IsEnabled = !elsewhere && !direct && !_rt.ReadOnly, Margin = new Thickness(0, 2, 0, 2),
-                    Foreground = Theme.Brush(elsewhere || direct ? "MutedBrush" : "TextBrush"), Tag = "reader:" + inv.Key,
+                    Content = inv.Name + extra, IsChecked = here, IsEnabled = !elsewhere && !direct && (!off || here) && !_rt.ReadOnly, Margin = new Thickness(0, 2, 0, 2),
+                    Foreground = Theme.Brush(elsewhere || direct || off ? "MutedBrush" : "TextBrush"), Tag = "reader:" + inv.Key,
+                    ToolTip = DeviceInventory.IsCentralKey(inv.Key) ? "Kaynak: merkezi envanter (Web Admin) — salt okunur" : "Kaynak: yerel envanter (bu bilgisayar)",
                 };
                 checks.Add((inv, check));
                 list.Children.Add(check);
@@ -1029,6 +1037,10 @@ public sealed class SetupWizardWindow : ToolWindow
         });
         return card;
     }
+
+    /// <summary>Revizyon 60: bilgisayar açılır listesindeki metin — ad, kaynak ("merkezi" / yerel), Web Admin'de devre dışıysa işaret.</summary>
+    private string ComputerItemText(InventoryComputer c) =>
+        c.Name + (DeviceInventory.IsCentralKey(c.Key) ? "  · merkezi" : "") + (_inventory!.IsEnabled(c.Key) ? "" : " (devre dışı)");
 
     /// <summary>Noktanın bilgisayar seçimi değişti: eski bilgisayarın bu noktadaki envanter reader'ları kaldırılır (sorulur), yeni bilgisayar noktaya bağlanır.</summary>
     private void ChangePointComputer(PointDevices p, string oldKey, string newKey)

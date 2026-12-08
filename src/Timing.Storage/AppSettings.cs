@@ -123,6 +123,15 @@ public sealed class AppSettings
     /// </summary>
     public string CentralServerUrl { get; set; } = "";
 
+    /// <summary>
+    /// Revizyon 60: merkezi envanter (bilgisayar / reader) otomatik senkronizasyonu. Yalnızca sunucu adresi VE envanter API anahtarı kayıtlıysa çalışır.
+    /// Anahtar bu dosyada TUTULMAZ (Windows DPAPI ile şifreli, <see cref="CentralSecretStore"/>).
+    /// </summary>
+    public bool CentralAutoSync { get; set; } = true;
+
+    /// <summary>Revizyon 60: otomatik envanter senkronizasyonu aralığı (sn; 15–3600, varsayılan 60).</summary>
+    public int CentralSyncIntervalSeconds { get; set; } = 60;
+
     // ---- Mesaj şablonları ----
     public string TemplateFinish { get; set; } = DefaultTemplateFinish;
     public string TemplateSplit { get; set; } = DefaultTemplateSplit;
@@ -241,6 +250,8 @@ public sealed class AppSettings
         ConnectTimeoutSeconds = Math.Clamp(ConnectTimeoutSeconds, 1, 60);
         ClockToleranceMs = Math.Clamp(ClockToleranceMs, 10, 60000);
         ReferenceTimeServers ??= "";
+        CentralServerUrl ??= "";
+        CentralSyncIntervalSeconds = Math.Clamp(CentralSyncIntervalSeconds, 15, 3600);
         BackupIntervalMinutes = Math.Clamp(BackupIntervalMinutes, 1, 1440);
         BackupKeep = Math.Clamp(BackupKeep, 1, 100);
         HiddenColumns ??= [];

@@ -143,7 +143,7 @@ public sealed class SettingsWindow : Window
             (L("Lisans", "Licence"), BuildLicence, false),
             (L("Dijital Ekran", "Digital Display"), BuildDigitalDisplay, true),
             (L("SMS Gateway", "SMS Gateway"), BuildSms, true),
-            (L("Merkezi Sunucu", "Cloud Server"), BuildCloud, true),
+            (L("Merkezi Sunucu", "Cloud Server"), BuildCloud, false),
             (L("E-posta Ayarları", "Email Settings"), BuildEmail, true),
             (L("Mesaj Şablonları", "Messages Format"), BuildMessages, false),
             (L("Veritabanı ve Yedekleme", "Database & Backup"), BuildBackup, false),
@@ -698,12 +698,175 @@ public sealed class SettingsWindow : Window
             L("Yalnızca sunucunun sağlık yanıtı istenir; kimlik bilgisi ve yarış verisi gönderilmez. Sonuç anlıktır, 'çevrimiçi' sayılmaz.",
               "Only the server's health response is requested; no credentials or race data are sent. The result is momentary, not 'online'."));
 
-        Header(L("Veri aktarımı (geliştirme aşamasında)", "Data transfer (in development)"), Scope.Planned);
-        ReadOnlyRow("Agent ID", _draft.InstallationId, copy: true);
-        ReadOnlyRow(L("Veri aktarımı", "Data transfer"), L("yok (Agent / senkronizasyon henüz geliştirilmedi)", "none (Agent / sync not built yet)"));
-        ReadOnlyRow(L("Bekleyen veri sayısı", "Pending records"), L("— (aktarım yok)", "— (no transfer)"));
-        Passive(L("Cihaz kimlik doğrulaması", "Device authentication"), "text", L("Gizli anahtar şifreli saklanacak.", "The secret key will be stored encrypted."));
+        BuildCentralInventory(serverBox);
+
+        // Revizyon 60: geliştirilmemiş alt özellikler AYRI ve açıkça "geliştirilmedi" olarak gösterilir (menü artık "yakında" değil).
+        Header(L("YBT Agent ve veri aktarımı (geliştirilmedi)", "YBT Agent and data transfer (not built)"), Scope.Planned);
+        ReadOnlyRow(L("Agent ID (bu kurulum)", "Agent ID (this installation)"), _draft.InstallationId, copy: true);
+        Note(L("Agent ID bu YBT kurulumunun kimliğidir; Web Admin'deki bilgisayar kimliği (GUID) DEĞİLDİR ve onunla otomatik eşleştirilmez. "
+               + "İleride güvenli eşleştirme (pairing) ile bağlanacak; IP adresi ya da bilgisayar adı benzerliğinden eşleştirme yapılmaz.",
+               "The Agent ID identifies this YBT installation; it is NOT the Web Admin computer id (GUID) and is never matched automatically. "
+               + "Secure pairing will link them later; nothing is matched by IP address or computer-name similarity."));
+        ReadOnlyRow(L("Canlı veri aktarımı", "Live data transfer"), L("yok — YBT Agent / heartbeat / chip aktarımı geliştirilmedi", "none — YBT Agent / heartbeat / chip transfer not built"));
+        Passive(L("Bilgisayar eşleştirme (pairing)", "Computer pairing"), "button");
         Passive(L("Otomatik veri aktarımı", "Automatic data transfer"), "check");
+    }
+
+    /// <summary>
+    /// Revizyon 60: merkezi envanter (Web Admin bilgisayar / reader) senkronizasyonu. API anahtarı yalnızca salt okunur "inventory:read" kapsamlı
+    /// anahtardır; Windows DPAPI ile şifreli saklanır (ayarlar.json'a, yarış klasörlerine, günlüklere yazılmaz). Web Admin yönetici parolası istenmez.
+    /// </summary>
+    private void BuildCentralInventory(TextBox serverBox)
+    {
+        Header(L("Merkezi Envanter Senkronizasyonu", "Central Inventory Sync"), Scope.General);
+        Note(L("Web Admin'deki bilgisayar ve reader envanteri bu bilgisayara çekilir; yeni yarış kurulumunda cihaz seçiminde \"merkezi\" kaynaklı olarak görünür. "
+               + "Merkezi kayıtlar yalnızca Web Admin'de değiştirilir (burada salt okunur). Yerel envanter ve doğrudan reader ekleme çalışmaya devam eder. "
+               + "Başarılı senkronizasyon cihazların fiziksel olarak bağlı olduğu anlamına GELMEZ. Açık yarışların reader bağlantıları ve geçmiş yarışların atamaları değişmez.",
+               "The Web Admin computer and reader inventory is pulled to this computer and appears as \"central\" in device selection during race setup. "
+               + "Central records are edited only in Web Admin (read-only here). The local inventory and direct reader adding keep working. "
+               + "A successful sync does NOT mean the devices are physically connected. Open races' reader connections and past races' assignments do not change."));
+        var sync = _vm.CentralSync;
+        string BoxUrl(out string? problem)
+        {
+            if (!CentralServer.TryParse(serverBox.Text, out var address, out problem) || address is null)
+            {
+                problem ??= L("Önce sunucu adresini girin.", "Enter the server address first.");
+                return "";
+            }
+            return CentralServer.Normalize(address);
+        }
+
+        // ---- API anahtarı (gizli giriş, şifreli kayıt)
+        var keyBox = new PasswordBox { Width = 300, HorizontalAlignment = HorizontalAlignment.Left, Tag = "central:key" };
+        var keyState = new TextBlock { Style = (Style)FindResource("Small"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+        void ShowKeyState()
+        {
+            string url = BoxUrl(out _);
+            bool has = url.Length > 0 && sync.Secrets.Has(url);
+            keyState.Text = url.Length == 0 ? L("Sunucu adresi girilmedi.", "No server address.")
+                : has ? L("Bu sunucu için anahtar kayıtlı (Windows DPAPI ile şifreli; açık metin gösterilmez).", "A key is stored for this server (encrypted with Windows DPAPI; never shown).")
+                : L("Bu sunucu için anahtar kayıtlı değil.", "No key stored for this server.");
+            keyState.Foreground = Theme.Brush(has ? "GreenBrush" : "MutedBrush");
+        }
+        var saveKey = new Button { Content = L("Anahtarı Kaydet", "Save key"), Style = (Style)FindResource("MiniButton"), Margin = new Thickness(8, 0, 0, 0), Tag = "central:savekey" };
+        var removeKey = new Button { Content = L("Anahtarı Sil", "Remove key"), Style = (Style)FindResource("MiniButton"), Margin = new Thickness(6, 0, 0, 0), Tag = "central:removekey" };
+        saveKey.Click += (_, _) =>
+        {
+            try
+            {
+                string url = BoxUrl(out string? problem);
+                if (url.Length == 0) { ShowMessage(problem!, error: true); return; }
+                sync.Secrets.Save(url, keyBox.Password);
+                keyBox.Clear();
+                _vm.Log.Info($"Merkezi envanter API anahtarı kaydedildi (şifreli, sunucu {new Uri(url).Authority}). Anahtar günlüğe yazılmaz.");
+                sync.Refresh(url);
+                ShowKeyState();
+                ShowMessage(L("Anahtar şifreli olarak kaydedildi.", "Key saved encrypted."));
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or PlatformNotSupportedException)
+            {
+                ShowMessage(L("Anahtar kaydedilemedi: ", "Key not saved: ") + ex.Message, error: true);
+            }
+        };
+        removeKey.Click += (_, _) =>
+        {
+            try
+            {
+                string url = BoxUrl(out string? problem);
+                if (url.Length == 0) { ShowMessage(problem!, error: true); return; }
+                bool removed = sync.Secrets.Remove(url);
+                _vm.Log.Info($"Merkezi envanter API anahtarı silindi (sunucu {new Uri(url).Authority}): {(removed ? "evet" : "kayıt yoktu")}. Son sağlam önbellek korunur.");
+                sync.Refresh(url);
+                ShowKeyState();
+                ShowMessage(removed ? L("Anahtar silindi. Son sağlam önbellek korunuyor.", "Key removed. The last good cache is kept.") : L("Kayıtlı anahtar yoktu.", "No key was stored."));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ShowMessage(L("Anahtar silinemedi: ", "Key not removed: ") + ex.Message, error: true);
+            }
+        };
+        var keyButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        saveKey.Margin = new Thickness(0);
+        keyButtons.Children.Add(saveKey);
+        keyButtons.Children.Add(removeKey);
+        var keyPanel = new StackPanel();
+        keyPanel.Children.Add(keyBox);
+        keyPanel.Children.Add(keyButtons);
+        keyPanel.Children.Add(keyState);
+        Row(L("Envanter API anahtarı", "Inventory API key"), keyPanel,
+            L("Web Admin → Ayarlar → API Anahtarları'nda oluşturulan salt okunur (inventory:read) anahtar. Yönetici parolası GİRİLMEZ.",
+              "The read-only (inventory:read) key created in Web Admin → Settings → API Keys. Do NOT enter the admin password."));
+        serverBox.TextChanged += (_, _) => ShowKeyState();
+        ShowKeyState();
+
+        Check(L("Otomatik envanter senkronizasyonu", "Automatic inventory sync"), () => _draft.CentralAutoSync, v => _draft.CentralAutoSync = v,
+            L("Açılışta, yeni yarış öncesinde ve aşağıdaki aralıkta (adres ve anahtar kayıtlıysa).", "At start-up, before a new race and at the interval below (when address and key are stored)."));
+        Int(L("Senkronizasyon aralığı (sn)", "Sync interval (s)"), () => _draft.CentralSyncIntervalSeconds, v => _draft.CentralSyncIntervalSeconds = v, 15, 3600);
+
+        // ---- elle senkronizasyon ve durum
+        var syncButton = new Button { Content = L("Envanteri Senkronize Et", "Sync inventory"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3), Tag = "central:sync" };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Tag = "central:status" };
+        var details = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0), Tag = "central:details" };
+        void ShowState(CentralSyncState st)
+        {
+            string url = BoxUrl(out _);
+            if (url.Length > 0 && !CentralInventoryCache.SameServer(st.ServerUrl, url)) st = sync.Refresh(url);
+            status.Text = st.Status switch
+            {
+                CentralSyncStatus.Ok => L("● Envanter bağlantısı: başarılı — ", "● Inventory link: OK — "),
+                CentralSyncStatus.Running => L("● Senkronize ediliyor… ", "● Syncing… "),
+                CentralSyncStatus.Unauthorized => L("● Anahtar geçersiz / iptal — ", "● Key invalid / revoked — "),
+                CentralSyncStatus.Unreachable => L("● Bağlantı yok — ", "● No connection — "),
+                CentralSyncStatus.InvalidResponse => L("● Yanıt doğrulanamadı — ", "● Response not verified — "),
+                CentralSyncStatus.NotSynced => L("● Henüz senkronize edilmedi — ", "● Not synced yet — "),
+                _ => L("● Yapılandırılmadı — ", "● Not configured — "),
+            } + st.Message;
+            status.Foreground = Theme.Brush(st.Status switch
+            {
+                CentralSyncStatus.Ok => "GreenBrush",
+                CentralSyncStatus.Running or CentralSyncStatus.NotSynced or CentralSyncStatus.NotConfigured => "MutedBrush",
+                _ => "RedBrush",
+            });
+            details.Text =
+                L("Çalışma şekli        : ", "Mode                 : ") + st.Mode + "\n" +
+                L("Son başarılı senk.   : ", "Last successful sync : ") + (st.LastSuccessUtc is { } ok ? ok.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) : "—") + "\n" +
+                L("Son deneme           : ", "Last attempt         : ") + (st.LastAttemptUtc is { } at ? at.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) : "—") + "\n" +
+                L("Merkezi bilgisayar   : ", "Central computers    : ") + (st.HasCache ? st.Computers.ToString(CultureInfo.InvariantCulture) : "—") + "\n" +
+                L("Merkezi reader       : ", "Central readers      : ") + (st.HasCache ? st.Readers.ToString(CultureInfo.InvariantCulture) : "—") + "\n" +
+                L("Yerel önbellek       : ", "Local cache          : ") + st.CacheState;
+            syncButton.IsEnabled = st.Status != CentralSyncStatus.Running;
+        }
+        void OnState(CentralSyncState st) => Dispatcher.BeginInvoke(() => ShowState(st));
+        sync.StateChanged += OnState;
+        Closed += (_, _) => sync.StateChanged -= OnState;
+        syncButton.Click += async (_, _) =>
+        {
+            try
+            {
+                string url = BoxUrl(out string? problem);
+                if (url.Length == 0) { ShowMessage(problem!, error: true); return; }
+                syncButton.IsEnabled = false;
+                var result = await sync.SyncAsync(url, "elle");
+                ShowState(sync.State);
+                ShowMessage(result.Message, error: result.Status != CentralSyncStatus.Ok);
+            }
+            catch (Exception ex)
+            {
+                _vm.Log.Error("Merkezi envanter senkronizasyonu (elle) yapılamadı", ex);
+                ShowMessage(L("Senkronizasyon yapılamadı: ", "Sync failed: ") + ex.Message, error: true);
+            }
+            finally
+            {
+                syncButton.IsEnabled = !sync.IsRunning;
+            }
+        };
+        var syncPanel = new StackPanel();
+        syncPanel.Children.Add(syncButton);
+        syncPanel.Children.Add(status);
+        syncPanel.Children.Add(details);
+        Row(L("Envanter senkronizasyonu", "Inventory sync"), syncPanel,
+            L("Yalnızca envanter okunur; yarış verisi gönderilmez. Başarısız denemede son sağlam önbellek silinmez.", "Only the inventory is read; no race data is sent. A failed attempt never deletes the last good cache."));
+        ShowState(sync.State);
     }
 
     private void BuildEmail()
@@ -862,6 +1025,26 @@ public sealed class SettingsWindow : Window
 
     /// <summary>Tanılama (--r36): Uygula düğmesiyle aynı yol.</summary>
     internal bool ApplyForDiagnostics() => Apply();
+
+    /// <summary>Revizyon 60 tanılaması: kategori listesindeki metinler (ad + varsa "yakında").</summary>
+    internal IReadOnlyList<string> CategoryTextsForDiagnostics() =>
+        [.. _categories.Items.OfType<DockPanel>().Select(d => string.Join(" | ", d.Children.OfType<TextBlock>().Select(t => t.Text)))];
+
+    /// <summary>Revizyon 60 tanılaması: sayfalarda Tag'i verilen öğe (mantıksal ağaçta arar).</summary>
+    internal T? TaggedForDiagnostics<T>(string tag) where T : FrameworkElement
+    {
+        foreach (var page in _pages)
+        {
+            var stack = new Stack<object>([page]);
+            while (stack.Count > 0)
+            {
+                var item = stack.Pop();
+                if (item is T fe && Equals(fe.Tag, tag)) return fe;
+                if (item is DependencyObject d) foreach (object child in LogicalTreeHelper.GetChildren(d)) stack.Push(child);
+            }
+        }
+        return null;
+    }
 
     /// <summary>Tanılama (--r36): alt satırdaki ileti.</summary>
     internal string MessageForDiagnostics => _message.Text;
@@ -1029,7 +1212,7 @@ public sealed class SettingsWindow : Window
         [nameof(AppSettings.Host), nameof(AppSettings.Port), nameof(AppSettings.AutoReconnect), nameof(AppSettings.ConnectTimeoutSeconds),
          nameof(AppSettings.ClockToleranceMs), nameof(AppSettings.ReferenceTimeServers)],
         [nameof(AppSettings.CompanyName)],
-        [], [], [nameof(AppSettings.CentralServerUrl)], [],
+        [], [], [nameof(AppSettings.CentralServerUrl), nameof(AppSettings.CentralAutoSync), nameof(AppSettings.CentralSyncIntervalSeconds)], [],
         [nameof(AppSettings.TemplateFinish), nameof(AppSettings.TemplateSplit), nameof(AppSettings.TemplateResult)],
         [nameof(AppSettings.AutoBackup), nameof(AppSettings.BackupIntervalMinutes), nameof(AppSettings.BackupFolder), nameof(AppSettings.BackupKeep)],
     ];

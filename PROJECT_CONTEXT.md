@@ -109,7 +109,16 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.11.7)
+## Mevcut yazılım durumu (v0.11.8)
+
+### Revizyon 60 (0.11.8): Merkezi bilgisayar ve reader envanteri senkronizasyonu
+
+- YBT.exe: `Timing.Storage.CentralSecretStore` (API anahtarı Windows DPAPI, sunucuya özel), `Timing.Storage.CentralInventoryCache` (sunucuya özel atomik önbellek, `%LOCALAPPDATA%\YBT\merkezi-envanter`), `Timing.App.CentralInventorySync` (tek istek, ETag / 304, başarısızlıkta önbellek korunur), `DeviceInventory.WithCentral` (birleşik seçim görünümü, `merkezi:<GUID>` anahtarları), `MainViewModel.Revision60.cs` (açılış / otomatik / yeni yarış öncesi), Ayarlar → Merkezi Sunucu, sihirbaz bilgisayar / reader seçimi.
+- Yarış: merkezi reader `DeviceId = merkezi:<GUID>`, bilgisayar kimliği meta `central_computer_uids`; seçilen değerler yarışta sabit.
+- Sunucu: reader IP çakışması bilgisayar başına; Docker'da saat denetimi container'ı tanır.
+- Merkezi sunucu isteğe bağlı; zamanlama ondan bağımsız. Agent / canlı aktarım yok.
+
+## Önceki sürüm durumu (v0.11.7)
 
 ### Revizyon 59 (0.11.7): Docker tabanlı YBT sunucu altyapısı
 

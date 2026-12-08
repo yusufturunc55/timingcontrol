@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-08 · Sürüm 0.11.7
+Son güncelleme: 2026-12-08 · Sürüm 0.11.8
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **935 / 935 geçti** (son: T-075 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **14 / 14 geçti** (T-075) |
+| Otomatik testler | **959 / 959 geçti** (son: T-076 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **15 / 15 geçti** (T-076) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,38 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-076 — Revizyon 60: merkezi bilgisayar ve reader envanteri senkronizasyonu, sürüm 0.11.8 (2026-12-08)
+
+**Kalite kapısı (`derle.ps1`, 16:55–17:09, git 14183e7 + kaydedilmemiş Revizyon 60 değişiklikleri):** 9 / 9 aşama GEÇTİ. `dist\YBT-0.11.8.exe` (61,6 MB), `dist\YBT.Server-linux-x64.tar.gz` (teslim `C:\YBT-Server-Deploy`, SHA-256 `0aab6789…c261bd5`).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | 10 / 10 |
+| 2 Derleme | Release, 0 uyarı |
+| 3 Birim | 383 / 383 (`Server.Tests` 72; yeni `Revizyon60Tests`) |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 406 / 406 (yeni `Revizyon60MerkeziEnvanterTests` 20) |
+| 6 Arayüz | 15 / 15 WPF tanılaması (yeni `--r60`: 20 / 20 `[OK]`) |
+| 7 Veri güvenliği | 113 / 113 (C:\YBT ve Masaüstü yarışlarının geçici kopyası) |
+| 8 Paketleme | tek dosya EXE + sunucu paketi |
+| 9 Sürüm denetimi | csproj 0.11.8 / Revizyon 60 = EXE = YBT.Server = CHANGELOG |
+
+**Birim / regresyon kapsamı (Revizyon 60):** DPAPI anahtar deposu (dosyada açık metin yok, sunucu adresine özel, başka adresle okunamaz, boş / denetim karakterli anahtar red); önbellek (sunucu başına ayrı dosya, içindeki adres denetimi, bozuk dosya → `.bozuk-<zaman>` kopyası, atomik yazma); senkronizasyon (200 / 304 / 401 / 403 / 404 / zaman aşımı / bozuk JSON; hata durumunda son sağlam önbellek DEĞİŞMEDİ; aynı anda tek istek; anahtar günlükte yok); birleşik envanter (merkezi kayıtlar salt okunur, kaynak etiketi, ad / IP benzerliğiyle birleştirme yok, aynı IP iki bilgisayarda, bilgisayarsız merkezi reader hiçbir listede değil, birleşik envanter kaydedilemez); sihirbaz ataması (devre dışı cihaz yeni seçimde red, yarışta kullanılan korunur, `central_computer_uids`); sunucu: bilgisayar başına reader sayısı, IP:port çakışması yalnızca aynı bilgisayarda, container'da `timedatectl` çağrılmıyor (Win32Exception yok, NTP "Doğrulanmadı").
+
+**Gerçek Docker entegrasyon testleri (`tools\docker-testleri.ps1`, proje `ybt-test`, 127.0.0.1:8089): 51 / 51 GEÇTİ** (Revizyon 59'un 42 testi + Revizyon 60 bölümü). Revizyon 60 aşamaları YBT.exe senkronizasyon koduyla gerçek sunucuya karşı: `online` (SPOR-COM1 / SPOR-COM2, COM1'de iki reader, iki bilgisayarda aynı IP; ikinci istek 304), `changed` (Web Admin'de ad / adres değişti, reader devre dışı → kimlik aynı, birleşik envanterde devre dışı), `offline` (Nginx durduruldu → Ulaşılamıyor, önbellek bayt bayt aynı), `revoked` (anahtar iptal → 401, önbellek aynı, anahtar günlükte yok). Test sonunda Nginx yeniden başlatıldı. `ybt-test` imajı `YBT-Guncelle.ps1` ile 0.11.8'e güncellendi (önce yedek).
+
+**Gerçek tarayıcı (yerleşik tarayıcı, `http://127.0.0.1:8089`):** Dashboard "YBT.Server 0.11.8 · Revizyon 60", saat kartı "Doğrulanmadı — Docker container…" + UTC saat (hata yok); Bilgisayarlar sayfasında "Bağlı reader'lar" sütunu (sayı + adlar, devre dışı işaretli); Readerlar sayfasında "Bağlı bilgisayar" sütunu, aynı IP iki farklı bilgisayarda. Sonunda çıkış yapıldı.
+
+**Geliştirme ortamı (`ybt-dev`, 127.0.0.1:8088):** `YBT-Guncelle.ps1` ile 0.11.8'e güncellendi (yedek `…-guncelleme-oncesi-0.11.7.dump`), üç servis sağlıklı, şema 3 / 3; kullanıcı, 20 bilgisayar, 20 reader ve işlem kayıtları korundu; çalışır durumda bırakıldı.
+
+**Yapılamayan / doğrulanmamış:**
+
+- Docker Desktop tamamen kapatılarak çevrimdışı deneme (yalnızca Nginx durduruldu ve dinlemeyen port kullanıldı; zamanlama kodu sunucuya başvurmuyor).
+- Kullanıcının geliştirme Web Admin'inde kendi API anahtarını oluşturup YBT.exe Ayarlar penceresinden elle senkronize etmesi (pencere `--r60` tanılamasıyla programdan sınandı, elle tıklanmadı).
+- Gerçek SPOR-COM bilgisayarları ve reader donanımıyla deneme; Ubuntu sunucusuna dokunulmadı.
+- `-GeriYuklemeTesti` bu revizyonda yeniden çalıştırılmadı (T-075'te geçti; yedek / geri yükleme betikleri değişmedi).
+- Bilinen zararsız uyarı: konteyner günlüğünde ASP.NET DataProtection anahtar klasörü uyarısı.
 
 ## T-075 — Revizyon 59: Docker tabanlı YBT sunucu altyapısı, sürüm 0.11.7 (2026-12-08)
 

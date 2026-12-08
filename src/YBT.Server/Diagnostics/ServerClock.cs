@@ -34,7 +34,26 @@ public sealed class ServerClock
     public ServerClock(Func<CancellationToken, Task<ClockSyncInfo>>? probe = null)
     {
         StartedUtc = DateTime.UtcNow;
-        _probe = probe ?? ProbeTimedatectlAsync;
+        _probe = probe ?? (ct => ProbeAsync(Environment.GetEnvironmentVariable, File.Exists, ct));
+    }
+
+    /// <summary>
+    /// Revizyon 60: süreç bir container'da mı (Microsoft .NET imajlarının <c>DOTNET_RUNNING_IN_CONTAINER</c> değişkeni ya da Docker'ın
+    /// <c>/.dockerenv</c> dosyası). Container'da systemd / timedatectl yoktur; saat ana makinenin (Docker Desktop / WSL çekirdeği) saatidir.
+    /// </summary>
+    public static bool IsContainer(Func<string, string?> environment, Func<string, bool> fileExists) =>
+        string.Equals(environment("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase) || fileExists("/.dockerenv");
+
+    /// <summary>Kurulum türüne göre saat denetimi: container'da timedatectl ÇAĞRILMAZ (yok) ve NTP eşitlemesi doğrulanmış sayılmaz.</summary>
+    public static Task<ClockSyncInfo> ProbeAsync(Func<string, string?> environment, Func<string, bool> fileExists, CancellationToken ct)
+    {
+        if (IsContainer(environment, fileExists))
+        {
+            return Task.FromResult(new ClockSyncInfo(null,
+                "Doğrulanmadı — Docker container: saat ana makineden (Docker Desktop / WSL) gelir, container içinden NTP eşitlemesi denetlenemez. " +
+                "Gösterilen UTC saati sunucunun saatidir; ana makinenin saat eşitlemesini Windows'ta denetleyin."));
+        }
+        return ProbeTimedatectlAsync(ct);
     }
 
     public DateTime StartedUtc { get; }

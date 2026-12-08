@@ -64,7 +64,8 @@ public sealed class DeviceInventory
     public IReadOnlyList<InventoryReader> ReadersFor(string computerKey) =>
     [
         .. Readers.Where(r => SameKey(r.Computer, computerKey)),
-        .. Readers.Where(r => r.Computer.Trim().Length == 0),
+        // Revizyon 60: merkezi bilgisayarda YALNIZCA Web Admin'de ona bağlı reader'lar (bağı tanımsız yerel reader'lar karıştırılmaz).
+        .. IsCentralKey(computerKey) ? Enumerable.Empty<InventoryReader>() : Readers.Where(r => r.Computer.Trim().Length == 0),
     ];
 
     /// <summary>Reader envanterde başka bir bilgisayara bağlı mı (bağ boşsa her bilgisayarda kullanılabilir).</summary>
@@ -183,11 +184,84 @@ public sealed class DeviceInventory
     public void Save(string path)
     {
         if (LoadFailed) throw new InvalidOperationException("Cihaz envanteri dosyası okunamadığı için üzerine yazılmaz.");
+        if (IsMerged) throw new InvalidOperationException("Merkezi envanterle birleştirilmiş görünüm yerel envanter dosyasına yazılmaz (merkezi kayıtlar yalnızca Web Admin'de yönetilir).");
         string? dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         string temp = path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(this, JsonOptions));
         File.Move(temp, path, overwrite: true);
+    }
+
+    // ===================================================================== Revizyon 60: merkezi envanter (Web Admin) ile birleşik seçim görünümü
+
+    /// <summary>Merkezi kayıtların anahtar öneki: "merkezi:&lt;GUID&gt;". Yarıştaki reader kaydının DeviceId'si de aynı metindir.</summary>
+    public const string CentralPrefix = "merkezi:";
+
+    /// <summary>Web Admin'de bilgisayarı tanımlanmamış (ve doğrudan Ethernet olmayan) merkezi reader'ın bağı: hiçbir bilgisayarın listesinde görünmez.</summary>
+    public const string CentralUnassignedKey = CentralPrefix + "bilgisayarsiz";
+
+    public static bool IsCentralKey(string? key) => key is not null && key.StartsWith(CentralPrefix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Kaydın kaynağı ve merkezi bilgileri (yalnızca birleşik görünümde; dosyaya yazılmaz).</summary>
+    public sealed record DeviceOrigin(bool Central, bool Enabled, string Uid, string Description);
+
+    private readonly Dictionary<string, DeviceOrigin> _origins = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Yerel envanter + merkezi önbellekten oluşan salt okunur seçim görünümü mü (<see cref="Save"/> reddeder).</summary>
+    [JsonIgnore]
+    public bool IsMerged { get; private set; }
+
+    /// <summary>Birleşik görünümdeki merkezi envanterin dayanağı (önbellek zamanı / revizyon); yoksa null.</summary>
+    [JsonIgnore]
+    public CentralInventoryCache? CentralSource { get; private set; }
+
+    public DeviceOrigin? OriginOf(string key) => _origins.TryGetValue(key.Trim(), out var o) ? o : null;
+
+    /// <summary>Cihaz yeni seçimde kullanılabilir mi: yerel kayıtlar her zaman; merkezi kayıtlar Web Admin'de etkinse.</summary>
+    public bool IsEnabled(string key) => OriginOf(key)?.Enabled ?? true;
+
+    /// <summary>Görünen kaynak etiketi: "merkezi" (Web Admin) ya da "yerel" (bu bilgisayarın envanter dosyası).</summary>
+    public static string SourceLabel(string key) => IsCentralKey(key) ? "merkezi" : "yerel";
+
+    /// <summary>
+    /// Yerel envanterin kopyasına merkezi önbellekteki bilgisayar ve reader'ları ekler. Yerel kayıtlar değişmez; merkezi kayıtlar kendi kimlikleriyle
+    /// (<see cref="CentralPrefix"/> + GUID) AYRI kayıttır — ad ya da IP benzerliğiyle yerel kayıtla BİRLEŞTİRİLMEZ. Ad yerel bir kayıtla çakışırsa
+    /// görünen ada " (merkezi)" eklenir (yarış bilgisayarı ada göre tutulduğundan karışmasın). Devre dışı merkezi cihazlar görünümde kalır,
+    /// <see cref="IsEnabled"/> false döner (yeni seçimde kullanılmaz; eski atamalar bozulmaz). <paramref name="cache"/> null ise kendisi döner.
+    /// </summary>
+    public DeviceInventory WithCentral(CentralInventoryCache? cache)
+    {
+        if (cache is null) return this;
+        var merged = new DeviceInventory { Version = Version, Computers = [.. Computers], Readers = [.. Readers], LoadFailed = LoadFailed, IsMerged = true, CentralSource = cache };
+        foreach (var kv in _origins) merged._origins[kv.Key] = kv.Value;
+        var pcNames = new HashSet<string>(Computers.Select(c => c.Name.Trim()), StringComparer.OrdinalIgnoreCase);
+        var readerNames = new HashSet<string>(Readers.Select(r => r.Name.Trim()), StringComparer.OrdinalIgnoreCase);
+        foreach (var c in cache.Computers.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            string key = CentralPrefix + c.Uid.Trim().ToLowerInvariant();
+            merged.Computers.Add(new InventoryComputer(key, UniqueName(c.Name, pcNames), c.Address?.Trim() ?? ""));
+            merged._origins[key] = new DeviceOrigin(true, c.Enabled, c.Uid, c.Description ?? "");
+        }
+        foreach (var r in cache.Readers.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            string key = CentralPrefix + r.Uid.Trim().ToLowerInvariant();
+            string method = r.ConnectionMethod ?? "";
+            // Bağ uydurulmaz: Web Admin'deki bilgisayar; bilgisayarsız doğrudan Ethernet reader'ı ana makineye takılır; diğerleri hiçbir listede yok.
+            string computer = r.ComputerUid is { Length: > 0 } pc ? CentralPrefix + pc.Trim().ToLowerInvariant()
+                : method == "direct_ethernet" ? MainOwnerKey : CentralUnassignedKey;
+            var link = method == "sim_vpn" ? DeviceLink.DirectNetwork : DeviceLink.ViaComputer;
+            merged.Readers.Add(new InventoryReader(key, UniqueName(r.Name, readerNames), r.Ip?.Trim() ?? "", r.TcpPort ?? 0, link, method, computer));
+            merged._origins[key] = new DeviceOrigin(true, r.Enabled, r.Uid, r.Description ?? "");
+        }
+        return merged;
+
+        static string UniqueName(string name, HashSet<string> taken)
+        {
+            string baseName = (name ?? "").Trim();
+            string candidate = baseName;
+            for (int n = 1; !taken.Add(candidate); n++) candidate = n == 1 ? baseName + " (merkezi)" : $"{baseName} (merkezi {n})";
+            return candidate;
+        }
     }
 
     private void Sort()

@@ -167,6 +167,57 @@ Write-Sonuc ($iptal.Kod -eq 200 -and $snap2.Kod -eq 401) 'Iptal edilen anahtar r
 $yetkisiz = Invoke-Api $anon 'GET' '/api/v1/computers'
 Write-Sonuc ($yetkisiz.Kod -eq 401) 'Oturumsuz istek reddedildi (401)'
 
+# ---- 5b) Revizyon 60: merkezi envanter senkronizasyonu (SPOR-COM1 / SPOR-COM2, ayni yerel IP, kimlik korunur, devre disi, YBT.exe kodu)
+$r60 = '-' + (Get-Date -Format 'HHmmss')
+$com1 = Invoke-Api $c 'POST' '/api/v1/computers' @{ name = "SPOR-COM1$r60"; address = '10.5.0.10'; description = 'R60 docker testi' }
+$com2 = Invoke-Api $c 'POST' '/api/v1/computers' @{ name = "SPOR-COM2$r60"; address = ''; description = 'R60 docker testi' }
+Write-Sonuc ($com1.Kod -eq 200 -and $com2.Kod -eq 200) 'R60: SPOR-COM1 ve SPOR-COM2 eklendi' ''
+$r1 = Invoke-Api $c 'POST' '/api/v1/readers' @{ name = "COM1-RD1$r60"; ip = '192.168.1.100'; tcpPort = 10000; computerId = $com1.Veri.id; connectionMethod = 'field_computer' }
+$r2 = Invoke-Api $c 'POST' '/api/v1/readers' @{ name = "COM1-RD2$r60"; ip = '192.168.1.101'; tcpPort = 10000; computerId = $com1.Veri.id; connectionMethod = 'field_computer' }
+$r3 = Invoke-Api $c 'POST' '/api/v1/readers' @{ name = "COM2-RD1$r60"; ip = '192.168.1.100'; tcpPort = 10000; computerId = $com2.Veri.id; connectionMethod = 'field_computer' }
+Write-Sonuc ($r1.Kod -eq 200 -and $r2.Kod -eq 200) 'R60: bir bilgisayara iki reader' ''
+Write-Sonuc ($r3.Kod -eq 200) 'R60: ayni yerel IP:port farkli bilgisayarda kabul edildi' "HTTP $($r3.Kod)"
+$r4 = Invoke-Api $c 'POST' '/api/v1/readers' @{ name = "COM1-RD3$r60"; ip = '192.168.1.100'; tcpPort = 10000; computerId = $com1.Veri.id; connectionMethod = 'field_computer' }
+Write-Sonuc ($r4.Kod -eq 400) 'R60: ayni bilgisayarda ayni IP:port reddedildi (400)' $r4.Metin
+$pcs = (Invoke-Api $c 'GET' '/api/v1/computers').Veri | Where-Object { $_.id -eq $com1.Veri.id }
+Write-Sonuc (@($pcs.readers).Count -eq 2) 'R60: Web Admin bilgisayar listesinde reader sayisi 2' ''
+$key60 = Invoke-Api $c 'POST' '/api/v1/api-keys' @{ name = "ybt-exe$r60" }
+Write-Sonuc ($key60.Kod -eq 200 -and $key60.Veri.secret) 'R60: YBT.exe icin envanter anahtari olusturuldu (inventory:read)' ''
+$r60Dir = Join-Path $env:TEMP ('ybt-r60-docker-' + (Get-Date -Format 'yyyyMMddHHmmss'))
+New-Item -ItemType Directory -Force $r60Dir | Out-Null
+$r60Key = Join-Path $r60Dir 'anahtar.tmp'
+[IO.File]::WriteAllText($r60Key, [string]$key60.Veri.secret, (New-Object Text.ASCIIEncoding))
+& icacls.exe $r60Key /inheritance:r /grant:r ("{0}:(R,W)" -f $env:USERNAME) | Out-Null
+$dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe'
+function Invoke-R60Asama([string]$asama) {
+    if (-not (Test-Path $dotnet)) { return $null }
+    $env:YBT_R60_PHASE = $asama; $env:YBT_R60_URL = "http://127.0.0.1:$($o.Port)"; $env:YBT_R60_KEY_FILE = $r60Key; $env:YBT_R60_DIR = $r60Dir; $env:YBT_R60_TAG = $r60
+    $env:DOTNET_ROOT = Split-Path $dotnet -Parent
+    $cikti = & $dotnet test (Join-Path $repo 'tests\App.Tests\App.Tests.csproj') -c Debug --filter 'FullyQualifiedName~Revizyon60DockerTests' 2>&1
+    $ok = ($LASTEXITCODE -eq 0) -and (($cikti -join ' ') -match 'Ba.ar.l.!|Passed!')
+    Remove-Item Env:YBT_R60_PHASE, Env:YBT_R60_URL, Env:YBT_R60_KEY_FILE, Env:YBT_R60_DIR, Env:YBT_R60_TAG -ErrorAction SilentlyContinue
+    if (-not $ok) { $cikti | Select-Object -Last 15 | ForEach-Object { Write-Host "      $_" -ForegroundColor Red } }
+    return $ok
+}
+$a1 = Invoke-R60Asama 'online'
+if ($null -eq $a1) { Write-Sonuc $false 'R60: YBT.exe senkronizasyon kodu denenemedi (.NET SDK yok)' $dotnet }
+else {
+    Write-Sonuc $a1 'R60: YBT.exe senkronizasyonu gercek sunucudan envanteri aldi (iliski, ayni IP, iki reader), ikinci istek HTTP 304' ''
+    $com1Simdi = (Invoke-Api $c 'GET' '/api/v1/computers').Veri | Where-Object { $_.id -eq $com1.Veri.id }
+    $ad = Invoke-Api $c 'PUT' "/api/v1/computers/$($com1.Veri.id)" @{ name = "SPOR-COM1$r60-YENI"; address = '10.77.0.10'; description = ''; rowVersion = $com1Simdi.rowVersion }
+    $r2Simdi = (Invoke-Api $c 'GET' '/api/v1/readers').Veri | Where-Object { $_.id -eq $r2.Veri.id }
+    $kapa = Invoke-Api $c 'POST' "/api/v1/readers/$($r2.Veri.id)/enabled" @{ enabled = $false; rowVersion = $r2Simdi.rowVersion }
+    Write-Sonuc ($ad.Kod -eq 200 -and $kapa.Kod -eq 200) 'R60: Web Admin de ad / adres degisti, COM1-RD2 devre disi' ''
+    Write-Sonuc (Invoke-R60Asama 'changed') 'R60: degisiklik senkronize edildi; bilgisayar kimligi (GUID) ayni, devre disi reader isaretli' ''
+    & docker stop $o.Nginx | Out-Null
+    Write-Sonuc (Invoke-R60Asama 'offline') 'R60: sunucuya ulasilamiyor (Nginx durduruldu) - son saglam onbellek degismedi' ''
+    & docker start $o.Nginx | Out-Null
+    Write-Sonuc (Wait-YbtHazir $o 120) 'R60: Nginx yeniden baslatildi, servis hazir' ''
+    $iptal60 = Invoke-Api $c 'POST' "/api/v1/api-keys/$($key60.Veri.key.id)/revoke" @{}
+    Write-Sonuc ($iptal60.Kod -eq 200 -and (Invoke-R60Asama 'revoked')) 'R60: iptal edilen anahtar 401 - onbellek korundu, anahtar gunlukte yok' ''
+}
+Remove-Item $r60Key -Force -ErrorAction SilentlyContinue
+
 # ---- 6) Cikis
 $cikis = Invoke-Api $c 'POST' '/api/v1/auth/logout' @{}
 $me2 = Invoke-Api $c 'GET' '/api/v1/auth/me'

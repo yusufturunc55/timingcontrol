@@ -18,6 +18,7 @@ $hizli = @(
     @{ n = 'r49'; demo = $true;  d = 'butun pencereler: tiklama / cift tiklama taramasi, Manuel / Toplu Derece yaris degisimi' },
     @{ n = 'r47'; demo = $true;  d = 'pencere basliklari, Kucult / Ekrani Kapla / Kapat' },
     @{ n = 'r50'; demo = $false; d = 'Start / Finish Ayni Yer onay kutusu, tek Ortak Start / Finish cihaz alani' },
+    @{ n = 'r60'; demo = $false; d = 'merkezi envanter: Ayarlar Merkezi Sunucu, sihirbazda merkezi bilgisayar / reader secimi, sunucu kapali' },
     @{ n = 'r46'; demo = $false; d = 'kurulum sihirbazi Reader adimi: bilgisayar acilir listesi, reader coklu secim' },
     @{ n = 'r43'; demo = $false; d = 'yeni yaris + kurulum sihirbazi adimlari, mesafe duzenleme' },
     @{ n = 'r41'; demo = $false; d = 'kurulum sihirbazi 8 adim, yaris olusturma / acma' },

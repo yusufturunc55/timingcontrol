@@ -150,6 +150,19 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 60 — Merkezi bilgisayar ve reader envanteri senkronizasyonu (sürüm 0.11.8)
+
+| No | İş | Durum |
+|---|---|---|
+| R60-01 | Ayarlar → Merkezi Sunucu: envanter API anahtarı (DPAPI şifreli), Envanteri Senkronize Et, otomatik senkronizasyon + aralık, durum / sayılar / önbellek / çalışma şekli; "yakında" kaldırıldı, geliştirilmeyenler ayrı | ✅ test + WPF `--r60` |
+| R60-02 | Senkronizasyon: açılış / elle / yeni yarış öncesi / otomatik; tek istek; ETag / 304; başarısızlıkta sağlam önbellek korunur; sunucuya özel önbellek | ✅ test + gerçek Docker |
+| R60-03 | Birleşik envanter (yerel + merkezi, kaynak etiketi, benzerlikten birleştirme yok, devre dışı seçilemez) | ✅ test + WPF `--r60` |
+| R60-04 | Kurulum sihirbazı: merkezi bilgisayar → o bilgisayarın etkin reader'ları, çoklu reader, kimlik yarış kaydında; merkezi değişiklik eski / açık yarışı değiştirmez | ✅ test + WPF `--r60` |
+| R60-05 | Sunucu: aynı yerel IP farklı bilgisayarda; reader sayısı / bilgisayar sütunu; Docker'da saat denetimi (timedatectl yok, NTP eşitli gösterilmez) | ✅ test + gerçek Docker + tarayıcı |
+| R60-06 | **Kullanıcı:** Web Admin'de `inventory:read` anahtarı oluşturup YBT.exe'ye girme, gerçek SPOR-COM bilgisayarlarıyla deneme | ⏳ |
+| R60-07 | Docker Desktop'ın TAMAMEN kapatıldığı durumda deneme (bu revizyonda yalnızca test ortamının Nginx'i durduruldu / dinlemeyen port kullanıldı) | ⏳ kullanıcı |
+| R60-08 | YBT Agent, güvenli eşleştirme, heartbeat, canlı veri aktarımı | ⏳ kapsam dışı (ayrı onay) |
+
 ## Revizyon 59 — Docker tabanlı YBT sunucu altyapısı (sürüm 0.11.7)
 
 | No | İş | Durum |
