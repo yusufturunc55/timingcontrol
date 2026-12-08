@@ -17,6 +17,13 @@
     <InternalsVisibleTo Include="Server.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Revizyon 58: Web Admin sayfaları DLL'e gömülür (ServerHost.WebRootNamespace); simge kullanıcının YBT görselinden (kopya yok, değiştirilmez). -->
+    <EmbeddedResource Include="wwwroot\*" LogicalName="Ybt.Server.wwwroot.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Timing.Desktop\Assets\ybt-simge-256.png" LogicalName="Ybt.Server.wwwroot.ybt-simge.png" Link="wwwroot\ybt-simge.png" />
+    <EmbeddedResource Include="..\Timing.Desktop\Assets\YBT.ico" LogicalName="Ybt.Server.wwwroot.favicon.ico" Link="wwwroot\favicon.ico" />
+    <Content Remove="wwwroot\**" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Kurulum dosyaları yayın paketine kopyalanır (deploy\). Parola İÇERMEZ. -->
     <None Include="deploy\**\*" CopyToPublishDirectory="PreserveNewest" CopyToOutputDirectory="Never" />
   </ItemGroup>

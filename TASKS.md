@@ -150,6 +150,20 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 58 — YBT Web Admin ve merkezi cihaz envanteri (sürüm 0.11.6)
+
+| No | İş | Durum |
+|---|---|---|
+| R58-01 | Web Admin `YBT.Server` içinde (gömülü sayfalar, Türkçe, koyu tema, YBT simgesi), sol menü; geliştirilmeyenler pasif | ✅ test + yerel önizleme |
+| R58-02 | Kullanıcı girişi: varsayılan parola yok, ilk yönetici sunucu terminalinden, PBKDF2, oturum yönetimi, kilit, roller, işlem kaydı | ✅ test |
+| R58-03 | Dashboard gerçek değerler (sunucu, sürüm, çalışma süresi, CPU / RAM / disk, PostgreSQL, saat, cihaz sayıları); bağlı cihaz sayısı ölçülmediği için "—" | ✅ test (Linux /proc ayrıştırması örnek metinle) |
+| R58-04 | Bilgisayarlar: PC01–PC20, ekle / düzenle / pasifleştir, sınırsız | ✅ test + önizleme |
+| R58-05 | Reader'lar: Reader01–Reader20 (IP / port boş), bağlantı yöntemi, bilgisayar ataması, doğrulama | ✅ test + önizleme |
+| R58-06 | Envanter API'si (snapshot + `inventory:read` API anahtarı) | ✅ test |
+| R58-07 | Sürüm numaralı geçişler (mevcut `ybt` veritabanı, yalnızca ekleme) | ✅ test (bellek içi); gerçek PostgreSQL ⏳ |
+| R58-08 | `guncelle.sh` (yedek + otomatik geri dönüş), `geri-al.sh`, `yonetici-olustur.sh`, KURULUM.md; teslim `C:\YBT-Server-Deploy` | ✅ `bash -n` + paket denetimi; Ubuntu'da çalıştırma ⏳ |
+| R58-09 | **Kullanıcı:** Ubuntu'da güncelleme, ilk yönetici, SSH tüneliyle Web Admin denemesi | ⏳ |
+
 ## Revizyon 57 — Noktalar ve geçiş süreleri tablo düzeni (sürüm 0.11.5)
 
 | No | İş | Durum |

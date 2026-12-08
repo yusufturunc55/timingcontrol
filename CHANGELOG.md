@@ -1,5 +1,25 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-08 — Sürüm 0.11.6: Revizyon 58 — YBT Web Admin ve merkezi cihaz envanteri
+
+Kullanıcı Web Admin aşamasını başlattı. Web Admin mevcut `YBT.Server` içinde (ayrı uygulama değil); sunucu yine yalnızca `127.0.0.1:5080`'de dinler, Windows'tan SSH tüneliyle açılır. Windows YBT.exe'nin işlevleri DEĞİŞMEDİ (yalnızca sürüm numarası arttı); yarış klasörleri, SQLite veritabanları, yerel cihaz envanteri ve çevrimdışı çalışma sunucudan bağımsız. Canlı reader veri aktarımı ve uzaktan masaüstü yönetimine başlanmadı.
+
+- **Web Admin arayüzü** (Türkçe; koyu antrasit / mavi / beyaz; YBT simgesi — Windows uygulamasıyla aynı dosya). Sol menü: Dashboard, Bilgisayarlar, Reader'lar, Yarışlar, Canlı Veriler, Uzaktan Yönetim, Kullanıcılar, Log Kayıtları, Ayarlar. Yarışlar, Canlı Veriler ve Uzaktan Yönetim **pasif** ("Henüz yok"); tıklanınca neden geliştirilmediği yazar. Sayfa dosyaları sunucu DLL'ine gömülü; satır içi betik yok (CSP `default-src 'self'`), çerçeveye alınamaz.
+- **Dashboard (gerçek değerler):** sunucu durumu, sürüm, çalışma süresi, CPU, RAM, disk, PostgreSQL bağlantısı ve şema sürümü, sistem saati eşitlemesi (`timedatectl`), kayıtlı / pasif bilgisayar ve reader sayıları. Ölçülemeyen değer "Ölçülemedi" yazar. Bağlı bilgisayar / reader sayısı "—": cihazlar henüz sunucuya bağlanmıyor, sahte durum üretilmez. 15 sn'de bir yenilenir.
+- **Bilgisayarlar:** PC01–PC20 hazır kayıt (adres boş). Alanlar: ad, benzersiz cihaz kimliği, IP / adres, bağlantı durumu, son bağlantı, bağlı reader'lar, açıklama. Ekle / düzenle / pasifleştir; 20 ile sınırlı değil.
+- **Reader'lar:** Reader01–Reader20 hazır kayıt (IP ve port boş — gerçek adres girilene kadar). Alanlar: ad, benzersiz kimlik, IP, TCP port, bilgisayar, bağlantı yöntemi (ana makineye doğrudan Ethernet / saha bilgisayarı üzerinden / SIM router + VPN), bağlantı durumu, saat eşitlemesi, son bağlantı, açıklama. Bir bilgisayara birden çok reader bağlanabilir. Doğrulama: geçerli IPv4 / IPv6 (0.0.0.0, yayın, çoklu yayın reddedilir), port 1–65535, "saha bilgisayarı üzerinden" yöntemi bilgisayar ister, pasif bilgisayara yeni atama yok, etkin reader'larda aynı IP:port reddedilir. Eşzamanlı düzenleme çakışması (satır sürümü) bildirilir.
+- **Kullanıcı girişi ve güvenlik:**
+  - Varsayılan / sabit yönetici parolası YOK. İlk yönetici sunucu terminalinde `deploy/yonetici-olustur.sh <ad>` ile (parola gizli, iki kez); erişim kaybında `--parola-sifirla`.
+  - Parola PBKDF2-SHA256 (600.000 tekrar, rastgele tuz); kural en az 12 karakter, kullanıcı adını içermez.
+  - Oturum: rastgele belirteç, HttpOnly + SameSite=Strict çerez, veritabanında yalnızca SHA-256 özeti; 60 dk işlemsizlik / 12 saat mutlak süre; 5 hatalı girişte 15 dk kilit; genel hata metni (kullanıcı adı var mı belli olmaz).
+  - Roller Yönetici / İzleyici; yeni kullanıcı ilk girişte parolasını değiştirir; son etkin yönetici kaldırılamaz; kullanıcı pasifleştirilince oturumları kapanır.
+  - İstek sahteciliğine karşı başlık + Origin denetimi. Bütün girişler, çıkışlar, başarısız denemeler, kullanıcı ve envanter değişiklikleri işlem kaydında (Log Kayıtları sayfası, arama).
+- **Merkezi envanter API'si (Windows kurulum sihirbazı için hazırlık):** `GET /api/v1/inventory/snapshot` (revizyon, SHA-256 içerik özeti, ETag / 304). Erişim oturum ya da `inventory:read` API anahtarı (Ayarlar → API Anahtarları; anahtar bir kez gösterilir, yalnızca özeti saklanır, iptal edilebilir). Windows YBT bu sürümde sunucuya bağlanmaz.
+- **Veritabanı:** mevcut `ybt` PostgreSQL veritabanında sürüm numaralı geçişler (`ybt_schema_migrations`, sağlama özeti, danışma kilidi, tek işlem). Yalnızca ekleme: veritabanı silinmez / yeniden oluşturulmaz. Tablo oluşturma yetkisi yoksa (SQLSTATE 42501) hata KURULUM.md "Veritabanı yetkisi" bölümünü gösterir. `/health/ready` artık şemayı da denetler.
+- **Kurulum / güncelleme:** `deploy/guncelle.sh` (paket ve yapılandırma denetimi, `pg_dump` yedeği — alınamazsa güncelleme yapılmaz, önceki program `/opt/ybt-server.onceki`, sağlık denetimi, başarısızlıkta otomatik geri dönüş; ortam dosyası ve veritabanı parolası okunmaz / değiştirilmez), `deploy/geri-al.sh` (elle geri dönüş), `deploy/yonetici-olustur.sh`. Mevcut kurulumda `kur.sh` güncelleme betiğine devreder. Nginx, VPN, güvenlik duvarı ayarlarına dokunulmaz. `YBT.Server.dll --surum` sürümü yazar.
+- **Teslim:** `C:\YBT-Server-Deploy` (YBT.Server-linux-x64.tar.gz, .sha256, KURULUM.md); paket denetimleri yeni betikleri de kapsar (varlık, LF satır sonu).
+- **Testler:** `tests/Server.Tests/WebAdminTests.cs` (32 yeni test; bellek içi depo `MemoryAdminStore` — gerçek PostgreSQL testi yalnızca `YBT_SERVER_TEST_DB` tanımlıysa).
+
 ## 2026-12-07 — Sürüm 0.11.5: Revizyon 57 — Noktalar ve geçiş süreleri tablo düzeni
 
 Sonuç tablosundaki "Geçiş Süreleri" sütunu yeniden düzenlendi. Yalnızca görünüm değişti: Gun Time, Mat Time, F.Lap, Cumulative / Lap Time hesapları, resmi süreler, ham okumalar ve dışa aktarma (Excel / PDF / CSV / QuickExport) DEĞİŞMEDİ.

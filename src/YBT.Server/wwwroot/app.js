@@ -1,0 +1,575 @@
+// YBT Web Admin (Revizyon 58). Sunucudan gelen her metin textContent ile yazilir (HTML olarak yorumlanmaz).
+// Gelistirilmemis bolumler menude PASIF gosterilir; calismayan ozellik calisiyormus gibi gosterilmez.
+'use strict';
+(function () {
+  const MENU = [
+    { id: 'dashboard', label: 'Dashboard', ready: true },
+    { id: 'bilgisayarlar', label: 'Bilgisayarlar', ready: true },
+    { id: 'readerlar', label: "Reader'lar", ready: true },
+    { id: 'yarislar', label: 'Yarışlar', ready: false },
+    { id: 'canli', label: 'Canlı Veriler', ready: false },
+    { id: 'uzaktan', label: 'Uzaktan Yönetim', ready: false },
+    { id: 'kullanicilar', label: 'Kullanıcılar', ready: true, admin: true },
+    { id: 'kayitlar', label: 'Log Kayıtları', ready: true, admin: true },
+    { id: 'ayarlar', label: 'Ayarlar', ready: true, admin: true }
+  ];
+
+  let me = null;
+  let refreshTimer = null;
+  const view = document.getElementById('view');
+
+  // ------------------------------------------------------------------ yardimcilar
+  function el(tag, attrs) {
+    const e = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (k) {
+        const v = attrs[k];
+        if (v === null || v === undefined || v === false) return;
+        if (k === 'text') e.textContent = v;
+        else if (k === 'cls') e.className = v;
+        else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
+        else e.setAttribute(k, v === true ? '' : v);
+      });
+    }
+    for (let i = 2; i < arguments.length; i++) {
+      const c = arguments[i];
+      if (c === null || c === undefined || c === false) continue;
+      if (Array.isArray(c)) c.forEach(function (x) { if (x) e.appendChild(typeof x === 'string' ? document.createTextNode(x) : x); });
+      else e.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+    }
+    return e;
+  }
+
+  function isAdmin() { return me && me.role === 'admin'; }
+
+  function api(method, path, body) {
+    const opts = { method: method, credentials: 'same-origin', headers: { 'X-YBT-Istek': '1' } };
+    if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    return fetch(path, opts).then(function (r) {
+      if (r.status === 401) { window.location.replace('/giris.html'); return new Promise(function () {}); }
+      return r.json().catch(function () { return {}; }).then(function (data) {
+        if (!r.ok) {
+          const err = new Error(data.error || ('İstek başarısız (HTTP ' + r.status + ').'));
+          err.status = r.status;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+
+  function toast(text, bad) {
+    const t = document.getElementById('toast');
+    t.textContent = text;
+    t.className = 'show' + (bad ? ' bad' : '');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(function () { t.className = ''; }, 3500);
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return isNaN(d) ? '—' : d.toLocaleString('tr-TR');
+  }
+
+  function fmtBytes(b) {
+    if (b === null || b === undefined) return '—';
+    const gb = b / (1024 * 1024 * 1024);
+    return gb >= 1 ? gb.toFixed(1).replace('.', ',') + ' GB' : (b / (1024 * 1024)).toFixed(0) + ' MB';
+  }
+
+  function badge(text, kind) { return el('span', { cls: 'badge ' + (kind || 'muted'), text: text }); }
+
+  function stateBadge(name, code) {
+    return badge(name, code === 'online' ? 'ok' : code === 'offline' ? 'bad' : 'muted');
+  }
+
+  function table(headers, rows, emptyText) {
+    const thead = el('thead', null, el('tr', null, headers.map(function (h) { return el('th', { text: h }); })));
+    const tbody = el('tbody');
+    if (rows.length === 0) tbody.appendChild(el('tr', null, el('td', { cls: 'empty', colspan: String(headers.length), text: emptyText || 'Kayıt yok.' })));
+    rows.forEach(function (r) { tbody.appendChild(r); });
+    return el('div', { cls: 'table-wrap' }, el('table', null, thead, tbody));
+  }
+
+  function td(content, cls) {
+    const c = el('td', cls ? { cls: cls } : null);
+    if (content === null || content === undefined || content === '') c.textContent = '—';
+    else if (typeof content === 'string' || typeof content === 'number') c.textContent = String(content);
+    else c.appendChild(content);
+    return c;
+  }
+
+  function errorNote(err) { return el('div', { cls: 'note bad', text: err.message || String(err) }); }
+
+  // ------------------------------------------------------------------ pencere (form)
+  const modal = document.getElementById('modal');
+  const modalForm = document.getElementById('modal-form');
+
+  // fields: [{ name, label, type: text|password|number|select|textarea|info, value, options:[{value,text}], placeholder, help }]
+  function openForm(title, fields, onSubmit, opts) {
+    opts = opts || {};
+    document.getElementById('modal-title').textContent = title;
+    modalForm.textContent = '';
+    const inputs = {};
+    fields.forEach(function (f) {
+      if (f.type === 'info') { modalForm.appendChild(el('div', { cls: 'note' + (f.kind ? ' ' + f.kind : ''), text: f.text })); return; }
+      if (f.type === 'node') { modalForm.appendChild(f.node); return; }
+      const id = 'f-' + f.name;
+      modalForm.appendChild(el('label', { for: id, text: f.label }));
+      let input;
+      if (f.type === 'select') {
+        input = el('select', { id: id, name: f.name });
+        f.options.forEach(function (o) {
+          const opt = el('option', { value: String(o.value), text: o.text });
+          if (String(o.value) === String(f.value === null || f.value === undefined ? '' : f.value)) opt.selected = true;
+          input.appendChild(opt);
+        });
+      } else if (f.type === 'textarea') {
+        input = el('textarea', { id: id, name: f.name, maxlength: f.maxlength || null });
+        input.value = f.value || '';
+      } else {
+        input = el('input', { id: id, name: f.name, type: f.type || 'text', maxlength: f.maxlength || null, placeholder: f.placeholder || null,
+          autocomplete: f.type === 'password' ? 'new-password' : 'off', min: f.min || null, max: f.max || null });
+        input.value = f.value === null || f.value === undefined ? '' : String(f.value);
+      }
+      inputs[f.name] = input;
+      modalForm.appendChild(input);
+      if (f.help) modalForm.appendChild(el('div', { cls: 'muted', text: f.help }));
+    });
+    const error = el('div', { cls: 'form-error', role: 'alert' });
+    modalForm.appendChild(error);
+    const actions = el('div', { cls: 'modal-actions' });
+    if (!opts.forced) actions.appendChild(el('button', { cls: 'btn', type: 'button', text: opts.cancelText || 'Vazgeç', onclick: closeForm }));
+    if (onSubmit) actions.appendChild(el('button', { cls: 'btn primary', type: 'submit', text: opts.submitText || 'Kaydet' }));
+    modalForm.appendChild(actions);
+    modalForm.onsubmit = function (e) {
+      e.preventDefault();
+      if (!onSubmit) return;
+      error.textContent = '';
+      const values = {};
+      Object.keys(inputs).forEach(function (k) { values[k] = inputs[k].value; });
+      const btns = modalForm.querySelectorAll('button');
+      btns.forEach(function (b) { b.disabled = true; });
+      Promise.resolve().then(function () { return onSubmit(values); }).then(function (keepOpen) {
+        if (!keepOpen) closeForm();
+      }).catch(function (err) {
+        error.textContent = err.message || String(err);
+      }).then(function () { btns.forEach(function (b) { b.disabled = false; }); });
+    };
+    modal.classList.remove('hidden');
+    const first = modalForm.querySelector('input, select, textarea');
+    if (first) first.focus();
+  }
+
+  function closeForm() { modal.classList.add('hidden'); modalForm.textContent = ''; }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden') && modalForm.querySelector('.modal-actions .btn:not(.primary)')) closeForm();
+  });
+
+  function passwordForm(forced) {
+    openForm(forced ? 'Parolanızı değiştirmeniz gerekiyor' : 'Parolamı Değiştir', [
+      forced ? { type: 'info', kind: 'warn', text: 'Hesabınız için belirlenen başlangıç parolası değiştirilmeden devam edilemez.' } : null,
+      { name: 'current', label: 'Mevcut parola', type: 'password', maxlength: 256 },
+      { name: 'next', label: 'Yeni parola (en az 12 karakter)', type: 'password', maxlength: 256 },
+      { name: 'again', label: 'Yeni parola (tekrar)', type: 'password', maxlength: 256 }
+    ].filter(Boolean), function (v) {
+      if (v.next !== v.again) throw new Error('Yeni parolalar aynı değil.');
+      return api('POST', '/api/v1/auth/password', { currentPassword: v.current, newPassword: v.next }).then(function () {
+        toast('Parola değiştirildi. Diğer oturumlarınız kapatıldı.');
+        if (forced) window.location.reload();
+      });
+    }, { forced: forced, submitText: 'Parolayı Değiştir' });
+  }
+
+  // ------------------------------------------------------------------ menu ve yonlendirme
+  function renderMenu(active) {
+    const nav = document.getElementById('menu');
+    nav.textContent = '';
+    MENU.forEach(function (m) {
+      if (!m.ready) {
+        nav.appendChild(el('div', { cls: 'off', 'aria-disabled': 'true', title: 'Bu bölüm henüz geliştirilmedi.' }, m.label, el('span', { cls: 'tag', text: 'Henüz yok' })));
+        return;
+      }
+      if (m.admin && !isAdmin()) {
+        nav.appendChild(el('div', { cls: 'off', 'aria-disabled': 'true', title: 'Yalnızca yönetici rolü.' }, m.label, el('span', { cls: 'tag', text: 'Yönetici' })));
+        return;
+      }
+      nav.appendChild(el('a', { href: '#' + m.id, cls: m.id === active ? 'active' : null, text: m.label }));
+    });
+  }
+
+  function route() {
+    clearInterval(refreshTimer);
+    const id = (window.location.hash || '#dashboard').slice(1);
+    const item = MENU.find(function (m) { return m.id === id; }) || MENU[0];
+    renderMenu(item.id);
+    document.getElementById('title').textContent = item.label;
+    view.textContent = '';
+    if (!item.ready) { view.appendChild(el('div', { cls: 'note warn', text: 'Bu bölüm henüz geliştirilmedi.' })); return; }
+    if (item.admin && !isAdmin()) { view.appendChild(el('div', { cls: 'note warn', text: 'Bu bölüm yalnızca yönetici rolündeki kullanıcılar içindir.' })); return; }
+    const pages = { dashboard: dashboard, bilgisayarlar: computers, readerlar: readers, kullanicilar: users, kayitlar: auditLog, ayarlar: settings };
+    pages[item.id]();
+  }
+
+  // ------------------------------------------------------------------ Dashboard
+  function usageCard(title, m, extra) {
+    const card = el('div', { cls: 'card' }, el('h3', { text: title }));
+    if (!m || !m.available) {
+      card.appendChild(el('div', { cls: 'value muted', text: 'Ölçülemedi' }));
+      card.appendChild(el('div', { cls: 'sub', text: m ? m.detail : '' }));
+      return card;
+    }
+    const pct = Math.max(0, Math.min(100, m.percent));
+    card.appendChild(el('div', { cls: 'value', text: '%' + String(m.percent).replace('.', ',') }));
+    const fill = el('i', { cls: pct >= 90 ? 'bad' : pct >= 75 ? 'warn' : null });
+    fill.style.width = pct + '%';
+    card.appendChild(el('div', { cls: 'bar' }, fill));
+    card.appendChild(el('div', { cls: 'sub', text: extra || m.detail }));
+    return card;
+  }
+
+  function infoCard(title, value, sub, kind) {
+    return el('div', { cls: 'card' }, el('h3', { text: title }),
+      kind ? el('div', { cls: 'value' }, badge(value, kind)) : el('div', { cls: 'value', text: value }),
+      sub ? el('div', { cls: 'sub', text: sub }) : null);
+  }
+
+  function dashboard() {
+    function load() {
+      api('GET', '/api/v1/dashboard').then(function (d) {
+        if ((window.location.hash || '#dashboard') !== '#dashboard') return;
+        view.textContent = '';
+        const db = d.database;
+        const dbOk = db.state === 'Connected';
+        const schemaOk = d.schema.state === 'Current' || d.schema.state === 'Newer';
+        const ntp = d.time.ntpSynchronized;
+        const inv = d.inventory;
+        const cards = el('div', { cls: 'cards' },
+          infoCard('Sunucu durumu', d.server.status, 'Sürüm ' + d.server.version + ' (Revizyon ' + d.server.revision + ')', 'ok'),
+          infoCard('Sunucu sürümü', d.server.version, d.server.os),
+          infoCard('Çalışma süresi', d.server.uptime, d.server.systemUptime ? 'Sistem açık: ' + d.server.systemUptime : 'Başlangıç: ' + fmtTime(d.server.startedUtc)),
+          usageCard('İşlemci kullanımı', d.cpu),
+          usageCard('RAM kullanımı', d.memory, d.memory.available ? fmtBytes(d.memory.usedBytes) + ' / ' + fmtBytes(d.memory.totalBytes) : null),
+          usageCard('Disk kullanımı', d.disk, d.disk.available ? fmtBytes(d.disk.usedBytes) + ' / ' + fmtBytes(d.disk.totalBytes) + ' — ' + d.disk.detail : null),
+          infoCard('PostgreSQL bağlantısı', dbOk ? 'Bağlı' : db.state === 'NotConfigured' ? 'Yapılandırılmadı' : 'Bağlantı yok',
+            dbOk ? 'PostgreSQL ' + db.serverVersion + ' — ' + db.database + ' (' + db.latencyMs + ' ms)' : db.message, dbOk ? 'ok' : 'bad'),
+          infoCard('Veritabanı şeması', schemaOk ? 'Sürüm ' + d.schema.appliedVersion : 'Kullanılamıyor', d.schema.message, schemaOk ? (d.schema.state === 'Newer' ? 'warn' : 'ok') : 'bad'),
+          infoCard('Zaman senkronizasyonu', ntp === true ? 'NTP eşitli' : ntp === false ? 'Eşitli değil' : 'Doğrulanmadı', d.time.detail, ntp === true ? 'ok' : ntp === false ? 'bad' : 'warn'),
+          infoCard('Kayıtlı bilgisayar', inv ? String(inv.computersRegistered) : '—', inv ? inv.computersEnabled + ' etkin' : 'Veritabanı kullanılamıyor'),
+          infoCard('Bağlı bilgisayar', d.connectedComputers === null ? '—' : String(d.connectedComputers), d.connectionNote),
+          infoCard("Kayıtlı reader", inv ? String(inv.readersRegistered) : '—', inv ? inv.readersEnabled + ' etkin' : 'Veritabanı kullanılamıyor'),
+          infoCard("Bağlı reader", d.connectedReaders === null ? '—' : String(d.connectedReaders), d.connectionNote));
+        view.appendChild(cards);
+        view.appendChild(el('div', { cls: 'muted', text: 'Son güncelleme: ' + fmtTime(d.time.utc) + ' — 15 saniyede bir yenilenir.' }));
+      }).catch(function (err) { view.textContent = ''; view.appendChild(errorNote(err)); });
+    }
+    load();
+    refreshTimer = setInterval(load, 15000);
+  }
+
+  // ------------------------------------------------------------------ Bilgisayarlar
+  function filterBar(onChange, addLabel, onAdd) {
+    const search = el('input', { type: 'search', placeholder: 'Ara (ad, adres, açıklama)…' });
+    const showOff = el('input', { type: 'checkbox' });
+    search.addEventListener('input', onChange);
+    showOff.addEventListener('change', onChange);
+    const bar = el('div', { cls: 'toolbar' },
+      isAdmin() && onAdd ? el('button', { cls: 'btn primary', type: 'button', text: addLabel, onclick: onAdd }) : null,
+      search, el('label', { cls: 'check' }, showOff, 'Devre dışı olanları göster'), el('span', { cls: 'grow' }));
+    return { bar: bar, text: function () { return search.value.trim().toLocaleLowerCase('tr-TR'); }, showOff: function () { return showOff.checked; } };
+  }
+
+  function matches(text, values) {
+    if (!text) return true;
+    return values.some(function (v) { return v && String(v).toLocaleLowerCase('tr-TR').indexOf(text) >= 0; });
+  }
+
+  function shortUid(uid) { return el('span', { cls: 'mono', title: uid, text: uid.slice(0, 8) + '…' }); }
+
+  function computers() {
+    view.appendChild(el('div', { cls: 'note', text: 'Bağlantı durumu ve son bağlantı zamanı cihazlardan gelecek (YBT Agent henüz geliştirilmedi). Şimdilik bütün kayıtlar "Bilinmiyor"; bağlı olduğu doğrulanmamış cihaz bağlı gösterilmez.' }));
+    const holder = el('div');
+    let list = [];
+    const f = filterBar(draw, '+ Bilgisayar Ekle', function () { computerForm(null); });
+    view.appendChild(f.bar);
+    view.appendChild(holder);
+
+    function draw() {
+      holder.textContent = '';
+      const rows = list.filter(function (c) {
+        return (f.showOff() || c.enabled) && matches(f.text(), [c.name, c.address, c.description, c.deviceUid]);
+      }).map(function (c) {
+        const actions = el('td', { cls: 'actions' });
+        if (isAdmin()) {
+          actions.appendChild(el('button', { cls: 'btn small', type: 'button', text: 'Düzenle', onclick: function () { computerForm(c); } }));
+          actions.appendChild(el('button', { cls: 'btn small danger', type: 'button', text: c.enabled ? 'Devre Dışı Bırak' : 'Etkinleştir',
+            onclick: function () { setEnabled('/api/v1/computers/' + c.id + '/enabled', c, load); } }));
+        }
+        const readersCell = c.readers.length === 0 ? '—' : el('span', null, c.readers.map(function (r, i) {
+          return el('span', { cls: r.enabled ? null : 'muted', text: (i > 0 ? ', ' : '') + r.name + (r.enabled ? '' : ' (devre dışı)') });
+        }));
+        return el('tr', { cls: c.enabled ? null : 'disabled' },
+          td(el('span', null, c.name, c.enabled ? null : el('span', null, ' ', badge('Devre dışı')))),
+          td(shortUid(c.deviceUid)), td(c.address, 'mono'), td(stateBadge(c.stateName, c.state)), td(fmtTime(c.lastSeenUtc)),
+          td(readersCell), td(c.description), actions);
+      });
+      holder.appendChild(table(['Bilgisayar adı', 'Cihaz kimliği', 'IP / bağlantı adresi', 'Bağlantı durumu', 'Son bağlantı', "Bağlı reader'lar", 'Açıklama', ''], rows,
+        'Gösterilecek bilgisayar yok.'));
+      holder.appendChild(el('div', { cls: 'muted', text: list.length + ' kayıt (' + list.filter(function (c) { return c.enabled; }).length + ' etkin).' }));
+    }
+
+    function load() {
+      api('GET', '/api/v1/computers').then(function (data) { list = data; draw(); })
+        .catch(function (err) { holder.textContent = ''; holder.appendChild(errorNote(err)); });
+    }
+
+    function computerForm(c) {
+      openForm(c ? 'Bilgisayarı düzenle: ' + c.name : 'Bilgisayar ekle', [
+        { name: 'name', label: 'Bilgisayar adı', value: c ? c.name : '', maxlength: 64 },
+        { name: 'address', label: 'IP veya bağlantı adresi (bilinmiyorsa boş bırakın)', value: c ? c.address : '', maxlength: 253, placeholder: 'ör. 10.0.0.21' },
+        { name: 'description', label: 'Açıklama', type: 'textarea', value: c ? c.description : '', maxlength: 500 },
+        c ? { type: 'info', text: 'Cihaz kimliği: ' + c.deviceUid + ' (değiştirilemez).' } : { type: 'info', text: 'Benzersiz cihaz kimliği sunucu tarafından otomatik oluşturulur.' }
+      ], function (v) {
+        const body = { name: v.name, address: v.address, description: v.description, rowVersion: c ? c.rowVersion : 0 };
+        return (c ? api('PUT', '/api/v1/computers/' + c.id, body) : api('POST', '/api/v1/computers', body)).then(function () {
+          toast(c ? 'Bilgisayar güncellendi.' : 'Bilgisayar eklendi.');
+          load();
+        });
+      });
+    }
+
+    load();
+  }
+
+  function setEnabled(url, item, reload) {
+    const enabling = !item.enabled;
+    openForm((enabling ? 'Etkinleştir: ' : 'Devre dışı bırak: ') + item.name, [
+      { type: 'info', kind: enabling ? null : 'warn', text: enabling ? 'Kayıt yeniden etkinleştirilecek.'
+        : 'Kayıt silinmez; devre dışı olarak saklanır ve daha sonra yeniden etkinleştirilebilir. İşlem kaydına yazılır.' }
+    ], function () {
+      return api('POST', url, { enabled: enabling, rowVersion: item.rowVersion }).then(function () {
+        toast(enabling ? 'Etkinleştirildi.' : 'Devre dışı bırakıldı.');
+        reload();
+      });
+    }, { submitText: enabling ? 'Etkinleştir' : 'Devre Dışı Bırak' });
+  }
+
+  // ------------------------------------------------------------------ Reader'lar
+  function readers() {
+    view.appendChild(el('div', { cls: 'note', text: 'Bağlantı durumu, saat senkronizasyonu ve son bağlantı zamanı cihazlardan gelecek (henüz geliştirilmedi). Bu panel reader\'a komut göndermez ve reader ayarlarını değiştirmez.' }));
+    const holder = el('div');
+    let list = [], computersList = [], methods = [];
+    const f = filterBar(draw, "+ Reader Ekle", function () { readerForm(null); });
+    view.appendChild(f.bar);
+    view.appendChild(holder);
+
+    function draw() {
+      holder.textContent = '';
+      const rows = list.filter(function (r) {
+        return (f.showOff() || r.enabled) && matches(f.text(), [r.name, r.ip, r.description, r.computerName, r.connectionMethodName, r.deviceUid]);
+      }).map(function (r) {
+        const actions = el('td', { cls: 'actions' });
+        if (isAdmin()) {
+          actions.appendChild(el('button', { cls: 'btn small', type: 'button', text: 'Düzenle', onclick: function () { readerForm(r); } }));
+          actions.appendChild(el('button', { cls: 'btn small danger', type: 'button', text: r.enabled ? 'Devre Dışı Bırak' : 'Etkinleştir',
+            onclick: function () { setEnabled('/api/v1/readers/' + r.id + '/enabled', r, load); } }));
+        }
+        const comp = r.computerName ? el('span', null, r.computerName, r.computerEnabled === false ? el('span', { cls: 'muted', text: ' (devre dışı)' }) : null) : '—';
+        return el('tr', { cls: r.enabled ? null : 'disabled' },
+          td(el('span', null, r.name, r.enabled ? null : el('span', null, ' ', badge('Devre dışı')))),
+          td(shortUid(r.deviceUid)), td(r.ip, 'mono'), td(r.tcpPort === null ? '' : r.tcpPort, 'mono'), td(comp),
+          td(r.connectionMethod === 'unset' ? el('span', { cls: 'muted', text: r.connectionMethodName }) : r.connectionMethodName),
+          td(stateBadge(r.stateName, r.state)), td(badge(r.clockSyncName, r.clockSync === 'verified' ? 'ok' : r.clockSync === 'out_of_tolerance' ? 'bad' : 'muted')),
+          td(fmtTime(r.lastSeenUtc)), td(r.description), actions);
+      });
+      holder.appendChild(table(['Reader adı', 'Cihaz kimliği', 'IP adresi', 'TCP portu', 'Bağlı bilgisayar', 'Bağlantı yöntemi', 'Bağlantı durumu', 'Saat senk.', 'Son bağlantı', 'Açıklama', ''], rows,
+        'Gösterilecek reader yok.'));
+      holder.appendChild(el('div', { cls: 'muted', text: list.length + ' kayıt (' + list.filter(function (r) { return r.enabled; }).length + ' etkin).' }));
+    }
+
+    function load() {
+      Promise.all([api('GET', '/api/v1/readers'), api('GET', '/api/v1/computers'), api('GET', '/api/v1/readers/methods')]).then(function (res) {
+        list = res[0]; computersList = res[1]; methods = res[2]; draw();
+      }).catch(function (err) { holder.textContent = ''; holder.appendChild(errorNote(err)); });
+    }
+
+    function readerForm(r) {
+      const compOptions = [{ value: '', text: '— atanmadı —' }].concat(computersList.filter(function (c) {
+        return c.enabled || (r && r.computerId === c.id);
+      }).map(function (c) { return { value: c.id, text: c.name + (c.enabled ? '' : ' (devre dışı)') + (c.address ? ' — ' + c.address : '') }; }));
+      openForm(r ? 'Reader\'ı düzenle: ' + r.name : 'Reader ekle', [
+        { name: 'name', label: 'Reader adı', value: r ? r.name : '', maxlength: 64 },
+        { name: 'ip', label: 'IP adresi (henüz bilinmiyorsa boş bırakın)', value: r ? r.ip : '', maxlength: 45, placeholder: 'ör. 10.0.0.101' },
+        { name: 'port', label: 'TCP portu (boş bırakılabilir)', type: 'number', value: r && r.tcpPort !== null ? r.tcpPort : '', min: '1', max: '65535' },
+        { name: 'computer', label: 'Bağlı olduğu bilgisayar', type: 'select', value: r && r.computerId !== null ? r.computerId : '', options: compOptions },
+        { name: 'method', label: 'Bağlantı yöntemi', type: 'select', value: r ? r.connectionMethod : 'unset',
+          options: methods.map(function (m) { return { value: m.code, text: m.name }; }),
+          help: '"Saha bilgisayarı üzerinden" seçilirse bilgisayar zorunludur. Yöntemler yalnızca kayıttır; bu sürümde hiçbir bağlantı kurulmaz.' },
+        { name: 'description', label: 'Açıklama', type: 'textarea', value: r ? r.description : '', maxlength: 500 },
+        r ? { type: 'info', text: 'Cihaz kimliği: ' + r.deviceUid + ' (değiştirilemez).' } : { type: 'info', text: 'Benzersiz cihaz kimliği sunucu tarafından otomatik oluşturulur.' }
+      ], function (v) {
+        const port = v.port.trim();
+        if (port && !/^\d+$/.test(port)) throw new Error('TCP portu sayı olmalı.');
+        const body = { name: v.name, ip: v.ip, tcpPort: port ? Number(port) : null, computerId: v.computer ? Number(v.computer) : null,
+          connectionMethod: v.method, description: v.description, rowVersion: r ? r.rowVersion : 0 };
+        return (r ? api('PUT', '/api/v1/readers/' + r.id, body) : api('POST', '/api/v1/readers', body)).then(function () {
+          toast(r ? 'Reader güncellendi.' : 'Reader eklendi.');
+          load();
+        });
+      });
+    }
+
+    load();
+  }
+
+  // ------------------------------------------------------------------ Kullanicilar
+  function users() {
+    const holder = el('div');
+    view.appendChild(el('div', { cls: 'toolbar' },
+      el('button', { cls: 'btn primary', type: 'button', text: '+ Kullanıcı Ekle', onclick: function () { userForm(null); } }), el('span', { cls: 'grow' })));
+    view.appendChild(holder);
+    const roleOptions = [{ value: 'viewer', text: 'İzleyici (yalnızca görüntüler)' }, { value: 'admin', text: 'Yönetici (her işlemi yapar)' }];
+
+    function load() {
+      api('GET', '/api/v1/users').then(function (list) {
+        holder.textContent = '';
+        holder.appendChild(table(['Kullanıcı adı', 'Görünen ad', 'Rol', 'Durum', 'Son giriş', 'Açık oturum', ''], list.map(function (u) {
+          const status = !u.enabled ? badge('Devre dışı', 'bad') : u.locked ? badge('Geçici kilitli', 'warn') : u.mustChangePassword ? badge('Parola değişimi bekliyor', 'info') : badge('Etkin', 'ok');
+          const actions = el('td', { cls: 'actions' },
+            el('button', { cls: 'btn small', type: 'button', text: 'Düzenle', onclick: function () { userForm(u); } }),
+            u.id === me.id ? null : el('button', { cls: 'btn small', type: 'button', text: 'Parola Sıfırla', onclick: function () { resetForm(u); } }));
+          return el('tr', { cls: u.enabled ? null : 'disabled' }, td(u.userName + (u.id === me.id ? ' (siz)' : '')), td(u.displayName), td(u.roleName), td(status),
+            td(fmtTime(u.lastLoginUtc)), td(u.activeSessions === null ? '' : u.activeSessions), actions);
+        })));
+      }).catch(function (err) { holder.textContent = ''; holder.appendChild(errorNote(err)); });
+    }
+
+    function userForm(u) {
+      openForm(u ? 'Kullanıcıyı düzenle: ' + u.userName : 'Kullanıcı ekle', u ? [
+        { name: 'displayName', label: 'Görünen ad', value: u.displayName, maxlength: 100 },
+        { name: 'role', label: 'Rol', type: 'select', value: u.role, options: roleOptions },
+        { name: 'enabled', label: 'Durum', type: 'select', value: u.enabled ? '1' : '0', options: [{ value: '1', text: 'Etkin' }, { value: '0', text: 'Devre dışı (oturumları kapatılır)' }] }
+      ] : [
+        { name: 'userName', label: 'Kullanıcı adı (harf, rakam, . _ -)', maxlength: 64 },
+        { name: 'displayName', label: 'Görünen ad', maxlength: 100 },
+        { name: 'role', label: 'Rol', type: 'select', value: 'viewer', options: roleOptions },
+        { name: 'password', label: 'Başlangıç parolası (en az 12 karakter)', type: 'password', maxlength: 256 },
+        { type: 'info', text: 'Kullanıcı ilk girişte parolasını değiştirmek zorundadır.' }
+      ], function (v) {
+        const req = u ? api('PUT', '/api/v1/users/' + u.id, { displayName: v.displayName, role: v.role, enabled: v.enabled === '1' })
+          : api('POST', '/api/v1/users', { userName: v.userName, displayName: v.displayName, role: v.role, password: v.password });
+        return req.then(function () { toast(u ? 'Kullanıcı güncellendi.' : 'Kullanıcı eklendi.'); load(); });
+      });
+    }
+
+    function resetForm(u) {
+      openForm('Parola sıfırla: ' + u.userName, [
+        { name: 'password', label: 'Yeni başlangıç parolası (en az 12 karakter)', type: 'password', maxlength: 256 },
+        { type: 'info', kind: 'warn', text: 'Kullanıcının açık oturumları kapatılır, kilit kaldırılır ve ilk girişte parolayı değiştirmesi istenir.' }
+      ], function (v) {
+        return api('POST', '/api/v1/users/' + u.id + '/password', { password: v.password }).then(function () { toast('Parola sıfırlandı.'); load(); });
+      }, { submitText: 'Sıfırla' });
+    }
+
+    load();
+  }
+
+  // ------------------------------------------------------------------ Log kayitlari
+  function auditLog() {
+    const search = el('input', { type: 'search', placeholder: 'Ara (kullanıcı, işlem, hedef, ayrıntı)…' });
+    const holder = el('div');
+    view.appendChild(el('div', { cls: 'toolbar' }, search, el('button', { cls: 'btn', type: 'button', text: 'Yenile', onclick: load }), el('span', { cls: 'grow' })));
+    view.appendChild(holder);
+    let timer = null;
+    search.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(load, 300); });
+
+    function load() {
+      const q = search.value.trim();
+      api('GET', '/api/v1/audit?limit=300' + (q ? '&q=' + encodeURIComponent(q) : '')).then(function (list) {
+        holder.textContent = '';
+        holder.appendChild(table(['Zaman', 'Kullanıcı', 'İşlem', 'Hedef', 'Ayrıntı', 'IP', 'Sonuç'], list.map(function (a) {
+          return el('tr', null, td(fmtTime(a.atUtc)), td(a.user), td(a.action, 'mono'), td(a.target), td(a.detail), td(a.clientIp, 'mono'),
+            td(a.success ? badge('Başarılı', 'ok') : badge('Başarısız', 'bad')));
+        }), 'Kayıt yok.'));
+        holder.appendChild(el('div', { cls: 'muted', text: 'En yeni ' + list.length + ' kayıt gösteriliyor. İşlem kayıtları silinmez ve değiştirilemez.' }));
+      }).catch(function (err) { holder.textContent = ''; holder.appendChild(errorNote(err)); });
+    }
+    load();
+  }
+
+  // ------------------------------------------------------------------ Ayarlar
+  function settings() {
+    const info = el('div');
+    const keys = el('div');
+    view.appendChild(el('div', { cls: 'note', text: 'Sunucu ayarları güvenlik nedeniyle buradan değiştirilmez (dinleme adresi, veritabanı ve parola dosyası sunucudaki /etc/ybt-server altında).' }));
+    view.appendChild(info);
+    view.appendChild(el('h2', { cls: 'section-title', text: 'YBT entegrasyon anahtarları (hazırlık)' }));
+    view.appendChild(el('div', { cls: 'note', text: 'Windows YBT programı ileride yarış kurulum sihirbazında merkezi cihaz envanterini bu anahtarla okuyacak (yalnızca okuma: /api/v1/inventory/snapshot). Bu sürümde YBT programı henüz bağlanmaz; yerel envanter ve çevrimdışı çalışma aynen sürer.' }));
+    view.appendChild(el('div', { cls: 'toolbar' }, el('button', { cls: 'btn primary', type: 'button', text: '+ Anahtar Oluştur', onclick: createKey }), el('span', { cls: 'grow' })));
+    view.appendChild(keys);
+
+    api('GET', '/api/v1/settings').then(function (s) {
+      const rows = [['Dinleme adresi', s.listen + ' (yalnızca bu sunucu)'], ['Veritabanı', s.database], ['Veritabanı şeması', 'Sürüm ' + s.schemaLatest],
+        ['Günlük klasörü', s.logDirectory], ['Oturum hareketsizlik süresi', s.sessionIdleMinutes + ' dakika'], ['Oturum en uzun süre', s.sessionAbsoluteHours + ' saat'],
+        ['Hesap kilidi', s.maxFailedLogins + ' hatalı denemede ' + s.lockoutMinutes + ' dakika']];
+      const kv = el('div', { cls: 'kv' });
+      rows.forEach(function (r) { kv.appendChild(el('div', { text: r[0] })); kv.appendChild(el('div', { text: String(r[1]) })); });
+      info.appendChild(kv);
+    }).catch(function (err) { info.appendChild(errorNote(err)); });
+
+    function loadKeys() {
+      api('GET', '/api/v1/api-keys').then(function (list) {
+        keys.textContent = '';
+        keys.appendChild(table(['Ad', 'Önek', 'Kapsam', 'Oluşturan', 'Oluşturma', 'Son kullanım', 'Durum', ''], list.map(function (k) {
+          return el('tr', { cls: k.revokedUtc ? 'disabled' : null }, td(k.name), td(k.prefix + '…', 'mono'), td(k.scope, 'mono'), td(k.createdBy), td(fmtTime(k.createdUtc)),
+            td(fmtTime(k.lastUsedUtc)), td(k.revokedUtc ? badge('İptal edildi', 'bad') : badge('Geçerli', 'ok')),
+            el('td', { cls: 'actions' }, k.revokedUtc ? null : el('button', { cls: 'btn small danger', type: 'button', text: 'İptal Et', onclick: function () { revoke(k); } })));
+        }), 'Henüz anahtar yok.'));
+      }).catch(function (err) { keys.textContent = ''; keys.appendChild(errorNote(err)); });
+    }
+
+    function createKey() {
+      openForm('Entegrasyon anahtarı oluştur', [
+        { name: 'name', label: 'Anahtar adı (ör. "Ana makine YBT")', maxlength: 64 },
+        { type: 'info', text: 'Anahtar yalnızca bir kez gösterilir; sunucuda yalnızca özeti saklanır. Kaybolursa iptal edip yenisini oluşturun.' }
+      ], function (v) {
+        return api('POST', '/api/v1/api-keys', { name: v.name }).then(function (res) {
+          loadKeys();
+          openForm('Anahtar oluşturuldu', [
+            { type: 'info', kind: 'warn', text: 'Bu anahtarı şimdi güvenli bir yere kaydedin. Pencere kapandıktan sonra yeniden gösterilemez.' },
+            { type: 'node', node: el('div', { cls: 'secret mono', text: res.secret }) }
+          ], null, { cancelText: 'Kaydettim, Kapat' });
+          return true;
+        });
+      }, { submitText: 'Oluştur' });
+    }
+
+    function revoke(k) {
+      openForm('Anahtarı iptal et: ' + k.name, [{ type: 'info', kind: 'warn', text: 'Bu anahtarı kullanan program artık envanteri okuyamaz. İşlem geri alınamaz.' }], function () {
+        return api('POST', '/api/v1/api-keys/' + k.id + '/revoke').then(function () { toast('Anahtar iptal edildi.'); loadKeys(); });
+      }, { submitText: 'İptal Et' });
+    }
+
+    loadKeys();
+  }
+
+  // ------------------------------------------------------------------ baslangic
+  document.getElementById('btn-logout').addEventListener('click', function () {
+    api('POST', '/api/v1/auth/logout').catch(function () { return null; }).then(function () { window.location.replace('/giris.html'); });
+  });
+  document.getElementById('btn-password').addEventListener('click', function () { passwordForm(false); });
+  window.addEventListener('hashchange', route);
+
+  Promise.all([api('GET', '/api/v1/auth/me'), fetch('/api/v1/server/info').then(function (r) { return r.json(); }).catch(function () { return null; })])
+    .then(function (res) {
+      me = res[0];
+      const info = res[1];
+      document.getElementById('who').textContent = (me.displayName || me.userName) + ' — ' + me.roleName;
+      if (info) document.getElementById('version').textContent = 'YBT.Server ' + info.version + ' · Revizyon ' + info.revision;
+      if (me.mustChangePassword) { renderMenu(''); document.getElementById('title').textContent = 'Parola değişimi'; passwordForm(true); return; }
+      route();
+    })
+    .catch(function (err) { view.textContent = ''; view.appendChild(errorNote(err)); });
+})();

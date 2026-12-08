@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YBT Web Admin</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/ybt-simge.png" alt="YBT">
+        <div><b>YBT</b><span>Web Admin</span></div>
+      </div>
+      <nav class="menu" id="menu" aria-label="Ana menü"></nav>
+      <div class="sidebar-foot" id="version">YBT.Server</div>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <h1 id="title">Yükleniyor…</h1>
+        <div class="user">
+          <span id="who"></span>
+          <button class="btn" id="btn-password" type="button">Parolamı Değiştir</button>
+          <button class="btn" id="btn-logout" type="button">Çıkış</button>
+        </div>
+      </header>
+      <section class="view" id="view"></section>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box">
+      <h2 id="modal-title"></h2>
+      <form id="modal-form" autocomplete="off" novalidate></form>
+    </div>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

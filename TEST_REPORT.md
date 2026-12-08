@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-07 · Sürüm 0.11.5
+Son güncelleme: 2026-12-08 · Sürüm 0.11.6
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **873 / 873 geçti** (son: T-073 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **14 / 14 geçti** (T-073) |
+| Otomatik testler | **905 / 905 geçti** (son: T-074 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **14 / 14 geçti** (T-074) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,39 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-074 — Revizyon 58: YBT Web Admin ve merkezi cihaz envanteri, sürüm 0.11.6 (2026-12-08)
+
+**Kalite kapısı (`derle.ps1`, 11:06–11:17, git 9507a3d + kaydedilmemiş Revizyon 58 değişiklikleri):** 9 / 9 aşama GEÇTİ. Üretilen dosyalar:
+
+- `dist\YBT-0.11.6.exe` (61,6 MB, ürün sürümü 0.11.6; Windows uygulamasında işlev değişikliği yok);
+- `dist\YBT.Server-linux-x64.tar.gz` (0,9 MB, 17 dosya, YBT.Server.dll sürümü 0.11.6);
+- teslim `C:\YBT-Server-Deploy`: paket + `.sha256` (SHA-256 `1579f4ad…3dde4f`, yeniden hesaplanıp eşleşti) + `KURULUM.md` (paketteki ile bayt bayt aynı).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | 10 / 10 |
+| 2 Derleme | Release, 0 uyarı |
+| 3 Birim | 363 / 363 (`Server.Tests` 52; yeni `WebAdminTests` 32) |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 387 / 387 |
+| 6 Arayüz | 14 / 14 WPF tanılaması |
+| 7 Veri güvenliği | 98 / 98 (C:\YBT ve Masaüstü yarışlarının geçici kopyası) |
+| 8 Paketleme | tek dosya EXE + sunucu paketi (yeni `guncelle.sh`, `geri-al.sh`, `yonetici-olustur.sh` var, LF satır sonu, parola değeri yok) |
+| 9 Sürüm denetimi | csproj 0.11.6 / Revizyon 58 = EXE = YBT.Server = CHANGELOG üst başlığı |
+
+Toplam çalışan otomatik test: **905, başarısız 0**.
+
+**Web Admin testleri (bellek içi depo, ağ portu açılmadan):** geçişler ve hazır kayıtlar (PC01–PC20, Reader01–Reader20, adresler boş), parola özeti, varsayılan yönetici yokluğu, giriş / çerez / işlem kaydı, istek sahteciliği reddi, kilit ve oturum süreleri, roller ve son yönetici koruması, zorunlu parola değişimi, Dashboard (bağlı cihaz sayısı null), /proc ayrıştırması (örnek metin), bilgisayar / reader ekle-düzenle-pasifleştir, IP / port doğrulaması, envanter görüntüsü + ETag + API anahtarı, veritabanı yokken 503, gömülü sayfalar ve simge (Windows simgesiyle aynı bayt), pasif menü öğeleri, CLI (yönetici oluşturma / parola sıfırlama), dağıtım betikleri (`bash -n`).
+
+**Yerel önizleme (yerleşik tarayıcı, Windows, bellek içi depo, 127.0.0.1):** giriş, Dashboard (Windows'ta CPU / RAM "Ölçülemedi", disk ölçüldü, PostgreSQL "Yapılandırılmadı", bağlı sayılar "—"), Reader01 düzenleme (IP, port, PC03, saha bilgisayarı) kaydedildi ve işlem kaydında göründü, pasif menüler.
+
+**Yapılamayan testler (açıkça):**
+
+- Gerçek PostgreSQL ile geçişler ve depo (`YBT_SERVER_TEST_DB` tanımlı değil; bu bilgisayarda PostgreSQL / Docker / WSL yok).
+- Ubuntu'da `guncelle.sh` / `geri-al.sh` / `yonetici-olustur.sh` çalıştırma, `pg_dump` yedeği, otomatik geri dönüş — yalnızca `bash -n` sözdizimi denetimi yapıldı.
+- Linux'ta gerçek `/proc` ve `timedatectl` değerleri (ayrıştırıcı örnek metinle sınandı).
+- SSH tüneliyle gerçek sunucudaki Web Admin.
 
 ## T-073 — Revizyon 57: Noktalar ve geçiş süreleri tablo düzeni, sürüm 0.11.5 (2026-12-07)
 

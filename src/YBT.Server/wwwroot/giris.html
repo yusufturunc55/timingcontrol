@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YBT Web Admin - Giriş</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <main class="login-page">
+    <form class="login-box" id="login-form" novalidate>
+      <div class="brand">
+        <img src="/ybt-simge.png" alt="YBT">
+        <div><b>YBT</b><span>Web Admin</span></div>
+      </div>
+      <label for="user">Kullanıcı adı</label>
+      <input type="text" id="user" name="username" autocomplete="username" maxlength="64" required>
+      <label for="pass">Parola</label>
+      <input type="password" id="pass" name="password" autocomplete="current-password" maxlength="256" required>
+      <div class="form-error" id="error" role="alert"></div>
+      <button class="btn primary" type="submit" id="submit">Giriş Yap</button>
+      <div class="note hidden" id="status"></div>
+    </form>
+  </main>
+  <script src="/giris.js"></script>
+</body>
+</html>

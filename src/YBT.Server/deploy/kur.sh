@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# YBT.Server kurulum / guncelleme betigi (Revizyon 56). Ubuntu, sudo ile:
+# YBT.Server ilk kurulum betigi (Revizyon 56; Revizyon 58: mevcut kurulumda guvenli guncelleme betigine (guncelle.sh) devreder). Ubuntu, sudo ile:
 #   sudo bash YBT.Server/deploy/kur.sh
 # Yaptiklari:
 #   - ybt-server sistem kullanicisi (giris yapamaz)
@@ -7,7 +7,8 @@
 #   - /etc/ybt-server/ybt-server.env (yoksa ornekten; PAROLA ICERMEZ)
 #   - /etc/ybt-server/db-password (yoksa parola BU TERMINALDE gizli olarak sorulur; yalnizca root okur)
 #   - systemd servisi ybt-server (127.0.0.1:5080)
-# YAPMADIKLARI: Nginx, guvenlik duvari (ufw), PostgreSQL ayarlari, dis ag erisimi DEGISTIRILMEZ. Veritabaninda tablo olusturulmaz.
+# YAPMADIKLARI: Nginx, guvenlik duvari (ufw), PostgreSQL ayarlari, dis ag erisimi DEGISTIRILMEZ. Veritabani silinmez; Web Admin tablolarini
+# (ybt_ onekli) servis ilk calismada surumlendirilmis migration'larla ekler (Revizyon 58).
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then echo "HATA: sudo ile calistirin: sudo bash $0" >&2; exit 1; fi
@@ -18,6 +19,12 @@ ETC=/etc/ybt-server
 UNIT=/etc/systemd/system/ybt-server.service
 
 if [ ! -f "$PKG/YBT.Server.dll" ]; then echo "HATA: $PKG icinde YBT.Server.dll yok (paketi dogru klasore actiniz mi?)" >&2; exit 1; fi
+
+# Revizyon 58: mevcut kurulum varsa guvenli guncelleme (veritabani yedegi, otomatik geri donus) kullanilir.
+if [ -f "$APP/YBT.Server.dll" ]; then
+  echo "Mevcut kurulum bulundu ($APP): guvenli guncelleme betigi calistiriliyor (deploy/guncelle.sh)."
+  exec bash "$PKG/deploy/guncelle.sh" "$@"
+fi
 
 DOTNET="$(command -v dotnet || true)"
 if [ -z "$DOTNET" ]; then echo "HATA: dotnet bulunamadi (ASP.NET Core Runtime 10 kurulu olmali)." >&2; exit 1; fi
@@ -84,3 +91,4 @@ echo "--- /health/live"; curl -sS http://127.0.0.1:5080/health/live; echo
 echo "--- /health/ready (veritabani)"; curl -sS http://127.0.0.1:5080/health/ready; echo
 echo "--- dinlenen adres (yalnizca 127.0.0.1:5080 olmali)"; ss -ltnp | grep ':5080' || true
 echo "Tamam. Gunlukler: journalctl -u ybt-server -f  ve  /var/log/ybt-server/"
+echo "Web Admin ilk yonetici hesabi:  sudo bash $APP/deploy/yonetici-olustur.sh <kullanici-adi>"

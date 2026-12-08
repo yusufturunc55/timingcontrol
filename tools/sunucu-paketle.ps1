@@ -16,10 +16,10 @@ New-Item -ItemType Directory -Force $app | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Host 'HATA: dotnet publish basarisiz.'; exit 1 }
 
 $problems = @()
-foreach ($f in 'YBT.Server.dll', 'YBT.Server.runtimeconfig.json', 'appsettings.json', 'deploy\kur.sh', 'deploy\ybt-server.service', 'deploy\ybt-server.env.example', 'deploy\KURULUM.md') {
+foreach ($f in 'YBT.Server.dll', 'YBT.Server.runtimeconfig.json', 'appsettings.json', 'deploy\kur.sh', 'deploy\guncelle.sh', 'deploy\geri-al.sh', 'deploy\yonetici-olustur.sh', 'deploy\ybt-server.service', 'deploy\ybt-server.env.example', 'deploy\KURULUM.md') {
     if (-not (Test-Path (Join-Path $app $f))) { $problems += "eksik dosya: $f" }
 }
-foreach ($f in 'deploy\kur.sh', 'deploy\ybt-server.service', 'deploy\ybt-server.env.example') {
+foreach ($f in 'deploy\kur.sh', 'deploy\guncelle.sh', 'deploy\geri-al.sh', 'deploy\yonetici-olustur.sh', 'deploy\ybt-server.service', 'deploy\ybt-server.env.example') {
     $p = Join-Path $app $f
     if ((Test-Path $p) -and ([IO.File]::ReadAllText($p)).Contains("`r`n")) { $problems += "CRLF satir sonu: $f" }
 }

@@ -2,6 +2,9 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.FileProviders;
+using Ybt.Server.Admin;
 using Ybt.Server.Configuration;
 using Ybt.Server.Database;
 using Ybt.Server.Diagnostics;
@@ -18,8 +21,10 @@ namespace Ybt.Server;
 /// <item><c>GET /api/v1/server/info</c> — sürüm, revizyon, başlama zamanı, çalışma süresi, ortam.</item>
 /// <item><c>GET /api/v1/time</c> — UTC referans zamanı ve sistem saatinin NTP eşitleme durumu.</item>
 /// </list>
-/// Yalnızca yerel adreste dinler (<see cref="ServerSecurity"/>); kimlik doğrulama, Web Admin, Agent, chip aktarımı ve uzaktan yönetim HENÜZ YOK —
-/// ileride <c>/api/v1/...</c> altında ayrı modüller olarak eklenecek. Windows YBT uygulamasından bağımsızdır.
+/// Revizyon 58: Web Admin paneli (gömülü statik sayfalar, <c>/</c>) ve <see cref="AdminEndpoints"/> (<c>/api/v1</c>: giriş / oturum, Dashboard,
+/// bilgisayar ve reader envanteri, kullanıcılar, işlem kayıtları, entegrasyon anahtarları). Veri mevcut <c>ybt</c> veritabanında, sürümlendirilmiş
+/// migration'larla (<see cref="Database.Migrations"/>). Yalnızca yerel adreste dinler (<see cref="ServerSecurity"/>); Agent, canlı chip aktarımı ve
+/// uzaktan yönetim HENÜZ YOK. Windows YBT uygulamasından bağımsızdır.
 /// </summary>
 public static class ServerHost
 {
@@ -56,6 +61,18 @@ public static class ServerHost
         builder.Services.AddSingleton(dbSettings);
         builder.Services.AddSingleton<DatabaseProbe>();
         builder.Services.AddSingleton<ServerClock>();
+        // Revizyon 58: Web Admin servisleri. TryAdd: testler bellek içi depo / sahte saat verebilir (configure geri çağrısında).
+        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.TryAddSingleton(new PasswordHasher());
+        builder.Services.TryAddSingleton(new AuthOptions());
+        builder.Services.TryAddSingleton<IAdminStore, PostgresAdminStore>();
+        builder.Services.TryAddSingleton(_ => new SystemMetrics());
+        builder.Services.AddSingleton<AuthService>();
+        builder.Services.AddSingleton<InventoryService>();
+        builder.Services.AddSingleton<ApiKeyService>();
+        builder.Services.AddAuthentication(SessionAuthHandler.SchemeName)
+            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, SessionAuthHandler>(SessionAuthHandler.SchemeName, null);
+        builder.Services.AddAuthorization(SessionAuthHandler.AddPolicies);
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
         var app = builder.Build();
@@ -71,6 +88,11 @@ public static class ServerHost
             {
                 context.Response.Headers["X-Content-Type-Options"] = "nosniff";
                 context.Response.Headers["Cache-Control"] = "no-store";
+                // Revizyon 58: Web Admin sayfaları yalnızca kendi dosyalarını yükler (satır içi betik / stil yok), çerçeve içine alınamaz.
+                context.Response.Headers["Content-Security-Policy"] =
+                    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+                context.Response.Headers["X-Frame-Options"] = "DENY";
+                context.Response.Headers["Referrer-Policy"] = "no-referrer";
                 return Task.CompletedTask;
             });
             try
@@ -92,7 +114,16 @@ public static class ServerHost
             await context.Response.WriteAsJsonAsync(new { error = "Sunucu hatası", traceId = context.TraceIdentifier }).ConfigureAwait(false);
         }));
 
+        // Revizyon 58: /api/ için güvenlik üst bilgisi denetimi ve iş kuralı hatalarının JSON yanıtı; ardından kimlik doğrulama ve gömülü Web Admin sayfaları.
+        app.Use(AdminEndpoints.ApiGuard);
+        var webRoot = new EmbeddedFileProvider(typeof(ServerHost).Assembly, WebRootNamespace);
+        app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = webRoot });
+        app.UseStaticFiles(new StaticFileOptions { FileProvider = webRoot });
+        app.UseAuthentication();
+        app.UseAuthorization();
+
         MapEndpoints(app);
+        AdminEndpoints.Map(app);
 
         app.Lifetime.ApplicationStarted.Register(() =>
         {
@@ -110,11 +141,27 @@ public static class ServerHost
                 dbSettings.Description, fileLog.Directory);
             if (dbSettings.Problem is { } problem) log.LogWarning("Veritabanı yapılandırması: {Problem}", problem);
             if (dbSettings.Warning is { } warning) log.LogWarning("Veritabanı yapılandırması: {Warning}", warning);
+            // Revizyon 58: şema (migration) denetimi arka planda; veritabanı yoksa sunucu yine başlar (sağlık uç noktaları durumu gösterir).
+            var store = app.Services.GetRequiredService<IAdminStore>();
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await store.EnsureSchemaAsync(app.Lifetime.ApplicationStopping).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Sunucu kapanırken iptal edildi; sonraki ilk istekte yeniden denenir.
+                }
+            });
         });
         app.Lifetime.ApplicationStopping.Register(() => log.LogInformation("YBT.Server durduruluyor (çalışma süresi {Uptime}).",
             ServerClock.UptimeText(app.Services.GetRequiredService<ServerClock>().Uptime)));
         return app;
     }
+
+    /// <summary>Gömülü Web Admin dosyalarının kaynak adı öneki (csproj: LogicalName).</summary>
+    public const string WebRootNamespace = "Ybt.Server.wwwroot";
 
     private static void MapEndpoints(WebApplication app)
     {
@@ -126,17 +173,21 @@ public static class ServerHost
             uptimeSeconds = Math.Round(clock.Uptime.TotalSeconds, 0),
         }));
 
-        app.MapGet("/health/ready", async (DatabaseProbe probe, CancellationToken ct) =>
+        // Revizyon 58: hazır = veritabanı bağlı VE şema (migration) uygulanmış (güncelleme betiği bunu bekler).
+        app.MapGet("/health/ready", async (DatabaseProbe probe, IAdminStore store, CancellationToken ct) =>
         {
             var db = await probe.CheckAsync(ct).ConfigureAwait(false);
-            return Results.Json(new { status = db.State == DatabaseState.Connected ? "ready" : "not-ready", database = db },
-                statusCode: db.State == DatabaseState.Connected ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
-        });
+            var schema = db.State == DatabaseState.Connected ? await store.EnsureSchemaAsync(ct).ConfigureAwait(false) : store.Schema;
+            bool ready = db.State == DatabaseState.Connected && schema.Usable;
+            return Results.Json(new { status = ready ? "ready" : "not-ready", database = db, schema },
+                statusCode: ready ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+        }).AllowAnonymous();
 
-        app.MapGet("/health", async (DatabaseProbe probe, ServerClock clock, CancellationToken ct) =>
+        app.MapGet("/health", async (DatabaseProbe probe, IAdminStore store, ServerClock clock, CancellationToken ct) =>
         {
             var db = await probe.CheckAsync(ct).ConfigureAwait(false);
-            bool ok = db.State == DatabaseState.Connected;
+            var schema = db.State == DatabaseState.Connected ? await store.EnsureSchemaAsync(ct).ConfigureAwait(false) : store.Schema;
+            bool ok = db.State == DatabaseState.Connected && schema.Usable;
             return Results.Json(new
             {
                 status = ok ? "healthy" : "degraded",
@@ -146,6 +197,7 @@ public static class ServerHost
                 uptimeSeconds = Math.Round(clock.Uptime.TotalSeconds, 0),
                 uptime = ServerClock.UptimeText(clock.Uptime),
                 database = db,
+                schema,
             }, statusCode: ok ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
         });
 

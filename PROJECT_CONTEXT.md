@@ -109,7 +109,16 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.11.5)
+## Mevcut yazılım durumu (v0.11.6)
+
+### Revizyon 58 (0.11.6): YBT Web Admin ve merkezi cihaz envanteri
+
+- Web Admin `src/YBT.Server` içinde: `Admin/` (modeller, `IAdminStore` → `PostgresAdminStore`, `AuthService`, `InventoryService`, `ApiKeyService`, `SessionAuthHandler` kimlik doğrulama şeması + ilkeler Oturum / Okuma / Yonetici / EnvanterOkuma, `AdminEndpoints` `/api/v1/...`, `AdminCli`), `Database/Migrations.cs` (v1 kullanıcı / oturum / işlem kaydı / meta, v2 bilgisayar / reader + PC01–PC20, Reader01–Reader20, v3 API anahtarları), `Diagnostics/SystemMetrics.cs` (/proc), `wwwroot/` gömülü sayfalar.
+- Güvenlik: varsayılan parola yok (`--yonetici-olustur` / `--parola-sifirla` CLI, `deploy/yonetici-olustur.sh`), PBKDF2-SHA256 600k, oturum belirteci özeti, 60 dk / 12 sa, 5 hata → 15 dk kilit, CSRF başlık + Origin, CSP, işlem kaydı değişiklikle aynı işlemde.
+- Bağlantı durumu / saat eşitlemesi / son bağlantı alanları cihazlar sunucuya bağlanana kadar "Bilinmiyor" (uydurulmaz). Windows YBT sunucuya bağlanmaz; yerel `DeviceInventory` ve çevrimdışı mantık değişmedi.
+- Kurulum: `guncelle.sh` (pg_dump yedeği, `/opt/ybt-server.onceki`, otomatik geri dönüş), `geri-al.sh`. Testler `tests/Server.Tests/WebAdminTests.cs` (`MemoryAdminStore`, `ManualTime`).
+
+## Önceki sürüm durumu (v0.11.5)
 
 ### Revizyon 57 (0.11.5): Noktalar ve geçiş süreleri tablo düzeni
 

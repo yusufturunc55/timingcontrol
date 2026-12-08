@@ -137,6 +137,12 @@ Gerçekleşen kod yapısının ilk plandan farkları: `Timing.Storage.Local` →
 - Genişleme noktaları (henüz yok): `/api/v1` altında Web Admin, cihaz envanteri ve yönetimi, Agent bağlantıları, canlı chip aktarımı, çevrimdışı senkronizasyon, uzaktan yönetim, SIM router'lı reader'lar.
 - Dış erişim; kimlik doğrulama, HTTPS ve Nginx ters vekil ile ayrı bir revizyonda, kullanıcı onayıyla eklenir.
 
+### Web Admin ve merkezi cihaz envanteri (Revizyon 58, sürüm 0.11.6)
+
+- `YBT.Server` içinde gömülü Web Admin (aynı süreç, aynı `127.0.0.1:5080`). Katmanlar: `wwwroot` (statik sayfa) → `/api/v1` uç noktaları (`AdminEndpoints`, `ApiGuard`) → servisler (`AuthService`, `InventoryService`, `ApiKeyService`) → `IAdminStore` (`PostgresAdminStore`; testte bellek içi).
+- PostgreSQL şeması sürüm numaralı geçişlerle (`Database/Migrations.cs`, `ybt_schema_migrations`), yalnızca ekleme.
+- Envanter dışa açılan tek okuma noktası `GET /api/v1/inventory/snapshot` (oturum ya da `inventory:read` API anahtarı). Windows YBT ile eşitleme ve Agent bağlantıları sonraki revizyonlarda, kullanıcı onayıyla.
+
 ## 1. Genel bakış (hedef mimari)
 
 ```

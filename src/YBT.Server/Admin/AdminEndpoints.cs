@@ -1,0 +1,400 @@
+using System.Text.Json;
+using Ybt.Server.Database;
+using Ybt.Server.Diagnostics;
+
+namespace Ybt.Server.Admin;
+
+public sealed record LoginRequest(string? UserName, string? Password);
+public sealed record PasswordChangeRequest(string? CurrentPassword, string? NewPassword);
+public sealed record UserCreateRequest(string? UserName, string? DisplayName, string? Role, string? Password);
+public sealed record UserUpdateRequest(string? DisplayName, string? Role, bool Enabled);
+public sealed record PasswordResetRequest(string? Password);
+public sealed record ComputerRequest(string? Name, string? Address, string? Description, int RowVersion);
+public sealed record ReaderRequest(string? Name, string? Ip, int? TcpPort, long? ComputerId, string? ConnectionMethod, string? Description, int RowVersion);
+public sealed record EnabledRequest(bool Enabled, int RowVersion);
+public sealed record ApiKeyRequest(string? Name);
+
+/// <summary>
+/// Revizyon 58: Web Admin uç noktaları (<c>/api/v1</c>). Okuma: oturum açmış her kullanıcı (parola değişimi bekleyen hariç); değiştirme: yalnızca
+/// Yönetici. Değiştiren her istek <see cref="CsrfHeader"/> üst bilgisi ister (başka siteden form gönderimi engellenir). Uygulanmayan menüler
+/// (Yarışlar, Canlı Veriler, Uzaktan Yönetim) için uç nokta YOKTUR.
+/// </summary>
+public static class AdminEndpoints
+{
+    public const string CsrfHeader = "X-YBT-Istek";
+
+    public static void Map(WebApplication app)
+    {
+        var api = app.MapGroup("/api/v1");
+
+        // ---- kimlik doğrulama
+        api.MapGet("/auth/status", async (IAdminStore store, CancellationToken ct) =>
+        {
+            var schema = await store.EnsureSchemaAsync(ct).ConfigureAwait(false);
+            int? users = null;
+            if (schema.Usable)
+            {
+                try
+                {
+                    users = await store.CountUsersAsync(ct).ConfigureAwait(false);
+                }
+                catch (StoreUnavailableException)
+                {
+                    // Veritabanı bu arada kesildiyse kullanıcı sayısı bilinmiyor olarak döner (giriş sayfası durumu gösterir).
+                }
+            }
+            return Results.Ok(new { databaseReady = schema.Usable, databaseMessage = schema.Message, usersExist = users is null ? (bool?)null : users > 0 });
+        }).AllowAnonymous();
+
+        api.MapPost("/auth/login", async (LoginRequest req, HttpContext http, AuthService auth, CancellationToken ct) =>
+        {
+            var result = await auth.LoginAsync(req.UserName, req.Password, SessionAuthHandler.ClientIp(http), http.Request.Headers.UserAgent.ToString(), ct).ConfigureAwait(false);
+            if (!result.Success) return Results.Json(new { error = result.Error }, statusCode: StatusCodes.Status401Unauthorized);
+            http.Response.Cookies.Append(SessionAuthHandler.CookieName, result.Token!, new CookieOptions
+            {
+                HttpOnly = true,
+                SameSite = SameSiteMode.Strict,
+                Secure = http.Request.IsHttps,
+                Path = "/",
+                IsEssential = true,
+            });
+            return Results.Ok(UserDto(result.User!));
+        }).AllowAnonymous();
+
+        api.MapPost("/auth/logout", async (HttpContext http, AuthService auth, CancellationToken ct) =>
+        {
+            var principal = await auth.ValidateAsync(http.Request.Cookies[SessionAuthHandler.CookieName], ct).ConfigureAwait(false);
+            if (principal is not null) await auth.LogoutAsync(principal, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false);
+            http.Response.Cookies.Delete(SessionAuthHandler.CookieName, new CookieOptions { Path = "/", SameSite = SameSiteMode.Strict, HttpOnly = true });
+            return Results.Ok(new { ok = true });
+        }).RequireAuthorization(SessionAuthHandler.SessionPolicy);
+
+        api.MapGet("/auth/me", async (HttpContext http, IAdminStore store, CancellationToken ct) =>
+        {
+            var actor = SessionAuthHandler.ActorOf(http);
+            var user = await store.GetUserAsync(actor.UserId ?? 0, ct).ConfigureAwait(false);
+            return user is null ? Results.NotFound() : Results.Ok(UserDto(user));
+        }).RequireAuthorization(SessionAuthHandler.SessionPolicy);
+
+        api.MapPost("/auth/password", async (PasswordChangeRequest req, HttpContext http, AuthService auth, CancellationToken ct) =>
+        {
+            var principal = await auth.ValidateAsync(http.Request.Cookies[SessionAuthHandler.CookieName], ct).ConfigureAwait(false);
+            if (principal is null) return Results.Json(new { error = "Oturum açmanız gerekiyor." }, statusCode: StatusCodes.Status401Unauthorized);
+            await auth.ChangeOwnPasswordAsync(principal, req.CurrentPassword, req.NewPassword, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false);
+            return Results.Ok(new { ok = true });
+        }).RequireAuthorization(SessionAuthHandler.SessionPolicy);
+
+        // ---- Dashboard
+        api.MapGet("/dashboard", async (DatabaseProbe probe, IAdminStore store, ServerClock clock, SystemMetrics metrics, CancellationToken ct) =>
+        {
+            var db = await probe.CheckAsync(ct).ConfigureAwait(false);
+            var schema = await store.EnsureSchemaAsync(ct).ConfigureAwait(false);
+            var sync = await clock.GetSyncAsync(ct).ConfigureAwait(false);
+            var cpu = await metrics.CpuAsync(ct).ConfigureAwait(false);
+            object? inventory = null;
+            if (schema.Usable)
+            {
+                var computers = await store.ListComputersAsync(ct).ConfigureAwait(false);
+                var readers = await store.ListReadersAsync(ct).ConfigureAwait(false);
+                inventory = new
+                {
+                    computersRegistered = computers.Count,
+                    computersEnabled = computers.Count(c => c.Enabled),
+                    readersRegistered = readers.Count,
+                    readersEnabled = readers.Count(r => r.Enabled),
+                };
+            }
+            return Results.Ok(new
+            {
+                server = new
+                {
+                    status = "Çalışıyor",
+                    version = ServerVersion.Version,
+                    revision = ServerVersion.Revision,
+                    startedUtc = clock.StartedUtc,
+                    uptime = ServerClock.UptimeText(clock.Uptime),
+                    systemUptime = metrics.SystemUptime() is { } su ? ServerClock.UptimeText(su) : null,
+                    os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
+                },
+                cpu,
+                memory = metrics.Memory(),
+                disk = metrics.Disk(),
+                database = db,
+                schema,
+                time = new { utc = ServerClock.UtcNow, ntpSynchronized = sync.Synchronized, detail = sync.Detail },
+                inventory,
+                // Cihazlardan durum bildiren bileşen (YBT Agent) henüz yok: bağlı sayıları bilinmiyor (null) — sahte değer üretilmez.
+                connectedComputers = (int?)null,
+                connectedReaders = (int?)null,
+                connectionNote = "Bağlantı izleme (YBT Agent) henüz geliştirilmedi; bağlı cihaz sayısı doğrulanamaz.",
+            });
+        }).RequireAuthorization(SessionAuthHandler.ReadPolicy);
+
+        // ---- bilgisayarlar
+        api.MapGet("/computers", async (InventoryService inv, CancellationToken ct) =>
+            Results.Ok((await inv.ListComputersAsync(ct).ConfigureAwait(false)).Select(ComputerDto))).RequireAuthorization(SessionAuthHandler.ReadPolicy);
+
+        api.MapPost("/computers", async (ComputerRequest req, HttpContext http, InventoryService inv, CancellationToken ct) =>
+        {
+            var c = await inv.CreateComputerAsync(SessionAuthHandler.ActorOf(http), new ComputerInput(req.Name, req.Address, req.Description), ct).ConfigureAwait(false);
+            return Results.Ok(ComputerDto(new ComputerView(c, [])));
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapPut("/computers/{id:long}", async (long id, ComputerRequest req, HttpContext http, InventoryService inv, CancellationToken ct) =>
+        {
+            var c = await inv.UpdateComputerAsync(SessionAuthHandler.ActorOf(http), id, new ComputerInput(req.Name, req.Address, req.Description), req.RowVersion, ct).ConfigureAwait(false);
+            return Results.Ok(new { id = c.Id, rowVersion = c.RowVersion });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapPost("/computers/{id:long}/enabled", async (long id, EnabledRequest req, HttpContext http, InventoryService inv, CancellationToken ct) =>
+        {
+            var c = await inv.SetComputerEnabledAsync(SessionAuthHandler.ActorOf(http), id, req.Enabled, req.RowVersion, ct).ConfigureAwait(false);
+            return Results.Ok(new { id = c.Id, enabled = c.Enabled, rowVersion = c.RowVersion });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        // ---- reader'lar
+        api.MapGet("/readers", async (InventoryService inv, CancellationToken ct) =>
+            Results.Ok((await inv.ListReadersAsync(ct).ConfigureAwait(false)).Select(ReaderDto))).RequireAuthorization(SessionAuthHandler.ReadPolicy);
+
+        api.MapGet("/readers/methods", () => Results.Ok(Enum.GetValues<ConnectionMethod>().Select(m => new
+        {
+            code = AdminCodes.Code(m),
+            name = AdminCodes.MethodName(m),
+            requiresComputer = m == ConnectionMethod.FieldComputer,
+        }))).RequireAuthorization(SessionAuthHandler.ReadPolicy);
+
+        api.MapPost("/readers", async (ReaderRequest req, HttpContext http, InventoryService inv, CancellationToken ct) =>
+        {
+            var r = await inv.CreateReaderAsync(SessionAuthHandler.ActorOf(http), ReaderInputOf(req), ct).ConfigureAwait(false);
+            return Results.Ok(new { id = r.Id, rowVersion = r.RowVersion });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapPut("/readers/{id:long}", async (long id, ReaderRequest req, HttpContext http, InventoryService inv, CancellationToken ct) =>
+        {
+            var r = await inv.UpdateReaderAsync(SessionAuthHandler.ActorOf(http), id, ReaderInputOf(req), req.RowVersion, ct).ConfigureAwait(false);
+            return Results.Ok(new { id = r.Id, rowVersion = r.RowVersion });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapPost("/readers/{id:long}/enabled", async (long id, EnabledRequest req, HttpContext http, InventoryService inv, CancellationToken ct) =>
+        {
+            var r = await inv.SetReaderEnabledAsync(SessionAuthHandler.ActorOf(http), id, req.Enabled, req.RowVersion, ct).ConfigureAwait(false);
+            return Results.Ok(new { id = r.Id, enabled = r.Enabled, rowVersion = r.RowVersion });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        // ---- YBT entegrasyonu (hazırlık): envanter anlık görüntüsü — oturum ya da inventory:read anahtarı.
+        api.MapGet("/inventory/snapshot", async (HttpContext http, InventoryService inv, CancellationToken ct) =>
+        {
+            var snap = await inv.SnapshotAsync(ct).ConfigureAwait(false);
+            string etag = $"\"{snap.ContentSha256}\"";
+            if (http.Request.Headers.IfNoneMatch.ToString() == etag) return Results.StatusCode(StatusCodes.Status304NotModified);
+            http.Response.Headers.ETag = etag;
+            return Results.Ok(snap);
+        }).RequireAuthorization(SessionAuthHandler.InventoryPolicy);
+
+        // ---- kullanıcılar
+        api.MapGet("/users", async (IAdminStore store, TimeProvider time, CancellationToken ct) =>
+        {
+            var now = time.GetUtcNow().UtcDateTime;
+            var users = await store.ListUsersAsync(ct).ConfigureAwait(false);
+            var list = new List<object>();
+            foreach (var u in users) list.Add(UserDto(u, await store.CountActiveSessionsAsync(u.Id, now, ct).ConfigureAwait(false), now));
+            return Results.Ok(list);
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapPost("/users", async (UserCreateRequest req, HttpContext http, AuthService auth, CancellationToken ct) =>
+        {
+            var u = await auth.CreateUserAsync(SessionAuthHandler.ActorOf(http), req.UserName, req.DisplayName, ParseRole(req.Role), req.Password, ct).ConfigureAwait(false);
+            return Results.Ok(UserDto(u));
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapPut("/users/{id:long}", async (long id, UserUpdateRequest req, HttpContext http, AuthService auth, CancellationToken ct) =>
+        {
+            var u = await auth.UpdateUserAsync(SessionAuthHandler.ActorOf(http), id, req.DisplayName, ParseRole(req.Role), req.Enabled, ct).ConfigureAwait(false);
+            return Results.Ok(UserDto(u));
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapPost("/users/{id:long}/password", async (long id, PasswordResetRequest req, HttpContext http, AuthService auth, CancellationToken ct) =>
+        {
+            await auth.ResetPasswordAsync(SessionAuthHandler.ActorOf(http), id, req.Password, ct).ConfigureAwait(false);
+            return Results.Ok(new { ok = true });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        // ---- işlem kayıtları
+        api.MapGet("/audit", async (int? limit, string? q, IAdminStore store, CancellationToken ct) =>
+            Results.Ok((await store.ListAuditAsync(limit ?? 200, q, ct).ConfigureAwait(false)).Select(a => new
+            {
+                id = a.Id, atUtc = a.AtUtc, user = a.UserName, action = a.Action, target = a.Target, detail = a.Detail, clientIp = a.ClientIp, success = a.Success,
+            }))).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        // ---- entegrasyon anahtarları (Ayarlar)
+        api.MapGet("/api-keys", async (ApiKeyService keys, CancellationToken ct) =>
+            Results.Ok((await keys.ListAsync(ct).ConfigureAwait(false)).Select(KeyDto))).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapPost("/api-keys", async (ApiKeyRequest req, HttpContext http, ApiKeyService keys, CancellationToken ct) =>
+        {
+            var created = await keys.CreateAsync(SessionAuthHandler.ActorOf(http), req.Name, ct).ConfigureAwait(false);
+            return Results.Ok(new { key = KeyDto(created.Key), secret = created.Secret });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapPost("/api-keys/{id:long}/revoke", async (long id, HttpContext http, ApiKeyService keys, CancellationToken ct) =>
+        {
+            await keys.RevokeAsync(SessionAuthHandler.ActorOf(http), id, ct).ConfigureAwait(false);
+            return Results.Ok(new { ok = true });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        // ---- Ayarlar (salt okunur yapılandırma özeti; parola / bağlantı metni yok)
+        api.MapGet("/settings", (DatabaseSettings db, IConfiguration config, Logging.FileLoggerProvider fileLog, AuthService auth) => Results.Ok(new
+        {
+            listen = config["urls"] is { Length: > 0 } u ? u : Configuration.ServerSecurity.DefaultUrl,
+            database = db.Description,
+            logDirectory = fileLog.Directory,
+            sessionIdleMinutes = auth.Options.IdleTimeout.TotalMinutes,
+            sessionAbsoluteHours = auth.Options.AbsoluteTimeout.TotalHours,
+            maxFailedLogins = auth.Options.MaxFailedLogins,
+            lockoutMinutes = auth.Options.LockoutDuration.TotalMinutes,
+            schemaLatest = Migrations.Latest,
+        })).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+    }
+
+    /// <summary>
+    /// <c>/api/</c> istekleri için: (1) değiştiren isteklerde <see cref="CsrfHeader"/> zorunlu ve Origin (varsa) aynı site olmalı; (2) iş kuralı /
+    /// depo istisnaları JSON yanıta çevrilir (400 / 403 / 404 / 409 / 503). Beklenmeyen hatalar genel hata işleyicisine gider (ayrıntı yanıtta yok).
+    /// </summary>
+    public static async Task ApiGuard(HttpContext http, Func<Task> next)
+    {
+        if (!http.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+        {
+            await next().ConfigureAwait(false);
+            return;
+        }
+        if (!HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && !HttpMethods.IsOptions(http.Request.Method))
+        {
+            string origin = http.Request.Headers.Origin.ToString();
+            bool sameOrigin = origin.Length == 0 || string.Equals(origin, $"{http.Request.Scheme}://{http.Request.Host}", StringComparison.OrdinalIgnoreCase);
+            if (http.Request.Headers[CsrfHeader] != "1" || !sameOrigin)
+            {
+                http.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await http.Response.WriteAsJsonAsync(new { error = "İstek reddedildi (güvenlik üst bilgisi eksik ya da farklı kaynak)." }).ConfigureAwait(false);
+                return;
+            }
+        }
+        try
+        {
+            await next().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (Map(ex) is { } status && !http.Response.HasStarted)
+        {
+            http.Response.Clear();
+            http.Response.StatusCode = status;
+            await http.Response.WriteAsJsonAsync(new { error = ex.Message, field = (ex as StoreDuplicateException)?.Field }).ConfigureAwait(false);
+        }
+    }
+
+    private static int? Map(Exception ex) => ex switch
+    {
+        AdminValidationException => StatusCodes.Status400BadRequest,
+        BadHttpRequestException => StatusCodes.Status400BadRequest,
+        JsonException => StatusCodes.Status400BadRequest,
+        UnauthorizedAccessException => StatusCodes.Status403Forbidden,
+        StoreNotFoundException => StatusCodes.Status404NotFound,
+        StoreConflictException or StoreDuplicateException => StatusCodes.Status409Conflict,
+        StoreUnavailableException => StatusCodes.Status503ServiceUnavailable,
+        _ => null,
+    };
+
+    // ===================================================================== yanıt biçimleri
+
+    private static UserRole ParseRole(string? role) => role switch
+    {
+        "admin" => UserRole.Admin,
+        "viewer" => UserRole.Viewer,
+        _ => throw new AdminValidationException("Rol \"admin\" ya da \"viewer\" olmalı."),
+    };
+
+    private static ReaderInput ReaderInputOf(ReaderRequest r)
+    {
+        ConnectionMethod method;
+        try
+        {
+            method = AdminCodes.ParseMethod(r.ConnectionMethod ?? "unset");
+        }
+        catch (FormatException)
+        {
+            throw new AdminValidationException("Bağlantı yöntemi geçersiz.");
+        }
+        return new ReaderInput(r.Name, r.Ip, r.TcpPort, r.ComputerId, method, r.Description);
+    }
+
+    private static object UserDto(AdminUser u) => UserDto(u, null, null);
+
+    private static object UserDto(AdminUser u, int? activeSessions, DateTime? now) => new
+    {
+        id = u.Id,
+        userName = u.UserName,
+        displayName = u.DisplayName,
+        role = AdminCodes.Code(u.Role),
+        roleName = AdminCodes.RoleName(u.Role),
+        enabled = u.Enabled,
+        locked = now is not null && u.LockedUntilUtc > now,
+        mustChangePassword = u.MustChangePassword,
+        lastLoginUtc = u.LastLoginUtc,
+        createdUtc = u.CreatedUtc,
+        createdBy = u.CreatedBy,
+        activeSessions,
+    };
+
+    private static string StateName(DeviceState s) => s switch
+    {
+        DeviceState.Online => "Bağlı",
+        DeviceState.Offline => "Bağlı değil",
+        _ => "Bilinmiyor",
+    };
+
+    private static object ComputerDto(ComputerView v) => new
+    {
+        id = v.Computer.Id,
+        name = v.Computer.Name,
+        deviceUid = v.Computer.DeviceUid,
+        address = v.Computer.Address,
+        description = v.Computer.Description,
+        enabled = v.Computer.Enabled,
+        state = AdminCodes.Code(v.Computer.State),
+        stateName = StateName(v.Computer.State),
+        lastSeenUtc = v.Computer.LastSeenUtc,
+        rowVersion = v.Computer.RowVersion,
+        readers = v.Readers.Select(r => new { id = r.Id, name = r.Name, enabled = r.Enabled }),
+    };
+
+    private static object ReaderDto(ReaderView v) => new
+    {
+        id = v.Reader.Id,
+        name = v.Reader.Name,
+        deviceUid = v.Reader.DeviceUid,
+        ip = v.Reader.Ip,
+        tcpPort = v.Reader.TcpPort,
+        computerId = v.Reader.ComputerId,
+        computerName = v.Computer?.Name,
+        computerEnabled = v.Computer?.Enabled,
+        connectionMethod = AdminCodes.Code(v.Reader.Method),
+        connectionMethodName = AdminCodes.MethodName(v.Reader.Method),
+        state = AdminCodes.Code(v.Reader.State),
+        stateName = StateName(v.Reader.State),
+        clockSync = AdminCodes.Code(v.Reader.ClockSync),
+        clockSyncName = v.Reader.ClockSync switch
+        {
+            ClockSyncState.Verified => "Doğrulandı",
+            ClockSyncState.OutOfTolerance => "Sınır dışı",
+            _ => "Doğrulanmadı",
+        },
+        lastSeenUtc = v.Reader.LastSeenUtc,
+        description = v.Reader.Description,
+        enabled = v.Reader.Enabled,
+        rowVersion = v.Reader.RowVersion,
+    };
+
+    private static object KeyDto(ApiKey k) => new
+    {
+        id = k.Id, name = k.Name, prefix = k.Prefix, scope = k.Scope, createdUtc = k.CreatedUtc, createdBy = k.CreatedBy, lastUsedUtc = k.LastUsedUtc,
+        revokedUtc = k.RevokedUtc,
+    };
+}

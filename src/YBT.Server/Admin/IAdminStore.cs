@@ -1,0 +1,58 @@
+namespace Ybt.Server.Admin;
+
+/// <summary>
+/// Revizyon 58: Web Admin verisinin kalıcı deposu. Sunucuda <see cref="PostgresAdminStore"/> (mevcut <c>ybt</c> veritabanı, sürümlendirilmiş
+/// migration'lar); testlerde bellek içi uygulama. İş kuralları (doğrulama, yetki, parola) bu arayüzün ÜSTÜNDEKİ servislerdedir; depo yalnızca okur /
+/// yazar. Değiştiren her işlem kendi işlem kaydıyla (<see cref="AuditEntry"/>) aynı veritabanı işleminde (transaction) yazılır.
+/// Silme işlemi YOKTUR: kayıtlar devre dışı bırakılır.
+/// </summary>
+public interface IAdminStore
+{
+    /// <summary>Şemayı denetler; eksik migration'ları uygular (yalnızca ekler, hiçbir tabloyu silmez).</summary>
+    Task<SchemaStatus> EnsureSchemaAsync(CancellationToken ct);
+
+    /// <summary>Son bilinen şema durumu (veritabanına gitmez).</summary>
+    SchemaStatus Schema { get; }
+
+    // ---- kullanıcılar
+    Task<int> CountUsersAsync(CancellationToken ct);
+    Task<AdminUser?> FindUserAsync(string userName, CancellationToken ct);
+    Task<AdminUser?> GetUserAsync(long id, CancellationToken ct);
+    Task<IReadOnlyList<AdminUser>> ListUsersAsync(CancellationToken ct);
+    /// <summary>Yeni kullanıcı (Id yok sayılır). Aynı ad (büyük/küçük harf duyarsız) varsa <see cref="StoreDuplicateException"/>.</summary>
+    Task<AdminUser> CreateUserAsync(AdminUser user, AuditEntry? audit, CancellationToken ct);
+    /// <summary>Kullanıcının bütün alanlarını yazar (ad hariç).</summary>
+    Task UpdateUserAsync(AdminUser user, AuditEntry? audit, CancellationToken ct);
+
+    // ---- oturumlar
+    Task CreateSessionAsync(SessionRecord session, CancellationToken ct);
+    Task<SessionRecord?> FindSessionAsync(string tokenHash, CancellationToken ct);
+    Task TouchSessionAsync(string tokenHash, DateTime lastSeenUtc, CancellationToken ct);
+    Task RevokeSessionAsync(string tokenHash, DateTime atUtc, CancellationToken ct);
+    /// <summary>Kullanıcının açık oturumlarını kapatır (<paramref name="exceptTokenHash"/> hariç).</summary>
+    Task RevokeUserSessionsAsync(long userId, DateTime atUtc, string? exceptTokenHash, CancellationToken ct);
+    Task<int> CountActiveSessionsAsync(long userId, DateTime nowUtc, CancellationToken ct);
+
+    // ---- işlem kayıtları
+    Task AddAuditAsync(AuditEntry entry, CancellationToken ct);
+    /// <summary>En yeniden eskiye. <paramref name="search"/> kullanıcı / işlem / hedef / ayrıntıda geçen metin.</summary>
+    Task<IReadOnlyList<AuditEntry>> ListAuditAsync(int limit, string? search, CancellationToken ct);
+
+    // ---- envanter
+    Task<IReadOnlyList<Computer>> ListComputersAsync(CancellationToken ct);
+    Task<Computer?> GetComputerAsync(long id, CancellationToken ct);
+    /// <summary>Id 0 → ekler; değilse <see cref="Computer.RowVersion"/> eşleşirse günceller (yoksa <see cref="StoreConflictException"/>). Envanter revizyonunu artırır.</summary>
+    Task<Computer> SaveComputerAsync(Computer computer, AuditEntry audit, CancellationToken ct);
+    Task<IReadOnlyList<Reader>> ListReadersAsync(CancellationToken ct);
+    Task<Reader?> GetReaderAsync(long id, CancellationToken ct);
+    Task<Reader> SaveReaderAsync(Reader reader, AuditEntry audit, CancellationToken ct);
+    /// <summary>Envanter her değiştiğinde artan sayı (YBT entegrasyonu önbelleği için).</summary>
+    Task<long> GetInventoryRevisionAsync(CancellationToken ct);
+
+    // ---- entegrasyon anahtarları
+    Task<IReadOnlyList<ApiKey>> ListApiKeysAsync(CancellationToken ct);
+    Task<ApiKey?> FindApiKeyAsync(string keyHash, CancellationToken ct);
+    Task<ApiKey> CreateApiKeyAsync(ApiKey key, AuditEntry audit, CancellationToken ct);
+    Task RevokeApiKeyAsync(long id, DateTime atUtc, AuditEntry audit, CancellationToken ct);
+    Task TouchApiKeyAsync(long id, DateTime atUtc, CancellationToken ct);
+}
