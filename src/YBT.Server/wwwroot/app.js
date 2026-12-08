@@ -306,6 +306,11 @@
           actions.appendChild(el('button', { cls: 'btn small', type: 'button', text: 'Düzenle', onclick: function () { computerForm(c); } }));
           actions.appendChild(el('button', { cls: 'btn small danger', type: 'button', text: c.enabled ? 'Devre Dışı Bırak' : 'Etkinleştir',
             onclick: function () { setEnabled('/api/v1/computers/' + c.id + '/enabled', c, load); } }));
+          // Revizyon 59: yalnizca hic baglanmamis ve reader'i olmayan bilgisayar silinebilir (sunucu da denetler).
+          if (!c.lastSeenUtc && c.readers.length === 0) {
+            actions.appendChild(el('button', { cls: 'btn small danger', type: 'button', text: 'Sil',
+              onclick: function () { removeDevice('/api/v1/computers/' + c.id, c, 'Bilgisayar', load); } }));
+          }
         }
         const readersCell = c.readers.length === 0 ? '—' : el('span', null, c.readers.map(function (r, i) {
           return el('span', { cls: r.enabled ? null : 'muted', text: (i > 0 ? ', ' : '') + r.name + (r.enabled ? '' : ' (devre dışı)') });
@@ -356,6 +361,18 @@
     }, { submitText: enabling ? 'Etkinleştir' : 'Devre Dışı Bırak' });
   }
 
+  function removeDevice(url, item, kind, reload) {
+    openForm(kind + ' sil: ' + item.name, [
+      { type: 'info', kind: 'warn', text: 'Kayıt kalıcı olarak silinir (cihaz kimliği: ' + item.deviceUid + '). Yalnızca hiç bağlantı kurmamış cihaz silinebilir; '
+        + 'bağlantı geçmişi olan cihazı devre dışı bırakın. Silme işlem kaydına cihazın bilgileriyle yazılır.' }
+    ], function () {
+      return api('DELETE', url + '?rowVersion=' + encodeURIComponent(item.rowVersion)).then(function () {
+        toast(kind + ' silindi.');
+        reload();
+      });
+    }, { submitText: 'Sil' });
+  }
+
   // ------------------------------------------------------------------ Reader'lar
   function readers() {
     view.appendChild(el('div', { cls: 'note', text: 'Bağlantı durumu, saat senkronizasyonu ve son bağlantı zamanı cihazlardan gelecek (henüz geliştirilmedi). Bu panel reader\'a komut göndermez ve reader ayarlarını değiştirmez.' }));
@@ -375,6 +392,10 @@
           actions.appendChild(el('button', { cls: 'btn small', type: 'button', text: 'Düzenle', onclick: function () { readerForm(r); } }));
           actions.appendChild(el('button', { cls: 'btn small danger', type: 'button', text: r.enabled ? 'Devre Dışı Bırak' : 'Etkinleştir',
             onclick: function () { setEnabled('/api/v1/readers/' + r.id + '/enabled', r, load); } }));
+          if (!r.lastSeenUtc) {
+            actions.appendChild(el('button', { cls: 'btn small danger', type: 'button', text: 'Sil',
+              onclick: function () { removeDevice('/api/v1/readers/' + r.id, r, 'Reader', load); } }));
+          }
         }
         const comp = r.computerName ? el('span', null, r.computerName, r.computerEnabled === false ? el('span', { cls: 'muted', text: ' (devre dışı)' }) : null) : '—';
         return el('tr', { cls: r.enabled ? null : 'disabled' },

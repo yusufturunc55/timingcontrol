@@ -19,7 +19,7 @@ namespace Server.Tests;
 /// Sunucu bellek içi test sunucusunda (ağ portu açılmaz), veri <see cref="MemoryAdminStore"/>'da. Gerçek PostgreSQL senaryosu yalnızca
 /// <c>YBT_SERVER_TEST_DB</c> tanımlıysa çalışır (ayrı bir TEST veritabanı verin; üretim veritabanı değil).
 /// </summary>
-public sealed class WebAdminTests : IDisposable
+public sealed partial class WebAdminTests : IDisposable
 {
     private const string AdminPassword = "Test-Merkez-Parola-58!";
     private readonly string _logDir = Path.Combine(Path.GetTempPath(), "ybt-webadmin-test-" + Guid.NewGuid().ToString("N"));

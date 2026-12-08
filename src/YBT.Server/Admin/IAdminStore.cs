@@ -46,6 +46,15 @@ public interface IAdminStore
     Task<IReadOnlyList<Reader>> ListReadersAsync(CancellationToken ct);
     Task<Reader?> GetReaderAsync(long id, CancellationToken ct);
     Task<Reader> SaveReaderAsync(Reader reader, AuditEntry audit, CancellationToken ct);
+
+    /// <summary>
+    /// Revizyon 59: hiç bağlanmamış (son bağlantı yok) bilgisayarı siler — bağlı (atanmış) reader'ı varsa silmez. Satır sürümü eşleşmezse
+    /// <see cref="StoreConflictException"/>. İşlem kaydı aynı işlemde yazılır. Bağlantı geçmişi olan cihaz silinmez (pasifleştirilir).
+    /// </summary>
+    Task DeleteComputerAsync(long id, int rowVersion, AuditEntry audit, CancellationToken ct);
+
+    /// <summary>Revizyon 59: hiç bağlanmamış reader'ı siler (kurallar <see cref="DeleteComputerAsync"/> ile aynı).</summary>
+    Task DeleteReaderAsync(long id, int rowVersion, AuditEntry audit, CancellationToken ct);
     /// <summary>Envanter her değiştiğinde artan sayı (YBT entegrasyonu önbelleği için).</summary>
     Task<long> GetInventoryRevisionAsync(CancellationToken ct);
 

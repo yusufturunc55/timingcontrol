@@ -109,7 +109,16 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.11.6)
+## Mevcut yazılım durumu (v0.11.7)
+
+### Revizyon 59 (0.11.7): Docker tabanlı YBT sunucu altyapısı
+
+- Sunucu geliştirme / testinin standart ortamı Docker Desktop: `docker/compose.yaml` (PostgreSQL 18, YBT.Server, Nginx), `docker/ybt-server.Dockerfile`, `docker/nginx/ybt.conf`, `docker/postgres/init/10-ybt-app.sh`, yönetim betikleri `docker/YBT-*.ps1`, gerçek entegrasyon testleri `tools/docker-testleri.ps1`. Projeler `ybt-dev` (127.0.0.1:8088) ve `ybt-test` (8089); veri `%LOCALAPPDATA%\YBT\docker\<proje>`.
+- YBT.Server container modu (`ServerSecurity.IsContainerMode`, `ProxySettings`, `HealthProbe`); `--parola-stdin` (BOM atılır), parola kuralı görünmez karakterleri reddeder; cihaz silme (`DELETE /api/v1/computers|readers/{id}`, yalnızca bağlanmamış cihaz).
+- YBT.exe `AppSettings.CentralServerUrl` + `Timing.App.CentralServer` (salt okunur `/health/ready` denetimi). Zamanlama sunucudan bağımsız.
+- Ubuntu sunucusuna dokunulmadı; geçiş planı `docs/DOCKER_UBUNTU_GECIS_PLANI.md` ve `docker/compose.uretim.yaml` (uygulanmadı).
+
+## Önceki sürüm durumu (v0.11.6)
 
 ### Revizyon 58 (0.11.6): YBT Web Admin ve merkezi cihaz envanteri
 

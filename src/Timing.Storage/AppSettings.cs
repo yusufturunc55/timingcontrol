@@ -116,6 +116,13 @@ public sealed class AppSettings
     public string CompanyName { get; set; } = "";
     public string InstallationId { get; set; } = "";
 
+    // ---- Merkezi sunucu (Revizyon 59) ----
+    /// <summary>
+    /// YBT merkezi sunucu (YBT.Server / Web Admin) adresi, ör. yerel Docker geliştirme ortamında Nginx adresi. SABİT KODLANMAZ; boş = sunucu
+    /// kullanılmaz. Bu sürümde yalnızca salt okunur bağlantı denetiminde kullanılır; yarış zamanlaması sunucudan bağımsızdır. Parola / anahtar içermez.
+    /// </summary>
+    public string CentralServerUrl { get; set; } = "";
+
     // ---- Mesaj şablonları ----
     public string TemplateFinish { get; set; } = DefaultTemplateFinish;
     public string TemplateSplit { get; set; } = DefaultTemplateSplit;

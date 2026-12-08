@@ -153,6 +153,13 @@ public static class AdminEndpoints
         }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
 
         // ---- reader'lar
+        // Revizyon 59: silme (yalnızca hiç bağlanmamış cihaz; satır sürümü sorgu dizgisinde).
+        api.MapDelete("/computers/{id:long}", async (long id, int rowVersion, HttpContext http, InventoryService inv, CancellationToken ct) =>
+        {
+            await inv.DeleteComputerAsync(SessionAuthHandler.ActorOf(http), id, rowVersion, ct).ConfigureAwait(false);
+            return Results.Ok(new { ok = true });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
         api.MapGet("/readers", async (InventoryService inv, CancellationToken ct) =>
             Results.Ok((await inv.ListReadersAsync(ct).ConfigureAwait(false)).Select(ReaderDto))).RequireAuthorization(SessionAuthHandler.ReadPolicy);
 
@@ -173,6 +180,12 @@ public static class AdminEndpoints
         {
             var r = await inv.UpdateReaderAsync(SessionAuthHandler.ActorOf(http), id, ReaderInputOf(req), req.RowVersion, ct).ConfigureAwait(false);
             return Results.Ok(new { id = r.Id, rowVersion = r.RowVersion });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapDelete("/readers/{id:long}", async (long id, int rowVersion, HttpContext http, InventoryService inv, CancellationToken ct) =>
+        {
+            await inv.DeleteReaderAsync(SessionAuthHandler.ActorOf(http), id, rowVersion, ct).ConfigureAwait(false);
+            return Results.Ok(new { ok = true });
         }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
 
         api.MapPost("/readers/{id:long}/enabled", async (long id, EnabledRequest req, HttpContext http, InventoryService inv, CancellationToken ct) =>

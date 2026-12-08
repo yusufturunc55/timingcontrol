@@ -38,11 +38,13 @@ public static class ServerHost
         {
             throw new InvalidOperationException("Güvenlik: HTTP_PORTS / HTTPS_PORTS bütün ağ arayüzlerinde dinler ve bu aşamada kullanılamaz. ASPNETCORE_URLS=http://127.0.0.1:5080 kullanın.");
         }
+        // Revizyon 59: Docker container modu (yalnızca açıkça istenirse ve gerçekten container içindeyse; ServerSecurity.IsContainerMode).
+        bool containerMode = ServerSecurity.IsContainerMode(builder.Configuration);
         foreach (var endpoint in builder.Configuration.GetSection("Kestrel:Endpoints").GetChildren())
         {
-            ServerSecurity.ValidateUrls(endpoint["Url"] ?? "");
+            ServerSecurity.ValidateUrls(endpoint["Url"] ?? "", containerMode);
         }
-        string urls = ServerSecurity.ValidateUrls(builder.Configuration["urls"]);
+        string urls = ServerSecurity.ValidateUrls(builder.Configuration["urls"], containerMode);
         builder.WebHost.UseUrls(urls);
         builder.WebHost.ConfigureKestrel(k =>
         {
@@ -70,12 +72,31 @@ public static class ServerHost
         builder.Services.AddSingleton<AuthService>();
         builder.Services.AddSingleton<InventoryService>();
         builder.Services.AddSingleton<ApiKeyService>();
+        // Revizyon 59: ASP.NET Core Data Protection YBT'de hiçbir veriyi korumaz (oturum = veritabanındaki belirteç özeti). Anahtarlar diske
+        // (container'da kalıcı olmayan, şifresiz) yazılmasın diye bellekte tutulur.
+        Microsoft.AspNetCore.DataProtection.DataProtectionBuilderExtensions.UseEphemeralDataProtectionProvider(builder.Services.AddDataProtection());
         builder.Services.AddAuthentication(SessionAuthHandler.SchemeName)
             .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, SessionAuthHandler>(SessionAuthHandler.SchemeName, null);
         builder.Services.AddAuthorization(SessionAuthHandler.AddPolicies);
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
+        // Revizyon 59: ters vekil (Nginx) arkasında istemci IP'si ve şema (https) YALNIZCA yapılandırılmış güvenilir vekil ağından kabul edilir
+        // (Origin denetimi ve Secure çerez gerçek şemayı görür). Tanımsızsa X-Forwarded-* başlıkları yok sayılır.
+        var trustedProxy = ProxySettings.TrustedNetwork(builder.Configuration);
+        if (trustedProxy is { } network)
+        {
+            builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(o =>
+            {
+                o.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+                o.KnownIPNetworks.Clear();
+                o.KnownProxies.Clear();
+                o.KnownIPNetworks.Add(network);
+                o.ForwardLimit = 1;
+            });
+        }
+
         var app = builder.Build();
+        if (trustedProxy is not null) app.UseForwardedHeaders();
         // Kayıt sağlayıcısı kapsayıcıdan bir kez çözülür: uygulama kapanınca (Dispose) günlük dosyası kapatılır.
         _ = app.Services.GetRequiredService<FileLoggerProvider>();
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("YBT.Server");
@@ -129,16 +150,16 @@ public static class ServerHost
         {
             // İkinci savunma: gerçekten dinlenen adresler yerel değilse sunucu durdurulur.
             var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses ?? [];
-            var external = addresses.Where(a => !ServerSecurity.IsLoopbackUrl(a)).ToList();
+            var external = addresses.Where(a => !ServerSecurity.IsAllowedListenUrl(a, containerMode)).ToList();
             if (external.Count > 0)
             {
                 log.LogCritical("Güvenlik: yerel olmayan adreste dinleniyor ({Addresses}); sunucu durduruluyor.", string.Join(", ", external));
                 app.Lifetime.StopApplication();
                 return;
             }
-            log.LogInformation("YBT.Server başladı v{Version} (Revizyon {Revision}); dinleme: {Addresses}; ortam: {Environment}; veritabanı: {Database}; günlük: {LogDir}",
+            log.LogInformation("YBT.Server başladı v{Version} (Revizyon {Revision}); dinleme: {Addresses}; ortam: {Environment}; kurulum: {Deployment}; veritabanı: {Database}; günlük: {LogDir}",
                 ServerVersion.Version, ServerVersion.Revision, addresses.Count > 0 ? string.Join(", ", addresses) : urls, app.Environment.EnvironmentName,
-                dbSettings.Description, fileLog.Directory);
+                containerMode ? "Docker container (iç ağ; port yalnızca Nginx üzerinden)" : "yerel", dbSettings.Description, fileLog.Directory);
             if (dbSettings.Problem is { } problem) log.LogWarning("Veritabanı yapılandırması: {Problem}", problem);
             if (dbSettings.Warning is { } warning) log.LogWarning("Veritabanı yapılandırması: {Warning}", warning);
             // Revizyon 58: şema (migration) denetimi arka planda; veritabanı yoksa sunucu yine başlar (sağlık uç noktaları durumu gösterir).

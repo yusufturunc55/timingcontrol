@@ -145,6 +145,31 @@ public sealed class MemoryAdminStore : IAdminStore
     public Task<IReadOnlyList<Reader>> ListReadersAsync(CancellationToken ct) => Run<IReadOnlyList<Reader>>(() => [.. _readers.OrderBy(r => r.Name.ToLowerInvariant())]);
     public Task<Reader?> GetReaderAsync(long id, CancellationToken ct) => Run(() => _readers.FirstOrDefault(r => r.Id == id));
 
+    /// <summary>Test yardımcısı: cihazın sunucuya bağlandığını taklit eder (gerçek bağlantı akışı henüz yok — Agent geliştirilmedi).</summary>
+    public void MarkComputerSeen(long id, DateTime utc) { lock (_lock) { int i = _computers.FindIndex(c => c.Id == id); _computers[i] = _computers[i] with { LastSeenUtc = utc }; } }
+
+    public void MarkReaderSeen(long id, DateTime utc) { lock (_lock) { int i = _readers.FindIndex(r => r.Id == id); _readers[i] = _readers[i] with { LastSeenUtc = utc }; } }
+
+    public Task DeleteComputerAsync(long id, int rowVersion, AuditEntry audit, CancellationToken ct) => Run(() =>
+    {
+        int i = _computers.FindIndex(c => c.Id == id && c.RowVersion == rowVersion && c.LastSeenUtc is null);
+        if (i < 0 || _readers.Any(r => r.ComputerId == id)) throw new StoreConflictException("Bilgisayar silinemedi.");
+        _computers.RemoveAt(i);
+        _revision++;
+        AddAudit(audit);
+        return true;
+    });
+
+    public Task DeleteReaderAsync(long id, int rowVersion, AuditEntry audit, CancellationToken ct) => Run(() =>
+    {
+        int i = _readers.FindIndex(r => r.Id == id && r.RowVersion == rowVersion && r.LastSeenUtc is null);
+        if (i < 0) throw new StoreConflictException("Reader silinemedi.");
+        _readers.RemoveAt(i);
+        _revision++;
+        AddAudit(audit);
+        return true;
+    });
+
     public Task<Reader> SaveReaderAsync(Reader reader, AuditEntry audit, CancellationToken ct) => Run(() =>
     {
         if (_readers.Any(r => r.Id != reader.Id && string.Equals(r.Name, reader.Name, StringComparison.OrdinalIgnoreCase))) throw new StoreDuplicateException("name", "Bu ad zaten kullanılıyor.");

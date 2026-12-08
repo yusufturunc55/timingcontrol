@@ -1,0 +1,227 @@
+# YBT Docker gercek entegrasyon testleri (Revizyon 59). YALNIZCA "ybt-test" projesinde (Test ortami, 127.0.0.1:8089) calisir;
+# gelistirme ortamina (ybt-dev) yalnizca -GeriYuklemeTesti ile YEDEK ALMAK icin dokunulur (salt okunur pg_dump).
+# Volume silinmez, "down" calistirilmaz, baska Docker projelerine dokunulmaz. Gercek yaris verisi (C:\YBT) kullanilmaz.
+# Test yoneticisi parolasi rastgele uretilir, EKRANA YAZILMAZ; yalnizca bu kullanicinin okuyabildigi dosyada saklanir:
+#   %LOCALAPPDATA%\YBT\docker\ybt-test\secrets\test-yonetici.txt
+# Kullanim:
+#   powershell -ExecutionPolicy Bypass -File .\tools\docker-testleri.ps1 [-GeriYuklemeTesti] [-Rapor <dosya>]
+param([switch]$GeriYuklemeTesti, [string]$Rapor = '')
+
+# 'Continue': docker komutlari ilerleme bilgisini stderr'e yazar; basari / hata cikis kodu ve HTTP sonuclariyla olculur.
+$ErrorActionPreference = 'Continue'
+$repo = Split-Path $PSScriptRoot -Parent
+. (Join-Path $repo 'docker\YBT-Docker-Ortak.ps1')
+Add-Type -AssemblyName System.Net.Http
+
+$o = Get-YbtOrtam -Ortam Test
+$script:sonuclar = New-Object System.Collections.Generic.List[string]
+$script:hata = 0
+
+function Write-Sonuc([bool]$ok, [string]$ad, [string]$ayrinti = '') {
+    $satir = ('[{0}] {1}{2}' -f $(if ($ok) { 'GECTI' } else { 'HATA ' }), $ad, $(if ($ayrinti) { ' - ' + $ayrinti } else { '' }))
+    if (-not $ok) { $script:hata++ }
+    $script:sonuclar.Add($satir)
+    Write-Host $satir -ForegroundColor $(if ($ok) { 'Green' } else { 'Red' })
+}
+
+function New-Istemci {
+    $h = New-Object System.Net.Http.HttpClientHandler
+    $h.CookieContainer = New-Object System.Net.CookieContainer
+    $h.UseCookies = $true
+    $c = New-Object System.Net.Http.HttpClient($h)
+    $c.Timeout = [TimeSpan]::FromSeconds(20)
+    $c.BaseAddress = [Uri]("http://127.0.0.1:{0}" -f $o.Port)
+    return $c
+}
+
+function Invoke-Api {
+    param($Istemci, [string]$Yontem, [string]$Yol, $Govde = $null, [bool]$Csrf = $true, [string]$Bearer = '', [string]$Origin = '')
+    $req = New-Object System.Net.Http.HttpRequestMessage((New-Object System.Net.Http.HttpMethod($Yontem)), $Yol)
+    if ($null -ne $Govde) {
+        $json = $Govde | ConvertTo-Json -Depth 5 -Compress
+        $req.Content = New-Object System.Net.Http.StringContent($json, [Text.Encoding]::UTF8, 'application/json')
+    }
+    if ($Csrf) { $req.Headers.Add('X-YBT-Istek', '1') }
+    if ($Bearer) { $req.Headers.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue('Bearer', $Bearer) }
+    if ($Origin) { $req.Headers.Add('Origin', $Origin) }
+    try {
+        $res = $Istemci.SendAsync($req).GetAwaiter().GetResult()
+        $metin = $res.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        $veri = $null
+        if ($metin) { try { $veri = $metin | ConvertFrom-Json } catch { $veri = $null } }
+        return [pscustomobject]@{ Kod = [int]$res.StatusCode; Metin = $metin; Veri = $veri }
+    } catch {
+        return [pscustomobject]@{ Kod = 0; Metin = $_.Exception.Message; Veri = $null }
+    }
+}
+
+function Get-Parola {
+    $b = New-Object byte[] 18
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($b) } finally { $rng.Dispose() }
+    return 'T' + [Convert]::ToBase64String($b).Replace('+', 'x').Replace('/', 'y').TrimEnd('=') + '-9a'
+}
+
+function Wait-Kosul([scriptblock]$Kosul, [int]$Saniye = 120) {
+    $son = (Get-Date).AddSeconds($Saniye)
+    while ((Get-Date) -lt $son) { if (& $Kosul) { return $true }; Start-Sleep -Seconds 2 }
+    return $false
+}
+
+function Get-Ready { return (Invoke-YbtHttp ("http://127.0.0.1:{0}/health/ready" -f $o.Port)) }
+
+Write-YbtBilgi "Docker gercek testleri - proje $($o.Proje), adres http://127.0.0.1:$($o.Port)"
+if (-not (Test-YbtDocker)) { exit 1 }
+
+# ---- 1) Temiz kurulum / baslatma (volume yoksa sifirdan olusur; varsa korunur)
+$ilkKurulum = -not (@(& docker volume ls -q --filter "name=^$($o.Proje)_pgdata$") -contains "$($o.Proje)_pgdata")
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'docker\YBT-Baslat.ps1') -Ortam Test | Out-Host
+$o = Get-YbtOrtam -Ortam Test
+Write-Sonuc ($LASTEXITCODE -eq 0 -and (Test-YbtHazir $o)) 'Baslatma: PostgreSQL + YBT.Server + Nginx saglikli, /health/ready 200' $(if ($ilkKurulum) { 'temiz kurulum (yeni volume)' } else { 'mevcut test volume' })
+foreach ($ad in $o.Postgres, $o.Server, $o.Nginx) { $k = Get-YbtKonteyner $ad; Write-Sonuc ($k.Saglik -eq 'healthy') "Konteyner saglikli: $ad" $k.Imaj }
+
+$ready = Get-Ready
+Write-Sonuc ($ready.Kod -eq 200 -and $ready.Govde -match '"status":"ready"') 'Veritabani baglantisi ve sema (migration) hazir' ($ready.Govde.Substring(0, [Math]::Min(160, $ready.Govde.Length)))
+
+# Ag guvenligi: PostgreSQL ve YBT.Server port yayinlamaz; Nginx yalnizca 127.0.0.1.
+$pgPort = (& docker port $o.Postgres 2>$null); $svPort = (& docker port $o.Server 2>$null); $ngPort = (& docker port $o.Nginx 2>$null)
+Write-Sonuc (-not $pgPort -and -not $svPort) 'PostgreSQL ve YBT.Server disariya port yayinlamiyor'
+Write-Sonuc (@($ngPort | Where-Object { $_ -and $_ -notmatch '^80/tcp -> 127\.0\.0\.1:' }).Count -eq 0) 'Nginx yalnizca 127.0.0.1 adresine yayinliyor' (($ngPort) -join ', ')
+$kullanici = (& docker exec $o.Server sh -c 'id -u' 2>$null)
+Write-Sonuc ($kullanici -and $kullanici.Trim() -ne '0') 'YBT.Server root olmayan kullaniciyla calisiyor' "uid $kullanici"
+
+# ---- 2) Test yoneticisi (rastgele parola, ekrana yazilmaz; PowerShell boru hattinin BOM'u sunucuda atilir)
+$adminAd = 'testyonetici'
+$parolaDosyasi = Join-Path $o.Secrets 'test-yonetici.txt'
+$c0 = New-Istemci
+$var = $false
+if (Test-Path $parolaDosyasi) {
+    $parola = (Get-Content $parolaDosyasi -Raw).Trim()
+    $var = ((Invoke-Api $c0 'POST' '/api/v1/auth/login' @{ userName = $adminAd; password = $parola }).Kod -eq 200)
+}
+if (-not $var) {
+    $parola = Get-Parola
+    $cikti = $parola | & docker exec -i $o.Server dotnet YBT.Server.dll --yonetici-olustur $adminAd --parola-stdin 2>&1
+    if ($LASTEXITCODE -ne 0 -and ($cikti -join ' ') -match 'zaten') {
+        $cikti = $parola | & docker exec -i $o.Server dotnet YBT.Server.dll --parola-sifirla $adminAd --parola-stdin 2>&1
+    }
+    Write-Sonuc ($LASTEXITCODE -eq 0) 'Yonetici olusturma (konsol komutu, parola standart girdiden)' (($cikti | Select-Object -Last 1) -join '')
+    Write-Sonuc (-not (($cikti -join ' ').Contains($parola))) 'Parola komut ciktisina yazilmadi'
+    [IO.File]::WriteAllText($parolaDosyasi, $parola, (New-Object Text.ASCIIEncoding))
+    & icacls.exe $parolaDosyasi /inheritance:r /grant:r ("{0}:(R,W)" -f $env:USERNAME) | Out-Null
+} else { Write-Sonuc $true 'Yonetici zaten var (onceki calistirma), parola dosyasi gecerli' }
+
+# ---- 3) Giris / hatali parola / oturum / cikis
+$c = New-Istemci
+$yanlis = Invoke-Api $c 'POST' '/api/v1/auth/login' @{ userName = $adminAd; password = 'Yanlis-Parola-12345' }
+Write-Sonuc ($yanlis.Kod -eq 401) 'Hatali parola reddedildi (401, genel ileti)' $yanlis.Metin
+$giris = Invoke-Api $c 'POST' '/api/v1/auth/login' @{ userName = $adminAd; password = $parola }
+Write-Sonuc ($giris.Kod -eq 200) 'Dogru parola ile giris (Nginx uzerinden)' ''
+$me = Invoke-Api $c 'GET' '/api/v1/auth/me'
+Write-Sonuc ($me.Kod -eq 200 -and $me.Metin -match $adminAd) 'Oturum gecerli (/auth/me)'
+$csrf = Invoke-Api $c 'POST' '/api/v1/computers' @{ name = 'CSRF-DENEME' } $false
+Write-Sonuc ($csrf.Kod -eq 403) 'Guvenlik ust bilgisi olmayan degisiklik reddedildi (403)'
+$origin = Invoke-Api $c 'POST' '/api/v1/computers' @{ name = 'ORIGIN-DENEME' } $true '' 'http://kotu.ornek'
+Write-Sonuc ($origin.Kod -eq 403) 'Baska kaynaktan (Origin) degisiklik reddedildi (403)'
+$audit = Invoke-Api $c 'GET' '/api/v1/audit'
+Write-Sonuc ($audit.Kod -eq 200 -and $audit.Metin -match 'giris-basarisiz|basarisiz') 'Hatali giris islem kaydinda'
+
+# ---- 4) Bilgisayar ve reader: ekle / duzenle / devre disi / sil
+$ek = '-' + (Get-Date -Format 'HHmmss')
+$pc = Invoke-Api $c 'POST' '/api/v1/computers' @{ name = "TEST-PC$ek"; address = ''; description = 'docker testi' }
+Write-Sonuc ($pc.Kod -eq 200 -and $pc.Veri.deviceUid -match '^[0-9a-f-]{36}$' -and $pc.Veri.state -eq 'unknown') 'Bilgisayar eklendi (adres bos, kimlik IP den bagimsiz, durum Bilinmiyor)' $pc.Veri.deviceUid
+$pcId = $pc.Veri.id
+$pcDuz = Invoke-Api $c 'PUT' "/api/v1/computers/$pcId" @{ name = "TEST-PC$ek"; address = '10.99.0.5'; description = 'duzenlendi'; rowVersion = $pc.Veri.rowVersion }
+Write-Sonuc ($pcDuz.Kod -eq 200) 'Bilgisayar duzenlendi (adres degisti)'
+$liste = (Invoke-Api $c 'GET' '/api/v1/computers').Veri | Where-Object { $_.id -eq $pcId }
+Write-Sonuc ($liste.deviceUid -eq $pc.Veri.deviceUid -and $liste.address -eq '10.99.0.5') 'Adres degisince cihaz kimligi ayni kaldi'
+$rd = Invoke-Api $c 'POST' '/api/v1/readers' @{ name = "TEST-RD$ek"; ip = '10.99.0.6'; tcpPort = 10000; computerId = $pcId; connectionMethod = 'field_computer' }
+Write-Sonuc ($rd.Kod -eq 200) 'Reader eklendi ve bilgisayara atandi'
+$rdDuz = Invoke-Api $c 'PUT' "/api/v1/readers/$($rd.Veri.id)" @{ name = "TEST-RD$ek"; ip = '10.99.0.7'; tcpPort = 10000; computerId = $pcId; connectionMethod = 'field_computer'; description = ''; rowVersion = $rd.Veri.rowVersion }
+Write-Sonuc ($rdDuz.Kod -eq 200) 'Reader duzenlendi'
+$pcSilEngel = Invoke-Api $c 'DELETE' "/api/v1/computers/${pcId}?rowVersion=$($pcDuz.Veri.rowVersion)"
+Write-Sonuc ($pcSilEngel.Kod -eq 400) 'Reader i olan bilgisayar silinmedi (400)' $pcSilEngel.Metin
+$rdSil = Invoke-Api $c 'DELETE' "/api/v1/readers/$($rd.Veri.id)?rowVersion=$($rdDuz.Veri.rowVersion)"
+Write-Sonuc ($rdSil.Kod -eq 200) 'Reader silindi'
+$pcSil = Invoke-Api $c 'DELETE' "/api/v1/computers/${pcId}?rowVersion=$($pcDuz.Veri.rowVersion)"
+Write-Sonuc ($pcSil.Kod -eq 200) 'Bilgisayar silindi'
+$kayit = (Invoke-Api $c 'GET' '/api/v1/audit').Metin
+Write-Sonuc ($kayit -match 'reader-silindi' -and $kayit -match 'bilgisayar-silindi') 'Silmeler islem kaydinda'
+# Kalici kayit (yeniden baslatma testleri icin)
+$kalici = Invoke-Api $c 'POST' '/api/v1/computers' @{ name = "KALICI-PC$ek"; address = ''; description = 'yeniden baslatma testi' }
+Write-Sonuc ($kalici.Kod -eq 200) 'Kalicilik icin bilgisayar eklendi'
+$pasif = Invoke-Api $c 'POST' "/api/v1/computers/$($kalici.Veri.id)/enabled" @{ enabled = $false; rowVersion = $kalici.Veri.rowVersion }
+Write-Sonuc ($pasif.Kod -eq 200 -and $pasif.Veri.enabled -eq $false) 'Bilgisayar devre disi birakildi (silinmeden)'
+
+# ---- 5) API anahtari (YBT entegrasyonu hazirligi)
+$key = Invoke-Api $c 'POST' '/api/v1/api-keys' @{ name = "test-anahtar$ek" }
+Write-Sonuc ($key.Kod -eq 200 -and $key.Veri.secret) 'Entegrasyon anahtari olusturuldu'
+$anon = New-Istemci
+$snap = Invoke-Api $anon 'GET' '/api/v1/inventory/snapshot' $null $false $key.Veri.secret
+Write-Sonuc ($snap.Kod -eq 200 -and $snap.Metin -match "KALICI-PC$ek") 'Anahtarla envanter anlik goruntusu okundu'
+$yazma = Invoke-Api $anon 'POST' '/api/v1/computers' @{ name = 'ANAHTAR-YAZAMAZ' } $true $key.Veri.secret
+Write-Sonuc ($yazma.Kod -in 401, 403) 'Anahtar yazma islemi yapamaz' "HTTP $($yazma.Kod)"
+$iptal = Invoke-Api $c 'POST' "/api/v1/api-keys/$($key.Veri.key.id)/revoke" @{}
+$snap2 = Invoke-Api $anon 'GET' '/api/v1/inventory/snapshot' $null $false $key.Veri.secret
+Write-Sonuc ($iptal.Kod -eq 200 -and $snap2.Kod -eq 401) 'Iptal edilen anahtar reddedildi' "HTTP $($snap2.Kod)"
+$yetkisiz = Invoke-Api $anon 'GET' '/api/v1/computers'
+Write-Sonuc ($yetkisiz.Kod -eq 401) 'Oturumsuz istek reddedildi (401)'
+
+# ---- 6) Cikis
+$cikis = Invoke-Api $c 'POST' '/api/v1/auth/logout' @{}
+$me2 = Invoke-Api $c 'GET' '/api/v1/auth/me'
+Write-Sonuc ($cikis.Kod -eq 200 -and $me2.Kod -eq 401) 'Cikis: oturum kapandi'
+
+# ---- 7) Yeniden baslatma ve yeniden olusturma kaliciligi
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'docker\YBT-YenidenBaslat.ps1') -Ortam Test | Out-Host
+function Test-Kalici([string]$neden) {
+    $k = New-Istemci
+    $g = Invoke-Api $k 'POST' '/api/v1/auth/login' @{ userName = $adminAd; password = $parola }
+    $l = Invoke-Api $k 'GET' '/api/v1/computers'
+    Write-Sonuc ($g.Kod -eq 200 -and $l.Metin -match "KALICI-PC$ek") "Kalicilik ($neden): kullanici ve envanter korundu"
+}
+Test-Kalici 'yeniden baslatma'
+Write-YbtBilgi 'Konteynerler yeniden olusturuluyor (--force-recreate; volume korunur)...'
+Invoke-YbtCompose $o @('up', '-d', '--no-build', '--force-recreate') | Out-Null
+Write-Sonuc (Wait-YbtHazir $o 240) 'Yeniden olusturma sonrasi tum servisler hazir'
+Test-Kalici 'konteynerler yeniden olusturuldu'
+
+# ---- 8) Veritabani kapali
+& docker stop $o.Postgres | Out-Null
+$kapali = Wait-Kosul { (Get-Ready).Kod -eq 503 } 60
+$gk = Invoke-Api (New-Istemci) 'POST' '/api/v1/auth/login' @{ userName = $adminAd; password = $parola }
+$live = Invoke-YbtHttp ("http://127.0.0.1:{0}/health/live" -f $o.Port)
+Write-Sonuc ($kapali -and $gk.Kod -eq 503 -and $live.Kod -eq 200) 'Veritabani kapaliyken: hazir degil 503, giris 503, sunucu ayakta (live 200)' "giris HTTP $($gk.Kod)"
+& docker start $o.Postgres | Out-Null
+Write-Sonuc (Wait-YbtHazir $o 180) 'Veritabani yeniden acilinca kendiliginden toparlandi'
+Test-Kalici 'veritabani yeniden baslatildi'
+
+# ---- 9) YBT.Server cokmesi ve yeniden baslama politikasi
+$once = (Get-YbtKonteyner $o.Server).Yeniden
+& docker exec $o.Server sh -c 'kill 1' 2>$null | Out-Null
+$geri = Wait-Kosul { (Get-YbtKonteyner $o.Server).Yeniden -gt $once } 60
+Write-Sonuc ($geri -and (Wait-YbtHazir $o 180)) 'YBT.Server cokunce Docker yeniden baslatti (restart: unless-stopped)' ("yeniden baslama sayisi {0} -> {1}" -f $once, (Get-YbtKonteyner $o.Server).Yeniden)
+
+# ---- 10) Yedek ve ayri test ortamina geri yukleme (istege bagli)
+if ($GeriYuklemeTesti) {
+    $dev = Get-YbtOrtam -Ortam Gelistirme
+    $devSay = $null
+    $devSay = (& docker exec $dev.Postgres psql -U postgres -d ybt -tA -c 'SELECT (SELECT count(*) FROM ybt_users)||'',''||(SELECT count(*) FROM ybt_computers)||'',''||(SELECT count(*) FROM ybt_readers)||'',''||(SELECT count(*) FROM ybt_audit_log)' 2>$null)
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'docker\YBT-Yedekle.ps1') -Ortam Gelistirme -Etiket 'test-geri-yukleme' | Out-Host
+    $dump = Get-ChildItem $dev.Yedekler -Filter '*test-geri-yukleme.dump' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    Write-Sonuc ($null -ne $dump -and (Test-Path ($dump.FullName + '.sha256'))) 'Gelistirme veritabani yedeklendi (pg_dump + SHA-256)' $(if ($dump) { $dump.Name } else { '' })
+    if ($dump) {
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'docker\YBT-GeriYukle.ps1') -Dosya $dump.FullName -Ortam Test | Out-Host
+        $testSay = (& docker exec $o.Postgres psql -U postgres -d ybt -tA -c 'SELECT (SELECT count(*) FROM ybt_users)||'',''||(SELECT count(*) FROM ybt_computers)||'',''||(SELECT count(*) FROM ybt_readers)||'',''||(SELECT count(*) FROM ybt_audit_log)' 2>$null)
+        Write-Sonuc ($LASTEXITCODE -eq 0 -and $devSay -and $testSay -eq $devSay -and (Test-YbtHazir $o)) 'Yedek ayri test ortamina geri yuklendi, kayit sayilari ayni' "gelistirme $devSay / test $testSay (kullanici,bilgisayar,reader,islem)"
+        $devSonra = (& docker exec $dev.Postgres psql -U postgres -d ybt -tA -c 'SELECT (SELECT count(*) FROM ybt_users)||'',''||(SELECT count(*) FROM ybt_computers)||'',''||(SELECT count(*) FROM ybt_readers)||'',''||(SELECT count(*) FROM ybt_audit_log)' 2>$null)
+        Write-Sonuc ($devSonra -eq $devSay) 'Gelistirme veritabani degismedi' $devSonra
+        # Geri yukleme test yoneticisini sildi (gelistirme verisi yuklendi): parola dosyasi artik gecersiz.
+        Remove-Item $parolaDosyasi -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Write-Host ''
+Write-Host ("SONUC: {0} gecti, {1} hata" -f ($script:sonuclar.Count - $script:hata), $script:hata)
+if ($Rapor) { [IO.File]::WriteAllLines($Rapor, $script:sonuclar, (New-Object Text.UTF8Encoding $false)) }
+if ($script:hata -gt 0) { exit 1 } else { exit 0 }

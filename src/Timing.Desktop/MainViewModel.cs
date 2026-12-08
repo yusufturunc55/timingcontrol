@@ -1168,6 +1168,7 @@ public sealed partial class MainViewModel : ObservableObject
         Check("Yedekleme klasörü", old.BackupFolder ?? "", now.BackupFolder ?? "");
         Check("Saklanacak yedek sayısı", old.BackupKeep, now.BackupKeep);
         Check("Tema", old.Theme, now.Theme);
+        Check("Merkezi sunucu adresi", old.CentralServerUrl, now.CentralServerUrl);
     }
 
     /// <summary>Revizyon 21: dışa aktarma varsayılan klasörü — yarış klasöründeki yarışta &lt;yarış&gt;xport, eski .tcc yarışında genel Export.</summary>

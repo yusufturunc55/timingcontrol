@@ -150,6 +150,20 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 59 — Docker tabanlı YBT sunucu altyapısı (sürüm 0.11.7)
+
+| No | İş | Durum |
+|---|---|---|
+| R59-01 | Docker Compose: PostgreSQL 18 + YBT.Server (non-root imaj) + Nginx (yalnızca 127.0.0.1); secret dosyaları; sağlık denetimleri | ✅ gerçek Docker testi |
+| R59-02 | Ayrı Geliştirme (`ybt-dev`, 8088) ve Test (`ybt-test`, 8089) ortamları; gerçek yarış verisi kullanılmaz | ✅ |
+| R59-03 | Web Admin giriş sorunu kök nedeni (PowerShell boru hattı BOM) ve kalıcı düzeltme + regresyon testleri | ✅ test + gerçek Docker |
+| R59-04 | Yönetim betikleri (Baslat / Durdur / YenidenBaslat / Durum / Guncelle / Yedekle / GeriYukle / AdminOlustur / WebAdmin-Ac) | ✅ gerçek Docker |
+| R59-05 | Web Admin bilgisayar / reader silme (yalnızca bağlanmamış cihaz, işlem kaydı) | ✅ test + gerçek Docker |
+| R59-06 | YBT.exe yapılandırılabilir merkezi sunucu adresi + salt okunur bağlantı denetimi | ✅ test |
+| R59-07 | Üretim yapılandırması ve Ubuntu geçiş planı | ✅ hazırlandı; uygulama ⏳ (ayrı onay) |
+| R59-08 | **Kullanıcı:** Docker geliştirme ortamında kendi yöneticisini `YBT-AdminOlustur.ps1` ile oluşturup tarayıcıda giriş | ⏳ |
+| R59-09 | **Kullanıcı:** Ubuntu'daki `ybtadmin` parolasını sunucuda `yonetici-olustur.sh --parola-sifirla` ile sıfırlama (isteğe bağlı) | ⏳ |
+
 ## Revizyon 58 — YBT Web Admin ve merkezi cihaz envanteri (sürüm 0.11.6)
 
 | No | İş | Durum |

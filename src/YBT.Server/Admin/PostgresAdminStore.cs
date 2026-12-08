@@ -336,6 +336,31 @@ public sealed class PostgresAdminStore : IAdminStore, IAsyncDisposable
         return rows[0];
     }, ct);
 
+    public Task DeleteComputerAsync(long id, int rowVersion, AuditEntry audit, CancellationToken ct) => Run(async c =>
+    {
+        await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        int n = await Exec(c, tx, """
+            DELETE FROM ybt_computers WHERE id = @id AND row_version = @v AND last_seen_utc IS NULL
+               AND NOT EXISTS (SELECT 1 FROM ybt_readers WHERE computer_id = @id)
+            """, ct, ("id", id), ("v", rowVersion)).ConfigureAwait(false);
+        if (n == 0) throw new StoreConflictException("Bilgisayar silinemedi: bu sırada değiştirildi, bağlantı kurdu ya da ona reader atandı. Sayfayı yenileyin.");
+        await BumpInventory(c, tx, ct).ConfigureAwait(false);
+        await InsertAudit(c, tx, audit, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return true;
+    }, ct);
+
+    public Task DeleteReaderAsync(long id, int rowVersion, AuditEntry audit, CancellationToken ct) => Run(async c =>
+    {
+        await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        int n = await Exec(c, tx, "DELETE FROM ybt_readers WHERE id = @id AND row_version = @v AND last_seen_utc IS NULL", ct, ("id", id), ("v", rowVersion)).ConfigureAwait(false);
+        if (n == 0) throw new StoreConflictException("Reader silinemedi: bu sırada değiştirildi ya da bağlantı kurdu. Sayfayı yenileyin.");
+        await BumpInventory(c, tx, ct).ConfigureAwait(false);
+        await InsertAudit(c, tx, audit, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return true;
+    }, ct);
+
     private const string ReaderColumns = "id, name, device_uid, ip, tcp_port, computer_id, connection_method, connection_state, clock_sync, last_seen_utc, description, enabled, row_version, created_utc, updated_utc";
 
     private static Reader MapReader(NpgsqlDataReader r) => new(

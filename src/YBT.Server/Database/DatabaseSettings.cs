@@ -64,10 +64,13 @@ public sealed class DatabaseSettings
         }
 
         string description = Describe(builder, "yok");
-        if (!ServerSecurity.IsLocalDatabaseHost(builder.Host))
+        // Revizyon 59: container modunda yalnızca yapılandırılmış Docker servis adı (iç ağdaki PostgreSQL container'ı) da yerel sayılır.
+        var services = ServerSecurity.AllowedDatabaseServices(config, environment);
+        if (!ServerSecurity.IsLocalDatabaseHost(builder.Host, services))
         {
             return new DatabaseSettings(null, description,
-                $"Güvenlik: PostgreSQL ana makinesi yerel olmalı (localhost / 127.0.0.1 / ::1 / Unix soketi). Verilen: \"{builder.Host}\".", null);
+                $"Güvenlik: PostgreSQL ana makinesi yerel olmalı (localhost / 127.0.0.1 / ::1 / Unix soketi"
+                + (services.Count > 0 ? " / Docker servisi " + string.Join(", ", services) : "") + $"). Verilen: \"{builder.Host}\".", null);
         }
 
         string? warning = null;

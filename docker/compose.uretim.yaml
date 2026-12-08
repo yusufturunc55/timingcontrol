@@ -1,0 +1,39 @@
+# YBT sunucu altyapisi - URETIM (Ubuntu) EK YAPILANDIRMASI (Revizyon 59). HENUZ KULLANILMADI.
+# Ubuntu sunucusuna gecis AYRI KULLANICI ONAYI ister: docs/DOCKER_UBUNTU_GECIS_PLANI.md.
+# compose.yaml ile birlikte kullanilir (gelistirme dosyasini degistirmez, yalnizca uretim farklarini ekler):
+#   docker compose -f compose.yaml -f compose.uretim.yaml -p ybt-prod up -d --no-build
+# Ortam degiskenleri (Windows betikleri yerine sunucuda /etc/ybt-docker/ybt.env dosyasindan verilir; parola DEGIL, yalnizca yollar / surum):
+#   YBT_PROJE=ybt-prod  YBT_SURUM=<surum>  YBT_WEB_PORT=<yerel port>  YBT_IC_AG=<ic ag CIDR>  YBT_SECRETS=/etc/ybt-docker/secrets
+# Farklar:
+#  - Imaj sunucuda DERLENMEZ: gelistirmede kalite kapisindan gecmis imaj "docker save" ile tasinir (ayni imaj = ayni test edilmis kod).
+#  - Nginx yine YALNIZCA 127.0.0.1'e yayinlar; disaridan erisim (VPN / ters vekil / guvenlik duvari) bu dosyada ACILMAZ, ayri onay ister.
+#  - Gunluk dosyalari boyutla sinirlanir; konteynerler kaynak sinirli.
+
+services:
+  postgres:
+    restart: always
+    logging: &gunluk
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+
+  ybt-server:
+    build: !reset null
+    pull_policy: never
+    restart: always
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+    logging: *gunluk
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+
+  nginx:
+    restart: always
+    logging: *gunluk

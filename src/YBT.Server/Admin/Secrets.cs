@@ -56,6 +56,14 @@ public sealed class PasswordHasher(int iterations = PasswordHasher.DefaultIterat
     {
         if (string.IsNullOrEmpty(password) || password.Length < 12) return "Parola en az 12 karakter olmalı.";
         if (password.Length > 256) return "Parola en çok 256 karakter olabilir.";
+        // Revizyon 59: görünmeyen karakterler (BOM, sıfır genişlikli boşluk, denetim karakteri) kopyala-yapıştır ya da PowerShell boru hattıyla
+        // farkında olmadan parolaya girebilir; kaydedilen parola tarayıcıda yazılanla eşleşmez ("parola hatalı"). Bu yüzden reddedilir.
+        if (password.Any(c => char.IsControl(c) || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.Format
+                or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator))
+        {
+            return "Parola görünmeyen ya da denetim karakteri içeremez (ör. kopyalanan metindeki BOM / sıfır genişlikli boşluk). Parolayı elle yazın.";
+        }
+        if (char.IsWhiteSpace(password[0]) || char.IsWhiteSpace(password[^1])) return "Parola boşlukla başlayamaz ya da bitemez.";
         if (userName.Trim().Length >= 3 && password.Contains(userName.Trim(), StringComparison.OrdinalIgnoreCase)) return "Parola kullanıcı adını içeremez.";
         if (password.Distinct().Count() < 4) return "Parola en az 4 farklı karakter içermeli.";
         return null;

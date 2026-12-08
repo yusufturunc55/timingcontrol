@@ -97,6 +97,25 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
             Audit(actor, enabled ? "bilgisayar-etkinlestirildi" : "bilgisayar-devre-disi", old.Name, detail, now), ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Revizyon 59: silme. YALNIZCA hiç bağlanmamış (son bağlantı yok) ve kendisine reader atanmamış bilgisayar silinir; bağlantı geçmişi olan
+    /// cihaz silinmez, devre dışı bırakılır (geçmiş kayıtlar korunur). İşlem kaydına cihazın bütün bilgileri yazılır.
+    /// </summary>
+    public async Task DeleteComputerAsync(Actor actor, long id, int rowVersion, CancellationToken ct)
+    {
+        AuthService.RequireAdmin(actor);
+        var old = await store.GetComputerAsync(id, ct).ConfigureAwait(false) ?? throw new StoreNotFoundException("Bilgisayar bulunamadı.");
+        if (old.LastSeenUtc is not null) throw new AdminValidationException("Bu bilgisayar sunucuya bağlanmış; geçmişi korunmak için silinemez. Devre dışı bırakın.");
+        var assigned = (await store.ListReadersAsync(ct).ConfigureAwait(false)).Where(r => r.ComputerId == id).Select(r => r.Name).ToList();
+        if (assigned.Count > 0)
+        {
+            throw new AdminValidationException($"Bu bilgisayara bağlı reader var ({string.Join(", ", assigned)}). Önce reader'ları başka bilgisayara alın ya da silin.");
+        }
+        var now = Now;
+        await store.DeleteComputerAsync(id, rowVersion, Audit(actor, "bilgisayar-silindi", old.Name,
+            $"Cihaz kimliği: {old.DeviceUid}; adres: {Show(old.Address)}; açıklama: {Show(old.Description)}; durum: {(old.Enabled ? "etkin" : "devre dışı")}", now), ct).ConfigureAwait(false);
+    }
+
     private static (string Name, string Address, string Description) ValidateComputer(ComputerInput input)
     {
         string name = ValidName(input.Name, "Bilgisayar adı");
@@ -153,6 +172,18 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
         var now = Now;
         return await store.SaveReaderAsync(old with { Enabled = enabled, RowVersion = rowVersion, UpdatedUtc = now },
             Audit(actor, enabled ? "reader-etkinlestirildi" : "reader-devre-disi", old.Name, enabled ? "Etkinleştirildi." : "Devre dışı bırakıldı.", now), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Revizyon 59: hiç bağlanmamış reader'ı siler (bağlantı geçmişi olan reader devre dışı bırakılır).</summary>
+    public async Task DeleteReaderAsync(Actor actor, long id, int rowVersion, CancellationToken ct)
+    {
+        AuthService.RequireAdmin(actor);
+        var old = await store.GetReaderAsync(id, ct).ConfigureAwait(false) ?? throw new StoreNotFoundException("Reader bulunamadı.");
+        if (old.LastSeenUtc is not null) throw new AdminValidationException("Bu reader sunucuya bağlanmış; geçmişi korunmak için silinemez. Devre dışı bırakın.");
+        string computer = old.ComputerId is { } cid ? (await store.GetComputerAsync(cid, ct).ConfigureAwait(false))?.Name ?? "" : "";
+        var now = Now;
+        await store.DeleteReaderAsync(id, rowVersion, Audit(actor, "reader-silindi", old.Name,
+            $"Cihaz kimliği: {old.DeviceUid}; IP: {Show(old.Ip)}; port: {Show(old.TcpPort)}; bilgisayar: {Show(computer)}; yöntem: {AdminCodes.MethodName(old.Method)}", now), ct).ConfigureAwait(false);
     }
 
     private sealed record ValidReader(string Name, string Ip, string Description, string ComputerName);

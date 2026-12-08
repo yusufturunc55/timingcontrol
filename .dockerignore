@@ -1,0 +1,10 @@
+# Revizyon 59: Docker derleme baglamina YALNIZCA YBT.Server kaynagi ve surum / simge dosyalari girer (izin listesi).
+# Parola dosyalari (%LOCALAPPDATA%\YBT\docker\...), yaris verileri, dist ve derleme ciktilari imaja / baglama GIRMEZ.
+*
+!Directory.Build.props
+!src/YBT.Server/
+!src/Timing.Desktop/Timing.Desktop.csproj
+!src/Timing.Desktop/Assets/ybt-simge-256.png
+!src/Timing.Desktop/Assets/YBT.ico
+src/YBT.Server/bin/
+src/YBT.Server/obj/

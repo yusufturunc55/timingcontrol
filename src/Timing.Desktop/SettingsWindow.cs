@@ -648,17 +648,62 @@ public sealed class SettingsWindow : Window
 
     private void BuildCloud()
     {
-        Header(L("Merkezi Sunucu", "Cloud Server"), Scope.Planned);
-        Note(L("Merkezi sunucu ve Web Admin henüz kurulmadı. Bu sürüm tamamen yerelde çalışır; sunucu bağlantısı gerekmez ve kurulmaz.", "The central server and Web Admin are not set up yet. This version runs fully locally; no server connection is needed or made."));
+        Header(L("Merkezi Sunucu", "Cloud Server"), Scope.General);
+        Note(L("Revizyon 59: merkezi sunucu (YBT.Server + Web Admin) adresi buraya girilir — yerel Docker geliştirme ortamı ya da ileride üretim sunucusu. "
+               + "Boş bırakılırsa sunucu kullanılmaz. Yarış zamanlaması (reader, ham okuma, Gun / Mat Time, çevrimdışı çalışma) sunucudan BAĞIMSIZDIR; sunucu kapalıyken de çalışır.",
+               "Revision 59: enter the central server (YBT.Server + Web Admin) address — the local Docker development environment or, later, the production server. "
+               + "Leave empty to use no server. Race timing (readers, raw reads, Gun / Mat time, offline work) is INDEPENDENT of the server and works while it is off."));
+        var serverBox = new TextBox { Text = _draft.CentralServerUrl, Width = 300 };
+        Row(L("Sunucu adresi", "Server address"), serverBox, L("ör. http://127.0.0.1:8088 (Docker: YBT-Baslat.ps1 çıktısındaki adres)", "e.g. http://127.0.0.1:8088 (Docker: the address printed by YBT-Baslat.ps1)"));
+        AddCommit(() =>
+        {
+            if (!CentralServer.TryParse(serverBox.Text, out var address, out var problem)) return L("Sunucu adresi: ", "Server address: ") + problem;
+            _draft.CentralServerUrl = CentralServer.Normalize(address);
+            return null;
+        });
+        var checkResult = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)FindResource("Small"), Text = L("Denetlenmedi.", "Not checked.") };
+        var checkButton = new Button { Content = L("Bağlantıyı Sına", "Test connection"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3) };
+        checkButton.Click += async (_, _) =>
+        {
+            try
+            {
+                if (!CentralServer.TryParse(serverBox.Text, out var address, out var problem) || address is null)
+                {
+                    checkResult.Text = problem ?? L("Önce sunucu adresini girin.", "Enter the server address first.");
+                    checkResult.Foreground = Theme.Brush("AmberBrush");
+                    return;
+                }
+                checkButton.IsEnabled = false;
+                checkResult.Text = L("Denetleniyor…", "Checking…");
+                checkResult.ClearValue(TextBlock.ForegroundProperty);
+                var result = await CentralServer.CheckAsync(address, TimeSpan.FromSeconds(5));
+                checkResult.Text = $"{DateTime.Now:HH:mm:ss} — {result.Message}";
+                checkResult.Foreground = Theme.Brush(result.Ready ? "GreenBrush" : "RedBrush");
+                _vm.Log.Info($"Merkezi sunucu bağlantı denetimi ({address.Authority}): {(result.Ready ? "hazır" : "hazır değil")} — {result.Message}");
+            }
+            catch (Exception ex)
+            {
+                checkResult.Text = L("Denetim yapılamadı: ", "Check failed: ") + ex.Message;
+                checkResult.Foreground = Theme.Brush("RedBrush");
+            }
+            finally
+            {
+                checkButton.IsEnabled = true;
+            }
+        };
+        var checkPanel = new StackPanel();
+        checkPanel.Children.Add(checkButton);
+        checkPanel.Children.Add(checkResult);
+        Row(L("Bağlantı testi (salt okunur)", "Connection test (read-only)"), checkPanel,
+            L("Yalnızca sunucunun sağlık yanıtı istenir; kimlik bilgisi ve yarış verisi gönderilmez. Sonuç anlıktır, 'çevrimiçi' sayılmaz.",
+              "Only the server's health response is requested; no credentials or race data are sent. The result is momentary, not 'online'."));
+
+        Header(L("Veri aktarımı (geliştirme aşamasında)", "Data transfer (in development)"), Scope.Planned);
         ReadOnlyRow("Agent ID", _draft.InstallationId, copy: true);
-        ReadOnlyRow(L("Bağlantı durumu", "Connection status"), L("bağlı değil (modül yok)", "not connected (module absent)"));
+        ReadOnlyRow(L("Veri aktarımı", "Data transfer"), L("yok (Agent / senkronizasyon henüz geliştirilmedi)", "none (Agent / sync not built yet)"));
         ReadOnlyRow(L("Bekleyen veri sayısı", "Pending records"), L("— (aktarım yok)", "— (no transfer)"));
-        Passive(L("Sunucu adresi", "Server address"));
-        Passive(L("API adresi", "API address"));
-        Passive(L("Bağlantı portu", "Port"));
         Passive(L("Cihaz kimlik doğrulaması", "Device authentication"), "text", L("Gizli anahtar şifreli saklanacak.", "The secret key will be stored encrypted."));
         Passive(L("Otomatik veri aktarımı", "Automatic data transfer"), "check");
-        Passive(L("Bağlantı testi", "Connection test"), "button");
     }
 
     private void BuildEmail()
@@ -984,7 +1029,7 @@ public sealed class SettingsWindow : Window
         [nameof(AppSettings.Host), nameof(AppSettings.Port), nameof(AppSettings.AutoReconnect), nameof(AppSettings.ConnectTimeoutSeconds),
          nameof(AppSettings.ClockToleranceMs), nameof(AppSettings.ReferenceTimeServers)],
         [nameof(AppSettings.CompanyName)],
-        [], [], [], [],
+        [], [], [nameof(AppSettings.CentralServerUrl)], [],
         [nameof(AppSettings.TemplateFinish), nameof(AppSettings.TemplateSplit), nameof(AppSettings.TemplateResult)],
         [nameof(AppSettings.AutoBackup), nameof(AppSettings.BackupIntervalMinutes), nameof(AppSettings.BackupFolder), nameof(AppSettings.BackupKeep)],
     ];

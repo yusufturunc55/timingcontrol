@@ -137,6 +137,20 @@ Gerçekleşen kod yapısının ilk plandan farkları: `Timing.Storage.Local` →
 - Genişleme noktaları (henüz yok): `/api/v1` altında Web Admin, cihaz envanteri ve yönetimi, Agent bağlantıları, canlı chip aktarımı, çevrimdışı senkronizasyon, uzaktan yönetim, SIM router'lı reader'lar.
 - Dış erişim; kimlik doğrulama, HTTPS ve Nginx ters vekil ile ayrı bir revizyonda, kullanıcı onayıyla eklenir.
 
+### Docker sunucu altyapısı (Revizyon 59, sürüm 0.11.7)
+
+```
+ Tarayıcı / YBT.exe ──http──► 127.0.0.1:8088 (Nginx, "web" ağı)
+                                   │  "ic" ağı (internal, internet yok)
+                                   ▼
+                              ybt-server:5080 (YBT.Server, uid 1654) ──► postgres:5432 (ybt_app; volume pgdata)
+```
+
+- Yalnızca Nginx port yayınlar (127.0.0.1). YBT.Server container modunu yalnızca yapılandırma + gerçek container koşulu birlikteyken açar; Windows / systemd kurulumunun yerel adres kuralları değişmedi.
+- Parolalar Docker secret dosyası (`/run/secrets/...`); YBT.Server `Ybt:Database:PasswordFile` ile okur.
+- Geliştirme ve test ayrı Compose projeleri (ayrı volume, ağ, port, parola). Üretim farkları `compose.uretim.yaml` (imaj taşınır, sunucuda derlenmez).
+- YBT.exe → sunucu: yalnızca yapılandırılabilir adres ve salt okunur sağlık denetimi; veri akışı yok (Agent / senkronizasyon sonraki onaylı aşamalar).
+
 ### Web Admin ve merkezi cihaz envanteri (Revizyon 58, sürüm 0.11.6)
 
 - `YBT.Server` içinde gömülü Web Admin (aynı süreç, aynı `127.0.0.1:5080`). Katmanlar: `wwwroot` (statik sayfa) → `/api/v1` uç noktaları (`AdminEndpoints`, `ApiGuard`) → servisler (`AuthService`, `InventoryService`, `ApiKeyService`) → `IAdminStore` (`PostgresAdminStore`; testte bellek içi).

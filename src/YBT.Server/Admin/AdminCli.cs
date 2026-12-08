@@ -18,18 +18,23 @@ public static class AdminCli
     public const string ResetPassword = "--parola-sifirla";
     public const string EnvFile = "--ortam-dosyasi";
     public const string DbPasswordFile = "--parola-dosyasi";
+    /// <summary>
+    /// Revizyon 59: otomasyon (Docker test ortamı, YBT-AdminOlustur.ps1 boru hattı) için yeni yönetici parolası STANDART GİRDİDEN bir satır olarak
+    /// okunur. Parola komut satırına (süreç listesinde görünür) ya da dosyaya yazılmaz; varsayılan / sabit parola yine yoktur.
+    /// </summary>
+    public const string PasswordFromStdin = "--parola-stdin";
 
     public static bool IsCommand(string[] args) => args.Contains(CreateAdmin) || args.Contains(ResetPassword);
 
     /// <summary>Komutu çalıştırır; çıkış kodu (0 başarı). <paramref name="readSecret"/> gizli giriş okur (testte sahte).</summary>
     public static async Task<int> RunAsync(string[] args, Func<IConfiguration, IAdminStore> storeFactory, Func<string, string?> readSecret, TextWriter output,
-        PasswordHasher? hasher = null)
+        PasswordHasher? hasher = null, TextReader? stdin = null)
     {
         string? command = args.Contains(CreateAdmin) ? CreateAdmin : args.Contains(ResetPassword) ? ResetPassword : null;
         string? userName = command is null ? null : Value(args, command);
         if (command is null || string.IsNullOrWhiteSpace(userName))
         {
-            output.WriteLine($"Kullanım: YBT.Server {CreateAdmin} <kullanıcı-adı> | {ResetPassword} <kullanıcı-adı> [{EnvFile} <dosya>] [{DbPasswordFile} <dosya>]");
+            output.WriteLine($"Kullanım: YBT.Server {CreateAdmin} <kullanıcı-adı> | {ResetPassword} <kullanıcı-adı> [{EnvFile} <dosya>] [{DbPasswordFile} <dosya>] [{PasswordFromStdin}]");
             return 2;
         }
         if (command == CreateAdmin && AuthService.UserNameProblem(userName) is { } np)
@@ -59,6 +64,15 @@ public static class AdminCli
             {
                 output.WriteLine("HATA: veritabanı kullanılamıyor: " + schema.Message);
                 return 1;
+            }
+            if (args.Contains(PasswordFromStdin))
+            {
+                // Tek satır okunur ve iki giriş olarak kullanılır (borudan gelen parola yeniden yazılamaz).
+                string? piped = stdin is null ? null : await stdin.ReadLineAsync().ConfigureAwait(false);
+                // PowerShell 5.1 boru hattı UTF-8 BOM ekler (Revizyon 59 kök nedeni): yalnızca baştaki BOM kodlama artığıdır ve atılır; kalan
+                // görünmez karakterler parola kuralıyla (PasswordHasher.Problem) reddedilir.
+                piped = piped?.TrimEnd('\r').TrimStart('﻿');
+                readSecret = _ => piped;
             }
             string? first = readSecret($"\"{userName}\" için yeni parola (en az 12 karakter, ekranda görünmez): ");
             if (first is null)

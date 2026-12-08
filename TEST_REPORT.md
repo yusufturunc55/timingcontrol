@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-08 · Sürüm 0.11.6
+Son güncelleme: 2026-12-08 · Sürüm 0.11.7
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **905 / 905 geçti** (son: T-074 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **14 / 14 geçti** (T-074) |
+| Otomatik testler | **935 / 935 geçti** (son: T-075 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **14 / 14 geçti** (T-075) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,38 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-075 — Revizyon 59: Docker tabanlı YBT sunucu altyapısı, sürüm 0.11.7 (2026-12-08)
+
+**Kalite kapısı (`derle.ps1`, 15:50–16:05, git bf7a001 + kaydedilmemiş Revizyon 59 değişiklikleri):** 9 / 9 aşama GEÇTİ. `dist\YBT-0.11.7.exe` (61,6 MB), `dist\YBT.Server-linux-x64.tar.gz` (teslim `C:\YBT-Server-Deploy`, SHA-256 `51932b81…29294e`).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | 10 / 10 |
+| 2 Derleme | Release, 0 uyarı |
+| 3 Birim | 380 / 380 (`Server.Tests` 69; yeni `Revizyon59Tests` 17) |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 400 / 400 (yeni `Revizyon59MerkeziSunucuTests` 13) |
+| 6 Arayüz | 14 / 14 WPF tanılaması |
+| 7 Veri güvenliği | 98 / 98 (C:\YBT ve Masaüstü yarışlarının geçici kopyası) |
+| 8 Paketleme | tek dosya EXE + sunucu paketi |
+| 9 Sürüm denetimi | csproj 0.11.7 / Revizyon 59 = EXE = YBT.Server = CHANGELOG |
+
+**Gerçek Docker entegrasyon testleri (`tools\docker-testleri.ps1 -GeriYuklemeTesti`, Docker Desktop, proje `ybt-test`, 127.0.0.1:8089): 42 / 42 GEÇTİ.** Temiz kurulum (yeni volume); üç konteyner sağlıklı (postgres:18, ybt-server:0.11.7, nginx:1.29-alpine); `/health/ready` 200 (veritabanı + şema); PostgreSQL ve YBT.Server port yayınlamıyor, Nginx yalnızca 127.0.0.1; YBT.Server uid 1654 (root değil); yönetici oluşturma `--parola-stdin` (PowerShell boru hattı — BOM düzeltmesi gerçek ortamda doğrulandı), parola çıktıda yok; hatalı parola 401 + işlem kaydı, doğru parola giriş, `/auth/me`; güvenlik başlığı ve yabancı Origin 403; bilgisayar / reader ekle-düzenle-sil (reader'ı olan bilgisayar silinmedi), adres değişince cihaz kimliği aynı, devre dışı bırakma; API anahtarıyla envanter okuma, anahtar yazamıyor (403), iptal edilen anahtar 401; çıkış; yeniden başlatma ve `--force-recreate` sonrası kullanıcı + envanter korundu; PostgreSQL durdurulunca hazır değil 503 / giriş 503 / sunucu ayakta, veritabanı açılınca kendiliğinden toparlandı; YBT.Server süreci öldürülünce Docker yeniden başlattı; geliştirme veritabanı yedeklenip AYRI test ortamına geri yüklendi (sayılar aynı, geliştirme veritabanı değişmedi).
+
+İlk çalıştırmada betik 35. testten sonra durdu: kök neden test betiğindeki `$ErrorActionPreference = 'Stop'` — PowerShell 5.1 docker'ın stderr ilerleme satırlarını hata saydı. `Invoke-YbtCompose` artık çağıranın ayarından bağımsız; ikinci çalıştırma 42 / 42.
+
+**Gerçek tarayıcı (yerleşik tarayıcı, `http://127.0.0.1:8089`):** yanlış parola → "Kullanıcı adı veya parola hatalı…" iletisi; doğru parola → Dashboard (YBT.Server 0.11.7, PostgreSQL bağlı, şema 3); Bilgisayarlar → "+ Bilgisayar Ekle" ile TARAYICI-PC eklendi, "Sil" onay penceresiyle silindi, işlem kaydında `bilgisayar-eklendi` / `bilgisayar-silindi`; Çıkış → giriş sayfası, `/auth/me` 401. Sunucu günlüğünde istekler var, parola yok.
+
+**Geliştirme ortamı (`ybt-dev`, 127.0.0.1:8088):** `YBT-Guncelle.ps1` ile güncellendi (önce yedek, geri dönüş imajı `ybt-server:onceki-ybt-dev`), `YBT-Durum.ps1`: üç servis sağlıklı, şema 3 / 3; çalışır durumda bırakıldı.
+
+**Yapılamayan / doğrulanmamış:**
+
+- Kullanıcının kendi yöneticisini geliştirme ortamında `YBT-AdminOlustur.ps1` ile etkileşimli oluşturması (parola kullanıcının terminalinde girilir; ben giremem).
+- Ubuntu sunucusu ve üretim geçişi (`compose.uretim.yaml` yalnızca `docker compose config` ile sözdizimi denetlendi; plan uygulanmadı).
+- YBT.exe "Bağlantıyı Sına" düğmesinin gerçek pencerede tıklanması (servis birim testleriyle sınandı; arayüz tanılaması yok).
+- Docker Desktop kapalıyken YBT.exe: zamanlama kodu sunucuya hiç başvurmuyor ve 14 arayüz tanılaması + veri güvenliği testleri Docker'a bağlı değil; ayrıca Docker durdurularak elle denenmedi.
+- Bilinen zararsız uyarı: YBT.Server konteyner günlüğünde ASP.NET DataProtection anahtar klasörü uyarısı (YBT oturumları DataProtection kullanmaz).
 
 ## T-074 — Revizyon 58: YBT Web Admin ve merkezi cihaz envanteri, sürüm 0.11.6 (2026-12-08)
 
