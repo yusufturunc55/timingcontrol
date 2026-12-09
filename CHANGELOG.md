@@ -1,5 +1,15 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-09 — Sürüm 0.12.7: Revizyon 68 — Sade Zamanı Eşitle penceresi
+
+Kullanıcı isteği: kalabalık pencere sadeleştirildi; yalnızca arayüz değişti, iş mantığı aynı.
+
+- Pencerede yalnızca iki büyük kutu: **Reader Saati** ve **NTP Saati (UTC+03)** (saat 44 pt, tarih ayrı satırda); altta **Eşitle** ve **Kapat**. Saat dilimi metni yarışın referans saat diliminden.
+- Kaldırıldı (ekrandan): tahmini saat, bilgisayar saati, son ölçüm farkı, eşitleme öncesi / sonrası fark, belirsizlik, bağlantı gecikmesi, toplam süre, sorgu sayısı, protokol, son eşitleme / ölçüm zamanı, kontrol bağlantısı, help doğrulaması, açıklama metinleri, "Yeniden Ölç" / "Referansı Yeniden Ölç" düğmeleri ve "NTP yoksa bilgisayar saatini referans al" kutusu. Bu ayrıntılar artık yalnızca günlüğe yazılır ("Zamanı Eşitle ölçümü", "Zamanı Eşitle sonucu").
+- **Eşitle ek onay sormaz.** Başarıda pencerede tek satır: "Reader saati başarıyla eşitlendi." (zaten doğruysa "değişiklik gerekmedi"). Hata (aktif yarış, NTP yok, reader'a ulaşılamadı, doğrulanamadı) ayrı kısa pencerede; teknik metin kısaltılır (`ClockErrorText`).
+- Değişmeyen: pencere açılınca doğrudan getdate ölçümü, NTP referansı (açılışta tazelenir), aktif yarış engeli (`ClockChangeBlocker`), setdate + yeniden ölçüm, tolerans ve ±50 ms hedef. NTP doğrulanmamışken bilgisayar saatini referans alma seçeneği arayüzden kalktı (NTP yoksa eşitleme yapılmaz, hata penceresi).
+- Testler: `Revizyon68ZamanEsitlePencereTests`, tanılama `--r63` yeni pencereye göre (20 denetim).
+
 ## 2026-12-09 — Sürüm 0.12.6: Revizyon 67 — Kurum içi (kendinden imzalı) kod imzalama ve otomatik imza doğrulama
 
 Kullanıcı kararı: ücretli sertifika alınmadan, yalnızca şirketin saha bilgisayarlarında kullanım için ücretsiz kendinden imzalı sertifika. Ayrıntı: `docs/CLIENT_KURULUM.md`, `docs/GUVENLIK_UYUMLULUGU.md` 3d.

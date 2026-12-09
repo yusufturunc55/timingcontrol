@@ -109,7 +109,11 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.12.6)
+## Mevcut yazılım durumu (v0.12.7)
+
+### Revizyon 68 (0.12.7): Sade Zamanı Eşitle penceresi
+
+- Yalnızca Reader Saati / NTP Saati büyük kutuları ve Eşitle (ek onay yok); başarı pencerede tek satır, hata ayrı kısa pencerede, teknik ayrıntılar günlükte. Ölçüm / eşitleme iş mantığı değişmedi.
 
 ### Revizyon 67 (0.12.6): Kurum içi kod imzalama
 

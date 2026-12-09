@@ -150,6 +150,15 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 68 — Sade Zamanı Eşitle penceresi (sürüm 0.12.7)
+
+| No | İş | Durum |
+|---|---|---|
+| R68-01 | Yalnızca Reader Saati / NTP Saati kutuları, Eşitle + Kapat | ✅ |
+| R68-02 | Eşitle ek onay sormaz; başarı pencerede, hata ayrı kısa pencerede | ✅ |
+| R68-03 | Teknik ayrıntılar yalnızca günlükte | ✅ |
+| R68-04 | Gerçek reader ile pencere denemesi | ⏳ kullanıcı |
+
 ## Revizyon 67 — Kurum içi kod imzalama (sürüm 0.12.6)
 
 | No | İş | Durum |

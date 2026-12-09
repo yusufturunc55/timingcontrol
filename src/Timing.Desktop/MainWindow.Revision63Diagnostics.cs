@@ -44,59 +44,76 @@ public partial class MainWindow
         var reader = rt.AddDirectReader("127.0.0.1", 10000, rt.MainFinish!.Id, connect: false).Reader;
         long raw = rt.Db.RawCount;
 
-        // ---- 1) Pencere açılır → doğrudan getdate (chip beklenmez)
+        // ---- 1) Pencere açılır → doğrudan getdate (chip beklenmez); Revizyon 68: yalnızca iki büyük kutu
+        var logged = new List<string>();
+        void Collect(LogEntry e) { lock (logged) logged.Add(e.Message); }
+        Vm.Log.EntryAdded += Collect;
         var d = CreateSyncClockDialog(reader.Config.Id)!;
         _skipReaderQuestions = true;
         d.Show();
         TextBlock V(string tag) => FindAll<TextBlock>(d).First(t => (t.Tag as string) == "sync:" + tag);
-        await WaitFor(() => V("reader").Text.Contains("reader yanıtı", StringComparison.Ordinal) || V("status").Text.Contains("okunamadı", StringComparison.Ordinal), 20000);
+        await WaitFor(() => rt.DirectClockOf(reader.Config.Id) is not null || LastClockError is not null, 20000);
+        await Task.Delay(400);
         Pump();
-        Ok(V("reader").Text.Contains("reader yanıtı: date.", StringComparison.Ordinal) && server.Commands.Contains("getdate") && raw == rt.Db.RawCount,
-            "Pencere açılınca reader'a getdate gönderildi, chip okuması beklenmedi: " + V("reader").Text.Replace('\n', ' '));
-        Ok(V("diff").Text.StartsWith("+3.", StringComparison.Ordinal) || V("diff").Text.StartsWith("+3,", StringComparison.Ordinal),
-            "Reader saat farkı (sahte reader +3,2 sn): " + V("diff").Text);
-        Ok(V("unc").Text.StartsWith("±", StringComparison.Ordinal) && V("rtt").Text.Contains("ms", StringComparison.Ordinal) && V("last").Text.Length > 10
-           && V("ntp").Text.Contains("tanilama.ntp", StringComparison.Ordinal) && V("pc").Text.Length > 10,
-            $"Belirsizlik / gecikme / son ölçüm / NTP / bilgisayar saati gösteriliyor: {V("unc").Text} · {V("rtt").Text} · {V("ntp").Text}");
-        Ok(V("net").Text.Contains($"127.0.0.1:{server.Port}", StringComparison.Ordinal) && V("device").Text.Contains('✓'),
-            $"Kontrol bağlantısı ve help doğrulaması: {V("net").Text} · {V("device").Text}");
+        var measured = rt.DirectClockOf(reader.Config.Id);
+        Ok(measured is not null && server.Commands.Contains("getdate") && raw == rt.Db.RawCount,
+            "Pencere açılınca reader'a getdate gönderildi, chip okuması beklenmedi.");
+        Ok(measured is { } mm && rt.ReportFor(mm).Drift is TimeSpan dr0 && Math.Abs(dr0.TotalMilliseconds - 3200) < 1100,
+            $"Reader saat farkı arka planda ölçüldü (sahte reader +3,2 sn): {(measured is { } m0 && rt.ReportFor(m0).Drift is TimeSpan x ? ReferenceClock.Ms(x) : "—")}");
+        bool Clock(string s) => s.Length == 8 && s[2] == ':' && s[5] == ':' && s.Replace(":", "", StringComparison.Ordinal).All(char.IsDigit);
+        Ok(Clock(V("reader").Text) && V("reader").FontSize >= 40 && V("reader-date").Text.Length == 10,
+            $"Reader Saati kutusu büyük puntoyla saat ve tarih: {V("reader").Text} {V("reader-date").Text} ({V("reader").FontSize} pt)");
+        Ok(Clock(V("ntp").Text) && V("ntp").FontSize >= 40 && V("ntp-date").Text.Length == 10 && V("title-ntp").Text.StartsWith("NTP Saati (UTC", StringComparison.Ordinal),
+            $"{V("title-ntp").Text} kutusu: {V("ntp").Text} {V("ntp-date").Text}");
+        var removed = new[] { "readerlive", "pc", "diff", "before", "after", "unc", "rtt", "duration", "queries", "protocol", "lastsync", "last", "net", "device", "status" };
+        var tags = FindAll<FrameworkElement>(d).Select(e => e.Tag as string).Where(t => t is not null).ToHashSet();
+        Ok(removed.All(r => !tags.Contains("sync:" + r)) && !FindAll<CheckBox>(d).Any(),
+            "Teknik ayrıntılar (tahmini saat, bilgisayar saati, farklar, belirsizlik, gecikme, süre, sorgu, protokol, son eşitleme / ölçüm, bağlantı, help, açıklama, NTP kutusu) ekranda YOK.");
+        var texts = string.Join(" ", FindAll<TextBlock>(d).Select(t => t.Text));
+        Ok(!texts.Contains("getdate", StringComparison.Ordinal) && !texts.Contains(" ms", StringComparison.Ordinal) && !texts.Contains("±", StringComparison.Ordinal),
+            "Pencerede teknik metin (getdate, ms, ±) görünmüyor.");
+        var buttons = FindAll<Button>(d).Where(b => b.Content is string { Length: > 1 }).Select(b => (string)b.Content).ToList();
+        Ok(buttons.Count == 2 && buttons.Contains("Eşitle") && buttons.Contains(Loc.T("Dlg.Close")),
+            "Altta yalnızca Eşitle ve Kapat düğmeleri: " + string.Join(", ", buttons));
         Ok(!server.Commands.Any(c => c.StartsWith("setdate", StringComparison.Ordinal)), "Ölçümde saat AYARLANMADI (yalnızca help / getdate).");
-        Ok(V("readerlive").Text.Contains("TAHMİN", StringComparison.Ordinal) && V("reader").Text.Contains('±') && V("protocol").Text.Contains("getdate", StringComparison.Ordinal),
-            $"Doğrudan ölçülen saat ile ilerletilen tahmini saat ayrı: {V("reader").Text.Replace("\n", " ", StringComparison.Ordinal)} · {V("readerlive").Text} · protokol {V("protocol").Text}");
         SaveWindowImage(d, Path.Combine(outDir, "r63-01-olcum.png"));
 
-        // ---- 2) Eşitle → setdate + yeniden ölçüm
+        // ---- 2) Eşitle → ek onay YOK, setdate + yeniden ölçüm
+        _skipReaderQuestions = false;   // Revizyon 68: onay sorusu olsaydı burada modal açılır ve tanılama takılırdı
         var button = FindAll<Button>(d).First(b => (b.Tag as string) == "sync:button");
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        await WaitFor(() => V("result").Text.StartsWith('✓') || V("result").Text.StartsWith("Eşitlenmedi", StringComparison.Ordinal), 40000);
+        await WaitFor(() => LastClockResult is not null || LastClockError is not null, 40000);
+        _skipReaderQuestions = true;
         Pump();
         var residual = server.Offset - localOffset;
-        Ok(V("result").Text.StartsWith('✓') && LastClockResult is { Done: true } && residual.Duration() < rt.ClockTolerance && raw == rt.Db.RawCount,
-            $"Eşitle: setdate gönderildi, reader yeniden ölçüldü, kalan fark {residual.TotalMilliseconds:0} ms; ham okuma değişmedi. {V("result").Text}");
+        Ok(V("result").Text == "Reader saati başarıyla eşitlendi." && LastClockResult is { Done: true } && residual.Duration() < rt.ClockTolerance && raw == rt.Db.RawCount,
+            $"Eşitle (onay sorulmadan): setdate gönderildi, reader yeniden ölçüldü, kalan fark {residual.TotalMilliseconds:0} ms; ham okuma değişmedi. Ekranda: \"{V("result").Text}\"");
         Ok(server.Commands.Count(c => c.StartsWith("setdate.", StringComparison.Ordinal)) is >= 1 and <= 2 && server.Commands.All(IpicoControlProtocol.IsAllowed),
             "Yalnızca belgelenmiş komutlar: " + string.Join(", ", server.Commands.Distinct()));
         Ok(rt.GetReaderClock(reader).Verified, "Reader saati doğrudan ölçümle tolerans içinde doğrulandı.");
-        Ok(V("result").Text.Contains("Reader saati başarıyla eşitlendi — eşitleme sonrası fark", StringComparison.Ordinal),
-            "Ekranda \"Reader saati başarıyla eşitlendi\" ve eşitleme sonrası fark gösterildi.");
         Ok(!V("result").Text.Contains("bip", StringComparison.OrdinalIgnoreCase) && !V("result").Text.Contains("sesli", StringComparison.OrdinalIgnoreCase),
             "Bilgisayardan sesli bildirim YOK (reader buzzer komutu belgelenmemiş; ses verilmedi).");
-        Ok(V("before").Text.StartsWith("+3", StringComparison.Ordinal) && V("after").Text.Contains("ms", StringComparison.Ordinal) && V("duration").Text.EndsWith(")", StringComparison.Ordinal)
-           && V("queries").Text.Contains("setdate", StringComparison.Ordinal) && V("lastsync").Text.Contains("eşitlendi", StringComparison.Ordinal),
-            $"Öncesi / sonrası fark, süre, sorgu sayısı, son eşitleme gösteriliyor: {V("before").Text} · {V("after").Text} · {V("duration").Text} · {V("queries").Text} · {V("lastsync").Text}");
+        string logText;
+        lock (logged) logText = string.Join(" | ", logged);
+        Ok(logText.Contains("Zamanı Eşitle sonucu", StringComparison.Ordinal) && logText.Contains("Zamanı Eşitle ölçümü", StringComparison.Ordinal),
+            "Teknik ayrıntılar (fark, belirsizlik, gecikme, sorgu, protokol) günlüğe yazıldı.");
         Ok(server.Commands.Count(c => c == "help") == 1 && rt.OpenControlSessionCount == 1,
             $"Kontrol bağlantısı yeniden kullanıldı, help bir kez soruldu (komutlar: {server.Commands.Count}).");
         SaveWindowImage(d, Path.Combine(outDir, "r63-02-esitlendi.png"));
 
-        // ---- 3) Aktif yarış → reddedilir, komut gönderilmez
+        // ---- 3) Aktif yarış → reddedilir, komut gönderilmez, hata ayrı pencerede (tanılamada pencere açılmaz, metin saklanır)
         int before = server.Commands.Count(c => c.StartsWith("setdate", StringComparison.Ordinal));
         rt.SaveRace(race with { GunTime = DateTime.Now.AddMinutes(-10) });
+        LastClockError = null;
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        await WaitFor(() => V("result").Text.Contains("Aktif yarış", StringComparison.Ordinal), 10000);
+        await WaitFor(() => LastClockError is not null, 10000);
         Pump();
-        Ok(V("result").Text.Contains("Aktif yarış", StringComparison.Ordinal) && server.Commands.Count(c => c.StartsWith("setdate", StringComparison.Ordinal)) == before,
-            "Resmi start verilmiş yarışta Eşitle reddedildi, setdate gönderilmedi: " + V("result").Text);
+        Ok(LastClockError?.Contains("Aktif yarış", StringComparison.Ordinal) == true && server.Commands.Count(c => c.StartsWith("setdate", StringComparison.Ordinal)) == before
+           && V("result").Text.Length == 0,
+            "Resmi start verilmiş yarışta Eşitle reddedildi, setdate gönderilmedi, hata ana ekrana değil ayrı pencereye: " + LastClockError);
         SaveWindowImage(d, Path.Combine(outDir, "r63-03-aktif-yaris.png"));
         d.Close();
+        Vm.Log.EntryAdded -= Collect;
 
         // ---- 4) İkinci reader; zaten hedefteyse saat değiştirilmez; reader ulaşılamazsa başarı yok
         rt.SaveRace(race with { GunTime = null });
@@ -111,6 +128,9 @@ public partial class MainWindow
         await server2.DisposeAsync();
         ShowSyncClock(reader2.Config.Id);
         Ok(LastClockResult is { Done: false }, "Reader'a ulaşılamayınca eşitleme başarısız gösterildi: " + LastClockResult?.Message);
+        Ok(ClockErrorText(LastClockResult!.Message) is var shortText && shortText.Length < 160 && !shortText.Contains("Ayrıntı", StringComparison.Ordinal)
+           && !shortText.Contains("yönlendirme", StringComparison.Ordinal) && shortText.Contains("bağlanılamadı", StringComparison.Ordinal),
+            "Hata penceresi kısa ve anlaşılır (teknik ayrıntı günlükte): " + ClockErrorText(LastClockResult!.Message));
         _skipReaderQuestions = false;
         Vm.ReferenceOverride = null;
 
