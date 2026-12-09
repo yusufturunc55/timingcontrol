@@ -182,6 +182,9 @@ public static class OpsWindows
     {
         if (main.NeedEvent()) ShowSingle("dash:all", () => new AllReadersDashboardWindow(main));
     }
+
+    /// <summary>Revizyon 61: merkezi envanter penceresi (salt okunur; açık yarış GEREKMEZ, tek pencere).</summary>
+    public static InventoryWindow ShowInventory(MainWindow main) => ShowSingle("inventory", () => new InventoryWindow(main));
 }
 
 /// <summary>
@@ -341,8 +344,11 @@ public abstract class OpsWindow : Window
         head.Children.Add(new TextBlock { Text = glyph, FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 18, Foreground = Theme.Brush("AccentBrush"), VerticalAlignment = VerticalAlignment.Center });
         head.Children.Add(new TextBlock { Text = Heading, FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
         _badge.Child = _badgeText;
-        head.Children.Add(_badge);
-        head.Children.Add(_eventText);
+        if (ShowsEvent)
+        {
+            head.Children.Add(_badge);
+            head.Children.Add(_eventText);
+        }
         foreach (UIElement child in head.Children) DockPanel.SetDock(child, Dock.Left);
         head.Children.Add(new Border());
         root.Children.Add(new Border
@@ -405,6 +411,9 @@ public abstract class OpsWindow : Window
             StatusText.Text = L("Güncelleme hatası: ", "Refresh error: ") + ex.Message;
         }
     }
+
+    /// <summary>Revizyon 61: başlıkta yarış rozeti / adı gösterilir mi (yarıştan bağımsız pencerelerde — ör. Envanter — gösterilmez).</summary>
+    protected virtual bool ShowsEvent => true;
 
     protected virtual void OnBind(EventRuntime rt)
     {

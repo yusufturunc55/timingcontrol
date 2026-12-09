@@ -109,7 +109,15 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.11.8)
+## Mevcut yazılım durumu (v0.11.9)
+
+### Revizyon 61 (0.11.9): Merkezi envanter ekranı ve senkronizasyon düzeltmesi
+
+- Kök neden: Ayarlar senkronizasyonu kaydedilmemiş adresle, sihirbaz kayıtlı (boş) adresle çalışıyordu; açık sihirbaz senkronizasyondan sonra yenilenmiyordu. Sunucu / ETag / önbellek doğruydu.
+- Düzeltme: `MainViewModel.CommitCentralServerUrl` (adres hemen kaydedilir), `MainViewModel.Revision61.cs` (`CentralInventoryUpdated`, `CentralStateChanged`; içerik özeti / revizyon değişince), `SetupWizardWindow.OnCentralInventoryUpdated`, `InventoryWindow` (üst menü Envanter; salt okunur). `CentralSyncState.Light` (yeşil / turuncu / kırmızı / gri), `Revision`, `ContentSha256`.
+- Yarış atamaları ve reader bağlantıları merkezi değişiklikten etkilenmez; zamanlama sunucudan bağımsız.
+
+## Önceki sürüm durumu (v0.11.8)
 
 ### Revizyon 60 (0.11.8): Merkezi bilgisayar ve reader envanteri senkronizasyonu
 

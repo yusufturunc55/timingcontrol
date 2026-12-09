@@ -45,6 +45,7 @@ public sealed class Loc : INotifyPropertyChanged
         ["Menu.ManualTimes"] = ("Manuel Zaman", "Manual Times"),
         ["Menu.ManualStart"] = ("Manuel Start", "Manual Start"),
         ["Menu.WebServices"] = ("Web Servisleri", "Web Services"),
+        ["Menu.Inventory"] = ("Envanter", "Inventory"),
         ["Menu.UnknownTags"] = ("Bilinmeyen Chip", "Unknown Tags"),
         ["Menu.Panel"] = ("Sağ Panel", "Side Panel"),
         ["App.NoEvent"] = ("Açık yarış yok", "No event open"),

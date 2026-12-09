@@ -59,6 +59,7 @@
                     <Button Style="{StaticResource ToolButton}" Tag="&#xE7C1;" Content="{l:T Menu.ManualStart}" Click="ManualStart_Click"/>
                     <Border Width="1" Background="{StaticResource BorderBrush}" Margin="6,8,8,8"/>
                     <Button Style="{StaticResource ToolButton}" Tag="&#xE774;" Content="{l:T Menu.WebServices}" Click="WebServices_Click"/>
+                    <Button x:Name="InventoryButton" Style="{StaticResource ToolButton}" Tag="&#xE7B8;" Content="{l:T Menu.Inventory}" Click="Inventory_Click"/>
                     <Grid>
                         <Button Style="{StaticResource ToolButton}" Tag="&#xE9CE;" Content="{l:T Menu.UnknownTags}" Click="UnknownTags_Click"/>
                         <Border Background="{StaticResource RedBrush}" CornerRadius="8" Padding="5,0" HorizontalAlignment="Right" VerticalAlignment="Top"

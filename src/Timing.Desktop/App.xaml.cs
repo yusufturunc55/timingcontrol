@@ -67,6 +67,8 @@ namespace Timing.Desktop;
 ///   --r43 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 43: bağımsız yeni yarış, sade Mesafeler adımı
 ///   --r44 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 44: kurulumda Mesafe → Nokta → Bilgisayar → Reader atamaları
 ///   --r60 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 60: merkezi envanter senkronizasyonu (Ayarlar + sihirbaz, sunucu kapalı)
+///   --r61 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 61: Envanter penceresi, gerçek HTTP yenileme, ekranlara yansıma
+///                              (YBT_R61_URL / _ADMIN_USER / _ADMIN_PASS_FILE / _NGINX verilirse Docker ybt-test sunucusuyla)
 ///   --r46 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 46: nokta kartında süzülen bilgisayar / reader seçimi
 ///   --r50 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 50: Start / Finish Aynı Yer, tek ortak cihaz alanı
 ///   --r17 &lt;klasör&gt;           (--demo ile) Revizyon 17: ana ekran Geçiş Süreleri sütunu (canlı, çevrimdışı dosya, ipucu)
@@ -103,7 +105,8 @@ public partial class App : Application
         string? r46 = GetArg(e.Args, "--r46");
         string? r50 = GetArg(e.Args, "--r50");
         string? r60 = GetArg(e.Args, "--r60");
-        bool r13 = r13Create is not null || r13Verify is not null || r20 is not null || r21 is not null || r41 is not null || r43 is not null || r44 is not null || r46 is not null || r50 is not null || r60 is not null; // gerçek yarış oluşturan tanılamalar
+        string? r61 = GetArg(e.Args, "--r61");
+        bool r13 = r13Create is not null || r13Verify is not null || r20 is not null || r21 is not null || r41 is not null || r43 is not null || r44 is not null || r46 is not null || r50 is not null || r60 is not null || r61 is not null; // gerçek yarış oluşturan tanılamalar
         bool automated = demo is not null || r13;
         // Revizyon 13 tanılaması gerçek (simülasyon olmayan) yarış oluşturur: yalnızca ayrı bir --data-root klasöründe çalışır.
         static bool Same(string a, string b) => Path.GetFullPath(a).TrimEnd('\\').Equals(Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
@@ -195,6 +198,7 @@ public partial class App : Application
             else if (r46 is not null) _ = RunDiagnosticAsync(window, r46, "Revizyon 46", () => window.RunRevision46DiagnosticsAsync(r46));
             else if (r50 is not null) _ = RunDiagnosticAsync(window, r50, "Revizyon 50", () => window.RunRevision50DiagnosticsAsync(r50));
             else if (r60 is not null) _ = RunDiagnosticAsync(window, r60, "Revizyon 60", () => window.RunRevision60DiagnosticsAsync(r60));
+            else if (r61 is not null) _ = RunDiagnosticAsync(window, r61, "Revizyon 61", () => window.RunRevision61DiagnosticsAsync(r61));
             else _ = StartupAsync(window, vm, r13Create, r13Verify, e.Args.Contains("--r13-keep-open"));
         }
     }

@@ -137,6 +137,16 @@ Gerçekleşen kod yapısının ilk plandan farkları: `Timing.Storage.Local` →
 - Genişleme noktaları (henüz yok): `/api/v1` altında Web Admin, cihaz envanteri ve yönetimi, Agent bağlantıları, canlı chip aktarımı, çevrimdışı senkronizasyon, uzaktan yönetim, SIM router'lı reader'lar.
 - Dış erişim; kimlik doğrulama, HTTPS ve Nginx ters vekil ile ayrı bir revizyonda, kullanıcı onayıyla eklenir.
 
+### Envanter ekranı ve değişiklik bildirimi (Revizyon 61, sürüm 0.11.9)
+
+```
+ CentralInventorySync.StateChanged ──► MainViewModel.WatchCentralSync (adres | önbellek | içerik özeti | revizyon değişti mi?)
+                                            │ evet → günlük + CentralInventoryUpdated (Dispatcher)
+                                            ├──► InventoryWindow.ReloadData (Bilgisayarlar / Reader'lar, sayılar)
+                                            └──► SetupWizardWindow (Reader adımındaysa Reload; yarış kayıtları değişmez)
+ Ayarlar / Envanter penceresi / sihirbaz: aynı servis + Settings.CentralServerUrl (Ayarlar senkronizasyonu adresi önce kaydeder)
+```
+
 ### Merkezi envanter senkronizasyonu (Revizyon 60, sürüm 0.11.8)
 
 ```

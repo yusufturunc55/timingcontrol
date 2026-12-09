@@ -86,6 +86,20 @@ public partial class MainWindow
     private void WebServices_Click(object sender, RoutedEventArgs e) =>
         FormDialog.Info(this, Loc.T("Menu.WebServices"), Loc.T("Web.Text"));
 
+    /// <summary>Revizyon 61: merkezi envanter penceresi (açık yarış gerekmez).</summary>
+    private void Inventory_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            OpsWindows.ShowInventory(this);
+        }
+        catch (Exception ex)
+        {
+            Vm.Log.Error("Envanter penceresi açılamadı", ex);
+            FormDialog.Error(this, "Envanter penceresi açılamadı: " + ex.Message);
+        }
+    }
+
     // ================================================================== veri ve raporlar
     /// <summary>
     /// Veri menüsü. Üst menüdeki Veri butonunda açılır menü; sol navigasyonda aynı işlemler pencere olarak.

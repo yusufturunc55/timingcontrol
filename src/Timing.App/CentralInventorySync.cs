@@ -32,10 +32,48 @@ public sealed record CentralSyncState(
 {
     public static readonly CentralSyncState Initial = new(CentralSyncStatus.NotConfigured, "Merkezi sunucu tanımlı değil — yalnızca yerel envanter.", "", null, null, 0, 0, false, "yok", false);
 
+    /// <summary>Revizyon 61: önbellekteki envanterin sunucu revizyon numarası (önbellek yoksa null).</summary>
+    public long? Revision { get; init; }
+
+    /// <summary>Revizyon 61: önbellek içeriğinin sunucu özeti (değişiklik algılama; önbellek yoksa boş).</summary>
+    public string ContentSha256 { get; init; } = "";
+
+    /// <summary>Revizyon 61: "Senkronize ediliyor" sırasında ışık bir önceki sonuca göre kalır (otomatik senkronizasyonda yanıp sönmez).</summary>
+    public CentralSyncStatus PreviousStatus { get; init; } = CentralSyncStatus.NotConfigured;
+
+    /// <summary>
+    /// Revizyon 61: sunucu / envanter güncelliği ışığı (fiziksel cihaz bağlantısından BAĞIMSIZ). Yeşil: envanter bu oturumda sunucudan doğrulandı.
+    /// Turuncu: sunucuya erişilemiyor / doğrulanamadı, son sağlam önbellek kullanılıyor. Kırmızı: erişilemiyor ve kullanılabilir önbellek yok.
+    /// Gri: merkezi sunucu / anahtar yapılandırılmadı.
+    /// </summary>
+    public CentralInventoryLight Light
+    {
+        get
+        {
+            var status = Status == CentralSyncStatus.Running ? PreviousStatus : Status;
+            return status switch
+            {
+                CentralSyncStatus.Ok when HasCache => CentralInventoryLight.Green,
+                CentralSyncStatus.NotConfigured when !HasCache => CentralInventoryLight.Gray,
+                CentralSyncStatus.NotSynced or CentralSyncStatus.Running when !HasCache => CentralInventoryLight.Gray,
+                _ => HasCache ? CentralInventoryLight.Orange : CentralInventoryLight.Red,
+            };
+        }
+    }
+
     /// <summary>Çalışma şekli (arayüz): yalnızca yerel / yerel + merkezi (güncel) / yerel + merkezi (son sağlam önbellek).</summary>
     public string Mode => !HasCache ? "Yalnızca yerel envanter"
         : Status == CentralSyncStatus.Ok ? "Yerel + merkezi envanter (güncel)"
         : "Yerel + merkezi envanter (son sağlam önbellekten — sunucuya şu an ulaşılamıyor / doğrulanamadı)";
+}
+
+/// <summary>Revizyon 61: merkezi envanter ışığı (sunucu + önbellek güncelliği; cihazların fiziksel bağlantısı DEĞİL).</summary>
+public enum CentralInventoryLight
+{
+    Gray,
+    Green,
+    Orange,
+    Red,
 }
 
 /// <summary>Revizyon 60: tek senkronizasyonun sonucu.</summary>
@@ -274,8 +312,13 @@ public sealed class CentralInventorySync(string appRoot, AppLog? log = null, Fun
             : problem ?? "yok (henüz başarılı senkronizasyon olmadı)";
         if (url.Length == 0) message ??= "Merkezi sunucu tanımlı değil — yalnızca yerel envanter.";
         else if (!hasKey && status == CentralSyncStatus.NotConfigured) message ??= "Envanter API anahtarı girilmedi — merkezi envanter alınmıyor.";
-        return new CentralSyncState(status, message ?? State.Message, url, attempt ?? (State.ServerUrl == url ? State.LastAttemptUtc : null),
-            cache?.LastSuccessUtc, cache?.Computers.Count ?? 0, cache?.Readers.Count ?? 0, cache is not null, cacheState, hasKey);
+        bool sameServer = string.Equals(State.ServerUrl, url, StringComparison.OrdinalIgnoreCase);
+        var previous = !sameServer ? CentralSyncStatus.NotConfigured : State.Status == CentralSyncStatus.Running ? State.PreviousStatus : State.Status;
+        return new CentralSyncState(status, message ?? State.Message, url, attempt ?? (sameServer ? State.LastAttemptUtc : null),
+            cache?.LastSuccessUtc, cache?.Computers.Count ?? 0, cache?.Readers.Count ?? 0, cache is not null, cacheState, hasKey)
+        {
+            Revision = cache?.Revision, ContentSha256 = cache?.ContentSha256 ?? "", PreviousStatus = previous,
+        };
     }
 
     private void Publish(CentralSyncState state)

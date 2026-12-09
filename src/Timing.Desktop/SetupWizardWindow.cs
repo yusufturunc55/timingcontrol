@@ -130,6 +130,14 @@ public sealed class SetupWizardWindow : ToolWindow
             if (Step == SetupStep.RaceInfo && _raceInfoSave is { } save) save();
             SaveProgress();
         };
+        // Revizyon 61: merkezi envanter değişince (elle / otomatik / Ayarlar / Envanter penceresi) açık Reader adımı veriden yeniden kurulur;
+        // önceki sürümde liste yalnızca adıma yeniden girilince yenileniyordu. Yarıştaki atanmış cihaz kayıtları değişmez.
+        Vm.CentralInventoryUpdated += OnCentralInventoryUpdated;
+        Closed += (_, _) =>
+        {
+            Vm.CentralInventoryUpdated -= OnCentralInventoryUpdated;
+            _inventoryRetry?.Stop();
+        };
         Activated += (_, _) =>
         {
             RefreshSteps();
@@ -791,6 +799,39 @@ public sealed class SetupWizardWindow : ToolWindow
 
     private const string NoComputerKey = "";
     private DeviceInventory? _inventory;
+    private System.Windows.Threading.DispatcherTimer? _inventoryRetry;
+
+    /// <summary>Revizyon 61: envanter yenilemesi sayısı (tanılama).</summary>
+    internal int InventoryReloads { get; private set; }
+
+    /// <summary>
+    /// Revizyon 61: merkezi envanter değişti. Reader adımı açıksa sayfa güncel envanterle yeniden kurulur. Kullanıcı o anda bir açılır listede
+    /// seçim yapıyorsa (liste / reader seçimi açık) seçimi bölmemek için yenileme kısa süre sonra yeniden denenir.
+    /// </summary>
+    private void OnCentralInventoryUpdated()
+    {
+        if (!IsLoaded || Step != SetupStep.Readers) return;
+        if (_pointCards.Values.Any(c => c.ReaderButton.IsChecked == true || c.Computer.IsDropDownOpen))
+        {
+            _inventoryRetry ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromSeconds(1), System.Windows.Threading.DispatcherPriority.Background, (_, _) =>
+            {
+                _inventoryRetry!.Stop();
+                OnCentralInventoryUpdated();
+            }, Dispatcher);
+            _inventoryRetry.Start();
+            return;
+        }
+        try
+        {
+            Reload();
+            InventoryReloads++;
+            SetMessage("Merkezi envanter güncellendi; bilgisayar ve reader listeleri yenilendi. Bu yarışta atanmış cihazlar değişmedi.", ok: true);
+        }
+        catch (Exception ex)
+        {
+            _rt.LogError("Kurulum sihirbazı merkezi envanter değişikliğiyle yenilenemedi", ex);
+        }
+    }
 
     /// <summary>Tanılama için her fiziksel noktanın ilk kartı (aynı nokta birden çok mesafede ise kartlar aynı kayıtları gösterir).</summary>
     private readonly Dictionary<int, PointCard> _pointCards = [];

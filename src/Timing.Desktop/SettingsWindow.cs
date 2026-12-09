@@ -653,7 +653,7 @@ public sealed class SettingsWindow : Window
                + "Boş bırakılırsa sunucu kullanılmaz. Yarış zamanlaması (reader, ham okuma, Gun / Mat Time, çevrimdışı çalışma) sunucudan BAĞIMSIZDIR; sunucu kapalıyken de çalışır.",
                "Revision 59: enter the central server (YBT.Server + Web Admin) address — the local Docker development environment or, later, the production server. "
                + "Leave empty to use no server. Race timing (readers, raw reads, Gun / Mat time, offline work) is INDEPENDENT of the server and works while it is off."));
-        var serverBox = new TextBox { Text = _draft.CentralServerUrl, Width = 300 };
+        var serverBox = new TextBox { Text = _draft.CentralServerUrl, Width = 300, Tag = "central:url" };
         Row(L("Sunucu adresi", "Server address"), serverBox, L("ör. http://127.0.0.1:8088 (Docker: YBT-Baslat.ps1 çıktısındaki adres)", "e.g. http://127.0.0.1:8088 (Docker: the address printed by YBT-Baslat.ps1)"));
         AddCommit(() =>
         {
@@ -759,6 +759,9 @@ public sealed class SettingsWindow : Window
                 sync.Secrets.Save(url, keyBox.Password);
                 keyBox.Clear();
                 _vm.Log.Info($"Merkezi envanter API anahtarı kaydedildi (şifreli, sunucu {new Uri(url).Authority}). Anahtar günlüğe yazılmaz.");
+                // Revizyon 61: anahtarın ait olduğu adres ayarlara hemen yazılır (Envanter penceresi / sihirbaz aynı sunucuyu kullanır).
+                _vm.CommitCentralServerUrl(url);
+                _draft.CentralServerUrl = url;
                 sync.Refresh(url);
                 ShowKeyState();
                 ShowMessage(L("Anahtar şifreli olarak kaydedildi.", "Key saved encrypted."));
@@ -821,19 +824,16 @@ public sealed class SettingsWindow : Window
                 CentralSyncStatus.NotSynced => L("● Henüz senkronize edilmedi — ", "● Not synced yet — "),
                 _ => L("● Yapılandırılmadı — ", "● Not configured — "),
             } + st.Message;
-            status.Foreground = Theme.Brush(st.Status switch
-            {
-                CentralSyncStatus.Ok => "GreenBrush",
-                CentralSyncStatus.Running or CentralSyncStatus.NotSynced or CentralSyncStatus.NotConfigured => "MutedBrush",
-                _ => "RedBrush",
-            });
+            // Revizyon 61: ortak ışık — yeşil doğrulandı, turuncu son sağlam önbellek, kırmızı önbellek de yok.
+            status.Foreground = Theme.Brush(st.Status == CentralSyncStatus.Running ? "MutedBrush" : InventoryWindow.LightBrushKey(st.Light));
             details.Text =
                 L("Çalışma şekli        : ", "Mode                 : ") + st.Mode + "\n" +
                 L("Son başarılı senk.   : ", "Last successful sync : ") + (st.LastSuccessUtc is { } ok ? ok.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) : "—") + "\n" +
                 L("Son deneme           : ", "Last attempt         : ") + (st.LastAttemptUtc is { } at ? at.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) : "—") + "\n" +
                 L("Merkezi bilgisayar   : ", "Central computers    : ") + (st.HasCache ? st.Computers.ToString(CultureInfo.InvariantCulture) : "—") + "\n" +
                 L("Merkezi reader       : ", "Central readers      : ") + (st.HasCache ? st.Readers.ToString(CultureInfo.InvariantCulture) : "—") + "\n" +
-                L("Yerel önbellek       : ", "Local cache          : ") + st.CacheState;
+                L("Envanter revizyonu   : ", "Inventory revision   : ") + (st.Revision?.ToString(CultureInfo.InvariantCulture) ?? "—") + "\n" +
+                L("Yerel önbellek      : ", "Local cache          : ") + st.CacheState;
             syncButton.IsEnabled = st.Status != CentralSyncStatus.Running;
         }
         void OnState(CentralSyncState st) => Dispatcher.BeginInvoke(() => ShowState(st));
@@ -846,7 +846,11 @@ public sealed class SettingsWindow : Window
                 string url = BoxUrl(out string? problem);
                 if (url.Length == 0) { ShowMessage(problem!, error: true); return; }
                 syncButton.IsEnabled = false;
-                var result = await sync.SyncAsync(url, "elle");
+                // Revizyon 61 kök neden düzeltmesi: senkronizasyon kutudaki adresle yapılıyor ama sihirbaz kayıtlı (boş / eski) adresi okuyordu.
+                // Adres önce ayarlara yazılır; bütün ekranlar aynı servis ve aynı önbelleği kullanır.
+                _vm.CommitCentralServerUrl(url);
+                _draft.CentralServerUrl = url;
+                var result = await _vm.SyncCentralAsync("elle (Ayarlar)");
                 ShowState(sync.State);
                 ShowMessage(result.Message, error: result.Status != CentralSyncStatus.Ok);
             }
@@ -865,7 +869,8 @@ public sealed class SettingsWindow : Window
         syncPanel.Children.Add(status);
         syncPanel.Children.Add(details);
         Row(L("Envanter senkronizasyonu", "Inventory sync"), syncPanel,
-            L("Yalnızca envanter okunur; yarış verisi gönderilmez. Başarısız denemede son sağlam önbellek silinmez.", "Only the inventory is read; no race data is sent. A failed attempt never deletes the last good cache."));
+            L("Yalnızca envanter okunur; yarış verisi gönderilmez. Başarısız denemede son sağlam önbellek silinmez. Senkronize Et / Anahtarı Kaydet sunucu adresini hemen kaydeder.",
+              "Only the inventory is read; no race data is sent. A failed attempt never deletes the last good cache. Sync / Save key store the server address immediately."));
         ShowState(sync.State);
     }
 

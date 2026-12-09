@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-08 · Sürüm 0.11.8
+Son güncelleme: 2026-12-09 · Sürüm 0.11.9
 
 ## Özet
 
@@ -190,6 +190,34 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-077 — Revizyon 61: merkezi envanter ekranı ve senkronizasyon düzeltmesi, sürüm 0.11.9 (2026-12-09)
+
+**Kalite kapısı (`derle.ps1`, 10:20–10:35, git 4079da4 + kaydedilmemiş Revizyon 61 değişiklikleri):** 9 / 9 aşama GEÇTİ. `dist\YBT-0.11.9.exe` (61,7 MB), `dist\YBT.Server-linux-x64.tar.gz` (teslim `C:\YBT-Server-Deploy`, SHA-256 `fd8d008e…2dddc`; sunucu kodu değişmedi, yalnızca sürüm).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | 10 / 10 |
+| 2 Derleme | Release, 0 uyarı |
+| 3 Birim | 383 / 383 |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 410 / 410 (yeni `Revizyon61EnvanterEkraniTests` 4) |
+| 6 Arayüz | 16 / 16 WPF tanılaması (yeni `--r61`: 34 / 34 `[OK]`) |
+| 7 Veri güvenliği | 119 / 119 (C:\YBT ve Masaüstü yarışlarının geçici kopyası) |
+| 8 Paketleme | tek dosya EXE + sunucu paketi |
+| 9 Sürüm denetimi | csproj 0.11.9 / Revizyon 61 = EXE = YBT.Server = CHANGELOG |
+
+**Kök neden incelemesi:** kullanıcının günlüğü (`tcc-20261208.log`, salt okunur) ve önbellek dosyası: Ayarlar senkronizasyonu kutudaki kaydedilmemiş adresle yapılmış, sihirbaz kayıtlı (boş) adresi kullanmış; önbellekte yeni ad ("SPOR-COM1") vardı → sunucu / ETag / önbellek doğru, sorun iki ayrı veri kaynağı ve açık sihirbazın yenilenmemesi.
+
+**Regresyon (Revizyon 61):** ad değişikliği ETag'i değiştirir ve önbelleğe yazılır, değişmeyen içerikte 304 (bildirim yok); ışık kuralları (gri yapılandırılmadı, kırmızı önbelleksiz erişilemez, yeşil doğrulandı, turuncu önbellekle erişilemez / anahtar iptal / yeni oturum); yenileme sırasında ışık önceki sonuçta kalır; önbelleksiz durumda revizyon / özet boş.
+
+**WPF `--r61` (gerçek pencereler, tanılama içi gerçek HTTP sunucusu):** Envanter düğmesinin yeri / stili / yüksekliği; yarış açık değilken pencere; Ayarlar'da kaydedilmemiş adresle senkronizasyon adresi kaydeder; sütunlar ve Excel tarzı tablo; Envanteri Yenile gerçek istek; PC01 → SPOR-COM1 yeniden başlatmadan; ikinci yenileme 304; aynı anda iki istek tek isteğe birleşir; otomatik senkronizasyon (15 sn) tıklamadan yansıtır; yeni yarış sihirbazında yeni ad; reader adı / bilgisayar değişimi, yeni / devre dışı / silinen kayıtlar açık sihirbaza ve pencereye yansır; yarıştaki reader kayıtları değişmez; sunucu kapalı → turuncu, liste önbellekten, önbellek dosyası değişmez, pencere çevrimdışı yeniden açılır; sunucu açılınca kendiliğinden yeşil; arama, sıralama, sağ tık kimlik göster / kopyala, Web Admin'i Aç; anahtar / parola pencerelerde, günlükte, ayarlarda, önbellekte yok.
+
+**Gerçek Docker (`tools\docker-testleri.ps1`, `ybt-test`, 127.0.0.1:8089): 86 / 86 GEÇTİ** — Revizyon 59 / 60 bölümleri + yeni 5c bölümü: YBT.exe `--r61` gerçek ybt-test API'sine karşı (değişiklikler test yöneticisiyle Web Admin API'si üzerinden; sunucu kapatma = ybt-test Nginx konteynerini durdurma; 34 / 34). Kullanıcının `ybt-dev` ortamına dokunulmadı (sunucu kodu değişmediği için güncelleme gerekmedi).
+
+**Bulunan ek hata:** `tools\docker-testleri.ps1` R60 bölümünün geçici anahtar dosyası, `$env:TEMP` kısa (8.3) yol olduğu için `Remove-Item` ile silinemiyordu (iptal edilmiş test anahtarları). `[IO.File]::Delete` ile düzeltildi, kalan iki dosya silindi. **Düzeltilmiş betik bu revizyonda yeniden çalıştırılmadı.**
+
+**Doğrulanmadı:** kullanıcının kendi `ybt-dev` ortamında elle deneme; Docker Desktop'ın tamamen kapatıldığı durum (yalnızca Nginx durduruldu).
 
 ## T-076 — Revizyon 60: merkezi bilgisayar ve reader envanteri senkronizasyonu, sürüm 0.11.8 (2026-12-08)
 

@@ -20,6 +20,7 @@ public sealed partial class MainViewModel
     {
         var sync = new CentralInventorySync(Paths.Root, _log);
         sync.Refresh(Settings.CentralServerUrl);
+        WatchCentralSync(sync);   // Revizyon 61: içerik değişince açık pencereler bilgilendirilir
         return sync;
     }
 

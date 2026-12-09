@@ -4,8 +4,8 @@
 # Test yoneticisi parolasi rastgele uretilir, EKRANA YAZILMAZ; yalnizca bu kullanicinin okuyabildigi dosyada saklanir:
 #   %LOCALAPPDATA%\YBT\docker\ybt-test\secrets\test-yonetici.txt
 # Kullanim:
-#   powershell -ExecutionPolicy Bypass -File .\tools\docker-testleri.ps1 [-GeriYuklemeTesti] [-Rapor <dosya>]
-param([switch]$GeriYuklemeTesti, [string]$Rapor = '')
+#   powershell -ExecutionPolicy Bypass -File .\tools\docker-testleri.ps1 [-GeriYuklemeTesti] [-Rapor <dosya>] [-Exe <YBT.exe>]
+param([switch]$GeriYuklemeTesti, [string]$Rapor = '', [string]$Exe = '')
 
 # 'Continue': docker komutlari ilerleme bilgisini stderr'e yazar; basari / hata cikis kodu ve HTTP sonuclariyla olculur.
 $ErrorActionPreference = 'Continue'
@@ -216,7 +216,38 @@ else {
     $iptal60 = Invoke-Api $c 'POST' "/api/v1/api-keys/$($key60.Veri.key.id)/revoke" @{}
     Write-Sonuc ($iptal60.Kod -eq 200 -and (Invoke-R60Asama 'revoked')) 'R60: iptal edilen anahtar 401 - onbellek korundu, anahtar gunlukte yok' ''
 }
-Remove-Item $r60Key -Force -ErrorAction SilentlyContinue
+# Revizyon 61: $env:TEMP kisa (8.3) yol olabilir; Remove-Item bu yolu cozemiyor (anahtar dosyasi kaliyordu) -> .NET ile silinir.
+try { [IO.File]::Delete($r60Key) } catch { Write-Sonuc $false ('R60: gecici anahtar dosyasi silinemedi: ' + $_.Exception.Message) '' }
+Write-Sonuc (-not (Test-Path -LiteralPath $r60Key)) 'R60: gecici anahtar dosyasi silindi' ''
+
+# ---- 5c) Revizyon 61: GERCEK WPF (YBT.exe --r61) + GERCEK ybt-test API. Degisiklikler test yoneticisiyle Web Admin API'si uzerinden yapilir,
+#          sunucu kapatma = ybt-test Nginx konteynerini durdurma (tanilama yeniden baslatir). Parola yalnizca dosya yoluyla verilir.
+$r61Exe = $Exe
+if (-not $r61Exe) {
+    $r61Exe = @((Join-Path $env:LOCALAPPDATA 'tcc-vs\bin\Timing.Desktop\debug_win-x64\YBT.exe'), (Join-Path $repo 'dist\YBT.exe')) |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $r61Exe) { Write-Sonuc $false 'R61: YBT.exe bulunamadi (-Exe ile verin)' '' }
+else {
+    $r61Dir = Join-Path $env:TEMP ('ybt-r61-docker-' + (Get-Date -Format 'yyyyMMddHHmmss'))
+    New-Item -ItemType Directory -Force $r61Dir | Out-Null
+    $env:YBT_R61_URL = "http://127.0.0.1:$($o.Port)"; $env:YBT_R61_ADMIN_USER = $adminAd; $env:YBT_R61_ADMIN_PASS_FILE = $parolaDosyasi; $env:YBT_R61_NGINX = $o.Nginx
+    $p61 = Start-Process -FilePath $r61Exe -ArgumentList @('--r61', (Join-Path $r61Dir 'out'), '--data-root', (Join-Path $r61Dir 'data')) -PassThru
+    $bitti = $p61.WaitForExit(420000)
+    if (-not $bitti) { $p61.Kill() }
+    Remove-Item Env:YBT_R61_URL, Env:YBT_R61_ADMIN_USER, Env:YBT_R61_ADMIN_PASS_FILE, Env:YBT_R61_NGINX -ErrorAction SilentlyContinue
+    & docker start $o.Nginx | Out-Null   # tanilama yarida kalsa bile Nginx acik birakilir
+    $sonuc61 = Join-Path $r61Dir 'out\sonuc.txt'
+    if (-not $bitti -or -not (Test-Path $sonuc61)) { Write-Sonuc $false 'R61: YBT.exe tanilamasi tamamlanmadi (zaman asimi / sonuc yok)' $r61Exe }
+    else {
+        foreach ($satir in Get-Content $sonuc61 -Encoding UTF8) {
+            if ($satir.StartsWith('[OK] ')) { Write-Sonuc $true ('R61 WPF: ' + $satir.Substring(5)) '' }
+            elseif ($satir.StartsWith('[HATA] ')) { Write-Sonuc $false ('R61 WPF: ' + $satir.Substring(7)) '' }
+        }
+        Write-Host "      R61 sonuclari ve ekran goruntuleri: $r61Dir\out" -ForegroundColor Gray
+    }
+    Write-Sonuc (Wait-YbtHazir $o 120) 'R61: Nginx acik, servis hazir' ''
+}
 
 # ---- 6) Cikis
 $cikis = Invoke-Api $c 'POST' '/api/v1/auth/logout' @{}

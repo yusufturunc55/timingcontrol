@@ -150,6 +150,17 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 61 — Merkezi envanter ekranı ve senkronizasyon düzeltmesi (sürüm 0.11.9)
+
+| No | İş | Durum |
+|---|---|---|
+| R61-01 | Kök neden: Ayarlar kaydedilmemiş adresle, sihirbaz kayıtlı (boş) adresle çalışıyordu; açık sihirbaz yenilenmiyordu | ✅ günlük + önbellek incelendi |
+| R61-02 | Tek veri kaynağı (`CommitCentralServerUrl`), değişiklik bildirimi (`CentralInventoryUpdated`), açık sihirbaz / pencere yeniden başlatmadan yenilenir; yarış atamaları değişmez | ✅ test + WPF `--r61` |
+| R61-03 | Üst menü Envanter düğmesi + salt okunur Envanter penceresi (özet, Envanteri Yenile, Web Admin'i Aç, arama, sıralama, sağ tık kimlik) | ✅ WPF `--r61` |
+| R61-04 | Durum renkleri (yeşil / turuncu / kırmızı / gri), çevrimdışı önbellek, otomatik toparlanma; cihaz durumu "Bilinmiyor" | ✅ test + WPF `--r61` + gerçek Docker |
+| R61-05 | **Kullanıcı:** kendi ybt-dev ortamında Web Admin'de ad değiştirip Envanter penceresinde / sihirbazda görme | ⏳ |
+| R61-06 | YBT Agent, cihaz çevrimiçi durumu, canlı chip aktarımı, uzaktan yönetim | ⏳ kapsam dışı (ayrı onay) |
+
 ## Revizyon 60 — Merkezi bilgisayar ve reader envanteri senkronizasyonu (sürüm 0.11.8)
 
 | No | İş | Durum |
