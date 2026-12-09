@@ -199,7 +199,8 @@ Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hı
 - `Revizyon64ImzaTests` 2/2 (Microsoft imzalı dosya geçerli, imzasız "İMZASIZ", değiştirilmiş dosya geçersiz); Agent.Tests 38/38.
 - `client-paketle.ps1`: payload.sha256 üretildi ve Setup'a gömüldü; paket "IMZASIZ" raporlandı.
 - Kalite kapısı 9/9 GEÇTİ (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261209-130705\rapor.txt`); Defender taraması 4/4 tehdit yok; paket İMZASIZ raporlandı.
-- YAPILAMAYAN: gerçek sertifikayla imzalama (sertifika yok); temiz Windows 11 / Smart App Control açık ortamda kurulum (Sandbox / sanal makine yok); saha bilgisayarı kayıtları (rapor bekleniyor). Gerçek kurulum testi (`tools\client-kurulum-testi.ps1`, yönetici) bu revizyonda kullanıcı onayı bekliyor.
+- Gerçek kurulum testi (`tools\client-kurulum-testi.ps1`, YÖNETİCİ, kullanıcı onayıyla; yalıtılmış `YBTAgentTest`, `C:\YBT-Client-Test`; `dist\YBT-Client-Setup-0.12.3.exe`): **63 / 64**. Yeni denetimler geçti: TEMP'e kurulum dosyası açılmadı, program klasöründe `.yeni` kalmadı, yük SHA-256 ile doğrulandı (kurulum günlüğü), `SURUM.txt` imza durumu Windows doğrulamasıyla aynı (NotSigned); servis, kısayollar, Agent ID, yükseltme, kaldırma önceki gibi. **Başarısız 1:** "C:\YBT yarış klasörü değişmedi" — test sırasında kullanıcı `dist\YBT-0.12.3.exe` programını açtı (13:24:16) ve program `C:\YBT\asdsad` yarışını açıp olağan dosyalarını yazdı (YBT.db-wal / -shm, YBT.db.kilit, TXT dışa aktarımları, 13:24:11–13:24:20). Kurulum paketi C:\YBT'ye yazmaz (`CheckSafeLocations`); bu denetim YBT kapalıyken yeniden çalıştırılmadı.
+- YAPILAMAYAN: gerçek sertifikayla imzalama (sertifika yok); temiz Windows 11 / Smart App Control açık ortamda kurulum (Sandbox / sanal makine yok); saha bilgisayarı kayıtları (rapor bekleniyor).
 
 ## T-080 — Revizyon 63: IPICO reader saatini doğrudan okuma, Zamanı Eşitle ve sesli bildirim, sürüm 0.12.2 (2026-12-09)
 
