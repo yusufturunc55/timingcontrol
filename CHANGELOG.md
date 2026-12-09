@@ -1,5 +1,16 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-09 — Sürüm 0.12.8: Revizyon 69 — YBT Client yükseltme hatasının nedenini kanıtla ayıran kurulum tanılaması
+
+Saha bildirimi (SPOR-COM1): 0.12.3 (imzasız) Agent çalışıyor; 0.12.6 (kurum içi imzalı) kurulumunda Agent başlamıyor, kurulum geri alıp 0.12.3'ü koruyor.
+
+- **İnceleme (bu bilgisayar):** 0.12.3 → 0.12.6 Agent kaynak kodu fiilen aynı (yalnızca imza metni); farklar paketleme (Revizyon 66: DLL'ler program klasöründe) ve imza (Revizyon 67). **Gerçek 0.12.3 → 0.12.6 ve 0.12.3 → 0.12.8 yükseltmesi burada BAŞARILI**: servis LocalService olarak başladı, IPC yeni sürümle yanıt verdi, Agent ID korundu — sertifikası kurulmamış (0x800B0109) imzalı Agent servis olarak çalışıyor. Sonuç: sertifika güven hatası tek başına başlatma hatası DEĞİL; SPOR-COM1'deki neden o bilgisayara özgü (Revizyon 66'da orada Smart App Control engeli kaydedilmişti). Gerçek neden SPOR-COM1 kayıtları gelmeden KESİNLEŞMİŞ sayılmaz.
+- **Kurulum artık nedeni kanıtla kaydeder** (`StartFailureDiagnosis`, yalnızca okur): servis Win32 / servise özgü çıkış kodları, Agent'ın servis dışında `--version` ile doğrudan çalıştırılması (Windows engeli 4551 ↔ program çalışıyor ayrımı), Code Integrity 3004 / 3033 / 3034 / 3076 / 3077 / 3089, Service Control Manager, .NET Runtime / Application Error olayları, bütün dosyaların imza durumu, Agent'ın bu denemedeki kaydı → `Logs\kurulum-tanilama-<zaman>.txt`; sınıf `ApplicationControl` / `AgentError` / `Timeout` / `Ipc` / `Unknown`. Kanıt geri almadan ÖNCE toplanır; pencerede "Neden:" satırı.
+- **Servis başlatma beklemesi:** 30 sn → en çok 90 sn (ilk çalıştırmada Windows dosya denetimi gecikmesi); servis hata koduyla durursa hemen sonuç (Windows'un 5 / 30 / 60 sn yeniden başlatmaları başarısızlığı gizlemez); başarıda başlama süresi kayda yazılır.
+- **Gerçek yükseltme testi** `tools\client-yukseltme-testi.ps1` (yönetici; yalnızca `YBTAgentTest` / `C:\YBT-Client-Test`): eski paket kurulur → yeni paketle yükseltilir → sonra güvenlik ayarına dokunmadan zorlanan başlatma hatası (aynı veri klasörünü tutan ikinci Agent) → kurulum BAŞARISIZ, tanılama `AgentError` + çıkış kodu 3 + Agent'ın hata satırı, eski sürüm geri kondu ve aynı Agent ID ile çalıştı.
+- **Sertifika dağıtımı** (`docs/CLIENT_KURULUM.md`): 3.5 dağıtım sonrası denetim listesi, 3.6 SPOR-COM1 pilot sırası, 3a tanılama dosyasının okunması. Sertifika dağıtımı Smart App Control için YETMEZ (kural değişmedi).
+- Değişmeyen: Agent / Client kodu, imzalama, geri alma (önceki dosyalar geri konur, önceki sürüm yeniden başlatılır), veri / Agent ID / ayarlar. Windows güvenlik ayarı, politika, güven deposu değiştirilmedi.
+
 ## 2026-12-09 — Sürüm 0.12.7: Revizyon 68 — Sade Zamanı Eşitle penceresi
 
 Kullanıcı isteği: kalabalık pencere sadeleştirildi; yalnızca arayüz değişti, iş mantığı aynı.

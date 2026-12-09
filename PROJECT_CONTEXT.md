@@ -109,7 +109,11 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.12.7)
+## Mevcut yazılım durumu (v0.12.8)
+
+### Revizyon 69 (0.12.8): Client yükseltme hatası tanılaması
+
+- 0.12.3 → 0.12.6 / 0.12.8 yükseltmesi bu bilgisayarda başarılı; SPOR-COM1'deki başarısızlık o bilgisayara özgü. Setup artık başlatma hatasında Windows kodlarını, doğrudan çalıştırmayı, Code Integrity / SCM / .NET kayıtlarını ve Agent kaydını `kurulum-tanilama-*.txt`'ye yazar ve nedeni sınıflandırır (sertifika güveni ayrı).
 
 ### Revizyon 68 (0.12.7): Sade Zamanı Eşitle penceresi
 

@@ -86,7 +86,9 @@ public sealed class Revizyon66SmartAppControlTests
         int launch = src.IndexOf("if (_o.Launch) LaunchClient();", StringComparison.Ordinal);
         Assert.True(start > 0 && fail > start && done > fail && launch > done, "başlatma → başarısızlıkta istisna → ancak sonra 'tamamlandı' ve Client açılışı");
         Assert.Contains("RollBack(backups, createdFiles, fresh, wasRunning);", src);
-        Assert.Contains("CodeIntegrityLog.BlocksSince(", src);
+        // Revizyon 69: Code Integrity okuması başlatma tanılamasına taşındı (SetupEngine → StartFailureDiagnosis.Collect).
+        Assert.Contains("StartFailureDiagnosis.Collect(", src);
+        Assert.Contains("CodeIntegrityLog.BlocksSince(", File.ReadAllText(Path.Combine(RepoRoot(), "src", "YBT.Client.Setup", "StartFailureDiagnosis.cs")));
         // Windows güvenlik ayarlarına dokunan komut / API yok.
         foreach (var banned in new[] { "Set-MpPreference", "Add-MpPreference", "VerifiedAndReputablePolicyState", "citool", "Zone.Identifier", "manage-bde" })
             Assert.DoesNotContain(banned, src, StringComparison.OrdinalIgnoreCase);

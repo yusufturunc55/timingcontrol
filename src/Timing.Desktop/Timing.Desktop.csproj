@@ -8,24 +8,24 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <SatelliteResourceLanguages>tr</SatelliteResourceLanguages>
-    <!-- SÃ¼rÃ¼m (Revizyon 38): her revizyonda Version ve YbtRevision gÃ¼ncellenir. ArayÃ¼z, HakkÄ±nda, hata kayÄ±tlarÄ± ve Windows dosya
-         Ã¶zellikleri bu iki deÄŸeri EXE'den okur (Timing.App.ProgramVersion); baÅŸka yerde sÃ¼rÃ¼m metni yazÄ±lmaz. -->
-    <Version>0.12.7</Version>
-    <YbtRevision>68</YbtRevision>
-    <!-- Resmi program simgesi (Revizyon 39): EXE'ye gÃ¶mÃ¼lÃ¼r (masaÃ¼stÃ¼ kÄ±sayolu, gÃ¶rev Ã§ubuÄŸu, BaÅŸlat menÃ¼sÃ¼ bunu kullanÄ±r).
-         Kaynak Assets\ybt-simge-256.png DEÄÄ°ÅTÄ°RÄ°LMEZ; ICO tools\simge-olustur.ps1 ile Ã¼retilir. Sonraki sÃ¼rÃ¼mlerde aynÄ± dosya. -->
+    <!-- SÃƒÂ¼rÃƒÂ¼m (Revizyon 38): her revizyonda Version ve YbtRevision gÃƒÂ¼ncellenir. ArayÃƒÂ¼z, HakkÃ„Â±nda, hata kayÃ„Â±tlarÃ„Â± ve Windows dosya
+         ÃƒÂ¶zellikleri bu iki deÃ„Å¸eri EXE'den okur (Timing.App.ProgramVersion); baÃ…Å¸ka yerde sÃƒÂ¼rÃƒÂ¼m metni yazÃ„Â±lmaz. -->
+    <Version>0.12.8</Version>
+    <YbtRevision>69</YbtRevision>
+    <!-- Resmi program simgesi (Revizyon 39): EXE'ye gÃƒÂ¶mÃƒÂ¼lÃƒÂ¼r (masaÃƒÂ¼stÃƒÂ¼ kÃ„Â±sayolu, gÃƒÂ¶rev ÃƒÂ§ubuÃ„Å¸u, BaÃ…Å¸lat menÃƒÂ¼sÃƒÂ¼ bunu kullanÃ„Â±r).
+         Kaynak Assets\ybt-simge-256.png DEÃ„ÂÃ„Â°Ã…ÂTÃ„Â°RÃ„Â°LMEZ; ICO tools\simge-olustur.ps1 ile ÃƒÂ¼retilir. Sonraki sÃƒÂ¼rÃƒÂ¼mlerde aynÃ„Â± dosya. -->
     <ApplicationIcon>Assets\YBT.ico</ApplicationIcon>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <!-- Revizyon 64: Windows dosya özellikleri (ürün / açıklama). Şirket adı uydurulmaz: mevcut "YBT" marka adı; telif metni yazılmaz. -->
+    <!-- Revizyon 64: Windows dosya Ã¶zellikleri (Ã¼rÃ¼n / aÃ§Ä±klama). Åirket adÄ± uydurulmaz: mevcut "YBT" marka adÄ±; telif metni yazÄ±lmaz. -->
     <Product>YBT</Product>
-    <AssemblyTitle>YBT yarış zamanlama</AssemblyTitle>
+    <AssemblyTitle>YBT yarÄ±ÅŸ zamanlama</AssemblyTitle>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="YbtRevision" Value="$(YbtRevision)" />
     <AssemblyMetadata Include="YbtBuildTime" Value="$([System.DateTime]::Now.ToString('s'))" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Pencere baÅŸlÄ±k Ã§ubuÄŸu ve HakkÄ±nda ekranÄ± iÃ§in (AppIcon.cs) -->
+    <!-- Pencere baÃ…Å¸lÃ„Â±k ÃƒÂ§ubuÃ„Å¸u ve HakkÃ„Â±nda ekranÃ„Â± iÃƒÂ§in (AppIcon.cs) -->
     <Resource Include="Assets\YBT.ico" />
   </ItemGroup>
   <ItemGroup>

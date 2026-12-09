@@ -127,6 +127,26 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
     /// <summary>Kurulu program dosyalarının listesi (kaldırma bunu okur; yükteki DLL'ler sürümden sürüme değişebilir).</summary>
     public string InstalledListFile => Path.Combine(_o.InstallDir, "kurulu-dosyalar.txt");
 
+    /// <summary>Revizyon 69: servisin "çalışıyor" durumuna geçmesi için beklenen en uzun süre (ilk çalıştırmada Windows dosya denetimi gecikmesi).</summary>
+    public static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(90);
+
+    /// <summary>
+    /// Revizyon 69: servis "çalışıyor" olana dek bekler; servis hata koduyla DURURSA hemen döner (Windows'un 5 / 30 / 60 sn yeniden başlatma
+    /// denemeleri başarısızlığı gizlemesin, kurulum boşuna 90 sn beklemesin). Zaman aşımında son durum döner.
+    /// </summary>
+    private static ServiceStatusInfo WaitForStart(string name, TimeSpan timeout)
+    {
+        var until = DateTime.UtcNow + timeout;
+        while (true)
+        {
+            var st = ServiceControl.Query(name);
+            if (st.State == ServiceRunState.Running) return st;
+            if (st.State == ServiceRunState.Stopped && (st.Win32ExitCode != 0 || st.ServiceExitCode != 0)) return st;
+            if (DateTime.UtcNow >= until) return st;
+            Thread.Sleep(250);
+        }
+    }
+
     /// <summary>
     /// Revizyon 64: yük bütünlüğü — gömülü özet listesi ile zip içindeki her dosyanın SHA-256'sı karşılaştırılır (diske yazılmadan).
     /// Beklenmeyen / eksik dosya ya da özet farkı → kurulum başlamadan durur.
@@ -285,33 +305,48 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
 
             // 5) Başlat ve doğrula (IPC ile gerçek sürüm). Revizyon 66: Agent başlamazsa kurulum BAŞARILI GÖSTERİLMEZ — Windows Uygulama
             //    Denetimi (Smart App Control) kayıtları okunur (yalnızca okur), önceki program dosyaları geri konur, yeni kurulumda servis silinir.
+            // Revizyon 69: başlatma hatasının GERÇEK nedeni (Windows hata kodu, doğrudan çalıştırma, Code Integrity / SCM / .NET olayları,
+            //    Agent kaydı) geri almadan ÖNCE toplanır ve kalıcı tanılama dosyasına yazılır (StartFailureDiagnosis; yalnızca okur).
+            //    Sertifika güveni (0x800B0109) ayrı satırdır, tek başına başlatma hatası sayılmaz. Bekleme 30 → 90 sn: ilk çalıştırmada
+            //    Windows'un yeni dosya denetimi (Defender / Smart App Control) başlangıcı geciktirebilir; ölçülen süre kayda yazılır.
             string? startProblem = null;
+            bool timedOut = false;
+            var startWatch = Stopwatch.StartNew();
             try
             {
                 ServiceControl.Start(_o.ServiceName);
             }
             catch (System.ComponentModel.Win32Exception ex)
             {
-                startProblem = "Servis başlatılamadı: " + ex.Message;
+                startProblem = $"Servis başlatılamadı: Windows hata {StartFailureDiagnosis.Win32Text(ex.NativeErrorCode)} ({ex.Message})";
             }
             if (startProblem is null)
             {
-                var st = ServiceControl.WaitFor(_o.ServiceName, ServiceRunState.Running, TimeSpan.FromSeconds(30));
-                if (st.State != ServiceRunState.Running) startProblem = $"Servis başlatılamadı: {st.Text}.";
+                var st = WaitForStart(_o.ServiceName, StartTimeout);
+                if (st.State != ServiceRunState.Running)
+                {
+                    timedOut = st.State is ServiceRunState.StartPending;
+                    startProblem = (timedOut ? $"Servis {StartTimeout.TotalSeconds:0} sn içinde başlamadı" : $"Servis {startWatch.Elapsed.TotalSeconds:0.0} sn sonra hatayla durdu") +
+                                   $": {st.Text}; Win32 kodu {StartFailureDiagnosis.Win32Text(st.Win32ExitCode)}, servise özgü kod {st.ServiceExitCode}.";
+                }
+                else Say($"YBT Agent servisi {startWatch.Elapsed.TotalSeconds:0.0} sn'de başladı.");
             }
             string? agentReply = startProblem is null ? PingAgent(TimeSpan.FromSeconds(20)) : null;
-            if (startProblem is null && agentReply != Version) startProblem = $"Agent servisi çalışıyor ama IPC doğrulaması başarısız ({agentReply ?? "yanıt yok"}).";
+            bool ipcOnly = false;
+            if (startProblem is null && agentReply != Version)
+            {
+                ipcOnly = true;
+                startProblem = $"Agent servisi çalışıyor ama IPC doğrulaması başarısız ({agentReply ?? "yanıt yok"}).";
+            }
             if (startProblem is not null)
             {
-                var blocks = CodeIntegrityLog.BlocksSince(startedUtc.AddSeconds(-5), _o.InstallDir);
-                string why = blocks.Count == 0
-                    ? "Windows Uygulama Denetimi (Code Integrity) kayıtlarında bu klasör için engel bulunmadı."
-                    : "WINDOWS UYGULAMA DENETİMİ ENGELLEDİ (Smart App Control / App Control): " + string.Join(" | ", blocks.Select(b => b.Describe()))
-                      + ". Çözüm: dosyaların güvenilir bir kod imzalama sertifikasıyla imzalanması (docs\\GUVENLIK_UYUMLULUGU.md). Windows güvenlik ayarlarını KAPATMAYIN.";
-                Say("KURULUM BAŞARISIZ — " + startProblem + " " + why);
+                var (kind, summary, file) = StartFailureDiagnosis.Collect(_o.ServiceName, _o.InstallDir, _o.AgentExe, paths.Logs, startedUtc, timedOut, ipcOnly, startProblem);
+                Say("KURULUM BAŞARISIZ — " + startProblem);
+                Say(summary);
+                Say(file is null ? "Tanılama dosyası yazılamadı." : "Ayrıntılı tanılama (Windows kayıtları, hata kodları): " + file);
                 bool fresh = previous is null && existing is null;
                 RollBack(backups, createdFiles, fresh, wasRunning);
-                throw new SetupException($"KURULUM BAŞARISIZ: {startProblem} {why} Ayrıntı: {paths.Logs}");
+                throw new SetupException($"KURULUM BAŞARISIZ ({kind}): {startProblem} {summary} Ayrıntı: {file ?? paths.Logs}");
             }
             Say($"YBT Agent servisi çalışıyor ve IPC ile yanıt verdi (sürüm {agentReply}).");
             foreach (var (bak, _) in backups) File.Delete(bak);

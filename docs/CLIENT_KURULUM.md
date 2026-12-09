@@ -99,6 +99,45 @@ Get-ChildItem Cert:\LocalMachine\Root, Cert:\LocalMachine\TrustedPublisher | Whe
 Ardından YBT sorumlusu yeni sertifika üretir (`tools\sertifika-olustur.ps1 -Yenile`), yeni sürümü imzalar ve yeni `.cer` yeniden
 yetkilendirilerek dağıtılır.
 
+### 3.5 Dağıtım sonrası denetim listesi (her bilgisayarda, salt okunur)
+
+```powershell
+$tp = '<AYRI KANALDAN TEYIT EDILEN PARMAK IZI>'
+Get-ChildItem Cert:\LocalMachine\Root, Cert:\LocalMachine\TrustedPublisher | Where-Object Thumbprint -eq $tp | Select-Object PSParentPath, Subject, NotAfter
+Get-AuthenticodeSignature 'C:\YBT-Client-Deploy\YBT-Client-Setup.exe' | Select-Object Status, StatusMessage
+```
+
+- İki satır (Root ve TrustedPublisher) görünmeli; `Status` = `Valid`.
+- `Valid` yalnızca **imzanın bu bilgisayarda güvenilir** olduğunu gösterir. **Smart App Control'ün dosyaya izin vereceğini GÖSTERMEZ**
+  (SAC kurum içi köklere bakmaz — bölüm 5). SAC açık bilgisayarda ayrıca App Control kararı gerekir.
+- Sertifikayı yalnızca YBT saha bilgisayarlarına dağıtın; başka bilgisayarda bulunursa 3.4'e göre kaldırın.
+
+### 3.6 SPOR-COM1 pilot sırası (Revizyon 69)
+
+1. Mevcut çalışan sürüm (0.12.3) yerinde kalır; ona dokunulmaz. Başarısız yükseltme onu kendiliğinden geri koyar ve yeniden başlatır.
+2. Bilgi işlem birimi 3.1 / 3.2 / 3.3'ten biriyle sertifikayı dağıtır ve 3.5 denetimini yapar.
+3. Yeni `YBT-Client-Setup.exe` çift tıklanır (Windows izin penceresinde Evet). Güvenlik özellikleri KAPATILMAZ.
+4. Kurulum başarısız olursa pencerede "Neden: …" satırı ve tanılama dosyasının yolu görünür:
+   `C:\ProgramData\YBT\Agent\Logs\kurulum-tanilama-<tarih-saat>.txt` (ve `kurulum-<tarih>.log`). Bu iki dosyayı YBT sorumlusuna iletin.
+
+## 3a. Kurulum / yükseltme başarısız olursa — tanılama dosyası nasıl okunur (Revizyon 69)
+
+Setup, Agent servisi başlamazsa geri almadan ÖNCE kanıt toplar (yalnızca okur): servisin Windows çıkış kodları, Agent'ın servis dışında
+`--version` ile doğrudan çalıştırılması, Code Integrity / Service Control Manager / .NET Runtime kayıtları, dosyaların imza durumu ve
+Agent'ın kendi kaydı. İlk satır sınıftır:
+
+| `SINIF:` | Anlamı | Ne yapılır |
+|---|---|---|
+| `ApplicationControl` | Windows Uygulama Denetimi (Smart App Control / App Control for Business) programı ya da DLL'ini engelledi (Windows hata 4551 / 577, Code Integrity 3077 / 3033 / 3004). | Sertifika dağıtımı SAC için yetmez. Bilgi işlem kararı: App Control for Business ilkesinde YBT yayıncı / özet kuralı ya da güvenilen bir sağlayıcıdan sertifika (bölüm 5). SAC / Defender KAPATILMAZ. |
+| `AgentError` | Windows programın çalışmasına izin verdi; Agent servis olarak başlarken kendi hatasını verdi (servise özgü kod + Agent kaydındaki hata satırı). | Agent kaydındaki hata YBT sorumlusuna iletilir; yazılım hatasıdır. |
+| `Timeout` | Servis 90 sn içinde "çalışıyor" durumuna geçmedi. | Kayıtlar incelenir (ilk çalıştırmada Windows dosya denetimi gecikmesi olabilir). |
+| `Ipc` | Servis çalışıyor ama Client / Setup ile iletişim kurulamadı. | Kayıtlar incelenir. |
+| `Unknown` | Kanıt yetersiz. | Dosyanın tamamı iletilir. |
+
+`… GÜVENMİYOR (0x800B0109 …)` satırları yalnızca **imza güveni bilgisidir**. Tek başına başlatma hatası DEĞİLDİR: aynı imzalı 0.12.6 /
+0.12.8 Agent, sertifikası kurulmamış ve Smart App Control'ü kapalı bir bilgisayarda 0.12.3'ten yükseltilerek servis olarak çalıştı
+(Revizyon 69 gerçek yükseltme testi).
+
 ## 4. YBT Client kurulumu
 
 1. YBT (ana program) ve açık YBT Client pencereleri kapatılır.

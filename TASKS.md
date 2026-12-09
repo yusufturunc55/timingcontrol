@@ -150,6 +150,18 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 69 — Client yükseltme hatası tanılaması (sürüm 0.12.8)
+
+| No | İş | Durum |
+|---|---|---|
+| R69-01 | 0.12.3 ↔ 0.12.6 Agent başlangıç kodu / paketleme / imza karşılaştırması | ✅ kod aynı; fark paketleme + imza |
+| R69-02 | Gerçek 0.12.3 → 0.12.6 / 0.12.8 yükseltmesi (bu bilgisayar, SAC kapalı) | ✅ başarılı |
+| R69-03 | Başlatma hatasında kanıt toplama ve sınıflandırma (sertifika güveni ayrı) | ✅ |
+| R69-04 | Bekleme 90 sn, hata koduyla durunca hemen sonuç | ✅ |
+| R69-05 | Zorlanan başarısız yükseltme + geri alma testi | ✅ |
+| R69-06 | Sertifika dağıtım denetim listesi, SPOR-COM1 pilot sırası | ✅ belge |
+| R69-07 | SPOR-COM1'de 0.12.8 denemesi ve `kurulum-tanilama-*.txt` | ⏳ kullanıcı / bilgi işlem |
+
 ## Revizyon 68 — Sade Zamanı Eşitle penceresi (sürüm 0.12.7)
 
 | No | İş | Durum |

@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-09 · Sürüm 0.12.6
+Son güncelleme: 2026-12-09 · Sürüm 0.12.8
 
 ## Özet
 
@@ -190,6 +190,15 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-085 — Revizyon 68 + 69: sade Zamanı Eşitle penceresi; Client yükseltme hatası tanılaması, sürüm 0.12.8 (2026-12-09)
+
+- Kalite kapısı 9/9 GEÇTİ (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261209-170245\rapor.txt`): arayüz tanılamaları 18 grup 0 hata (`--r63` 20/20 — yeni sade pencere), YBT Client `--diag` 40/40, veri güvenliği 123/123; `dist\YBT-0.12.8.exe`, `dist\YBT-Client-Setup-0.12.8.exe`; teslim `C:\YBT-Client-Deploy`.
+- Revizyon 68: `--r63` — iki büyük kutu (Reader Saati / NTP Saati, 44 pt), kaldırılan 15 alan / onay kutusu / teknik metin yok, yalnızca Eşitle + Kapat; Eşitle ONAY SORULMADAN setdate + yeniden ölçüm (kalan fark −4 ms, sahte reader), "Reader saati başarıyla eşitlendi."; aktif yarışta red ayrı pencerede; ulaşılamayan reader için kısa metin; teknik ayrıntılar günlükte. Gerçek reader ile DENENMEDİ.
+- Revizyon 69 — gerçek yükseltme (`tools\client-yukseltme-testi.ps1`, yönetici, `YBTAgentTest`): 0.12.3 → 0.12.6 (dist) BAŞARILI (servis çalıştı, IPC 0.12.6, Agent ID korundu; imza UnknownError = sertifika kurulmamış); 0.12.3 → 0.12.8 (dist) **16 / 16 OK**: yükseltme başarılı; zorlanan başlatma hatasında kurulum BAŞARISIZ (çıkış 1), `kurulum-tanilama-*.txt` → `SINIF: AgentError`, Win32 1066 + servise özgü 3, doğrudan çalıştırma çıkış 0, SCM 7024 / 7031, Agent satırı "İkinci Agent örneği engellendi"; sonuç 2 sn'de (90 sn beklenmedi); eski sürüm geri kondu, engel kalkınca 0.12.3 aynı Agent ID ile çalıştı.
+- Gerçek kurulum testi 0.12.8: 82 / 83 — tek hata "C:\YBT yarış klasörü değişmedi": test sırasında kullanıcının açtığı `YBT-0.12.8.exe` (17:28:55) son yarışı ("asdsad") açıp yazdı; kurulum programı C:\YBT'ye yazmaz (0.12.6'da aynı durum, YBT kapalıyken 83 / 83).
+- Agent.Tests 70/70 (`Revizyon69BaslatmaTanilamaTests`: sınıflandırma, sertifika güveninin sınıflandırmaya girmemesi, kanıtın geri almadan önce toplanması).
+- YAPILMADI / DOĞRULANMADI: SPOR-COM1'de 0.12.8 denemesi (gerçek neden orada henüz kanıtlanmadı); Smart App Control açık bilgisayarda deneme (bu bilgisayarda SAC kapalı; açmak politika değişikliği); sertifikanın bilgi işlem tarafından dağıtımı.
 
 ## T-084 — Revizyon 67: kurum içi kod imzalama + Client otomatik açılış (E/H sorusu), sürüm 0.12.6 (2026-12-09)
 
