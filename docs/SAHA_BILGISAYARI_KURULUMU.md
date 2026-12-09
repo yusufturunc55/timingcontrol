@@ -28,7 +28,8 @@ Saha bilgisayarına .NET kurulmasına gerek yoktur (paket kendi çalışma zaman
 
 1. `YBT-Client-Setup.exe` dosyasını bilgisayara (ya da USB belleğe) kopyalayın, çift tıklayın.
 2. Windows izin penceresinde **Evet** deyin (kurulum yönetici yetkisi ister).
-3. Açılan pencerede `E` yazıp Enter'a basın. Kurulum:
+3. Kurulum penceresi açılır ve soru sormadan ilerler (Revizyon 67: CMD / konsol penceresi ve E/H sorusu yok; yetki onayı yalnızca
+   Windows izin penceresidir). Bitince "Kurulum tamamlandı" yazar — **Kapat**. Hata olursa neden pencerede kalır. Kurulum:
    - programı `C:\Program Files\YBT Client` klasörüne kopyalar (kullanıcılar bu klasörü değiştiremez),
    - **YBTAgent** Windows servisini kurar ("YBT Agent - Yarış Veri Aktarım Servisi"; otomatik başlar, oturum açmadan çalışır,
      en düşük yetkili `NT AUTHORITY\LocalService` hesabı, hata ile kapanırsa Windows 5 sn / 30 sn / 60 sn sonra yeniden başlatır),
@@ -42,7 +43,10 @@ Saha bilgisayarına .NET kurulmasına gerek yoktur (paket kendi çalışma zaman
    - kurulum bitince **YBT Client arayüzünü kendiliğinden açar** (yönetici olarak değil, oturumdaki kullanıcı olarak); ilk kurulumda
      **ilk kurulum sihirbazı** da açılır. Client penceresi kapatılsa bile YBT Agent servisi arka planda çalışmaya devam eder.
    - Saha personeli programı her zaman masaüstündeki **YBT Client** simgesine çift tıklayarak açar; kurulum klasörüne girmek,
-     PowerShell kullanmak ya da Windows servislerini yönetmek gerekmez.
+     PowerShell kullanmak ya da Windows servislerini yönetmek gerekmez. Client açılışta soru sormaz: Agent'a kendiliğinden bağlanır,
+     Agent servisi durmuşsa kendi yetkisiyle başlatmayı dener (izin penceresi açmaz; başlatamazsa durumu gösterir, Ayarlar → Başlat
+     yönetici izni ister), kayıtlı merkezi sunucuyu hemen denetler; bağlantı olmasa da açılır ve durumu gösterir. İlk kurulum
+     sihirbazı yalnızca Agent'ta kurulum tamamlanmamışsa açılır (Revizyon 67).
 4. Sihirbaz (4 adım):
    1. **Bilgisayar bilgileri** — Windows adı ve IP adresleri otomatik gösterilir. YBT bilgisayar adını DEĞİŞTİRMEZ, sabit IP istemez.
    2. **Merkezi sunucu** — sunucu adresini girin, **Bağlantıyı Sına** ile gerçek sağlık denetimi yapın (`/health/ready`).

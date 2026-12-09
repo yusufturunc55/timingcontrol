@@ -7,7 +7,9 @@
     payload.zip olarak gömülür (PayloadZip özelliği). Yükü olmayan derleme (Debug / testler) kurulum yapmaz, hata verir.
   -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <!-- Revizyon 67: WinExe - kurulum CMD / konsol penceresi acmaz; ilerleme WinForms penceresinde. -->
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>Ybt.Client.Setup</RootNamespace>
     <AssemblyName>YBT-Client-Setup</AssemblyName>
@@ -21,10 +23,8 @@
   <ItemGroup>
     <ProjectReference Include="..\YBT.Agent.Core\YBT.Agent.Core.csproj" />
   </ItemGroup>
-  <!-- Revizyon 66: Code Integrity (Smart App Control) olaylarını YALNIZCA OKUMAK için (Agent başlatılamazsa neden gösterilir). -->
-  <ItemGroup>
-    <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.0" />
-  </ItemGroup>
+  <!-- Revizyon 66: Code Integrity olaylarını YALNIZCA OKUMAK için System.Diagnostics.EventLog; Revizyon 67'den beri Windows Masaüstü
+       çerçevesinde (UseWindowsForms) hazır geldiği için ayrı paket başvurusu YOK (NU1510). -->
 
   <ItemGroup Condition="'$(PayloadZip)' != ''">
     <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip" />

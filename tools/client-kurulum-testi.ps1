@@ -90,6 +90,10 @@ $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'Bu test yonetici olarak calistirilmalidir.'; exit 5 }
 if (-not (Test-Path $Setup)) { Write-Host "Setup yok: $Setup"; exit 1 }
 $fieldBefore = (Get-Service YBTAgent -ErrorAction SilentlyContinue)
+# Revizyon 67: eski (Revizyon 66 oncesi) test kurulumlarindan kalan cikarilmis DLL'ler olabilir; yalnizca BU test sirasinda yazilan dosya hata sayilir.
+$svcTemp = Join-Path $env:windir 'ServiceProfiles\LocalService\AppData\Local\Temp\.net\YBT.Agent'
+$svcTempMark = Get-Date
+$svcTempOld = @(Get-ChildItem $svcTemp -Recurse -File -ErrorAction SilentlyContinue).Count
 $racesBefore = if (Test-Path 'C:\YBT') { (Get-ChildItem 'C:\YBT' -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum) } else { $null }
 
 try {
@@ -124,8 +128,8 @@ try {
     # Revizyon 66 (Smart App Control): yerel DLL'ler program klasorunden yuklenir; servis hesabinin %TEMP%\.net klasorune cikarilmaz.
     $sqliteMod = @((Get-Process -Id $s.ProcessId).Modules | Where-Object { $_.ModuleName -match '^e_sqlite3' } | ForEach-Object { $_.FileName })
     Write-Sonuc ($sqliteMod.Count -gt 0 -and $sqliteMod[0] -like "$inst\Agent\*") "Agent SQLite DLL'ini program klasorunden yukledi: $($sqliteMod -join ', ')"
-    $svcTemp = Join-Path $env:windir 'ServiceProfiles\LocalService\AppData\Local\Temp\.net\YBT.Agent'
-    Write-Sonuc (-not (Test-Path $svcTemp)) "servis hesabinin gecici klasorune DLL cikarilmadi ($svcTemp yok)"
+    $svcTempNew = @(Get-ChildItem $svcTemp -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $svcTempMark -or $_.LastWriteTime -ge $svcTempMark })
+    Write-Sonuc ($svcTempNew.Count -eq 0) "servis hesabinin gecici klasorune bu kurulumda DLL cikarilmadi ($svcTemp; yeni dosya $($svcTempNew.Count), onceki surumlerden kalan $svcTempOld)"
     Write-Sonuc ((Test-Path (Join-Path $inst 'wpfgfx_cor3.dll')) -and (Test-Path (Join-Path $inst 'Agent\e_sqlite3.dll')) -and (Test-Path (Join-Path $inst 'kurulu-dosyalar.txt'))) 'program klasorunde Client / Agent DLL lerine ve kurulu dosya listesine sahip'
     $surum = Get-Content (Join-Path $inst 'SURUM.txt') -Raw -Encoding UTF8
     Write-Sonuc ($surum -match 'Agent\\e_sqlite3\.dll' -and $surum -match 'wpfgfx_cor3\.dll') 'SURUM.txt butun program dosyalarinin imza durumunu yaziyor'
@@ -159,7 +163,8 @@ try {
     Write-Sonuc ($null -ne $reg -and $reg.UninstallString -like '*--uninstall*') 'Program Ekle / Kaldir kaydi'
     $sig = (Get-AuthenticodeSignature (Join-Path $inst 'YBT-Client-Setup.exe')).Status
     $surum = Get-Content (Join-Path $inst 'SURUM.txt') -Raw -Encoding UTF8
-    $beklenen = if ($sig -eq 'Valid') { 'Setup imzal. ve do.ruland.' } elseif ($sig -eq 'NotSigned') { 'Setup .MZASIZ' } else { 'Setup imza DO.RULANAMADI' }
+    # Revizyon 67: kurum ici (kendinden imzali) sertifika bu bilgisayarda guvenilir degilse 'imzali ..., ancak ... GUVENMIYOR' yazilir.
+    $beklenen = if ($sig -eq 'Valid') { 'Setup imzal. ve do.ruland.' } elseif ($sig -eq 'NotSigned') { 'Setup .MZASIZ' } elseif ($sig -eq 'UnknownError') { 'Setup imzal. \(YBT Kurum Ici Kod Imzalama\), ancak bu bilgisayar' } else { 'Setup imza DO.RULANAMADI' }
     Write-Sonuc ($surum -match $beklenen) "SURUM.txt imza durumu Windows dogrulamasiyla ayni (Authenticode: $sig)"
 
     # ---- 2. Ikinci ornek engellenir
@@ -216,6 +221,77 @@ try {
     # Pencere kapatilir (Client bildirim alaninda kalir); surec bilerek ACIK birakilir: yukseltme acik Client'i kendisi kapatmalidir.
     if ($cp) { $cp.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 }
     Write-Sonuc ((Get-Service $svc).Status -eq 'Running' -and $null -ne (Get-AgentStatus)) 'Client kapatildiktan sonra Agent calismaya devam ediyor (IPC yanit veriyor)'
+
+    # ---- 5c. Revizyon 67: pencereli kurulum (cift tiklama gibi, --quiet YOK): konsol penceresi ve E/H sorusu yok, ilerleme penceresi
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    Get-Process YBT.Client -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $cExe } | Stop-Process -Force
+    $guiLog = Join-Path $Out 'setup-pencereli.txt'
+    $guiArgs = @('--install-dir', $inst, '--data-root', $data, '--service-name', $svc, '--pipe', $pipe, '--no-launch', '--log', $guiLog) | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
+    $gp = Start-Process -FilePath $Setup -ArgumentList $guiArgs -PassThru
+    $win = $null; $doneText = ''
+    for ($i = 0; $i -lt 240; $i++) {
+        Start-Sleep -Milliseconds 500
+        $gp.Refresh()
+        if ($gp.HasExited) { break }
+        if ($gp.MainWindowHandle -ne 0) {
+            $win = [Windows.Automation.AutomationElement]::FromHandle($gp.MainWindowHandle)
+            $texts = @($win.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name })
+            $doneText = ($texts | Where-Object { $_ -match 'Kurulum tamamland|BA.ARISIZ' } | Select-Object -First 1)
+            if ($doneText) { break }
+        }
+    }
+    $cls = if ($win) { $win.Current.ClassName } else { '' }
+    Write-Sonuc ($null -ne $win -and $cls -notmatch 'ConsoleWindowClass') "kurulum pencereli acildi, konsol / CMD penceresi yok (pencere sinifi: $cls, baslik: $(if ($win) { $win.Current.Name }))"
+    Write-Sonuc (@(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($gp.Id) AND Name='conhost.exe'").Count -eq 0) 'kurulum surecine bagli konsol (conhost) yok'
+    Write-Sonuc ($doneText -match 'Kurulum tamamland') "kurulum soru sormadan tamamlandi: '$doneText'"
+    $guiText = if (Test-Path $guiLog) { Get-Content $guiLog -Raw -Encoding UTF8 } else { '' }
+    Write-Sonuc ($guiText -notmatch '\(E/H\)' -and $guiText -notmatch 'Enter.a bas') 'kurulumda E/H sorusu ve Enter beklemesi yok'
+    if (-not $gp.HasExited) { $gp.CloseMainWindow() | Out-Null; $gp.WaitForExit(15000) | Out-Null }
+    Write-Sonuc ($gp.HasExited -and $gp.ExitCode -eq 0) "pencereli kurulum cikis kodu 0 (gercek: $(if ($gp.HasExited) { $gp.ExitCode } else { 'kapanmadi' }))"
+
+    # ---- 5d. Revizyon 67: masaustu kisayoluna cift tiklama (Windows Gezgini, oturum kullanicisi, yonetici DEGIL)
+    function Start-ViaShortcut {
+        Get-Process YBT.Client -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $cExe } | Stop-Process -Force
+        Start-Sleep -Milliseconds 500
+        $mark = Get-Date
+        Start-Process (Join-Path $env:windir 'explorer.exe') -ArgumentList ('"' + $lnk + '"')
+        $c = $null
+        for ($i = 0; $i -lt 60 -and -not $c; $i++) {
+            Start-Sleep -Milliseconds 500
+            $c = Get-Process YBT.Client -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $cExe -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+        }
+        Start-Sleep -Seconds 4
+        $titles = @()
+        if ($c) {
+            $root = [Windows.Automation.AutomationElement]::RootElement
+            $cond = New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty, $c.Id)
+            $titles = @($root.FindAll([Windows.Automation.TreeScope]::Children, $cond) | ForEach-Object { $_.Current.Name })
+        }
+        $logLines = @()
+        $cl = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'YBT\Client\kayitlar') -Filter 'client-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+        if ($cl) { $logLines = @(Get-Content $cl.FullName -Encoding UTF8 | Where-Object { $_.Length -ge 19 -and ([datetime]::ParseExact($_.Substring(0, 19), 'yyyy-MM-dd HH:mm:ss', $null) -ge $mark.AddSeconds(-1)) }) }
+        $conhost = if ($c) { @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($c.Id) AND Name='conhost.exe'").Count } else { -1 }
+        [pscustomobject]@{ Process = $c; Titles = $titles; Log = ($logLines -join "`n"); Conhost = $conhost }
+    }
+    # Ilk kurulum tamamlanmis Agent: sihirbaz tekrar acilmaz.
+    $r = Send-Agent '{"op":"complete-setup"}'
+    Write-Sonuc ($r.ok) 'Agent ilk kurulumu tamamlandi olarak isaretlendi (yonetici)'
+    $v = Start-ViaShortcut
+    Write-Sonuc ($null -ne $v.Process -and $v.Conhost -eq 0) "kisayol: Client gorsel arayuzle acildi, konsol penceresi yok (pencereler: $($v.Titles -join ' | '))"
+    Write-Sonuc (($v.Titles -contains 'YBT Client') -and -not ($v.Titles -match 'lk Kurulum')) 'kurulum tamamlanmisken ilk kurulum sihirbazi / soru acilmadi'
+    Write-Sonuc ($v.Log -match 'yetkisi: hay') 'Client yonetici izni istemeden, oturum kullanicisi olarak acildi'
+    $st = Get-AgentStatus
+    Write-Sonuc ($null -ne $st -and $st.lastHealth -ne $null) "Client acilisinda Agent'a baglandi ve kayitli sunucu denetlendi (son durum: $($st.lastHealth.state))"
+    # Agent servisi durmusken: Client yine acilir, servisi kendi yetkisiyle baslatmayi dener (UAC acmaz), durumu gosterir.
+    Stop-Service $svc
+    $v = Start-ViaShortcut
+    $svcNow = (Get-Service $svc).Status
+    Write-Sonuc ($null -ne $v.Process -and ($v.Titles -contains 'YBT Client')) "Agent servisi durmusken Client yine acildi (servis simdi: $svcNow)"
+    Write-Sonuc (($v.Log -match 'Client taraf.ndan ba.lat.ld.') -or ($v.Log -match 'Client ba.latamad.')) ('Client servisi baslatmayi denedi: ' + (($v.Log -split "`n" | Where-Object { $_ -match 'Agent servisi' }) -join ' / '))
+    Write-Sonuc (@(Get-Process consent -ErrorAction SilentlyContinue).Count -eq 0) 'Client yonetici izni (UAC) penceresi acmadi'
+    if ((Get-Service $svc).Status -ne 'Running') { Start-Service $svc }
+    Write-Sonuc ($null -ne (Get-AgentStatus)) 'servis yeniden calisiyor'
+    if ($v.Process) { $v.Process.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 }
 
     # ---- 6. Yukseltme (ayni paketle onarim/yukseltme): veri, kimlik, ayar korunur
     $openClient = @(Get-Process YBT.Client -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $cExe }).Count

@@ -24,3 +24,9 @@ YBT.db-shm
 
 # Revizyon 49: acik yarisin kilit dosyasi
 *.kilit
+
+# Revizyon 67: ozel anahtar dosyalari ASLA depoya girmez (yalnizca sertifika\YBT-CodeSigning.cer genel anahtar)
+*.pfx
+*.p12
+*.pvk
+*.key

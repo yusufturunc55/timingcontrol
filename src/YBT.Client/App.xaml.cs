@@ -116,6 +116,7 @@ public partial class App : Application
         try
         {
             await Agent.RefreshAsync();
+            await AutoConnectAsync();
             // İlk kurulum: Agent'ta sihirbaz tamamlanmamışsa (ya da --wizard) sihirbaz açılır. Agent'a ulaşılamıyorsa ana ekran hatayı gösterir.
             if (Options.Wizard || (Agent.Status is { SetupCompletedUtc: null } && !Options.Tray))
             {
@@ -127,6 +128,49 @@ public partial class App : Application
         {
             Log.Error("Client açılışında hata", ex);
         }
+    }
+
+    /// <summary>
+    /// Revizyon 67: açılışta kullanıcıya soru sormadan bağlantı. Agent servisi durmuşsa Client'ın KENDİ yetkisiyle bir kez başlatmayı dener
+    /// (yönetici izni penceresi AÇMAZ, yetki atlatılmaz; reddedilirse ana ekran durumu gösterir, Ayarlar'daki "Başlat" yönetici izni ister). Agent'a ulaşılınca
+    /// kayıtlı merkezi sunucu adresi varsa hemen bir sağlık denetimi istenir (sonuç ana ekranda; başarısız olsa da Client açık kalır).
+    /// </summary>
+    internal static AutoConnectResult LastAutoConnect { get; private set; } = AutoConnectResult.NotTried;
+
+    private static async Task AutoConnectAsync()
+    {
+        if (Agent.Status is null && Agent.Service.State == ServiceRunState.Stopped)
+        {
+            try
+            {
+                await Task.Run(() =>
+                {
+                    ServiceControl.Start(Options.ServiceName);
+                    ServiceControl.WaitFor(Options.ServiceName, ServiceRunState.Running, TimeSpan.FromSeconds(20));
+                });
+                LastAutoConnect = AutoConnectResult.ServiceStarted;
+                Log.Info($"Agent servisi ({Options.ServiceName}) çalışmıyordu; Client tarafından başlatıldı.");
+                for (int i = 0; i < 10 && Agent.Status is null; i++)
+                {
+                    await Task.Delay(500);
+                    await Agent.RefreshAsync();
+                }
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                LastAutoConnect = ex.NativeErrorCode == 5 ? AutoConnectResult.StartNeedsAdmin : AutoConnectResult.StartFailed;
+                Log.Warn($"Agent servisi çalışmıyor; Client başlatamadı ({ex.NativeErrorCode}: {ex.Message}). Ayarlar → Agent servisi → Başlat yönetici izni ister.");
+                await Agent.RefreshAsync();
+                return;
+            }
+        }
+        if (Agent.Status is { ServerUrl.Length: > 0 })
+        {
+            var r = await Agent.TestServerAsync(null, false);
+            if (!r.Ok) Log.Warn("Açılışta merkezi sunucu denetimi yapılamadı: " + r.Error);
+            await Agent.RefreshAsync();
+        }
+        if (LastAutoConnect == AutoConnectResult.NotTried) LastAutoConnect = Agent.Status is null ? AutoConnectResult.AgentUnreachable : AutoConnectResult.Connected;
     }
 
     private async Task RunSetupWizardAsync()
@@ -169,4 +213,15 @@ public partial class App : Application
         _single?.Dispose();
         base.OnExit(e);
     }
+}
+
+/// <summary>Revizyon 67: açılıştaki otomatik bağlantı denemesinin sonucu (tanılama / günlük).</summary>
+public enum AutoConnectResult
+{
+    NotTried,
+    Connected,
+    ServiceStarted,
+    StartNeedsAdmin,
+    StartFailed,
+    AgentUnreachable,
 }

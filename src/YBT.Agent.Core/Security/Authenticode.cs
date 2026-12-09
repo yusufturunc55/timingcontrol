@@ -25,6 +25,8 @@ public static class Authenticode
     private const uint TrustESubjectFormUnknown = 0x800B0003;
     private const uint TrustEProviderUnknown = 0x800B0001;
     private const uint CryptENotFound = 0x80092009;
+    /// <summary>CERT_E_UNTRUSTEDROOT: zincir güvenilmeyen kökte bitiyor (kendinden imzalı sertifika kurulmamış).</summary>
+    public const uint CertEUntrustedRoot = 0x800B0109;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct WinTrustFileInfo
@@ -111,6 +113,9 @@ public static class Authenticode
         return state switch
         {
             SignatureState.Valid => $"imzalı ve doğrulandı ({signer})",
+            // Revizyon 67: kendinden imzalı kurum içi sertifika — imza bütün ama bu bilgisayar yayıncıya güvenmiyor (geçerli imza ≠ güvenilir yayıncı).
+            SignatureState.Invalid when code == CertEUntrustedRoot =>
+                $"imzalı ({signer ?? "imzalayan okunamadı"}), ancak bu bilgisayar imzalayan sertifikaya GÜVENMİYOR (0x{code:X8}; YBT-CodeSigning.cer yetkili olarak kurulmamış)",
             SignatureState.Invalid => $"imza DOĞRULANAMADI ({signer ?? "imzalayan okunamadı"}, 0x{code:X8})",
             _ => "İMZASIZ",
         };

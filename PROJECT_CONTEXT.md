@@ -109,13 +109,19 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.12.5)
+## Mevcut yazılım durumu (v0.12.6)
+
+### Revizyon 67 (0.12.6): Kurum içi kod imzalama
+
+- Kendinden imzalı YBT sertifikası (RSA 3072, SHA-256, anahtar dışa aktarılamaz) ile bütün YBT dosyaları ve Setup her sürümde otomatik imzalanır; kalite kapısı doğrular. Teslim `C:\YBT-Client-Deploy`. Windows'un güvenmesi bilgi işlem biriminin `.cer` dağıtımına bağlı; **SAC açık bilgisayarda engel beklenir, SPOR-COM1'de doğrulanmadı.**
+
+## Önceki sürüm durumu (v0.12.5)
 
 ### Revizyon 66 (0.12.5): YBT Agent Smart App Control engeli
 
 - Neden: paket imzasız + imzasız `e_sqlite3.dll` geçici klasöre çıkarılıp yükleniyordu. DLL'ler artık program klasöründe; Agent başlamazsa kurulum başarısız + CodeIntegrity engeli gösterilir. **Sertifika yok → SAC açık bilgisayarda engel sürer.** Azure Artifact Signing Türkiye için uygun değil; OV sertifika önerildi. Client geliştirmesi bu çözülmeden ilerlemez (kullanıcı kuralı).
 
-## Önceki sürüm durumu (v0.12.4)
+### (v0.12.4)
 
 ### Revizyon 65 (0.12.4): IPICO hızlı ve yüksek hassasiyetli zaman eşitleme
 

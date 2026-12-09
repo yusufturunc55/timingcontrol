@@ -150,6 +150,19 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 67 — Kurum içi kod imzalama (sürüm 0.12.6)
+
+| No | İş | Durum |
+|---|---|---|
+| R67-01 | RSA 3072 / SHA-256 kendinden imzalı kod imzalama sertifikası (dışa aktarılamaz anahtar) | ✅ |
+| R67-02 | YBT.exe, Client, Agent, e_sqlite3.dll, Setup otomatik imzalama (Microsoft imzaları korunur) | ✅ |
+| R67-03 | Kalite kapısında zorunlu imza + doğrulama (bütünlük, imzalayan, SHA-256, güven ayrı) | ✅ |
+| R67-04 | C:\YBT-Client-Deploy teslim (Setup, .cer, SHA256SUMS, rapor, KURULUM.md) | ✅ |
+| R67-05 | Sertifika dağıtım + kurumsal yetkilendirme kılavuzu, SAC / App Control araştırması | ✅ belge |
+| R67-08 | Client açılışındaki E/H sorusu (kök neden: konsol kurulum paketi) kaldırıldı; pencereli kurulum, Client otomatik bağlantı | ✅ |
+| R67-06 | Sertifikanın saha bilgisayarlarına dağıtımı | ⏳ bilgi işlem birimi (yetkili) |
+| R67-07 | SPOR-COM1 (SAC açık) gerçek kurulum pilotu | ⏳ kullanıcı / bilgi işlem — yapılmadı |
+
 ## Revizyon 66 — YBT Agent Smart App Control engeli (sürüm 0.12.5)
 
 | No | İş | Durum |

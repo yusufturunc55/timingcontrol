@@ -1,12 +1,13 @@
 using System.Text;
+using System.Windows.Forms;
 
 namespace Ybt.Client.Setup;
 
 /// <summary>
 /// Revizyon 62: YBT-Client-Setup.exe giriş noktası.
 /// <list type="bullet">
-/// <item>(bağımsız değişkensiz) — kurulum / yükseltme (onay sorar).</item>
-/// <item><c>--uninstall</c> — kaldırma (veriler korunur).</item>
+/// <item>(bağımsız değişkensiz) — kurulum / yükseltme: ilerleme penceresi, soru sormaz (Revizyon 67; yetki = UAC).</item>
+/// <item><c>--uninstall</c> — kaldırma (veriler korunur; pencerede bir kez Evet / Hayır).</item>
 /// <item><c>--quiet</c> — soru sormaz (otomatik test / toplu kurulum); Client yine açılır, açılmasın isteniyorsa <c>--no-launch</c>.</item>
 /// <item>Yalıtılmış test kurulumu: <c>--install-dir</c>, <c>--data-root</c>, <c>--service-name</c>, <c>--pipe</c>, <c>--no-shortcuts</c>, <c>--no-launch</c>.</item>
 /// <item><c>--version</c>, <c>--log &lt;dosya&gt;</c>.</item>
@@ -15,6 +16,7 @@ namespace Ybt.Client.Setup;
 /// </summary>
 public static class Program
 {
+    [STAThread]
     public static int Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
@@ -46,58 +48,63 @@ public static class Program
         }
         bool uninstall = args.Contains("--uninstall");
         string? logFile = Arg("--log");
+        // Revizyon 67: konsol / CMD penceresi yok (WinExe), Evet-Hayır konsol sorusu yok. Yetki onayı Windows yönetici izni (UAC) penceresidir;
+        // çift tıklamayla açılan kurulum ilerleme penceresi gösterir. --quiet: pencere yok (otomatik test / toplu kurulum; --log ile kayıt).
+        SetupWindow? window = null;
         void Out(string line)
         {
             Console.WriteLine(line);
             if (logFile is not null) File.AppendAllText(logFile, line + Environment.NewLine, new UTF8Encoding(false));
+            window?.Append(line);
         }
 
-        Out($"YBT Client Kurulum — sürüm {SetupEngine.Version}");
-        Out("UYARI: Bu kurulum paketi dijital olarak İMZALANMAMIŞTIR. Windows SmartScreen \"bilinmeyen yayımcı\" uyarısı verebilir;");
-        Out("       dosyayı yalnızca YBT ekibinden aldıysanız ve SHA-256 özeti teslim notuyla aynıysa çalıştırın.");
-        Out("");
-        if (!SetupEngine.IsElevated)
-        {
-            Out("Yönetici yetkisi yok. Dosyaya sağ tıklayıp \"Yönetici olarak çalıştır\" seçin.");
-            Pause(o);
-            return 5;
-        }
         if (!o.Quiet)
         {
-            var state = SetupEngine.ReadState(o.InstallDir);
-            Out(uninstall
-                ? $"YBT Client kaldırılacak ({o.InstallDir}). Veriler (Agent ID, ayarlar, yerel veritabanı) KORUNUR. Devam edilsin mi? (E/H)"
-                : state is null
-                    ? $"YBT Client ve YBT Agent servisi kurulacak ({o.InstallDir}). Devam edilsin mi? (E/H)"
-                    : $"Kurulu sürüm {state.Version} → {SetupEngine.Version} yükseltilecek. Veriler korunur. Devam edilsin mi? (E/H)");
-            string? answer = Console.ReadLine();
-            if (answer is null || !answer.Trim().StartsWith("e", StringComparison.OrdinalIgnoreCase))
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            if (uninstall && MessageBox.Show($"YBT Client kaldırılacak ({o.InstallDir}).\n\nVeriler (Agent kimliği, ayarlar, yerel veritabanı) KORUNUR.\n\nDevam edilsin mi?",
+                    "YBT Client Kaldırma", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return 2;   // kaldırma gerçek bir değişiklik: Windows'un "Kaldır" seçiminden sonra da bir kez sorulur
+            window = new SetupWindow(uninstall ? "YBT Client Kaldırma" : $"YBT Client Kurulum — sürüm {SetupEngine.Version}");
+        }
+
+        int Run()
+        {
+            Out($"YBT Client Kurulum — sürüm {SetupEngine.Version}");
+            Out("Kurulum paketinin dijital imzası (Windows doğrulaması): " + Ybt.Agent.Core.Security.Authenticode.Describe(Environment.ProcessPath!));
+            if (!SetupEngine.IsElevated)
             {
-                Out("Vazgeçildi; hiçbir şey değiştirilmedi.");
-                return 2;
+                Out("Yönetici yetkisi yok. Dosyaya sağ tıklayıp \"Yönetici olarak çalıştır\" seçin.");
+                return 5;
+            }
+            try
+            {
+                var engine = new SetupEngine(o, Out);
+                return uninstall ? engine.Uninstall() : engine.Install();
+            }
+            catch (Exception ex) when (ex is SetupException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Out("HATA: " + ex.Message);
+                Out("Ayrıntılı kayıt: " + Path.Combine(o.DataRoot, "Logs"));
+                return 1;
             }
         }
-        try
-        {
-            var engine = new SetupEngine(o, Out);
-            int code = uninstall ? engine.Uninstall() : engine.Install();
-            Pause(o);
-            return code;
-        }
-        catch (Exception ex) when (ex is SetupException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            Out("HATA: " + ex.Message);
-            Out("Ayrıntılı kayıt: " + Path.Combine(o.DataRoot, "Logs"));
-            Pause(o);
-            return 1;
-        }
-    }
 
-    private static void Pause(SetupOptions o)
-    {
-        if (o.Quiet || Console.IsInputRedirected) return;
-        Console.WriteLine();
-        Console.WriteLine("Kapatmak için Enter'a basın.");
-        Console.ReadLine();
+        if (window is null) return Run();
+        int code = 1;
+        window.Shown += async (_, _) =>
+        {
+            try { code = await Task.Run(Run); }
+            catch (Exception ex)
+            {
+                Out("HATA (beklenmedik): " + ex.Message);   // pencere hatayı gösterir; kurulum başarısız sayılır
+                code = 1;
+            }
+            window.Finish(code == 0, code == 0
+                ? (uninstall ? "YBT Client kaldırıldı. Veriler korundu." : "Kurulum tamamlandı. YBT Client açılıyor.")
+                : code == 5 ? "Yönetici yetkisi yok — kurulum yapılmadı." : "KURULUM BAŞARISIZ — nedeni aşağıda.");
+        };
+        Application.Run(window);
+        return code;
     }
 }

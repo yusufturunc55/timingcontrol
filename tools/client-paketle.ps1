@@ -56,10 +56,10 @@ if ($problems.Count -gt 0) { $problems | ForEach-Object { Write-Host "HATA: $_" 
 if ($toSign.Count -gt 0 -and -not (Invoke-YbtSign $signing $toSign)) { exit 1 }
 $report = foreach ($f in $payloadFiles) {
     $rel = (Get-YbtPayloadRel $f)
-    $sg = Get-AuthenticodeSignature $f.FullName
-    $who = if ($sg.SignerCertificate) { $sg.SignerCertificate.GetNameInfo('SimpleName', $false) } else { '-' }
+    $sg = Test-YbtSignature $f.FullName $signing
+    $who = if ($sg.Signer) { $sg.Signer } else { '-' }
     $what = if ($toSign -contains $f.FullName) { if ($signing.Enabled) { 'YBT sertifikasiyla imzalandi' } else { 'IMZASIZ (sertifika yok)' } } else { 'onceden imzali, korundu' }
-    '{0,-36} {1,-10} {2,-24} {3}' -f $rel, $sg.Status, $who, $what
+    '{0,-36} {1,-30} {2} | {3}' -f $rel, $who, $what, $sg.Text
 }
 
 $zip = Join-Path $work 'payload.zip'
@@ -107,7 +107,7 @@ $hash = (Get-FileHash (Join-Path $Out 'YBT-Client-Setup.exe') -Algorithm SHA256)
 [IO.File]::WriteAllText((Join-Path $Out 'YBT-Client-Setup.exe.sha256'), "$hash  YBT-Client-Setup.exe`n")
 $sig = (Test-YbtSignature (Join-Path $Out 'YBT-Client-Setup.exe') $signing).Text
 $header = @("YBT Client $version - dijital imza durumu (Windows dogrulamasi).",
-    'Kod imzalama: ' + $(if ($signing.Enabled) { "ACIK ($($signing.Subject))" } else { 'KAPALI - ' + ($signing.Problems -join '; ') }), '')
+    'Kod imzalama: ' + $(if ($signing.Enabled) { "ACIK - kip $($signing.Mode) ($($signing.Subject); parmak izi $($signing.Thumbprint))" } else { 'KAPALI - ' + ($signing.Problems -join '; ') }), '')
 $all = $header + $report + @('{0,-36} {1}' -f 'YBT-Client-Setup.exe (paket)', $sig)
 [IO.File]::WriteAllText((Join-Path $Out 'imza-raporu.txt'), (($all -join "`r`n") + "`r`n"), [Text.Encoding]::UTF8)
 $report | ForEach-Object { Write-Host "imza: $_" }

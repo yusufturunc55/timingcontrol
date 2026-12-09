@@ -137,6 +137,14 @@ Gerçekleşen kod yapısının ilk plandan farkları: `Timing.Storage.Local` →
 - Genişleme noktaları (henüz yok): `/api/v1` altında Web Admin, cihaz envanteri ve yönetimi, Agent bağlantıları, canlı chip aktarımı, çevrimdışı senkronizasyon, uzaktan yönetim, SIM router'lı reader'lar.
 - Dış erişim; kimlik doğrulama, HTTPS ve Nginx ters vekil ile ayrı bir revizyonda, kullanıcı onayıyla eklenir.
 
+### Kurum içi kod imzalama (Revizyon 67, sürüm 0.12.6)
+
+```
+ sertifika\YBT-CodeSigning.cer (genel) ──parmak izi──► CurrentUser\My (özel anahtar, dışa aktarılamaz)
+ derle.ps1 8/9: YBT.exe imza ─► client-paketle: yük EXE/DLL (NotSigned → imza, Valid → koru) ─► Setup imza
+   ─► guvenlik-denetimi: Test-YbtSignature (bütün? imzalayan? SHA-256? | güven ayrı) ─► client-teslim ─► C:\YBT-Client-Deploy
+```
+
 ### Client paketi ve Smart App Control (Revizyon 66, sürüm 0.12.5)
 
 ```

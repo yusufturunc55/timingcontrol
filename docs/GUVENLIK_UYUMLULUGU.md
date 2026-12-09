@@ -65,7 +65,7 @@ Bu geliştirme bilgisayarında yapılan inceleme (2026-12-09):
 ## 3. Kod imzalama sertifikası gereksinimleri
 
 **Şu an geçerli bir kod imzalama sertifikamız YOK.** Bu yüzden paket İMZASIZ teslim edilir ve kalite kapısı bunu açıkça raporlar.
-Sahte / kendinden imzalı sertifika üretilmez; imzalama betiği kendinden imzalı sertifikayı reddeder.
+Sahte sertifika üretilmez. Revizyon 67 (kullanıcı kararı): YALNIZCA şirket içi dağıtım için kendinden imzalı **kurum içi** sertifika (`sertifika\YBT-CodeSigning.cer`, bölüm 3d); ticari kipte kendinden imzalı sertifika hâlâ reddedilir ve kurum içi imza hiçbir yerde "güvenilir yayıncı" olarak gösterilmez.
 
 Gerekenler:
 
@@ -159,7 +159,7 @@ Kaynaklar: Microsoft Learn "Code signing options for Windows app developers" (20
   ile işlevsel olarak eşdeğerdir; Microsoft'un sayfalarında Smart App Control için EV ŞARTI YOKTUR ("güvenilir sağlayıcılardan" sertifika).
   SAC hem RSA hem ECC imzayı destekler.
 - **EV sertifika:** daha pahalı (400+ ABD doları), 2024'ten beri SmartScreen'de anında itibar VERMEZ — gerekmiyor.
-- **Kendinden imzalı sertifika:** yalnızca geliştirme / kurum içi; SAC'ı geçmez — KULLANILMAZ.
+- **Kendinden imzalı sertifika:** yalnızca kurum içi dağıtım (Revizyon 67, bölüm 3d); SAC'ı geçmesi BEKLENMEZ.
 
 Sertifika gelince yapılacaklar: signtool (Windows SDK) kurulu bilgisayarda token takılı / bulut imza istemcisi açıkken `YBT_SIGN_THUMBPRINT`,
 `YBT_SIGN_TIMESTAMP_URL` (sertifika kuruluşunun RFC 3161 adresi) ve `YBT_SIGN_REQUIRED=1` tanımlanıp kalite kapısı çalıştırılır.
@@ -177,6 +177,26 @@ Sertifika gelince yapılacaklar: signtool (Windows SDK) kurulu bilgisayarda toke
      3077 YOK; `dist\YBT-Client-imza-raporu.txt` bütün YBT dosyaları "imzalandı".
   3. Her iki denemeden sonra `saha-guvenlik-tanilama.ps1` raporu.
 - **Durum (2026-12-09): SAC açık test YAPILMADI** (bu bilgisayarda kapalı; sertifika yok).
+
+## 3d. Kurum içi (kendinden imzalı) kod imzalama — Revizyon 67
+
+Kullanıcı kararı (2026-12-09): ücretli sertifika alınmadan, yalnızca şirketin kendi saha bilgisayarlarında kullanım için ücretsiz kendinden imzalı sertifika.
+
+- Sertifika `CN=YBT Kurum Ici Kod Imzalama, O=YBT`, RSA 3072, SHA-256, yalnızca Code Signing, CA=false, 3 yıl (2029-12-09'a kadar); parmak izi
+  `CBC9330DC09BE35C1AB10F7797107826F997A818`. Oluşturma / yenileme yalnızca `tools\sertifika-olustur.ps1` (elle; kalite kapısı sertifika ÜRETMEZ).
+- Özel anahtar: geliştirme bilgisayarında CurrentUser\My, Microsoft Software Key Storage Provider, **dışa aktarılamaz** (PFX yok, parola yok).
+  Bilgisayar kaybolursa / yeniden kurulursa anahtar da kaybolur → yeni sertifika + yeniden dağıtım (bilinçli seçim: anahtar kopyalanamaz).
+- Genel anahtar `sertifika\YBT-CodeSigning.cer` depoda; `tools\imza.ps1` bu dosyayı görünce imzayı ZORUNLU yapar (kurum içi kip).
+- İmzalanan: `YBT.exe`, yükteki `YBT.Client.exe`, `Agent\YBT.Agent.exe`, iki `e_sqlite3.dll` (Microsoft imzalı WPF DLL'leri korunur), sonra
+  `YBT-Client-Setup.exe`. PowerShell `Set-AuthenticodeSignature` (SHA-256, imzalayan sertifika gömülü); zaman damgası yok (dosya özeti dışarı
+  gönderilmez; `YBT_SIGN_TIMESTAMP_URL` ile açılabilir) → sertifika bitince imzalar geçersiz sayılabilir, yenileme 90 gün önce.
+- Doğrulama (kalite kapısı 8. aşama, `Test-YbtSignature`): imza bütün (HashMismatch değil), imzalayan = depodaki sertifika, özet SHA-256 (imzadaki
+  PKCS#7'den okunur); bu bilgisayarda güven ayrı alan (`TrustedHere`). Bu geliştirme bilgisayarına sertifika güvenilen olarak KURULMADI
+  (güven deposu değişikliği) → raporlarda "bu bilgisayar sertifikaya GÜVENMİYOR" yazar; bu beklenen durumdur.
+- Teslim `C:\YBT-Client-Deploy` (`tools\client-teslim.ps1`): Setup, `YBT-CodeSigning.cer`, `SHA256SUMS.txt`, `imza-dogrulama-raporu.txt`, `KURULUM.md`
+  (`docs\CLIENT_KURULUM.md`); özel anahtar dosyası varsa / .cer özel anahtar içeriyorsa başarısız.
+- Dağıtım, yetkilendirme, SAC / App Control for Business değerlendirmesi: `docs\CLIENT_KURULUM.md` bölüm 2–5. Özet: SAC yalnızca güvenilir
+  sağlayıcıların sertifikalarını dikkate alır → kendinden imzalı sertifikayla SAC açık bilgisayarda engel BEKLENİR (SPOR-COM1'de doğrulanmadı).
 
 ## 4. Saha kurulumu (20 bilgisayar)
 

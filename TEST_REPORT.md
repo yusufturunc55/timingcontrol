@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-09 · Sürüm 0.12.1
+Son güncelleme: 2026-12-09 · Sürüm 0.12.6
 
 ## Özet
 
@@ -190,6 +190,16 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-084 — Revizyon 67: kurum içi kod imzalama + Client otomatik açılış (E/H sorusu), sürüm 0.12.6 (2026-12-09)
+
+- Sertifika: `CN=YBT Kurum Ici Kod Imzalama, O=YBT`, RSA 3072, SHA-256, yalnızca Code Signing, CA=false, 3 yıl; özel anahtar yalnızca bu bilgisayarda CurrentUser\My, DIŞA AKTARILAMAZ. Bu bilgisayarın güven deposuna EKLENMEDİ.
+- İmzalanan: `YBT.exe`, `YBT.Client.exe`, `YBT.Agent.exe`, `e_sqlite3.dll` (kök + `Agent\`), `YBT-Client-Setup.exe` (iç dosyalardan sonra). Microsoft / .NET DLL imzaları korundu. Durum: imza bütün, özet sha256, zaman damgası yok; bu bilgisayar sertifikaya güvenmiyor (UnknownError / CERT_E_UNTRUSTEDROOT) — beklenen.
+- Kalite kapısı 9/9 GEÇTİ (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi61209-161352
+apor.txt`): arayüz tanılamaları 18 grup 0 hata, YBT Client `--diag` 40/40, veri güvenliği 123/123; `dist\YBT-0.12.6.exe`, `dist\YBT-Client-Setup-0.12.6.exe`; teslim `C:\YBT-Client-Deploy` (Setup, `YBT-CodeSigning.cer`, `KURULUM.md`, `SHA256SUMS.txt`, `imza-dogrulama-raporu.txt`; PFX / anahtar YOK).
+- Gerçek kurulum testi (`tools\client-kurulum-testi.ps1`, yönetici, yalnızca `YBTAgentTest` / `C:\YBT-Client-Test`): **83 / 83 OK**. Yeni denetimler: pencereli kurulum (WinForms, konsol / conhost yok, E/H sorusu ve Enter beklemesi yok, "Kurulum tamamlandı"), kısayoldan (Gezgin, yönetici değil) Client açılışı — kurulum tamamlanmışken sihirbaz açılmadı, Agent'a bağlandı, kayıtlı sunucu denetlendi (Ready); servis durmuşken Client açıldı, başlatmayı denedi ("5: yönetici yetkisi ister"), UAC açmadı.
+- İlk çalıştırma 81 / 83: (1) `C:\YBT` değişti — kullanıcının 16:35'te açtığı `YBT-0.12.6.exe` son yarışı açıp yazdı (kurulum değil); ikinci çalıştırmada aynı dosyalar değişmedi, denetim geçti. (2) servis hesabının `%TEMP%\.net\YBT.Agent` klasörü Revizyon 66 öncesi test kurulumlarından kalmıştı (3 dosya); denetim "bu kurulumda yeni dosya" olarak düzeltildi → 0 yeni dosya.
+- YAPILMADI / DOĞRULANMADI: SPOR-COM1'de (Smart App Control açık) gerçek kurulum; sertifikanın bilgi işlem tarafından dağıtımı; App Control for Business ilkesiyle deneme. Kendinden imzalı sertifikanın SAC tarafından kabul edilmesi BEKLENMİYOR.
 
 ## T-083 — Revizyon 66: YBT Agent Smart App Control engeli, sürüm 0.12.5 (2026-12-09)
 

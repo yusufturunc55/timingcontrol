@@ -4,7 +4,8 @@
 # Denetimler (YBT.exe, YBT.Client.exe, YBT.Agent.exe, YBT-Client-Setup.exe; Revizyon 66: + Client / Agent DLL'leri):
 #   1) Windows dosya bilgisi: urun adi, aciklama, surum, simge (bos olmamali).
 #   2) Dijital imza (Authenticode): imzalama tanimliysa gecerli + SHA-256 + zaman damgasi olmali; tanimsizsa "IMZASIZ" olarak raporlanir.
-#      YBT_SIGN_REQUIRED=1 iken imzasiz / gecersiz dosya = BASARISIZ.
+#      YBT_SIGN_REQUIRED=1 ya da kurum ici sertifika (Revizyon 67, sertifika\YBT-CodeSigning.cer) varken imzasiz / gecersiz dosya = BASARISIZ.
+#      'Gecerli imza' (dosya degismemis, imzalayan YBT) ile 'bu bilgisayarda guvenilir yayinci' ayri yazilir.
 #   3) Microsoft Defender ile dosya taramasi (MpCmdRun -Scan -ScanType 3 -DisableRemediation). Tespit = BASARISIZ (tespit adi raporlanir).
 # Cikis kodu 0 = gecti, 1 = basarisiz.
 param([Parameter(Mandatory = $true)][string]$Dir)
@@ -21,7 +22,8 @@ if (Test-Path $tree) {
 }
 $fail = @()
 $config = Get-YbtSigningConfig
-if ($config.Enabled) { Write-Host "Kod imzalama: ACIK - $($config.Subject); zaman damgasi $($config.Timestamp)" }
+if ($config.Enabled) { Write-Host "Kod imzalama: ACIK - kip $($config.Mode), $($config.Subject), parmak izi $($config.Thumbprint); zaman damgasi $(if ($config.Timestamp) { $config.Timestamp } else { 'yok' })" }
+elseif ($config.Required) { $fail += 'kod imzalama zorunlu ama kullanilamiyor: ' + ($config.Problems -join '; ') }
 else { Write-Host ("Kod imzalama: KAPALI - " + ($config.Problems -join '; ') + '. Paket IMZASIZ olarak teslim edilir (imzali gosterilmez).') }
 
 foreach ($n in $files) {
@@ -36,14 +38,16 @@ foreach ($n in $files) {
     Write-Host ("{0}: urun '{1}', aciklama '{2}', surum {3}, sirket '{4}', simge {5}; imza: {6}" -f $n, $v.ProductName, $v.FileDescription, $ver, $v.CompanyName, $(if ($icon) { 'var' } else { 'YOK' }), $s.Text)
     if (-not $icon) { $fail += "$n simgesi okunamadi" }
     if ($config.Enabled -and -not $s.Ok) { $fail += "$n imza dogrulanamadi: $($s.Text)" }
-    if ($config.Required -and -not $s.Ok) { $fail += "$n imzasiz / gecersiz (YBT_SIGN_REQUIRED=1)" }
+    if ($config.Required -and -not $s.Ok) { $fail += "$n imzasiz / gecersiz (imza zorunlu)" }
+    # Revizyon 67: YBT dosyalari YBT sertifikasiyla imzali olmali (baska imzalayan kabul edilmez).
+    if ($config.Enabled -and $s.Ok -and $s.SignerThumbprint -ne $config.Thumbprint) { $fail += "$n beklenmeyen imzalayan: $($s.Signer) ($($s.SignerThumbprint))" }
 }
 
 foreach ($n in $dlls) {
     $s = Test-YbtSignature (Join-Path $Dir $n) $config
     Write-Host ("{0}: imza: {1}" -f $n, $s.Text)
-    if ($s.Status -notin 'Valid', 'NotSigned') { $fail += "$n imzasi gecersiz / guvenilmiyor: $($s.Text)" }
-    if ($config.Required -and $s.Status -ne 'Valid') { $fail += "$n imzasiz / gecersiz (YBT_SIGN_REQUIRED=1)" }
+    if ($s.Status -ne 'NotSigned' -and -not $s.Ok) { $fail += "$n imzasi gecersiz / dogrulanamadi: $($s.Text)" }
+    if ($config.Required -and -not $s.Ok) { $fail += "$n imzasiz / gecersiz (imza zorunlu)" }
 }
 
 $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
