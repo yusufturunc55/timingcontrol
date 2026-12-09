@@ -1,5 +1,14 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-09 — Sürüm 0.12.1: Revizyon 62 — ek talimat: masaüstü kısayolu ve kurulum sonrası açılış
+
+- **Kısayollar (bütün kullanıcılar):** masaüstünde ve Başlat menüsünde (artık doğrudan Programlar altında, "YBT" alt klasörü yok) **YBT Client**; hedef doğrudan `YBT.Client.exe`, simge EXE'nin içindeki özgün YBT logosu (`Assets\YBT.ico`). Oturum açılışı kısayolu (bildirim alanı) sürdü.
+- **Güncelleme / tekrar kurulum:** doğru kısayol zaten varsa yeniden yazılmaz (korunur); hedefi / bağımsız değişkeni farklıysa düzeltilir. Ortak masaüstü / Başlat menüsü / oturum açılışında aynı Client'a giden başka adlı kopyalar (mükerrer) ve 0.12.0'ın "YBT" alt klasöründeki kısayol kaldırılır. Başka programların kısayollarına ve kullanıcıların kendi masaüstlerine dokunulmaz.
+- **Kurulum sonunda Client açılır:** `--quiet` ile de (yalnızca `--no-launch` engeller). Client artık YÖNETİCİ olarak değil, Windows Gezgini üzerinden oturumdaki kullanıcı olarak başlar (bildirim alanında kalıcı çalıştığı için yükseltilmiş bırakılmaz); ilk kurulumda sihirbazı Client kendisi açar. Client günlüğü "yönetici yetkisi: evet / hayır" yazar.
+- **Kök neden düzeltmesi:** güncellemede Client açık (bildirim alanında) iken `YBT.Client.exe` az önce kapatılan sürecin tutamacı yüzünden kilitli kalabiliyordu → kurulum "dosya kullanımda" hatasıyla geri dönüyordu. Kopyalama artık paylaşım ihlalinde açık Client'ları yeniden kapatıp en çok ~20 sn bekler.
+- **Kaldırma:** bu Client'a giden bütün kısayollar (masaüstü, Başlat, oturum açılışı, eski YBT klasörü) silinir.
+- Gerçek kurulum testi (`tools\client-kurulum-testi.ps1`, yalıtılmış `YBTAgentTest`): 61 / 61 — kısayol hedefi / simgesi / bütün kullanıcılar, Başlat menüsü, tam 3 kısayol, tekrar kurulumda korunma ve mükerrer temizliği, kurulum sonunda yönetici olmadan açılan Client, Client kapatılınca Agent'ın sürmesi, Client açıkken güncelleme, kaldırmada temizlik.
+
 ## 2026-12-09 — Sürüm 0.12.0: Revizyon 62 — YBT Client, YBT Agent ve Windows kurulum paketi
 
 Saha bilgisayarları için üç yeni program: **YBT.Client.exe** (WPF durum ekranı), **YBT.Agent.exe** (Windows servisi) ve **YBT-Client-Setup.exe** (kurulum / yükseltme / kaldırma). Ana YBT.exe'nin zamanlama işlevleri, Docker sunucusu, merkezi envanter ve yarış dosyaları DEĞİŞMEDİ (YBT.exe'de yalnızca bir etiket düzeltildi). Reader TCP bağlantısı, chip toplama, veri aktarımı, güvenli eşleştirme, merkezi kayıt / heartbeat, uzaktan yönetim ve otomatik güncelleme bu revizyonda YOK — ekranlarda "Henüz geliştirilmedi".

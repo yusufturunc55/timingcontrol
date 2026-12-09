@@ -32,9 +32,14 @@ Saha bilgisayarına .NET kurulmasına gerek yoktur (paket kendi çalışma zaman
    - veri klasörünü `C:\ProgramData\YBT\Agent` (Config, Data, Logs, Backups) oluşturur ve izinlerini ayarlar (yalnızca SYSTEM,
      Yöneticiler ve YBTAgent servisi yazabilir),
    - servisi başlatır ve Agent'ın yanıt verdiğini (sürüm) doğrular,
-   - masaüstü, Başlat menüsü (YBT klasörü) ve oturum açılışı (bildirim alanı) kısayollarını oluşturur,
+   - **bütün Windows kullanıcıları** için kısayollar oluşturur: masaüstünde ve Başlat menüsünde **YBT Client** (özgün YBT logosuyla;
+     çift tıklayınca doğrudan YBT Client arayüzü açılır) ve oturum açılışında bildirim alanı. Güncellemede / tekrar kurulumda var olan
+     kısayol korunur, mükerrer kısayol oluşmaz (aynı programa giden kopyalar temizlenir); kaldırmada hepsi silinir,
    - "Uygulamalar ve özellikler" listesine **YBT Client** kaydını ekler,
-   - **ilk kurulum sihirbazını** açar.
+   - kurulum bitince **YBT Client arayüzünü kendiliğinden açar** (yönetici olarak değil, oturumdaki kullanıcı olarak); ilk kurulumda
+     **ilk kurulum sihirbazı** da açılır. Client penceresi kapatılsa bile YBT Agent servisi arka planda çalışmaya devam eder.
+   - Saha personeli programı her zaman masaüstündeki **YBT Client** simgesine çift tıklayarak açar; kurulum klasörüne girmek,
+     PowerShell kullanmak ya da Windows servislerini yönetmek gerekmez.
 4. Sihirbaz (4 adım):
    1. **Bilgisayar bilgileri** — Windows adı ve IP adresleri otomatik gösterilir. YBT bilgisayar adını DEĞİŞTİRMEZ, sabit IP istemez.
    2. **Merkezi sunucu** — sunucu adresini girin, **Bağlantıyı Sına** ile gerçek sağlık denetimi yapın (`/health/ready`).

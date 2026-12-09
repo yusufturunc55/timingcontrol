@@ -86,7 +86,7 @@ public partial class App : Application
         Theme.Apply(this, "dark");
         AppIcon.ApplyToAllWindows();
         Agent = new AgentConnection(Options.PipeName, Options.ServiceName);
-        Log.Info($"YBT Client başladı (v{AgentVersion.Text}, boru {Options.PipeName}).");
+        Log.Info($"YBT Client başladı (v{AgentVersion.Text}, boru {Options.PipeName}, yönetici yetkisi: {(Elevation.IsElevated ? "evet" : "hayır")}).");
 
         if (Options.Diagnose is { } outDir)
         {

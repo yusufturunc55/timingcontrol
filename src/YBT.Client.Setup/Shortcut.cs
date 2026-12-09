@@ -55,17 +55,23 @@ internal static class Shortcut
         }
     }
 
-    /// <summary>Kısayolun hedefi (doğrulama / kaldırma için).</summary>
-    public static string? Target(string lnk)
+    public sealed record Info(string Target, string Arguments, string IconPath, int IconIndex);
+
+    /// <summary>Kısayolun hedefi, bağımsız değişkenleri ve simgesi (yoksa null).</summary>
+    public static Info? Read(string lnk)
     {
         if (!File.Exists(lnk)) return null;
         var link = (IShellLinkW)new ShellLink();
         try
         {
             ((IPersistFile)link).Load(lnk, 0);
-            var sb = new StringBuilder(1024);
-            link.GetPath(sb, sb.Capacity, IntPtr.Zero, 0);
-            return sb.ToString();
+            var target = new StringBuilder(1024);
+            link.GetPath(target, target.Capacity, IntPtr.Zero, 0);
+            var args = new StringBuilder(2048);
+            link.GetArguments(args, args.Capacity);
+            var icon = new StringBuilder(1024);
+            link.GetIconLocation(icon, icon.Capacity, out int index);
+            return new(target.ToString(), args.ToString(), icon.ToString(), index);
         }
         finally
         {

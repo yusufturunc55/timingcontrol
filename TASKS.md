@@ -163,6 +163,7 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R62-07 | Kalite kapısına Agent testleri, Client tanılaması, Client paketi | ✅ |
 | R62-08 | Temiz Windows / sanal makinede kurulum, yeniden başlatma (reboot) sonrası otomatik başlangıç, fiziksel saha bilgisayarı, ikinci bilgisayardan LAN testi | ⏳ doğrulanmadı (ortam yok / kullanıcı) |
 | R62-09 | Kod imzalama sertifikası | ⏳ yok (paket imzasız) |
+| R62-11 | Ek talimat (0.12.1): masaüstü + Başlat menüsü "YBT Client" kısayolu (bütün kullanıcılar, özgün logo), kurulum sonunda Client açılır (yönetici olmadan), güncellemede kısayol korunur, mükerrer yok, kaldırmada temizlik; Client açıkken güncelleme kilidi düzeltildi | ✅ gerçek kurulum testi 61 / 61 |
 | R62-10 | Güvenli eşleştirme kodu, merkezi kayıt / heartbeat, reader TCP, chip toplama / aktarım, uzaktan yönetim, otomatik güncelleme | ⏳ kapsam dışı (R63+, ayrı onay) |
 
 ## Revizyon 61 — Merkezi envanter ekranı ve senkronizasyon düzeltmesi (sürüm 0.11.9)

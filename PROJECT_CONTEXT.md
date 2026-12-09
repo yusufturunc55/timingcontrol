@@ -109,7 +109,7 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.12.0)
+## Mevcut yazılım durumu (v0.12.1)
 
 ### Revizyon 62 (0.12.0): YBT Client, YBT Agent ve Windows kurulum paketi
 
@@ -117,6 +117,7 @@ Geliştirme:
 - Agent servisi `YBTAgent` LocalService + servis SID; veri `C:\ProgramData\YBT\Agent`; Agent ID rastgele GUID + MachineGuid özeti (klon şüphesi); IPC `YBT.Agent.v1` (yönetim işlemi yalnızca yükseltilmiş yönetici).
 - Client yalnızca Agent'tan (IPC) ve Hizmet Denetim Yöneticisi'nden okur; Client'ta parola / anahtar yok. Geliştirilmemiş alanlar "Henüz geliştirilmedi".
 - Kurulum paketi imzasız; kaldırma veriyi korur. Gerçek kurulum testi yalıtılmış `YBTAgentTest` ile yapıldı; temiz Windows, yeniden başlatma ve fiziksel saha testi yapılmadı.
+- 0.12.1 (ek talimat): masaüstü ve Başlat menüsü "YBT Client" kısayolu bütün kullanıcılar için (özgün logo, doğrudan YBT.Client.exe), kurulum sonunda Client oturum kullanıcısı olarak açılır, güncellemede kısayol korunur / mükerrer temizlenir, kaldırmada silinir; Client açıkken güncellemedeki dosya kilidi düzeltildi.
 - YBT.exe'nin "Agent ID (bu kurulum)" satırı "YBT.exe kurulum kimliği" oldu (cihaz Agent ID'si Client / Agent'ta).
 
 ## Önceki sürüm durumu (v0.11.9)

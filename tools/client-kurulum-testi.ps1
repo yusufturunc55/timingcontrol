@@ -16,7 +16,7 @@ $pipe = 'YBT.Agent.kurulum-testi'
 $base = 'C:\YBT-Client-Test'
 $inst = Join-Path $base 'Program'
 $data = Join-Path $base 'Veri'
-$common = @('--quiet', '--install-dir', $inst, '--data-root', $data, '--service-name', $svc, '--pipe', $pipe, '--no-launch')
+$common = @('--quiet', '--install-dir', $inst, '--data-root', $data, '--service-name', $svc, '--pipe', $pipe)
 New-Item -ItemType Directory -Force $Out | Out-Null
 $sonuc = Join-Path $Out 'sonuc.txt'
 $script:ok = 0; $script:fail = 0; $script:lines = @()
@@ -27,8 +27,9 @@ function Write-Sonuc([bool]$cond, [string]$what) {
     Write-Host $l
 }
 
-function Invoke-Setup([string[]]$extra, [string]$exe = $Setup) {
+function Invoke-Setup([string[]]$extra, [switch]$Launch, [string]$exe = $Setup) {
     $log = Join-Path $Out ('setup-' + (Get-Date -Format 'HHmmssfff') + '.txt')
+    if (-not $Launch) { $extra = @($extra) + @('--no-launch') }
     $p = Start-Process -FilePath $exe -ArgumentList (($common + $extra + @('--log', $log)) | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -Wait -PassThru -WindowStyle Hidden
     return $p.ExitCode
 }
@@ -50,6 +51,28 @@ function Get-AgentStatus {
         Start-Sleep -Milliseconds 500
     }
     return $null
+}
+
+$shell = New-Object -ComObject WScript.Shell
+function Get-Lnk([string]$p) { if (Test-Path $p) { $shell.CreateShortcut($p) } else { $null } }
+
+# Ortak masaustu / Baslat menusu (+ eski YBT alt klasoru) / oturum acilisi klasorlerinde hedefi bu Client olan kisayollar.
+function Get-ClientLinks([string]$exe) {
+    $dirs = @([Environment]::GetFolderPath('CommonDesktopDirectory'), [Environment]::GetFolderPath('CommonPrograms'),
+        (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'YBT'), [Environment]::GetFolderPath('CommonStartup'))
+    $dirs | Where-Object { Test-Path $_ } | ForEach-Object { Get-ChildItem $_ -Filter '*.lnk' -File } | Where-Object { $shell.CreateShortcut($_.FullName).TargetPath -eq $exe }
+}
+
+# EXE'nin simgesi (32x32) ile ozgun YBT.ico 32x32 karesi piksel piksel ayni mi?
+function Test-SameIcon([string]$exe) {
+    Add-Type -AssemblyName System.Drawing
+    $ico = Join-Path (Split-Path $PSScriptRoot -Parent) 'src\Timing.Desktop\Assets\YBT.ico'
+    $a = [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap()
+    # Ayni Windows kabuk yoluyla (ExtractAssociatedIcon) okunur; Icon(dosya, 32, 32) PNG sikistirmali kareyi bozuk cozer.
+    $b = [System.Drawing.Icon]::ExtractAssociatedIcon($ico).ToBitmap()
+    if ($a.Width -ne $b.Width -or $a.Height -ne $b.Height) { return $false }
+    for ($x = 0; $x -lt $a.Width; $x++) { for ($y = 0; $y -lt $a.Height; $y++) { if ($a.GetPixel($x, $y) -ne $b.GetPixel($x, $y)) { return $false } } }
+    return $true
 }
 
 function Get-ServicePid { (Get-CimInstance Win32_Service -Filter "Name='$svc'").ProcessId }
@@ -104,8 +127,19 @@ try {
     Write-Sonuc ((Get-Acl $data).AreAccessRulesProtected) 'ACL: veri klasorunde kalitim kesik'
     Write-Sonuc ((Test-NoBroadWrite $inst) -and (Test-NoBroadWrite (Join-Path $inst 'Agent'))) 'ACL: program klasorunu kullanicilar degistiremez'
     $lnk = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "YBT Client ($svc).lnk"
+    $startMenu = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) "YBT Client ($svc).lnk"
     $startup = Join-Path ([Environment]::GetFolderPath('CommonStartup')) "YBT Client ($svc).lnk"
-    Write-Sonuc ((Test-Path $lnk) -and (Test-Path $startup)) 'kisayollar: masaustu, Baslat menusu, oturum acilisi'
+    $cExe = Join-Path $inst 'YBT.Client.exe'
+    $clientArgs = "--pipe `"$pipe`" --service-name `"$svc`""
+    $d = Get-Lnk $lnk
+    Write-Sonuc ($null -ne $d -and $d.TargetPath -eq $cExe -and $d.Arguments -eq $clientArgs) "masaustu kisayolu (butun kullanicilar, Ortak Masaustu) dogrudan YBT.Client.exe: $lnk"
+    Write-Sonuc ($null -ne $d -and $d.IconLocation -eq "$cExe,0") "kisayol simgesi: $($d.IconLocation)"
+    Write-Sonuc (Test-SameIcon $cExe) 'YBT.Client.exe simgesi ozgun YBT logosu (Assets\YBT.ico ile piksel piksel ayni)'
+    $m = Get-Lnk $startMenu
+    Write-Sonuc ($null -ne $m -and $m.TargetPath -eq $cExe -and $m.Arguments -eq $clientArgs) "Baslat menusu kisayolu: $startMenu"
+    $u = Get-Lnk $startup
+    Write-Sonuc ($null -ne $u -and $u.TargetPath -eq $cExe -and $u.Arguments -eq "--tray $clientArgs") 'oturum acilisi kisayolu (bildirim alani)'
+    Write-Sonuc (@(Get-ClientLinks $cExe).Count -eq 3) "bu Client'a giden tam 3 kisayol, mukerrer yok ($(@(Get-ClientLinks $cExe).Count))"
     $reg = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\YBTClient.$svc" -ErrorAction SilentlyContinue
     Write-Sonuc ($null -ne $reg -and $reg.UninstallString -like '*--uninstall*') 'Program Ekle / Kaldir kaydi'
     $sig = (Get-AuthenticodeSignature (Join-Path $inst 'YBT-Client-Setup.exe')).Status
@@ -141,7 +175,33 @@ try {
     $st = Get-AgentStatus
     Write-Sonuc ($st.agentId -eq $id1) 'servis yeniden baslatildi: ayni Agent ID'
 
+    # ---- 5b. Tekrar kurulum / guncelleme: kisayol korunur, mukerrer temizlenir, Client arayuzu acilir (yonetici olarak DEGIL)
+    $dupe = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "YBT Client ($svc) - Kopya.lnk"
+    Copy-Item $lnk $dupe
+    $desktopTime = (Get-Item $lnk).LastWriteTimeUtc
+    $launchMark = Get-Date
+    $code = Invoke-Setup @() -Launch
+    Write-Sonuc ($code -eq 0) "tekrar kurulum (Client acilarak) cikis kodu 0 (gercek: $code)"
+    Write-Sonuc ((Test-Path $lnk) -and (Get-Item $lnk).LastWriteTimeUtc -eq $desktopTime) 'masaustu kisayolu tekrar kurulumda korundu (yeniden yazilmadi)'
+    Write-Sonuc (-not (Test-Path $dupe)) 'mukerrer masaustu kisayolu kaldirildi'
+    Write-Sonuc (@(Get-ClientLinks $cExe).Count -eq 3) 'tekrar kurulumdan sonra yine tam 3 kisayol'
+    $cp = $null
+    for ($i = 0; $i -lt 60 -and -not $cp; $i++) {
+        Start-Sleep -Milliseconds 500
+        $cp = Get-Process YBT.Client -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $cExe -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+    }
+    Write-Sonuc ($null -ne $cp) "kurulum sonunda YBT Client arayuzu acildi (pencere: $($cp.MainWindowTitle))"
+    $cmd = if ($cp) { (Get-CimInstance Win32_Process -Filter "ProcessId=$($cp.Id)").CommandLine } else { '' }
+    Write-Sonuc ($cmd -like "*--pipe*$pipe*") 'acilan Client bu kurulumun Agent borusuna bagli (kisayol bagimsiz degiskenleri)'
+    $clog = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'YBT\Client\kayitlar') -Filter 'client-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+    $started = if ($clog) { @(Get-Content $clog.FullName -Encoding UTF8 | Where-Object { $_ -match [regex]::Escape("boru $pipe,") -and ([datetime]::ParseExact($_.Substring(0, 19), 'yyyy-MM-dd HH:mm:ss', $null) -ge $launchMark.AddSeconds(-2)) }) | Select-Object -Last 1 } else { $null }
+    Write-Sonuc ($started -match 'yetkisi: hay') "Client oturum kullanicisi olarak, YONETICI OLMADAN acildi ($started)"
+    # Pencere kapatilir (Client bildirim alaninda kalir); surec bilerek ACIK birakilir: yukseltme acik Client'i kendisi kapatmalidir.
+    if ($cp) { $cp.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2 }
+    Write-Sonuc ((Get-Service $svc).Status -eq 'Running' -and $null -ne (Get-AgentStatus)) 'Client kapatildiktan sonra Agent calismaya devam ediyor (IPC yanit veriyor)'
+
     # ---- 6. Yukseltme (ayni paketle onarim/yukseltme): veri, kimlik, ayar korunur
+    $openClient = @(Get-Process YBT.Client -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $cExe }).Count
     $cfgBefore = Get-Content (Join-Path $data 'Config\agent.json') -Raw
     $idBefore = Get-Content (Join-Path $data 'Config\agent-id.json') -Raw
     $code = Invoke-Setup @()
@@ -150,13 +210,15 @@ try {
     Write-Sonuc ($st.agentId -eq $id1 -and $st.serverUrl -eq $DockerDev) 'yukseltme sonrasi ayni Agent ID ve sunucu adresi'
     Write-Sonuc (((Get-Content (Join-Path $data 'Config\agent-id.json') -Raw) -eq $idBefore) -and ((Get-Content (Join-Path $data 'Config\agent.json') -Raw) -eq $cfgBefore)) 'kimlik ve yapilandirma dosyalari degismedi'
     Write-Sonuc (@(Get-ChildItem $inst -Recurse -Filter '*.eski').Count -eq 0) 'yukseltmeden sonra .eski yedekleri temizlendi'
+    Write-Sonuc ($openClient -ge 1) "yukseltme sirasinda Client acikti (bildirim alaninda, $openClient surec) - acik Client ile guncelleme sinandi"
+    Write-Sonuc ((Test-Path $lnk) -and (Get-Item $lnk).LastWriteTimeUtc -eq $desktopTime -and @(Get-ClientLinks $cExe).Count -eq 3) 'guncellemede masaustu kisayolu korundu, mukerrer yok'
 
     # ---- 7. Kaldirma: program gider, veri kalir
     $code = Invoke-Setup @('--uninstall')
     Write-Sonuc ($code -eq 0) "kaldirma cikis kodu 0 (gercek: $code)"
     Write-Sonuc ($null -eq (Get-Service $svc -ErrorAction SilentlyContinue)) 'servis silindi'
     Write-Sonuc (-not (Test-Path (Join-Path $inst 'YBT.Client.exe')) -and -not (Test-Path (Join-Path $inst 'Agent\YBT.Agent.exe'))) 'program dosyalari silindi'
-    Write-Sonuc (-not (Test-Path $lnk) -and -not (Test-Path $startup)) 'kisayollar silindi'
+    Write-Sonuc (-not (Test-Path $lnk) -and -not (Test-Path $startMenu) -and -not (Test-Path $startup) -and @(Get-ClientLinks $cExe).Count -eq 0) 'butun kisayollar silindi (masaustu, Baslat, oturum acilisi)'
     Write-Sonuc ($null -eq (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\YBTClient.$svc" -ErrorAction SilentlyContinue)) 'Program Ekle / Kaldir kaydi silindi'
     Write-Sonuc ((Get-Content (Join-Path $data 'Config\agent-id.json') -Raw) -eq $idBefore -and (Test-Path (Join-Path $data 'Data\agent.db'))) 'veriler korundu (Agent ID, veritabani)'
 

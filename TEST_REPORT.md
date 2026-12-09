@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-09 · Sürüm 0.12.0
+Son güncelleme: 2026-12-09 · Sürüm 0.12.1
 
 ## Özet
 
@@ -190,6 +190,16 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-079 — Revizyon 62 ek talimat: masaüstü kısayolu ve kurulum sonrası açılış, sürüm 0.12.1 (2026-12-09)
+
+**Kalite kapısı (`derle.ps1`, 11:39–11:54):** 9 / 9 aşama GEÇTİ (statik 10, birim 419, entegrasyon 47, regresyon 410, arayüz 16 + YBT Client `--diag` 40 / 40, veri güvenliği 119, paketleme, sürüm denetimi). `dist\YBT-0.12.1.exe`, `dist\YBT-Client-Setup-0.12.1.exe` (İMZASIZ, SHA-256 `eed44d02…4f14f`), `dist\YBT.Client.exe`, `dist\YBT.Agent.exe`.
+
+**Gerçek kurulum testi (`tools\client-kurulum-testi.ps1`, YÖNETİCİ; yalıtılmış `YBTAgentTest`, `C:\YBT-Client-Test`): 61 / 61 GEÇTİ** (aynı kaynak koddan, kapıdan hemen önce üretilen 0.12.1 paketiyle). Yeni denetimler: masaüstü kısayolu Ortak Masaüstü'nde (bütün kullanıcılar), hedef doğrudan `YBT.Client.exe`; kısayol simgesi EXE'nin simgesi ve bu simge özgün `Assets\YBT.ico` ile piksel piksel aynı; Başlat menüsü kısayolu; oturum açılışı kısayolu; bu Client'a giden tam 3 kısayol; tekrar kurulumda masaüstü kısayolu yeniden yazılmadı (korundu), elle eklenen mükerrer kopya kaldırıldı; kurulum sonunda YBT Client penceresi açıldı, bu kurulumun Agent borusuna bağlı ve YÖNETİCİ OLMADAN (Client günlüğü "yönetici yetkisi: hayır"); Client penceresi kapatılınca Agent servisi çalışmayı sürdürdü (IPC yanıt verdi); Client bildirim alanında AÇIKKEN güncelleme başarılı, kısayol korundu; kaldırmada bütün kısayollar silindi.
+
+**Bulunan hatalar (ilk deneme 55 / 59):** (1) güncellemede açık Client `YBT.Client.exe`'yi kilitli tutuyordu → kurulum geri dönüyordu; kök neden düzeltmesi: kopyalama paylaşım ihlalinde açık Client'ları yeniden kapatıp bekler. (2) testin simge karşılaştırması `Icon(dosya, 32, 32)` ile PNG sıkıştırmalı kareyi bozuk çözüyordu (EXE simgesi doğruydu); test aynı kabuk yolunu (`ExtractAssociatedIcon`) kullanacak şekilde düzeltildi.
+
+**Doğrulanmadı:** temiz Windows, gerçek saha bilgisayarı, başka bir Windows kullanıcı hesabıyla oturum açıp kısayolun görünmesi (Ortak Masaüstü klasörü doğrulandı), yeniden başlatma sonrası oturum açılışı kısayolu, SmartScreen.
 
 ## T-078 — Revizyon 62: YBT Client, YBT Agent ve Windows kurulum paketi, sürüm 0.12.0 (2026-12-09)
 

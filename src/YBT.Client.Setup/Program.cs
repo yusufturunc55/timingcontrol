@@ -7,7 +7,7 @@ namespace Ybt.Client.Setup;
 /// <list type="bullet">
 /// <item>(bağımsız değişkensiz) — kurulum / yükseltme (onay sorar).</item>
 /// <item><c>--uninstall</c> — kaldırma (veriler korunur).</item>
-/// <item><c>--quiet</c> — soru sormaz, sihirbazı açmaz (otomatik test / toplu kurulum).</item>
+/// <item><c>--quiet</c> — soru sormaz (otomatik test / toplu kurulum); Client yine açılır, açılmasın isteniyorsa <c>--no-launch</c>.</item>
 /// <item>Yalıtılmış test kurulumu: <c>--install-dir</c>, <c>--data-root</c>, <c>--service-name</c>, <c>--pipe</c>, <c>--no-shortcuts</c>, <c>--no-launch</c>.</item>
 /// <item><c>--version</c>, <c>--log &lt;dosya&gt;</c>.</item>
 /// </list>

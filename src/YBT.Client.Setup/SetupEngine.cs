@@ -47,11 +47,24 @@ public sealed record SetupOptions
         (PipeName == AgentOps.DefaultPipeName ? "" : $" --pipe \"{PipeName}\"") +
         (IsDefaultService ? "" : $" --service-name \"{ServiceName}\"");
 
+    /// <summary>Bütün kullanıcıların masaüstü kısayolu (Ortak Masaüstü).</summary>
+    public string DesktopShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), ShortcutName);
+
+    /// <summary>Bütün kullanıcıların Başlat menüsü kısayolu (doğrudan Programlar altında; alt klasörsüz, kolay bulunur).</summary>
+    public string StartMenuShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), ShortcutName);
+
+    /// <summary>Oturum açılışında Client'ı bildirim alanında başlatan kısayol.</summary>
+    public string StartupShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), ShortcutName);
+
+    /// <summary>0.12.0'da Başlat menüsü kısayolunun yeri (YBT alt klasörü); yükseltmede / kaldırmada temizlenir.</summary>
+    public string LegacyStartMenuShortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "YBT", ShortcutName);
+
     public IEnumerable<string> ShortcutFiles()
     {
-        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), ShortcutName);
-        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "YBT", ShortcutName);
-        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), ShortcutName);
+        yield return DesktopShortcut;
+        yield return StartMenuShortcut;
+        yield return StartupShortcut;
+        yield return LegacyStartMenuShortcut;
     }
 }
 
@@ -173,7 +186,7 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
                         File.Copy(target, bak, overwrite: true);
                         backups.Add((bak, target));
                     }
-                    File.Copy(source, target, overwrite: true);
+                    CopyWhenReleased(source, target);
                 }
                 File.WriteAllText(Path.Combine(_o.InstallDir, "SURUM.txt"), $"YBT Client {Version}{Environment.NewLine}Kurulum: {DateTime.Now:dd.MM.yyyy HH:mm}{Environment.NewLine}İmza: YOK (dijital olarak imzalanmamış paket){Environment.NewLine}");
             }
@@ -208,12 +221,7 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
             AtomicFile.WriteJson(_o.StateFile, new InstallState(Version, _o.InstallDir, _o.DataRoot, _o.ServiceName, _o.PipeName, _o.Shortcuts, DateTime.UtcNow));
             Say("Kurulum tamamlandı.");
 
-            if (_o.Launch && !_o.Quiet)
-            {
-                // Sihirbaz bu (yönetici) süreçten açılır: sunucu adresini kaydetmek için ayrıca izin istenmez. Sihirbaz kapanınca kapanır.
-                Process.Start(new ProcessStartInfo(_o.ClientExe, ("--setup-wizard " + _o.ClientArgs).Trim()) { UseShellExecute = false, WorkingDirectory = _o.InstallDir });
-                Say("İlk kurulum sihirbazı açıldı.");
-            }
+            if (_o.Launch) LaunchClient();
             return 0;
         }
         finally
@@ -272,6 +280,30 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
         }
     }
 
+    /// <summary>
+    /// Kopyalar; hedef kilitliyse (az önce kapatılan Client'ın tutamacı henüz bırakılmamış, virüs tarayıcısı) açık Client'ları yeniden
+    /// kapatıp en çok ~20 sn bekler. Kilit sürerse hata — önceki dosyalar geri konur (çağıran).
+    /// </summary>
+    private void CopyWhenReleased(string source, string target)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Copy(source, target, overwrite: true);
+                return;
+            }
+            catch (IOException ex) when (attempt < 40 && IsSharingViolation(ex))
+            {
+                if (attempt == 1) Say($"{Path.GetFileName(target)} kullanımda; açık YBT Client kapatılıp bekleniyor…");
+                CloseClients();
+                Thread.Sleep(500);
+            }
+        }
+    }
+
+    private static bool IsSharingViolation(IOException ex) => (ex.HResult & 0xFFFF) is 32 or 33;
+
     private void CloseClients()
     {
         foreach (var p in Process.GetProcessesByName("YBT.Client"))
@@ -322,13 +354,92 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
         }
     }
 
+    /// <summary>
+    /// Kısayollar (bütün kullanıcılar): masaüstü ve Başlat menüsü "YBT Client" → doğrudan YBT.Client.exe arayüzü; oturum açılışı →
+    /// bildirim alanı. Simge YBT.Client.exe'nin içindeki özgün YBT logosu (Assets\YBT.ico). Doğru kısayol zaten varsa DOKUNULMAZ
+    /// (güncellemede korunur); hedefi / bağımsız değişkeni farklıysa düzeltilir. Ortak masaüstü / Başlat menüsünde bu Client'a giden
+    /// başka adlı kısayollar (mükerrer) ve eski yerdeki (YBT alt klasörü) kısayol kaldırılır. Kullanıcıların kendi masaüstlerine dokunulmaz.
+    /// </summary>
     private void CreateShortcuts()
     {
-        var files = _o.ShortcutFiles().ToList();
-        Shortcut.Create(files[0], _o.ClientExe, _o.ClientArgs, "YBT Client — saha bilgisayarı durum ekranı");
-        Shortcut.Create(files[1], _o.ClientExe, _o.ClientArgs, "YBT Client — saha bilgisayarı durum ekranı");
-        Shortcut.Create(files[2], _o.ClientExe, ("--tray " + _o.ClientArgs).Trim(), "YBT Client (oturum açılınca bildirim alanında)");
-        Say("Kısayollar: masaüstü, Başlat menüsü (YBT), oturum açılışı (bildirim alanı).");
+        const string description = "YBT Client — saha bilgisayarı durum ekranı";
+        var wanted = new[]
+        {
+            (File: _o.DesktopShortcut, Args: _o.ClientArgs, Text: description),
+            (File: _o.StartMenuShortcut, Args: _o.ClientArgs, Text: description),
+            (File: _o.StartupShortcut, Args: ("--tray " + _o.ClientArgs).Trim(), Text: "YBT Client (oturum açılınca bildirim alanında)"),
+        };
+        int created = 0, kept = 0;
+        foreach (var (file, args, text) in wanted)
+        {
+            var info = Shortcut.Read(file);
+            if (info is not null && info.Target.Equals(_o.ClientExe, StringComparison.OrdinalIgnoreCase) && info.Arguments == args
+                && info.IconPath.Equals(_o.ClientExe, StringComparison.OrdinalIgnoreCase))
+            {
+                kept++;
+                continue;
+            }
+            Shortcut.Create(file, _o.ClientExe, args, text);
+            created++;
+        }
+        int removed = RemoveShortcuts(duplicatesOnly: true);
+        Say($"Kısayollar (bütün kullanıcılar): masaüstü \"{Path.GetFileNameWithoutExtension(_o.ShortcutName)}\", Başlat menüsü, oturum açılışı — " +
+            $"{created} oluşturuldu / düzeltildi, {kept} korundu" + (removed > 0 ? $", {removed} mükerrer / eski kısayol kaldırıldı." : "."));
+    }
+
+    /// <summary>
+    /// Bu kurulumun Client'ına giden kısayolları kaldırır (hedefi bu Client olmayan kısayola DOKUNULMAZ).
+    /// <paramref name="duplicatesOnly"/>: yalnızca istenen üç kısayol dışındakiler (başka adlı kopyalar, eski YBT alt klasörü).
+    /// </summary>
+    private int RemoveShortcuts(bool duplicatesOnly)
+    {
+        var keep = duplicatesOnly ? new HashSet<string>([_o.DesktopShortcut, _o.StartMenuShortcut, _o.StartupShortcut], StringComparer.OrdinalIgnoreCase) : [];
+        var candidates = new List<string>();
+        foreach (var dir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup) })
+        {
+            if (Directory.Exists(dir)) candidates.AddRange(Directory.EnumerateFiles(dir, "*.lnk", SearchOption.TopDirectoryOnly));
+        }
+        string programs = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms);
+        if (Directory.Exists(programs))
+        {
+            candidates.AddRange(Directory.EnumerateFiles(programs, "*.lnk", SearchOption.TopDirectoryOnly));
+            string ybt = Path.Combine(programs, "YBT");
+            if (Directory.Exists(ybt)) candidates.AddRange(Directory.EnumerateFiles(ybt, "*.lnk", SearchOption.TopDirectoryOnly));
+        }
+        int removed = 0;
+        foreach (var lnk in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (keep.Contains(lnk)) continue;
+            Shortcut.Info? info;
+            try
+            {
+                info = Shortcut.Read(lnk);
+            }
+            catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException)
+            {
+                continue; // Okunamayan kısayol başka programındır; dokunulmaz.
+            }
+            if (info is null || !info.Target.Equals(_o.ClientExe, StringComparison.OrdinalIgnoreCase)) continue;
+            File.Delete(lnk);
+            removed++;
+            _log?.Info("Kısayol kaldırıldı: " + lnk);
+        }
+        string legacyDir = Path.GetDirectoryName(_o.LegacyStartMenuShortcut)!;
+        if (Directory.Exists(legacyDir) && !Directory.EnumerateFileSystemEntries(legacyDir).Any()) Directory.Delete(legacyDir);
+        return removed;
+    }
+
+    /// <summary>
+    /// Kurulumdan sonra YBT Client arayüzünü açar — YÖNETİCİ olarak değil, oturumdaki kullanıcı olarak (Windows Gezgini kısayolu açar;
+    /// Client bildirim alanında kalıcı çalıştığı için yükseltilmiş bırakılmaz). Agent'ta kurulum tamamlanmamışsa Client ilk kurulum
+    /// sihirbazını kendisi açar.
+    /// </summary>
+    private void LaunchClient()
+    {
+        string target = File.Exists(_o.StartMenuShortcut) ? _o.StartMenuShortcut : _o.ClientExe;
+        string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+        Process.Start(new ProcessStartInfo(explorer, $"\"{target}\"") { UseShellExecute = false })?.Dispose();
+        Say("YBT Client arayüzü açıldı (ilk kurulumda sihirbaz kendiliğinden açılır).");
     }
 
     private void WriteUninstallEntry()
@@ -385,16 +496,8 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
             for (int i = 0; i < 40 && ServiceControl.Query(_o.ServiceName).State != ServiceRunState.NotInstalled; i++) Thread.Sleep(250);
         }
         CloseClients();
-        foreach (var lnk in _o.ShortcutFiles())
-        {
-            string? target = Shortcut.Target(lnk);
-            if (target is not null && target.Equals(_o.ClientExe, StringComparison.OrdinalIgnoreCase))
-            {
-                File.Delete(lnk);
-                string dir = Path.GetDirectoryName(lnk)!;
-                if (Path.GetFileName(dir) == "YBT" && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
-            }
-        }
+        int removedLinks = RemoveShortcuts(duplicatesOnly: false);
+        Say($"Kısayollar kaldırıldı ({removedLinks}).");
         using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
             hklm.DeleteSubKeyTree(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + _o.UninstallKey, throwOnMissingSubKey: false);
 
