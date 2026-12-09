@@ -385,7 +385,7 @@ public class Revizyon54ReaderTests
 
     [Fact]
     [Trait("Kategori", "VeriGuvenligi")]
-    public async Task Temizle_ve_zamani_esitle_dogrulanmamis_komut_gondermez_basarili_gostermez()
+    public async Task Temizle_komut_gondermez_zamani_esitle_ulasilamayan_readerda_basarili_gostermez()
     {
         using var dir = new TempDir();
         var rt = NewRace(dir);
@@ -396,11 +396,12 @@ public class Revizyon54ReaderTests
             long raw = rt.Db.RawCount;
 
             Assert.False(EventRuntime.ReaderCommands.ClearSupported);
-            Assert.False(EventRuntime.ReaderCommands.SetClockSupported);
+            Assert.True(EventRuntime.ReaderCommands.SetClockSupported);   // Revizyon 63: belgelenmiş getdate / setdate
             var clear = rt.ClearReaderMemory(reader.Config.Id);
             Assert.False(clear.Done);
-            Assert.Contains("doğrulanmadı", clear.Message);
-            var sync = rt.SyncReaderClock(reader.Config.Id, "test");
+            Assert.Contains("gönderilmez", clear.Message);
+            // Revizyon 63: belgeleme adresindeki (ulaşılamayan) reader — NTP referansı yok → komut gönderilmez, başarılı gösterilmez.
+            var sync = await rt.SyncReaderClockAsync(reader.Config.Id, "test");
             Assert.False(sync.Done);
             Assert.Equal(raw, rt.Db.RawCount);
         }
@@ -410,7 +411,7 @@ public class Revizyon54ReaderTests
         }
         string log = string.Concat(Directory.GetFiles(dir.File("log")).Select(File.ReadAllText));   // AppLog günlük klasörü
         Assert.Contains("Reader'ı Temizle istendi", log);
-        Assert.Contains("Zamanı Eşitle istendi", log);
+        Assert.Contains("Zamanı Eşitle:", log);
         Assert.Contains("UYGULANMADI", log);
     }
 
@@ -426,7 +427,7 @@ public class Revizyon54ReaderTests
         Assert.Equal(EventRuntime.MainMachineName, details["Bağlı olduğu bilgisayar"]);
         Assert.Contains("Ortak Start / Finish", details["Ölçüm noktası"]);
         Assert.Contains("5K", details["Kullanan mesafeler"]);
-        Assert.Contains("ölçülmedi", details["Reader saati (tahmini)"]);
-        Assert.Contains("Doğrulanmış cihaz ve firmware bilgisi yok", details["Cihaz / firmware"]);
+        Assert.Contains("ölçülmedi", details["Reader saati"]);
+        Assert.Contains("belgelenmemiş", details["Cihaz / firmware"]);   // Revizyon 63: model / firmware uydurulmaz
     }
 }

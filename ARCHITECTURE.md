@@ -137,6 +137,18 @@ Gerçekleşen kod yapısının ilk plandan farkları: `Timing.Storage.Local` →
 - Genişleme noktaları (henüz yok): `/api/v1` altında Web Admin, cihaz envanteri ve yönetimi, Agent bağlantıları, canlı chip aktarımı, çevrimdışı senkronizasyon, uzaktan yönetim, SIM router'lı reader'lar.
 - Dış erişim; kimlik doğrulama, HTTPS ve Nginx ters vekil ile ayrı bir revizyonda, kullanıcı onayıyla eklenir.
 
+### Reader saati: IPICO 9999 kontrol portu (Revizyon 63, sürüm 0.12.2)
+
+```
+ YBT.exe ── veri bağlantısı (10000 / 10200, yalnızca okur) ───────────────► IPICO Elite
+    │        (Revizyon 63: reader alt ağındaki yerel adresten — Ethernet)        ▲
+    └─ Zamanı Eşitle ─► IpicoControlClient ── ayrı TCP 9999 ── help / getdate / setdate (yalnızca bunlar)
+            │  ReaderClockProbe: getdate saniye geçişi → kesin aralık (belirsizlik ≈ gidiş-dönüş)
+            │  ReferenceClock (NTP) ya da onaylı bilgisayar saati
+            └─ SyncReaderClockAsync: aktif yarış engeli → help denetimi → ölç → setdate (saniye sınırında, saat dilimi korunur) → yeniden ölç
+               → günlük + YBT.db meta reader_clock_operations_r63 (ham okuma / sonuç değişmez)
+```
+
 ### Saha bilgisayarı: YBT Client ↔ YBT Agent (Revizyon 62, sürüm 0.12.0)
 
 ```

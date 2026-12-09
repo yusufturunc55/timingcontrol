@@ -109,7 +109,16 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.12.1)
+## Mevcut yazılım durumu (v0.12.2)
+
+### Revizyon 63 (0.12.2): IPICO reader saatini doğrudan okuma ve gerçek Zamanı Eşitle
+
+- `Timing.Reader.IpicoControl` (protokol + istemci, yalnızca help / getdate / setdate), `Timing.App.ReaderClockProbe` (saniye geçişi aralık ölçümü, salt okunur cihaz denemesi), `EventRuntime.Revision63.cs` (`MeasureReaderClockAsync`, `SyncReaderClockAsync`, `ClockChangeBlocker`, meta `reader_clock_operations_r63`).
+- Kaynak: IPICO Elite Reader User Manual 2.4 s. 42–44. IP-X Get/Set-Date belgelenmemiş → yok. Reader'ın saat dilimi varsayılmaz (korunur).
+- Eşitleme sesli bildirimi: IPICO'da uzaktan buzzer komutu belgelenmemiş → bilgisayardan iki kısa bip (ayar "Zaman eşitlemesinde sesli bildirim", varsayılan açık).
+- Gerçek reader (172.29.7.7) bu revizyonda erişilemezdi; doğrulama sahte kontrol sunucusuyla. Gerçek cihaz testi `YBT.exe --ipico-saat <ip> <klasör>` (salt okunur) ile bekliyor.
+
+## Önceki sürüm durumu (v0.12.1)
 
 ### Revizyon 62 (0.12.0): YBT Client, YBT Agent ve Windows kurulum paketi
 

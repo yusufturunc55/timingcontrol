@@ -308,49 +308,212 @@ public partial class MainWindow
         return result;
     }
 
-    // ------------------------------------------------------------------ Zamanı Eşitle
+    // ------------------------------------------------------------------ Zamanı Eşitle (Revizyon 63: gerçek IPICO getdate / setdate)
 
     /// <summary>Son eşitleme denemesinin sonucu (tanılama).</summary>
-    internal ReaderCommandResult? LastClockResult { get; private set; }
+    internal ReaderClockSyncResult? LastClockResult { get; private set; }
 
+    /// <summary>
+    /// Revizyon 63: Zamanı Eşitle penceresi. Açılınca reader'a 9999 kontrol portundan doğrudan saat sorgusu (getdate) gönderilir — chip beklenmez.
+    /// Reader / bilgisayar / NTP saatleri canlı gösterilir. "Eşitle": aktif yarış yoksa, onaydan sonra belgelenmiş setdate gönderilir ve saat
+    /// yeniden ölçülerek doğrulanır. Ham chip veri bağlantısı kesilmez.
+    /// </summary>
     internal void ShowSyncClock(int readerId)
     {
         if (Rt is not { } rt || rt.Readers.FirstOrDefault(r => r.Config.Id == readerId) is not { } reader) return;
-        var before = rt.GetReaderClock(reader);
-        rt.LogInfo($"Zamanı Eşitle penceresi açıldı: {reader.Config.Name} — {EventRuntime.ClockText(before)}. {before.Reason}");
-        var d = new FormDialog((En ? "Synchronise time — " : "Zamanı Eşitle — ") + reader.Config.Name, this, 520, Loc.T("Dlg.Close"), showCancel: false);
-        var info = d.AddNote("");
-        info.FontSize = 12.5;
-        var result = d.AddNote("");
-        void Show()
-        {
-            var c = rt.GetReaderClock(reader);
-            string F(DateTime? t) => t is DateTime x ? x.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) : "—";
-            info.Text = (En ? "Reader clock (estimated): " : "Reader saati (tahmini): ") + F(c.ReaderClockNow) + "\n" +
-                        (En ? "Reference (Türkiye, NTP): " : "Referans saat (Türkiye, NTP): ") + F(c.ReferenceNow) + "\n" +
-                        (En ? "Difference: " : "Saat farkı: ") + EventRuntime.ClockText(c) + "\n" +
-                        (En ? "Tolerance: ±" : "Tolerans: ±") + c.Tolerance.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture) + " ms\n\n" + c.Reason;
-            info.Foreground = Theme.Brush(c.Verified ? "GreenBrush" : "AmberBrush");
-        }
-        Show();
-        d.AddExtraButton(En ? "Measure reference again" : "Referansı Yeniden Ölç", () => _ = RefreshReferenceAsync(Show));
-        d.AddExtraButton(En ? "Synchronise" : "Eşitle", () =>
-        {
-            if (!_skipReaderQuestions && !FormDialog.Confirm(this, En
-                    ? "Changing the reader clock during a race can affect passing times. Past raw read times are never changed. Continue?"
-                    : "Yarış sırasında reader saatini değiştirmek geçiş zamanlarını etkileyebilir. Geçmiş ham kayıtların zamanları değişmez. Devam edilsin mi?")) return;
-            LastClockResult = rt.SyncReaderClock(readerId, Environment.UserName);
-            result.Text = (LastClockResult.Done ? "✓ " : (En ? "Not synchronised: " : "Eşitlenmedi: ")) + LastClockResult.Message;
-            result.Foreground = Theme.Brush(LastClockResult.Done ? "GreenBrush" : "AmberBrush");
-            Show();
-        });
+        rt.LogInfo($"Zamanı Eşitle penceresi açıldı: {reader.Config.Name} ({reader.Config.Host}) — reader saati doğrudan sorgulanıyor (getdate, port {rt.IpicoControlPort}).");
         if (_skipReaderQuestions)
         {
-            LastClockResult = rt.SyncReaderClock(readerId, "tanılama");
-            d.Close();
+            // Tanılama: gerçek akış (onay verilmiş sayılır); sonuç asla uydurulmaz.
+            LastClockResult = Task.Run(() => rt.SyncReaderClockAsync(readerId, "tanılama")).GetAwaiter().GetResult();
+            NotifyClockSynced(rt, reader, LastClockResult);
+            return;
         }
-        else d.ShowDialog();
+        CreateSyncClockDialog(readerId)?.ShowDialog();
     }
+
+    /// <summary>Revizyon 63: Zamanı Eşitle penceresini kurar (gösterilmez; tanılama modsuz açar). Değer kutuları Tag "sync:&lt;alan&gt;".</summary>
+    internal FormDialog? CreateSyncClockDialog(int readerId)
+    {
+        if (Rt is not { } rt || rt.Readers.FirstOrDefault(r => r.Config.Id == readerId) is not { } reader) return null;
+        var d = new FormDialog((En ? "Synchronise time — " : "Zamanı Eşitle — ") + reader.Config.Name, this, 600, Loc.T("Dlg.Close"), showCancel: false);
+        var grid = d.AddElement(new Grid { Margin = new Thickness(0, 2, 0, 0) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        TextBlock Row(string label, string tag)
+        {
+            int i = grid.RowDefinitions.Count;
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var l = new TextBlock { Text = label, Style = (Style)Application.Current.Resources["Small"], Margin = new Thickness(0, 3, 8, 3) };
+            var v = new TextBlock { FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 3), Tag = "sync:" + tag };
+            Grid.SetRow(l, i);
+            Grid.SetRow(v, i);
+            Grid.SetColumn(v, 1);
+            grid.Children.Add(l);
+            grid.Children.Add(v);
+            return v;
+        }
+        var readerTime = Row(En ? "Reader date / time" : "Reader tarihi ve saati", "reader");
+        var pcTime = Row(En ? "Computer date / time" : "Bilgisayar tarihi ve saati", "pc");
+        var ntpTime = Row(En ? "NTP reference (Türkiye)" : "NTP referans (Türkiye)", "ntp");
+        var diff = Row(En ? "Reader clock difference" : "Reader saat farkı", "diff");
+        var unc = Row(En ? "Measurement uncertainty" : "Ölçüm belirsizliği", "unc");
+        var rtt = Row(En ? "Connection delay" : "Bağlantı gecikmesi", "rtt");
+        var last = Row(En ? "Last measurement" : "Son ölçüm", "last");
+        var net = Row(En ? "Control connection" : "Kontrol bağlantısı", "net");
+        var device = Row(En ? "Device check (help)" : "Cihaz doğrulaması (help)", "device");
+        var status = d.AddNote("");
+        status.FontSize = 12.5;
+        status.Tag = "sync:status";
+        var usePc = d.AddCheck(En ? "No NTP: use this computer's clock as reference (not verified)" : "NTP yoksa bilgisayar saatini referans al (NTP ile doğrulanmamış)", false);
+        var result = d.AddNote("");
+        result.Tag = "sync:result";
+        ReaderControlReport? report = null;
+        bool busy = false;
+        string F(DateTime t) => t.ToString("dd.MM.yyyy HH:mm:ss.fff", CultureInfo.InvariantCulture);
+
+        void Render()
+        {
+            var now = DateTime.UtcNow;
+            var reference = rt.ReferenceClock?.Current;
+            pcTime.Text = F(now.ToLocalTime()) + $"  (UTC{FormatOffset(TimeZoneInfo.Local.GetUtcOffset(now))})";
+            ntpTime.Text = reference is { } r
+                ? F(now - r.PcOffset + rt.ReferenceZone.GetUtcOffset(now)) + $"  ({r.Server}, bilgisayar farkı {ReferenceClock.Ms(r.PcOffset)})"
+                : (En ? "NOT verified — " : "DOĞRULANMADI — ") + (rt.ReferenceClock?.StatusText ?? "");
+            if (rt.DirectClockOf(readerId) is not { } m)
+            {
+                readerTime.Text = report is { Ok: false } ? "—" : (En ? "querying…" : "sorgulanıyor…");
+                diff.Text = unc.Text = rtt.Text = last.Text = "—";
+                return;
+            }
+            var clock = rt.ReportFor(m);
+            readerTime.Text = F(DateTime.SpecifyKind(now + m.ReaderMinusPcUtc, DateTimeKind.Unspecified)) + (m.ZoneText.Length > 0 ? $"  ({m.ZoneText})" : "") +
+                              $"\n{(En ? "last reply" : "son yanıt")}: {m.LastReply}";
+            diff.Text = clock.Drift is TimeSpan dr
+                ? $"{ReferenceClock.Ms(dr)} {(En ? "vs NTP" : "(NTP'ye göre)")}" + (clock.ZoneShift != TimeSpan.Zero ? $"; saat dilimi farkı {ReaderClockMath.ZoneText(clock.ZoneShift)}" : "")
+                : $"{ReferenceClock.Ms(m.ReaderMinusPcLocal(TimeZoneInfo.Local.GetUtcOffset(now)))} {(En ? "vs this computer (NTP not verified)" : "(bilgisayara göre; NTP doğrulanmadı)")}";
+            unc.Text = $"±{clock.Uncertainty.TotalMilliseconds:0} ms (getdate ±{m.HalfWidth.TotalMilliseconds:0} ms + NTP ±{(reference?.Uncertainty ?? TimeSpan.Zero).TotalMilliseconds:0} ms); " +
+                       $"tolerans ±{rt.ClockTolerance.TotalMilliseconds:0} ms" + (clock.Uncertainty >= rt.ClockTolerance ? " — BELİRSİZLİK TOLERANSI AŞIYOR, doğrulanamaz" : "");
+            rtt.Text = $"{m.RoundTrip.TotalMilliseconds:0.0} ms ({m.Queries} sorgu)";
+            last.Text = F(m.MeasuredUtc.ToLocalTime());
+            status.Text = clock.Reason;
+            status.Foreground = Theme.Brush(clock.Verified ? "GreenBrush" : "AmberBrush");
+        }
+
+        async Task MeasureAsync()
+        {
+            if (busy) return;
+            busy = true;
+            status.Text = En ? "Querying reader clock (getdate)…" : "Reader saati sorgulanıyor (getdate)…";
+            status.Foreground = Theme.Brush("TextBrush");
+            try
+            {
+                report = await rt.MeasureReaderClockAsync(readerId);
+                net.Text = $"{report.Endpoint} — {(report.LocalInterface.Length > 0 ? report.LocalInterface : "—")}";
+                device.Text = report.Ok
+                    ? (report.HelpListsDate ? (En ? "help lists getdate / setdate ✓" : "help getdate / setdate komutlarını listeliyor ✓")
+                                            : (En ? "help does NOT list setdate — synchronising disabled" : "help setdate komutunu LİSTELEMİYOR — eşitleme kapalı"))
+                    : "—";
+                if (!report.Ok)
+                {
+                    status.Text = report.Message;
+                    status.Foreground = Theme.Brush("RedBrush");
+                }
+                Render();
+            }
+            catch (Exception ex)
+            {
+                rt.LogError("Reader saati ölçülemedi", ex);
+                status.Text = ex.Message;
+                status.Foreground = Theme.Brush("RedBrush");
+            }
+            finally
+            {
+                busy = false;
+            }
+        }
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+        timer.Tick += (_, _) =>
+        {
+            if (report is null || report.Ok) Render();
+        };
+        d.Closed += (_, _) => timer.Stop();
+        d.AddExtraButton(En ? "Measure again" : "Yeniden Ölç", () => _ = MeasureAsync());
+        d.AddExtraButton(En ? "Measure reference again" : "Referansı Yeniden Ölç", () => _ = RefreshReferenceAsync(Render));
+        d.AddExtraButton(En ? "Synchronise" : "Eşitle", () => _ = SyncAsync()).Tag = "sync:button";
+
+        async Task SyncAsync()
+        {
+            if (busy) return;
+            try
+            {
+                if (rt.ClockChangeBlocker() is { } blocked)
+                {
+                    result.Text = (En ? "Not synchronised: " : "Eşitlenmedi: ") + blocked;
+                    result.Foreground = Theme.Brush("AmberBrush");
+                    return;
+                }
+                bool pc = usePc.IsChecked == true;
+                if (rt.ReferenceClock?.Current is null && !pc)
+                {
+                    result.Text = En ? "NTP reference is not verified. Tick the box to use this computer's clock (not verified)."
+                                     : "NTP referansı doğrulanmadı. Bilgisayar saatini (doğrulanmamış) referans almak için kutuyu işaretleyin.";
+                    result.Foreground = Theme.Brush("AmberBrush");
+                    return;
+                }
+                string question = (En ? "Set the reader clock with the IPICO \"setdate\" command?" : "Reader saati IPICO \"setdate\" komutuyla ayarlansın mı?") + "\n\n" +
+                                  $"Reader: {reader.Config.Name} ({reader.Config.Host}:{rt.IpicoControlPort})\n" +
+                                  (En ? "Reference: " : "Referans: ") + (pc && rt.ReferenceClock?.Current is null ? "BİLGİSAYAR SAATİ (NTP doğrulanmadı)" : "NTP") + "\n\n" +
+                                  (En ? "The reader's time zone is not changed; only the drift is corrected. Raw chip reads, results and reader memory are not changed; the reader is not restarted. The clock is measured again afterwards."
+                                      : "Reader'ın saat dilimi değiştirilmez, yalnızca sapma düzeltilir. Ham chip okumaları, sonuçlar ve reader hafızası değişmez; reader yeniden başlatılmaz. Ardından saat yeniden ölçülür.");
+                if (!_skipReaderQuestions && !FormDialog.Confirm(this, question)) return;
+                busy = true;
+                result.Text = En ? "Synchronising… (setdate, then measuring again)" : "Eşitleniyor… (setdate, ardından yeniden ölçüm)";
+                result.Foreground = Theme.Brush("TextBrush");
+                LastClockResult = await rt.SyncReaderClockAsync(readerId, Environment.UserName, pc);
+                string sound = NotifyClockSynced(rt, reader, LastClockResult);
+                result.Text = (LastClockResult.Done ? "✓ " : (En ? "Not synchronised / not verified: " : "Eşitlenmedi / doğrulanmadı: ")) + LastClockResult.Message + sound;
+                result.Foreground = Theme.Brush(LastClockResult.Done ? (LastClockResult.ReferenceVerified ? "GreenBrush" : "AmberBrush") : "AmberBrush");
+                if (LastClockResult.After is { } after) report = after;
+                Render();
+            }
+            catch (Exception ex)
+            {
+                rt.LogError("Zamanı Eşitle başarısız", ex);
+                result.Text = ex.Message;
+                result.Foreground = Theme.Brush("RedBrush");
+            }
+            finally
+            {
+                busy = false;
+            }
+        }
+
+        d.Loaded += (_, _) =>
+        {
+            timer.Start();
+            _ = MeasureAsync();
+        };
+        Render();
+        return d;
+    }
+
+    /// <summary>
+    /// Revizyon 63: yalnızca Done (setdate sonrası yeniden ölçümle tolerans içinde doğrulandı) ise ve ayar açıksa sesli bildirim. Reader'a komut
+    /// GÖNDERİLMEZ (buzzer komutu belgelenmemiş) — iki kısa bip bilgisayardan; her reader'ın eşitlemesi kendi bildirimini verir. Ekrana eklenecek notu döner.
+    /// </summary>
+    internal string NotifyClockSynced(EventRuntime rt, ReaderRuntime reader, ReaderClockSyncResult result)
+    {
+        if (!result.Done) return "";
+        if (!Vm.Settings.ClockSyncSound) return "";
+        ClockSyncSound.PlaySuccess(reader.Config.Name);
+        rt.LogInfo($"Revizyon 63: Zamanı Eşitle sesli bildirimi ({reader.Config.Name}): bilgisayardan iki kısa bip. Reader buzzer'ı için belgelenmiş uzaktan komut yok; reader'a komut gönderilmedi.");
+        return En ? "\nSound: two short beeps from this computer (IPICO documents no remote buzzer command for the reader)."
+                  : "\nSesli bildirim: bu bilgisayardan iki kısa bip (IPICO belgelerinde reader buzzer'ını uzaktan çaldıran komut yok).";
+    }
+
+    private static string FormatOffset(TimeSpan t) => (t >= TimeSpan.Zero ? "+" : "−") + t.Duration().ToString(@"hh\:mm", CultureInfo.InvariantCulture);
 
     private async Task RefreshReferenceAsync(Action after)
     {

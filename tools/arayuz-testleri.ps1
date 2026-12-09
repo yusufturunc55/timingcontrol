@@ -19,6 +19,7 @@ $hizli = @(
     @{ n = 'r47'; demo = $true;  d = 'pencere basliklari, Kucult / Ekrani Kapla / Kapat' },
     @{ n = 'r50'; demo = $false; d = 'Start / Finish Ayni Yer onay kutusu, tek Ortak Start / Finish cihaz alani' },
     @{ n = 'r60'; demo = $false; d = 'merkezi envanter: Ayarlar Merkezi Sunucu, sihirbazda merkezi bilgisayar / reader secimi, sunucu kapali' },
+    @{ n = 'r63'; demo = $false; d = 'Zamani Esitle: sahte IPICO kontrol portu, getdate olcumu, setdate + yeniden olcum, aktif yarista red' },
     @{ n = 'r61'; demo = $false; d = 'Envanter penceresi: gercek HTTP yenileme, ad degisikligi sihirbaza / pencereye yansir, sunucu kapali / toparlanma' },
     @{ n = 'r46'; demo = $false; d = 'kurulum sihirbazi Reader adimi: bilgisayar acilir listesi, reader coklu secim' },
     @{ n = 'r43'; demo = $false; d = 'yeni yaris + kurulum sihirbazi adimlari, mesafe duzenleme' },

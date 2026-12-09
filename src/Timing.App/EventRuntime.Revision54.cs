@@ -29,7 +29,7 @@ public sealed record ReaderLight(ReaderLightColor Color, string Text, string Det
 /// <param name="Uncertainty">Ölçüm belirsizliği (NTP gidiş-dönüşünün yarısı + reader zaman çözünürlüğü).</param>
 public sealed record ReaderClockReport(bool ReferenceVerified, string ReferenceText, TimeSpan? ReaderVsPc, int Samples, TimeSpan? PcVsReference,
     TimeSpan? ReaderVsReference, TimeSpan ZoneShift, TimeSpan? Drift, TimeSpan Uncertainty, TimeSpan Tolerance, bool Verified, string Reason,
-    DateTime? ReaderClockNow, DateTime? ReferenceNow);
+    DateTime? ReaderClockNow, DateTime? ReferenceNow, bool Direct = false);
 
 /// <summary>Revizyon 54: reader saat farkı hesabı (saf fonksiyonlar; test edilir).</summary>
 public static class ReaderClockMath
@@ -52,11 +52,13 @@ public static class ReaderClockMath
     /// <param name="localUtcOffset">Bu bilgisayarın saat dilimi farkı (UTC'ye göre).</param>
     /// <param name="referenceUtcOffset">Referans saat diliminin (Türkiye) UTC farkı.</param>
     public static ReaderClockReport Compute(TimeSpan? readerVsPc, int samples, ReferenceSample? reference, string referenceText,
-        TimeSpan localUtcOffset, TimeSpan referenceUtcOffset, TimeSpan tolerance, DateTime pcUtcNow)
+        TimeSpan localUtcOffset, TimeSpan referenceUtcOffset, TimeSpan tolerance, DateTime pcUtcNow, TimeSpan? readerUncertainty = null, bool direct = false)
     {
         DateTime? referenceNow = reference is { } r0 ? DateTime.SpecifyKind(pcUtcNow - r0.PcOffset + referenceUtcOffset, DateTimeKind.Unspecified) : null;
         DateTime? readerNow = readerVsPc is { } rv ? DateTime.SpecifyKind(pcUtcNow + localUtcOffset + rv, DateTimeKind.Unspecified) : null;
-        var uncertainty = (reference?.Uncertainty ?? TimeSpan.Zero) + ReaderResolution;
+        var uncertainty = (reference?.Uncertainty ?? TimeSpan.Zero) + (readerUncertainty ?? ReaderResolution);
+        // Revizyon 63: doğrudan ölçüm (getdate) metinde belirtilir; canlı okuma tahmini değildir.
+        string source = direct ? "Doğrudan ölçüm (getdate): " : "";
         if (readerVsPc is not TimeSpan readerPc)
         {
             string why = samples > 0
@@ -68,18 +70,18 @@ public static class ReaderClockMath
         if (reference is null)
         {
             return new ReaderClockReport(false, referenceText, readerPc, samples, null, null, TimeSpan.Zero, null, uncertainty, tolerance, false,
-                $"Reader − bilgisayar farkı {ReferenceClock.Ms(readerPc)}; referans saat doğrulanamadığı için reader saati doğrulanmış sayılmaz. {referenceText}",
-                readerNow, null);
+                source + $"Reader − bilgisayar farkı {ReferenceClock.Ms(readerPc)}; referans saat (NTP) doğrulanamadığı için reader saati doğrulanmış sayılmaz. {referenceText}",
+                readerNow, null, direct);
         }
         var total = readerPc + reference.PcOffset + (localUtcOffset - referenceUtcOffset);
         var (zone, drift) = SplitZone(total);
         bool ok = zone == TimeSpan.Zero && drift.Duration() + uncertainty <= tolerance;
-        string reason = zone != TimeSpan.Zero
+        string reason = source + (zone != TimeSpan.Zero
             ? $"Reader saati Türkiye saatinden {ZoneText(zone)} saat dilimi kadar farklı; gerçek sapma ayrıca {ReferenceClock.Ms(drift)}. Reader saat dilimi / saati kontrol edilmeli."
             : ok
                 ? $"Saat farkı {ReferenceClock.Ms(drift)} (belirsizlik ±{uncertainty.TotalMilliseconds:0} ms) — tolerans ±{tolerance.TotalMilliseconds:0} ms içinde."
-                : $"Saat farkı {ReferenceClock.Ms(drift)} (belirsizlik ±{uncertainty.TotalMilliseconds:0} ms) toleransı (±{tolerance.TotalMilliseconds:0} ms) aşıyor.";
-        return new ReaderClockReport(true, referenceText, readerPc, samples, reference.PcOffset, total, zone, drift, uncertainty, tolerance, ok, reason, readerNow, referenceNow);
+                : $"Saat farkı {ReferenceClock.Ms(drift)} (belirsizlik ±{uncertainty.TotalMilliseconds:0} ms) toleransı (±{tolerance.TotalMilliseconds:0} ms) aşıyor ya da doğrulanamıyor.");
+        return new ReaderClockReport(true, referenceText, readerPc, samples, reference.PcOffset, total, zone, drift, uncertainty, tolerance, ok, reason, readerNow, referenceNow, direct);
     }
 
     public static string ZoneText(TimeSpan zone) =>
@@ -134,6 +136,8 @@ public sealed partial class EventRuntime
     /// <summary>Revizyon 54: reader saatinin referans saate göre durumu (yalnızca ölçer; reader'a komut gönderilmez, okuma zamanları değişmez).</summary>
     public ReaderClockReport GetReaderClock(ReaderRuntime reader)
     {
+        // Revizyon 63: taze doğrudan ölçüm (getdate) varsa esas alınır; yoksa canlı chip okumalarından pasif tahmin.
+        if (DataClass == DataClass.Real && DirectClockOf(reader.Config.Id) is { } direct) return ReportFor(direct);
         var (samples, offset) = _clock.Estimate(reader.Config.Id);
         var reference = ReferenceClock?.Current;
         string referenceText = ReferenceClock?.StatusText ?? "Referans saat kaynağı yok (NTP ölçümü yapılmadı).";
@@ -346,44 +350,28 @@ public sealed partial class EventRuntime
         return message;
     }
 
-    // ===================================================================== cihaz komutları (doğrulanmadı)
+    // ===================================================================== cihaz komutları
 
     /// <summary>
-    /// Revizyon 54: IPICO Elite hafıza temizleme ve saat ayarlama komutları bu yazılımda gerçek cihazda DOĞRULANMADI. YBT reader'a yalnızca TCP
-    /// ile bağlanıp okur, hiçbir bayt yazmaz (<see cref="ILineTransport"/>). Doğrulanana kadar bu işlemler pasiftir ve asla başarılı gösterilmez.
+    /// Revizyon 54 / 63: reader hafızasını temizleme (<c>clear_history</c>) YBT'den GÖNDERİLMEZ (yarış verisi güvenliği; kullanıcı istemedi).
+    /// Saat: Revizyon 63'ten beri IPICO kılavuzunda belgelenmiş <c>getdate</c> / <c>setdate</c> ile 9999 kontrol portundan
+    /// (<see cref="MeasureReaderClockAsync"/>, <see cref="SyncReaderClockAsync"/>); başarı yalnızca yeniden ölçümle doğrulanınca gösterilir.
     /// </summary>
     public static class ReaderCommands
     {
         public static bool ClearSupported => false;
-        public static bool SetClockSupported => false;
+        public static bool SetClockSupported => true;
 
-        public const string ClearReason = "Reader hafızasını temizleme komutu gerçek IPICO cihazında doğrulanmadı; YBT reader'a komut göndermez. " +
+        public const string ClearReason = "Reader hafızasını temizleme komutu YBT'den gönderilmez (yarış verisi güvenliği). " +
                                           "Bu işlem pasif: cihazdaki kayıtlar silinmez, YBT'deki ham kayıtlar ve sonuçlar da değişmez.";
-
-        public const string SetClockReason = "Reader saatini ayarlama komutu gerçek IPICO cihazında doğrulanmadı; YBT reader'a komut göndermez. " +
-                                             "Saat yalnızca ölçülür; eşitleme reader'ın kendi arayüzünden yapılmalı.";
     }
 
-    /// <summary>Revizyon 54: "Reader'ı Temizle" — komut doğrulanmadığından hiçbir şey yapılmaz; istek kayıt altına alınır.</summary>
+    /// <summary>Revizyon 54: "Reader'ı Temizle" — komut gönderilmez; istek kayıt altına alınır.</summary>
     public ReaderCommandResult ClearReaderMemory(int readerId)
     {
         var r = Readers.FirstOrDefault(x => x.Config.Id == readerId) ?? throw new ArgumentException("Reader bulunamadı.");
         _log.Warn($"Reader'ı Temizle istendi: {r.Config.Name} — UYGULANMADI. {ReaderCommands.ClearReason}");
         return new ReaderCommandResult(false, ReaderCommands.ClearReason);
-    }
-
-    /// <summary>
-    /// Revizyon 54: "Zamanı Eşitle" — önce ve sonra saat ölçülür, işlem geçmişine yazılır. Saat ayarlama komutu doğrulanmadığından cihaz saati
-    /// DEĞİŞTİRİLMEZ ve işlem başarılı gösterilmez. Geçmiş ham kayıtların zamanları hiçbir durumda değişmez.
-    /// </summary>
-    public ReaderCommandResult SyncReaderClock(int readerId, string approvedBy)
-    {
-        var r = Readers.FirstOrDefault(x => x.Config.Id == readerId) ?? throw new ArgumentException("Reader bulunamadı.");
-        var before = GetReaderClock(r);
-        string text = $"Zamanı Eşitle istendi: {r.Config.Name} (onaylayan: {(approvedBy.Trim().Length > 0 ? approvedBy.Trim() : "—")}); " +
-                      $"önce: {ClockText(before)}. UYGULANMADI — {ReaderCommands.SetClockReason} Ham kayıt zamanları değişmedi.";
-        _log.Warn(text);
-        return new ReaderCommandResult(false, ReaderCommands.SetClockReason);
     }
 
     public static string ClockText(ReaderClockReport c) =>
@@ -408,12 +396,14 @@ public sealed partial class EventRuntime
             ("Bağlı olduğu bilgisayar", pc),
             ("Ölçüm noktası", PointNameOf(c.PointId) + (GetSharedStartFinishGroups().Any(g => g.Point.Id == c.PointId) ? " (Ortak Start / Finish)" : "")),
             ("Kullanan mesafeler", races.Count > 0 ? string.Join(", ", races) : "—"),
-            ("Reader saati (tahmini)", clock.ReaderClockNow is { } rn ? T(rn) + $" — {clock.Samples} canlı okumadan" : "ölçülmedi (canlı okuma gerekir; saat sorgu komutu gönderilmez)"),
+            ("Reader saati", clock.ReaderClockNow is { } rn
+                ? T(rn) + (clock.Direct ? $" — doğrudan ölçüm (getdate, {clock.Samples} sorgu)" : $" — tahmini, {clock.Samples} canlı okumadan")
+                : "ölçülmedi (Zamanı Eşitle penceresi reader'a getdate sorgusu gönderir)"),
             ("Referans saat (Türkiye)", clock.ReferenceNow is { } fn ? T(fn) : "doğrulanmadı"),
             ("Saat farkı", clock.Drift is TimeSpan d ? $"{ReferenceClock.Ms(d)} (±{clock.Uncertainty.TotalMilliseconds:0} ms)" + (clock.ZoneShift != TimeSpan.Zero ? $"; saat dilimi farkı {ReaderClockMath.ZoneText(clock.ZoneShift)}" : "") : "—"),
             ("Tolerans", $"±{ClockTolerance.TotalMilliseconds:0} ms"),
             ("Bağlantı durumu", light.Text + " — " + light.Detail),
-            ("Cihaz / firmware", "Doğrulanmış cihaz ve firmware bilgisi yok (YBT reader'a sorgu komutu göndermez)."),
+            ("Cihaz / firmware", "Model / firmware sorgu komutu belgelenmemiş; Zamanı Eşitle 9999 portunda \"help\" listesini denetler."),
             ("Referans kaynağı", clock.ReferenceText),
         ];
     }

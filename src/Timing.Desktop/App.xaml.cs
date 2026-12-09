@@ -70,6 +70,7 @@ namespace Timing.Desktop;
 ///   --r61 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 61: Envanter penceresi, gerçek HTTP yenileme, ekranlara yansıma
 ///                              (YBT_R61_URL / _ADMIN_USER / _ADMIN_PASS_FILE / _NGINX verilirse Docker ybt-test sunucusuyla)
 ///   --r46 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 46: nokta kartında süzülen bilgisayar / reader seçimi
+///   --r63 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 63: Zamanı Eşitle (sahte IPICO kontrol portu, getdate / setdate)
 ///   --r50 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 50: Start / Finish Aynı Yer, tek ortak cihaz alanı
 ///   --r17 &lt;klasör&gt;           (--demo ile) Revizyon 17: ana ekran Geçiş Süreleri sütunu (canlı, çevrimdışı dosya, ipucu)
 ///   --r15 &lt;klasör&gt;           (--demo ile) Revizyon 15: Lap Type (Cumulative / Lap Time), Gun / Mat başlangıcı, F.Lap sütunu,
@@ -106,7 +107,15 @@ public partial class App : Application
         string? r50 = GetArg(e.Args, "--r50");
         string? r60 = GetArg(e.Args, "--r60");
         string? r61 = GetArg(e.Args, "--r61");
-        bool r13 = r13Create is not null || r13Verify is not null || r20 is not null || r21 is not null || r41 is not null || r43 is not null || r44 is not null || r46 is not null || r50 is not null || r60 is not null || r61 is not null; // gerçek yarış oluşturan tanılamalar
+        string? r63 = GetArg(e.Args, "--r63");
+        // Revizyon 63: gerçek IPICO reader için SALT OKUNUR deneme (help + getdate; setdate yok): --ipico-saat <ip> <çıktı klasörü>
+        if (GetArg(e.Args, "--ipico-saat") is { } probeHost)
+        {
+            string outDir = e.Args.SkipWhile(a => a != "--ipico-saat").Skip(2).FirstOrDefault() ?? Path.GetTempPath();
+            _ = RunDeviceProbeAsync(probeHost, outDir);
+            return;
+        }
+        bool r13 = r13Create is not null || r13Verify is not null || r20 is not null || r21 is not null || r41 is not null || r43 is not null || r44 is not null || r46 is not null || r50 is not null || r60 is not null || r61 is not null || r63 is not null; // gerçek yarış oluşturan tanılamalar
         bool automated = demo is not null || r13;
         // Revizyon 13 tanılaması gerçek (simülasyon olmayan) yarış oluşturur: yalnızca ayrı bir --data-root klasöründe çalışır.
         static bool Same(string a, string b) => Path.GetFullPath(a).TrimEnd('\\').Equals(Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
@@ -199,7 +208,26 @@ public partial class App : Application
             else if (r50 is not null) _ = RunDiagnosticAsync(window, r50, "Revizyon 50", () => window.RunRevision50DiagnosticsAsync(r50));
             else if (r60 is not null) _ = RunDiagnosticAsync(window, r60, "Revizyon 60", () => window.RunRevision60DiagnosticsAsync(r60));
             else if (r61 is not null) _ = RunDiagnosticAsync(window, r61, "Revizyon 61", () => window.RunRevision61DiagnosticsAsync(r61));
+            else if (r63 is not null) _ = RunDiagnosticAsync(window, r63, "Revizyon 63", () => window.RunRevision63DiagnosticsAsync(r63));
             else _ = StartupAsync(window, vm, r13Create, r13Verify, e.Args.Contains("--r13-keep-open"));
+        }
+    }
+
+    /// <summary>Revizyon 63: salt okunur IPICO kontrol portu denemesi; rapor ipico-saat.txt, pencere açılmaz.</summary>
+    private async Task RunDeviceProbeAsync(string host, string outDir)
+    {
+        try
+        {
+            Directory.CreateDirectory(outDir);
+            string text = await ReaderDeviceProbe.RunAsync(host.Trim(), IpicoControlProtocol.DefaultPort);
+            File.WriteAllText(Path.Combine(outDir, "ipico-saat.txt"), text, Encoding.UTF8);
+            Shutdown(0);
+        }
+        catch (Exception ex)
+        {
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, "hata.txt"), ex.ToString(), Encoding.UTF8);
+            Shutdown(2);
         }
     }
 

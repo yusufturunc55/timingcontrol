@@ -111,6 +111,8 @@ public sealed class AppSettings
     public int ClockToleranceMs { get; set; } = 500;
     /// <summary>Referans zaman (NTP) sunucuları, sırayla denenir. Boş = referans saat ölçülmez (hiçbir reader yeşil olmaz).</summary>
     public string ReferenceTimeServers { get; set; } = "time.ume.tubitak.gov.tr, tr.pool.ntp.org";
+    /// <summary>Revizyon 63: doğrulanmış saat eşitlemesinden sonra sesli bildirim (bilgisayardan iki kısa bip; reader buzzer komutu belgelenmemiş). Varsayılan açık.</summary>
+    public bool ClockSyncSound { get; set; } = true;
 
     // ---- Lisans / kurulum ----
     public string CompanyName { get; set; } = "";

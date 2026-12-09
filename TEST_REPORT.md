@@ -191,6 +191,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
 
+## T-080 — Revizyon 63: IPICO reader saatini doğrudan okuma, Zamanı Eşitle ve sesli bildirim, sürüm 0.12.2 (2026-12-09)
+
+- Birim / entegrasyon: `Revizyon63ReaderSaatTests` 14/14 (127.0.0.1 sahte IPICO kontrol sunucusu — GERÇEK CİHAZ DEĞİL): getdate ayrıştırma, komut izin listesi (buzzer / beep komutu yok), saniye geçişi aralık hesabı, yerel arayüz seçimi, +2345 ms ölçümü, ulaşılamayan port, −7,3 sn eşitleme, aktif yarışta red, help'te setdate yoksa red, NTP yoksa yalnızca bilgisayar saati onayıyla, saat dilimi korunur, değişmeyen saat başarılı gösterilmez, sesli bildirim ayarı varsayılan açık ve kalıcı. `Revizyon54ReaderTests` güncellendi (Zamanı Eşitle artık destekleniyor; ulaşılamayan reader'da başarı yok).
+- Arayüz tanılaması `--r63`: 16/16 — pencere açılınca getdate (chip beklenmedi), alanlar (reader / bilgisayar / NTP / fark / belirsizlik ±9–14 ms / gecikme / son ölçüm / kontrol bağlantısı / help), Eşitle → setdate + yeniden ölçüm (kalan fark −4 / −12 ms), "Reader saati başarıyla eşitlendi" ve eşitleme sonrası fark, tek sesli bildirim; aktif yarışta red ve ses yok; ikinci reader kendi bildirimi; ayar kapalıyken ses yok; ulaşılamayan reader'da ses yok. Ses tanılamada çağrı sayılarak denetlendi (gerçek hoparlör duyulmadı).
+- Gerçek cihaz: `YBT.exe --ipico-saat 172.29.7.7` salt okunur denemesi — Ethernet (172.29.7.20) doğru seçildi; reader erişilemez (ping yok, ARP "Incomplete", 9999 / 10000 / 10200 kapalı) → **getdate ve setdate gerçek cihazda DENENMEDİ**. Reader buzzer'ı: IPICO Elite kılavuzu 2.4 / Developers Guide 2.3.2'de uzaktan komut yok → gönderilmedi, cihazda doğrulanacak bir komut da yok.
+- Kalite kapısı: bkz. aşağıdaki kapı raporu (0.12.2).
+
 ## T-079 — Revizyon 62 ek talimat: masaüstü kısayolu ve kurulum sonrası açılış, sürüm 0.12.1 (2026-12-09)
 
 **Kalite kapısı (`derle.ps1`, 11:39–11:54):** 9 / 9 aşama GEÇTİ (statik 10, birim 419, entegrasyon 47, regresyon 410, arayüz 16 + YBT Client `--diag` 40 / 40, veri güvenliği 119, paketleme, sürüm denetimi). `dist\YBT-0.12.1.exe`, `dist\YBT-Client-Setup-0.12.1.exe` (İMZASIZ, SHA-256 `eed44d02…4f14f`), `dist\YBT.Client.exe`, `dist\YBT.Agent.exe`.

@@ -7,7 +7,8 @@ namespace Timing.Reader;
 /// Reader'ın akış portuna TCP ile bağlanır ve yalnızca dinler.
 /// Bu sınıf sokete hiçbir zaman veri yazmaz.
 /// </summary>
-public sealed class TcpLineTransport(string host, int port, TimeSpan connectTimeout) : ILineTransport
+/// <param name="localAddress">Revizyon 63: verilirse bağlantı bu yerel adresten açılır (reader ile aynı alt ağdaki Ethernet; Wi-Fi'ye sapmaz).</param>
+public sealed class TcpLineTransport(string host, int port, TimeSpan connectTimeout, System.Net.IPAddress? localAddress = null) : ILineTransport
 {
     private readonly LineSplitter _splitter = new();
     private readonly byte[] _buffer = new byte[4096];
@@ -21,7 +22,7 @@ public sealed class TcpLineTransport(string host, int port, TimeSpan connectTime
 
     public async Task ConnectAsync(CancellationToken ct)
     {
-        var client = new TcpClient();
+        var client = localAddress is null ? new TcpClient() : new TcpClient(new System.Net.IPEndPoint(localAddress, 0));
         _client = client;
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(connectTimeout);

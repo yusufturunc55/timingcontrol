@@ -385,7 +385,9 @@ public sealed partial class EventRuntime : IAsyncDisposable
     {
         if (DataClass == DataClass.Real)
         {
-            return new TcpLineTransport(config.Host, config.Port, TimeSpan.FromSeconds(Math.Clamp(config.ConnectTimeoutSeconds, 1, 60)));
+            // Revizyon 63: reader ile aynı alt ağda yerel adres varsa bağlantı oradan açılır (Ethernet'teki reader'a Wi-Fi üzerinden gidilmez).
+            var local = System.Net.IPAddress.TryParse(config.Host.Trim(), out var ip) ? LocalRoute.SameSubnet(LocalAddresses(), ip).FirstOrDefault()?.Address : null;
+            return new TcpLineTransport(config.Host, config.Port, TimeSpan.FromSeconds(Math.Clamp(config.ConnectTimeoutSeconds, 1, 60)), local);
         }
         var point = Engine.Points.FirstOrDefault(p => p.Id == config.PointId)
             ?? new TimingPoint(0, "?", PointKind.Checkpoint, 0, int.MaxValue);

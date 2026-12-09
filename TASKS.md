@@ -150,6 +150,19 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 63 — IPICO reader saatini doğrudan okuma ve gerçek Zamanı Eşitle (sürüm 0.12.2)
+
+| No | İş | Durum |
+|---|---|---|
+| R63-01 | IPICO Elite kılavuzu 2.4 ve Developers Guide 2.3.2 incelendi (9999 portu, getdate / setdate; IP-X Get/Set-Date biçimi belgelenmemiş → kullanılmadı) | ✅ |
+| R63-02 | Ayrı kontrol bağlantısı, reader alt ağındaki yerel adrese bağlanma (Ethernet / Wi-Fi), açık hata mesajı | ✅ birim + sahte sunucu |
+| R63-03 | getdate ile doğrudan saat okuma, saniye geçişi aralık ölçümü (belirsizlik, gecikme, son ölçüm) | ✅ birim + sahte sunucu + `--r63` |
+| R63-04 | Zamanı Eşitle: aktif yarış engeli, NTP / bilgisayar saati referansı, help doğrulaması, saat dilimi korunur, setdate, yanıt denetimi, yeniden ölçüm, kayıt | ✅ birim + sahte sunucu + `--r63` |
+| R63-08 | Ek talimat: eşitleme sesli bildirimi — reader buzzer komutu belgelenmemiş (gönderilmez), bilgisayardan iki bip, ayar varsayılan açık | ✅ birim + `--r63` (ses çağrısı sayılır; gerçek hoparlör duyulmadı) |
+| R63-05 | Salt okunur gerçek cihaz deneme komutu `--ipico-saat` | ✅ (cihaz kapalıyken: Ethernet seçildi, bağlantı hatası açıkça yazıldı) |
+| R63-06 | GERÇEK reader'da getdate (salt okunur) | ⏳ reader 172.29.7.7 erişilemez (ping / ARP yok) — kullanıcı reader'ı açınca |
+| R63-07 | GERÇEK reader'da setdate | ⏳ getdate doğrulanınca, aktif yarış yokken ve kullanıcı onayıyla |
+
 ## Revizyon 62 — YBT Client, YBT Agent ve Windows kurulum paketi (sürüm 0.12.0)
 
 | No | İş | Durum |
