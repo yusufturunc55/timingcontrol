@@ -109,7 +109,14 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.12.3)
+## Mevcut yazılım durumu (v0.12.4)
+
+### Revizyon 65 (0.12.4): IPICO hızlı ve yüksek hassasiyetli zaman eşitleme
+
+- `Timing.App.ReaderClockSync` (`ReaderClockProbeSession`, `ReaderClockSynchronizer`), `EventRuntime.Revision65.cs` (reader başına kalıcı kontrol bağlantısı, help önbelleği, öğrenilen setdate gecikmesi, paralel en çok 4), `ReferenceTimeline` / `RefreshPreciseAsync`. Gerçek cihaz ölçümü: ölçüm süresi 4,4 sn → 1,1–2,9 sn; belirsizlik alt sınırı ~±21 ms (reader komut işleme ~42 ms). Gerçek cihaz eşitleme karşılaştırması kullanıcı onayı bekliyor.
+- Bilgisayar sesli bildirimi kaldırıldı (kullanıcı kararı); reader buzzer komutu belgelenmemiş → ses yok.
+
+## Önceki sürüm durumu (v0.12.3)
 
 ### Revizyon 64 (0.12.3): Windows güvenlik uyumluluğu ve kod imzalama altyapısı
 

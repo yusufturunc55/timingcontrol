@@ -1781,6 +1781,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
         try
         {
             await DisconnectAllAsync().ConfigureAwait(false);
+            await CloseControlSessionsAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {

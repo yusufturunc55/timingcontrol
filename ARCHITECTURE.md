@@ -137,6 +137,16 @@ Gerçekleşen kod yapısının ilk plandan farkları: `Timing.Storage.Local` →
 - Genişleme noktaları (henüz yok): `/api/v1` altında Web Admin, cihaz envanteri ve yönetimi, Agent bağlantıları, canlı chip aktarımı, çevrimdışı senkronizasyon, uzaktan yönetim, SIM router'lı reader'lar.
 - Dış erişim; kimlik doğrulama, HTTPS ve Nginx ters vekil ile ayrı bir revizyonda, kullanıcı onayıyla eklenir.
 
+### Hızlı / hassas reader saat eşitleme (Revizyon 65, sürüm 0.12.4)
+
+```
+ EventRuntime.SyncReaderClockAsync ─► reader IP kilidi (+ en çok 4 paralel) ─► ControlSession (açık bağlantı, 60 sn boşta kapanır; help önbelleği)
+   ├─ paralel: ReferenceClock.RefreshPreciseAsync(4) ─► ReferenceTimeline (NTP → Stopwatch zaman çizgisi, yaş belirsizliği)
+   └─ ReaderClockSynchronizer: önce ölçüm (pencere ölçümü ≤60 sn ya da zamanlı saniye geçişi) ─► gerekirse ince ayar
+        ─► |fark|+yarı genişlik ≤ 50 ms → DEĞİŞTİRME ─► değilse setdate @ (saniye sınırı − öğrenilen gecikme) ─► doğrulama ─► en çok 1 düzeltme
+ Her komuttan önce bekleyen veri atılır (reader yanıtları bütün bağlantılara yazar); istenmeyen yanıt → ölçüm reddi.
+```
+
 ### Paket güvenliği ve kod imzalama (Revizyon 64, sürüm 0.12.3)
 
 ```

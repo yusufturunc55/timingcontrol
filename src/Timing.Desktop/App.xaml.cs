@@ -115,6 +115,25 @@ public partial class App : Application
             _ = RunDeviceProbeAsync(probeHost, outDir);
             return;
         }
+        // Revizyon 65: GERÇEK reader'da SALT OKUNUR ölçüm karşılaştırması (help / getdate; saat değişmez): --ipico-olcum-karsilastir <ip> <klasör> [adet]
+        if (GetArg(e.Args, "--ipico-olcum-karsilastir") is { } measureHost)
+        {
+            var rest = e.Args.SkipWhile(a => a != "--ipico-olcum-karsilastir").Skip(2).ToList();
+            string outDir = rest.FirstOrDefault() ?? Path.GetTempPath();
+            int count = rest.Count > 1 && int.TryParse(rest[1], out int n) && n is > 0 and <= 50 ? n : 10;
+            _ = RunClockBenchmarkAsync(measureHost, outDir, count, measureOnly: true);
+            return;
+        }
+        // Revizyon 65: GERÇEK reader'da eski / yeni eşitleme karşılaştırması (reader saatini değiştirir; yalnızca kullanıcı onayıyla, aktif yarış yokken):
+        // --ipico-esitle-karsilastir <ip> <çıktı klasörü> [her algoritma için deneme sayısı, varsayılan 10]
+        if (GetArg(e.Args, "--ipico-esitle-karsilastir") is { } benchHost)
+        {
+            var rest = e.Args.SkipWhile(a => a != "--ipico-esitle-karsilastir").Skip(2).ToList();
+            string outDir = rest.FirstOrDefault() ?? Path.GetTempPath();
+            int count = rest.Count > 1 && int.TryParse(rest[1], out int n) && n is > 0 and <= 50 ? n : 10;
+            _ = RunClockBenchmarkAsync(benchHost, outDir, count);
+            return;
+        }
         bool r13 = r13Create is not null || r13Verify is not null || r20 is not null || r21 is not null || r41 is not null || r43 is not null || r44 is not null || r46 is not null || r50 is not null || r60 is not null || r61 is not null || r63 is not null; // gerçek yarış oluşturan tanılamalar
         bool automated = demo is not null || r13;
         // Revizyon 13 tanılaması gerçek (simülasyon olmayan) yarış oluşturur: yalnızca ayrı bir --data-root klasöründe çalışır.
@@ -214,6 +233,24 @@ public partial class App : Application
     }
 
     /// <summary>Revizyon 63: salt okunur IPICO kontrol portu denemesi; rapor ipico-saat.txt, pencere açılmaz.</summary>
+    /// <summary>Revizyon 65: eski / yeni eşitleme karşılaştırması; rapor karsilastirma.txt, pencere açılmaz.</summary>
+    private async Task RunClockBenchmarkAsync(string host, string outDir, int count, bool measureOnly = false)
+    {
+        try
+        {
+            Directory.CreateDirectory(outDir);
+            if (measureOnly) await ReaderClockBenchmark.RunMeasureOnlyAsync(host.Trim(), outDir, count);
+            else await ReaderClockBenchmark.RunAsync(host.Trim(), outDir, count);
+            Shutdown(0);
+        }
+        catch (Exception ex)
+        {
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, "hata.txt"), ex.ToString(), Encoding.UTF8);
+            Shutdown(1);
+        }
+    }
+
     private async Task RunDeviceProbeAsync(string host, string outDir)
     {
         try

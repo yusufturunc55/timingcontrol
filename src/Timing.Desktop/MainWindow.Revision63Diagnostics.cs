@@ -40,9 +40,6 @@ public partial class MainWindow
         Vm.ReferenceOverride = reference;
         rt.ReferenceClock = reference;
         await using var server = new DiagIpicoServer(localOffset + TimeSpan.FromMilliseconds(3200), IPAddress.Loopback, 0);
-        var sounds = new List<string>();
-        ClockSyncSound.Override = name => { lock (sounds) sounds.Add(name); };
-        Vm.Settings.ClockSyncSound = true;
         rt.IpicoControlPort = server.Port;
         var reader = rt.AddDirectReader("127.0.0.1", 10000, rt.MainFinish!.Id, connect: false).Reader;
         long raw = rt.Db.RawCount;
@@ -52,9 +49,9 @@ public partial class MainWindow
         _skipReaderQuestions = true;
         d.Show();
         TextBlock V(string tag) => FindAll<TextBlock>(d).First(t => (t.Tag as string) == "sync:" + tag);
-        await WaitFor(() => V("reader").Text.Contains("son yanıt", StringComparison.Ordinal) || V("status").Text.Contains("okunamadı", StringComparison.Ordinal), 20000);
+        await WaitFor(() => V("reader").Text.Contains("reader yanıtı", StringComparison.Ordinal) || V("status").Text.Contains("okunamadı", StringComparison.Ordinal), 20000);
         Pump();
-        Ok(V("reader").Text.Contains("son yanıt: date.", StringComparison.Ordinal) && server.Commands.Contains("getdate") && raw == rt.Db.RawCount,
+        Ok(V("reader").Text.Contains("reader yanıtı: date.", StringComparison.Ordinal) && server.Commands.Contains("getdate") && raw == rt.Db.RawCount,
             "Pencere açılınca reader'a getdate gönderildi, chip okuması beklenmedi: " + V("reader").Text.Replace('\n', ' '));
         Ok(V("diff").Text.StartsWith("+3.", StringComparison.Ordinal) || V("diff").Text.StartsWith("+3,", StringComparison.Ordinal),
             "Reader saat farkı (sahte reader +3,2 sn): " + V("diff").Text);
@@ -64,6 +61,8 @@ public partial class MainWindow
         Ok(V("net").Text.Contains($"127.0.0.1:{server.Port}", StringComparison.Ordinal) && V("device").Text.Contains('✓'),
             $"Kontrol bağlantısı ve help doğrulaması: {V("net").Text} · {V("device").Text}");
         Ok(!server.Commands.Any(c => c.StartsWith("setdate", StringComparison.Ordinal)), "Ölçümde saat AYARLANMADI (yalnızca help / getdate).");
+        Ok(V("readerlive").Text.Contains("TAHMİN", StringComparison.Ordinal) && V("reader").Text.Contains('±') && V("protocol").Text.Contains("getdate", StringComparison.Ordinal),
+            $"Doğrudan ölçülen saat ile ilerletilen tahmini saat ayrı: {V("reader").Text.Replace("\n", " ", StringComparison.Ordinal)} · {V("readerlive").Text} · protokol {V("protocol").Text}");
         SaveWindowImage(d, Path.Combine(outDir, "r63-01-olcum.png"));
 
         // ---- 2) Eşitle → setdate + yeniden ölçüm
@@ -79,9 +78,13 @@ public partial class MainWindow
         Ok(rt.GetReaderClock(reader).Verified, "Reader saati doğrudan ölçümle tolerans içinde doğrulandı.");
         Ok(V("result").Text.Contains("Reader saati başarıyla eşitlendi — eşitleme sonrası fark", StringComparison.Ordinal),
             "Ekranda \"Reader saati başarıyla eşitlendi\" ve eşitleme sonrası fark gösterildi.");
-        Ok(sounds.Count == 1 && sounds[0] == reader.Config.Name && V("result").Text.Contains("iki kısa bip", StringComparison.Ordinal)
-           && !server.Commands.Any(c => !IpicoControlProtocol.IsAllowed(c)),
-            $"Doğrulanmış eşitlemeden sonra TEK sesli bildirim (bilgisayardan; reader'a buzzer komutu gönderilmedi): {string.Join(", ", sounds)}");
+        Ok(!V("result").Text.Contains("bip", StringComparison.OrdinalIgnoreCase) && !V("result").Text.Contains("sesli", StringComparison.OrdinalIgnoreCase),
+            "Bilgisayardan sesli bildirim YOK (reader buzzer komutu belgelenmemiş; ses verilmedi).");
+        Ok(V("before").Text.StartsWith("+3", StringComparison.Ordinal) && V("after").Text.Contains("ms", StringComparison.Ordinal) && V("duration").Text.EndsWith(")", StringComparison.Ordinal)
+           && V("queries").Text.Contains("setdate", StringComparison.Ordinal) && V("lastsync").Text.Contains("eşitlendi", StringComparison.Ordinal),
+            $"Öncesi / sonrası fark, süre, sorgu sayısı, son eşitleme gösteriliyor: {V("before").Text} · {V("after").Text} · {V("duration").Text} · {V("queries").Text} · {V("lastsync").Text}");
+        Ok(server.Commands.Count(c => c == "help") == 1 && rt.OpenControlSessionCount == 1,
+            $"Kontrol bağlantısı yeniden kullanıldı, help bir kez soruldu (komutlar: {server.Commands.Count}).");
         SaveWindowImage(d, Path.Combine(outDir, "r63-02-esitlendi.png"));
 
         // ---- 3) Aktif yarış → reddedilir, komut gönderilmez
@@ -92,25 +95,22 @@ public partial class MainWindow
         Pump();
         Ok(V("result").Text.Contains("Aktif yarış", StringComparison.Ordinal) && server.Commands.Count(c => c.StartsWith("setdate", StringComparison.Ordinal)) == before,
             "Resmi start verilmiş yarışta Eşitle reddedildi, setdate gönderilmedi: " + V("result").Text);
-        Ok(sounds.Count == 1, "Reddedilen eşitlemede başarı sesi YOK.");
         SaveWindowImage(d, Path.Combine(outDir, "r63-03-aktif-yaris.png"));
         d.Close();
 
-        // ---- 4) İkinci reader: kendi bildirimi; ayar kapalıyken ses yok; reader ulaşılamazsa ses yok
+        // ---- 4) İkinci reader; zaten hedefteyse saat değiştirilmez; reader ulaşılamazsa başarı yok
         rt.SaveRace(race with { GunTime = null });
         await using var server2 = new DiagIpicoServer(localOffset - TimeSpan.FromMilliseconds(4100), IPAddress.Parse("127.0.0.2"), server.Port);
         var reader2 = rt.AddDirectReader("127.0.0.2", 10000, rt.MainFinish!.Id, connect: false).Reader;
         ShowSyncClock(reader2.Config.Id);
-        Ok(LastClockResult is { Done: true } && sounds.Count == 2 && sounds[1] == reader2.Config.Name,
-            $"İkinci reader eşitlendi ve kendi sesli bildirimini verdi: {string.Join(", ", sounds)}");
-        Vm.Settings.ClockSyncSound = false;
+        Ok(LastClockResult is { Done: true, Changed: true }, "İkinci reader eşitlendi: " + LastClockResult?.Message);
+        int sets2 = server2.Commands.Count(c => c.StartsWith("setdate", StringComparison.Ordinal));
         ShowSyncClock(reader2.Config.Id);
-        Ok(LastClockResult is { Done: true } && sounds.Count == 2, "\"Zaman eşitlemesinde sesli bildirim\" kapalıyken başarılı eşitlemede ses yok.");
-        Vm.Settings.ClockSyncSound = true;
+        Ok(LastClockResult is { Done: true, Changed: false } && server2.Commands.Count(c => c.StartsWith("setdate", StringComparison.Ordinal)) == sets2,
+            "Güvenilir ölçümle zaten hedef aralıkta → saat DEĞİŞTİRİLMEDİ (setdate yok): " + LastClockResult?.Message);
         await server2.DisposeAsync();
         ShowSyncClock(reader2.Config.Id);
-        Ok(LastClockResult is { Done: false } && sounds.Count == 2, "Reader'a ulaşılamayınca eşitleme başarısız, başarı sesi YOK: " + LastClockResult?.Message);
-        ClockSyncSound.Override = null;
+        Ok(LastClockResult is { Done: false }, "Reader'a ulaşılamayınca eşitleme başarısız gösterildi: " + LastClockResult?.Message);
         _skipReaderQuestions = false;
         Vm.ReferenceOverride = null;
 

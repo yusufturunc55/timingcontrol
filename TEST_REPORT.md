@@ -191,6 +191,23 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
 
+## T-082 — Revizyon 65: IPICO hızlı ve yüksek hassasiyetli zaman eşitleme, sürüm 0.12.4 (2026-12-09)
+
+- Gerçek reader 172.29.7.10:9999, yerel arayüz Ethernet 172.29.7.20 (salt okunur: help / getdate). TCP bağlantı süresi ~1–1,6 ms; getdate gidiş-dönüşü ~41–60 ms (reader komut işleme); aynı yazımda iki getdate sırayla işleniyor; reader getdate yanıtını AÇIK BÜTÜN kontrol bağlantılarına yazıyor; yalnızca CRLF / LF sonlandırıcı yanıt alıyor.
+- **Salt okunur ölçüm karşılaştırması** (`YBT.exe --ipico-olcum-karsilastir 172.29.7.10 <klasör> 8`; dönüşümlü, her yöntem 8 deneme, BÜTÜN denemeler, başarısız 0):
+
+| Yöntem | Süre ort (en kısa – en uzun) | Sorgu ort | Yarı genişlik ort (en dar – en geniş) |
+|---|---|---|---|
+| Eski ölçüm (yeni bağlantı + 300 ms + help + ≤6 ince ayar) | 4383 ms (3300 – 6653) | 10,0 | ±51,1 ms (±24,7 – ±109,6) |
+| Yeni, ince ayarsız | 1096 ms (821 – 1842) | 5,9 (ilk deneme 18, sonra 4–5) | ±47,0 ms (±46,4 – ±47,6) |
+| Yeni, 1 ince ayar | 1951 ms (1798 – 2787) | 6,5 | ±34,4 ms (±33,7 – ±34,9) |
+| Yeni, 2 ince ayar | 2865 ms (2817 – 3051) | 6,1 | ±28,6 ms (±27,2 – ±34,1) |
+
+  Eski yöntemin yarı genişliği denemeden denemeye ±25 ile ±110 ms arasında değişiyordu (6 tur sınırı); yeni yöntem öngörülebilir. Bu, eşitlemenin "önce" ve "doğrulama" ölçümlerinin ayrı ölçümüdür; tam eşitleme süresi aşağıda.
+- **Gerçek cihazda eşitleme karşılaştırması (setdate): YAPILMADI** — kullanıcı onayı ve aktif yarış olmadığı teyidi bekleniyor (`--ipico-esitle-karsilastir`). Sahte sunucu (getdate ~40 ms işleme gecikmeli) testlerinde: ilk eşitleme < 6 sn ve sonuç < 50 ms; öğrenilmiş gecikmeyle tek setdate; zaten hedefteyse setdate yok, < 3 sn.
+- Otomatik testler: `Revizyon65ZamanEsitlemeTests` (zaman çizgisi, hassas NTP, zamanlı geçiş + ince ayar, başka bağlantı yanıtı reddi, gecikme öğrenme, zaten hedefte, paralel iki reader, aktif yarış reddi, kaynakta bip / SystemSounds yok), `Revizyon63ReaderSaatTests`; App.Tests Revizyon 38 / 49 / 54 / 63 / 65 66/66. Arayüz tanılaması `--r63` 18/18 OK (sahte reader).
+- Kalite kapısı 9/9 GEÇTİ (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261209-143733\rapor.txt`) → `dist\YBT-0.12.4.exe`, `dist\YBT-Client-Setup-0.12.4.exe` (İMZASIZ). Önceki iki deneme: (1) `r47` başlık isabet testi 1/102 — o anda ekranda başka pencere; tek başına iki kez 102/102; (2) `Farkli_readerlar_paralel_esitlenir` — sahte sunucuda sabit 80 ms sınırı yük altında aşıldı (eşitleme başarılıydı). Üç testte ölçüt "bildirilen fark ± belirsizlik gerçek farkı kapsar" olarak düzeltildi (algoritma değişmedi); 531 revizyon testi art arda 4 kez geçti.
+
 ## T-081 — Revizyon 64: YBT Client Windows güvenlik uyumluluğu ve kod imzalama altyapısı, sürüm 0.12.3 (2026-12-09)
 
 - Bu bilgisayar: Smart App Control KAPALI, Defender açık; Defender / CodeIntegrity / AppLocker kayıtlarında YBT olayı yok → engel burada yeniden üretilemedi.

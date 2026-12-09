@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -13,14 +13,15 @@ namespace App.Tests;
 /// </summary>
 public sealed class FakeIpicoControlServer : IAsyncDisposable
 {
-    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _loop;
     private readonly Lock _gate = new();
     private TimeSpan _offset;
 
-    public FakeIpicoControlServer(TimeSpan offset, string zone = "EET", bool helpListsDate = true)
+    public FakeIpicoControlServer(TimeSpan offset, string zone = "EET", bool helpListsDate = true, IPAddress? address = null, int port = 0)
     {
+        _listener = new TcpListener(address ?? IPAddress.Loopback, port);
         _offset = offset;
         Zone = zone;
         HelpListsDate = helpListsDate;
@@ -40,9 +41,30 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
 
     public ConcurrentQueue<string> Commands { get; } = new();
 
+    /// <summary>Revizyon 65: gerçek cihaz gibi komut işleme süresi (~42 ms ölçüldü); saat bu sürenin SONUNDA okunur / ayarlanır.</summary>
+    public TimeSpan ProcessingDelay { get; init; }
+
+    /// <summary>Revizyon 65: gerçek cihazda görülen davranış — yanıt kısa süre sonra bir kez daha gelir (başka bağlantının yanıtı gibi, eski saatle).</summary>
+    public bool EchoStaleReplies { get; init; }
+
+    /// <summary>Kabul edilen TCP bağlantısı sayısı.</summary>
+    public int Connections => Volatile.Read(ref _connections);
+
+    private int _connections;
+
+    /// <summary>Komutların sunucu saatine göre alınma anları (paralel çalışma denetimi).</summary>
+    public ConcurrentQueue<DateTime> CommandTimes { get; } = new();
+
     public TimeSpan Offset
     {
         get { lock (_gate) return _offset; }
+    }
+
+    /// <summary>Reader saatini doğrudan kaydırır (test: saat sapması taklidi; ağ komutu değil).</summary>
+    public Task ShiftAsync(TimeSpan by)
+    {
+        lock (_gate) _offset += by;
+        return Task.CompletedTask;
     }
 
     public DateTime ReaderNow() => DateTime.SpecifyKind(DateTime.UtcNow + Offset, DateTimeKind.Unspecified);
@@ -63,6 +85,7 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
             {
                 return;
             }
+            Interlocked.Increment(ref _connections);
             _ = Task.Run(() => Serve(c));
         }
     }
@@ -95,6 +118,8 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                         string line = all[..i].Trim('\r', ' ');
                         all = all[(i + 1)..];
                         Commands.Enqueue(line);
+                        CommandTimes.Enqueue(DateTime.UtcNow);
+                        if (ProcessingDelay > TimeSpan.Zero) await Task.Delay(ProcessingDelay, _cts.Token);
                         if (line == "help")
                         {
                             await Send(HelpListsDate
@@ -103,7 +128,12 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                         }
                         else if (line == "getdate")
                         {
-                            await Send(Format(ReaderNow(), Zone));
+                            string reply = Format(ReaderNow(), Zone);
+                            await Send(reply);
+                            if (EchoStaleReplies)
+                            {
+                                await Send(Format(ReaderNow().AddSeconds(-5), Zone));   // eski saatli fazladan yanıt: istemci bunu yanıt saymamalı
+                            }
                         }
                         else if (line.StartsWith("setdate.", StringComparison.Ordinal))
                         {

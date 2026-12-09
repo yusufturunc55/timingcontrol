@@ -16,6 +16,12 @@ namespace Timing.Reader;
 /// </summary>
 public static partial class IpicoControlProtocol
 {
+    /// <summary>
+    /// Revizyon 65: IPICO belgelerinde (Elite Reader User Manual 2.4, Developers Guide 2.3.2) reader'ın dahili buzzer'ını uzaktan çaldıran komut YOK.
+    /// Sesli bildirim verilmez — bilgisayardan da ses çalınmaz (kullanıcı kararı).
+    /// </summary>
+    public const bool BuzzerCommandDocumented = false;
+
     public const int DefaultPort = 9999;
     public const string HelpCommand = "help";
     public const string GetDateCommand = "getdate";
@@ -146,11 +152,68 @@ public sealed class IpicoControlClient : IAsyncDisposable
     /// <summary>Tekdüze sayaçla UTC (bağlantı açılırken alınan bilgisayar saatine göre; ölçüm sırasında saat ayarı olsa da kaymaz).</summary>
     public DateTime NowUtc() => _baseUtc + Stopwatch.GetElapsedTime(_baseTicks);
 
+    /// <summary>Revizyon 65: bu bağlantının zaman çizgisinin dayanağı (bilgisayar UTC'si ve aynı andaki Stopwatch değeri).</summary>
+    public DateTime BaseUtc => _baseUtc;
+
+    /// <summary>Revizyon 65: <see cref="BaseUtc"/> anındaki <see cref="Stopwatch.GetTimestamp"/> değeri.</summary>
+    public long BaseTimestamp => _baseTicks;
+
+    /// <summary>Revizyon 65: TCP bağlantı kurulum süresi (SYN / SYN-ACK — yalnızca ağ gidiş-dönüşü; reader komut işlemesi içermez).</summary>
+    public TimeSpan ConnectDuration { get; private init; }
+
+    /// <summary>Revizyon 65: bağlantı açık mı (karşı taraf kapattıysa false). Veri beklemez.</summary>
+    public bool IsAlive
+    {
+        get
+        {
+            try
+            {
+                var sock = _client.Client;
+                return sock.Connected && !(sock.Poll(0, SelectMode.SelectRead) && sock.Available == 0);
+            }
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
+            {
+                return false;   // soket kapanmış: yeniden bağlanılır
+            }
+        }
+    }
+
+    /// <summary>Revizyon 65: o an bekleyen veriyi beklemeden okur ve atar (karşılama metni / eski yanıt kalıntısı). Komut göndermez.</summary>
+    public void DrainAvailable()
+    {
+        while (_client.Client.Available > 0)
+        {
+            int n = _stream.Read(_buffer, 0, Math.Min(_buffer.Length, _client.Client.Available));
+            if (n <= 0) break;
+            Append(_buffer.AsSpan(0, n));
+        }
+        UnsolicitedReplies += CountDateLines(_pending.ToString());
+        _pending.Clear();
+    }
+
+    /// <summary>
+    /// Revizyon 65: istenmeden gelen saat yanıtı sayısı. Gerçek cihazda ölçüldü: reader bir bağlantıya verdiği getdate yanıtını AÇIK BÜTÜN kontrol
+    /// bağlantılarına da yazar. Başka program aynı anda sorgularsa onun yanıtı bizimki sanılabilir → ölçüm bu sayı artarsa reddedilir.
+    /// </summary>
+    public int UnsolicitedReplies { get; private set; }
+
+    private static int CountDateLines(string text)
+    {
+        int n = 0, i = 0;
+        while ((i = text.IndexOf("date.", i, StringComparison.Ordinal)) >= 0)
+        {
+            n++;
+            i += 5;
+        }
+        return n;
+    }
+
     public static async Task<IpicoControlClient> ConnectAsync(string host, int port, IPAddress? localAddress, TimeSpan timeout, CancellationToken ct)
     {
         var client = localAddress is null ? new TcpClient(AddressFamily.InterNetwork) : new TcpClient(new IPEndPoint(localAddress, 0));
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeout);
+        long started = Stopwatch.GetTimestamp();
         try
         {
             await client.ConnectAsync(host, port, cts.Token).ConfigureAwait(false);
@@ -166,7 +229,7 @@ public sealed class IpicoControlClient : IAsyncDisposable
             throw;
         }
         client.NoDelay = true;
-        return new IpicoControlClient(client, $"{host}:{port}");
+        return new IpicoControlClient(client, $"{host}:{port}") { ConnectDuration = Stopwatch.GetElapsedTime(started) };
     }
 
     /// <summary>Bağlantı açılışında reader'ın kendiliğinden yazdığı karşılama metnini kısa süre okur (komut göndermez).</summary>
@@ -180,8 +243,16 @@ public sealed class IpicoControlClient : IAsyncDisposable
     public async Task<string> HelpAsync(TimeSpan wait, CancellationToken ct)
     {
         await WriteAsync(IpicoControlProtocol.HelpCommand, ct).ConfigureAwait(false);
+        var deadline = Stopwatch.GetTimestamp() + (long)(wait.TotalSeconds * Stopwatch.Frequency);
         var text = await ReadUntilAsync(t => IpicoControlProtocol.HelpListsDateCommands(t) && t.Contains("replay", StringComparison.OrdinalIgnoreCase),
             wait, ct, throwOnTimeout: false).ConfigureAwait(false);
+        // Revizyon 65: yanıtın kalanı (örnek yanıt metinleri) sonraki getdate yanıtına karışmasın — 120 ms sessizlik olana kadar okunur.
+        while (Stopwatch.GetTimestamp() < deadline)
+        {
+            int len = text.Length;
+            text = await ReadUntilAsync(t => t.Length > len, TimeSpan.FromMilliseconds(120), ct, throwOnTimeout: false).ConfigureAwait(false);
+            if (text.Length == len) break;
+        }
         _pending.Clear();
         return text;
     }
@@ -213,6 +284,7 @@ public sealed class IpicoControlClient : IAsyncDisposable
             received = NowUtc();
             return true;
         }, timeout, ct, throwOnTimeout: true).ConfigureAwait(false);
+        UnsolicitedReplies += Math.Max(0, CountDateLines(_pending.ToString()) - 1);   // aynı parçada gelen fazladan yanıt
         _pending.Clear();
         return new IpicoDateSample(sent, received, parsed!);
     }
@@ -220,7 +292,9 @@ public sealed class IpicoControlClient : IAsyncDisposable
     private async Task WriteAsync(string command, CancellationToken ct)
     {
         if (!IpicoControlProtocol.IsAllowed(command)) throw new InvalidOperationException("Belgelenmemiş komut reader'a gönderilmez: " + command);
-        _pending.Clear();
+        // Revizyon 65: gerçek cihazda ölçüldü — reader bir bağlantıya verdiği getdate yanıtını AÇIK BÜTÜN kontrol bağlantılarına da yazıyor.
+        // Bekleyen (başka istemcinin ya da eski) yanıt bu komutun yanıtı sanılmasın: göndermeden önce atılır.
+        DrainAvailable();
         byte[] bytes = Encoding.ASCII.GetBytes(command + "\r\n");
         await _stream.WriteAsync(bytes, ct).ConfigureAwait(false);
         await _stream.FlushAsync(ct).ConfigureAwait(false);

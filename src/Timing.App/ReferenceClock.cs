@@ -9,9 +9,43 @@ namespace Timing.App;
 /// Revizyon 54: referans zaman ölçümü. <see cref="PcOffset"/> = bu bilgisayarın saati − referans saat (UTC düzleminde; + = bilgisayar ileride).
 /// <see cref="RoundTrip"/> ağ gidiş-dönüş gecikmesi; ölçüm belirsizliği en çok bunun yarısıdır (<see cref="Uncertainty"/>).
 /// </summary>
-public sealed record ReferenceSample(string Server, DateTime MeasuredUtc, TimeSpan PcOffset, TimeSpan RoundTrip, int Stratum)
+/// <param name="MonoTimestamp">Revizyon 65: yanıtın alındığı andaki <see cref="Stopwatch.GetTimestamp"/> (0 = bilinmiyor). Referansı Windows saatinden
+/// bağımsız, tekdüze zaman çizgisine taşımak için (<see cref="ReferenceTimeline"/>).</param>
+public sealed record ReferenceSample(string Server, DateTime MeasuredUtc, TimeSpan PcOffset, TimeSpan RoundTrip, int Stratum, long MonoTimestamp = 0)
 {
     public TimeSpan Uncertainty => TimeSpan.FromTicks(Math.Max(0, RoundTrip.Ticks / 2));
+}
+
+/// <summary>
+/// Revizyon 65: referans ölçümünü bir kontrol bağlantısının tekdüze zaman çizgisine (bağlantı açılışındaki bilgisayar saati + Stopwatch) taşır.
+/// Ölçüm sırasında ya da NTP ölçümünden sonra Windows saati değişse bile reader − referans farkı etkilenmez. Yaş belirsizliği: Stopwatch kristal
+/// hatası VARSAYIMI <see cref="MonoDriftPpm"/> ppm (ölçülmedi; temkinli üst sınır).
+/// </summary>
+public static class ReferenceTimeline
+{
+    /// <summary>Varsayılan bilgisayar sayaç (kristal) sapması üst sınırı, milyonda.</summary>
+    public const double MonoDriftPpm = 100;
+
+    /// <summary>Bağlantı zaman çizgisi − referans (UTC). Zaman çizgisi: t = <paramref name="baseUtc"/> + (Stopwatch − <paramref name="baseTimestamp"/>).</summary>
+    public static TimeSpan TimelineMinusReference(ReferenceSample s, DateTime baseUtc, long baseTimestamp)
+    {
+        if (s.MonoTimestamp == 0) return s.PcOffset;
+        // Örnek anındaki Windows saati, Stopwatch ile bağlantı dayanağına taşınır; dayanaktaki gerçek Windows saati ile farkı = arada yapılan saat ayarı.
+        DateTime predictedWallAtBase = s.MeasuredUtc + Elapsed(s.MonoTimestamp, baseTimestamp);
+        return s.PcOffset + (baseUtc - predictedWallAtBase);
+    }
+
+    /// <summary>Referans ölçümünün yaşından gelen ek belirsizlik (sayaç sapması varsayımı).</summary>
+    public static TimeSpan AgeUncertainty(ReferenceSample s, long nowTimestamp, DateTime nowUtc)
+    {
+        TimeSpan age = s.MonoTimestamp != 0 ? Elapsed(s.MonoTimestamp, nowTimestamp) : nowUtc - s.MeasuredUtc;
+        return TimeSpan.FromTicks((long)(Math.Abs(age.Ticks) * MonoDriftPpm / 1_000_000));
+    }
+
+    public static TimeSpan Age(ReferenceSample s, long nowTimestamp, DateTime nowUtc) =>
+        s.MonoTimestamp != 0 ? Elapsed(s.MonoTimestamp, nowTimestamp) : nowUtc - s.MeasuredUtc;
+
+    private static TimeSpan Elapsed(long from, long to) => TimeSpan.FromTicks((long)((to - from) * (double)TimeSpan.TicksPerSecond / Stopwatch.Frequency));
 }
 
 /// <summary>
@@ -47,9 +81,9 @@ public sealed class SntpTimeSource : IReferenceTimeSource
             udp.Connect(server, 123);
             await udp.SendAsync(request, cts.Token).ConfigureAwait(false);
             var reply = await udp.ReceiveAsync(cts.Token).ConfigureAwait(false);
-            var elapsed = Stopwatch.GetElapsedTime(tick1);
-            DateTime t4 = t1 + elapsed;
-            return Parse(server, request, reply.Buffer, t1, t4);
+            long tick4 = Stopwatch.GetTimestamp();
+            DateTime t4 = t1 + Stopwatch.GetElapsedTime(tick1, tick4);
+            return Parse(server, request, reply.Buffer, t1, t4) with { MonoTimestamp = tick4 };
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -191,6 +225,55 @@ public sealed class ReferenceClock(IReferenceTimeSource source, IReadOnlyList<st
             {
                 errors.Add($"{server}: {ex.Message}");
             }
+        }
+        lock (_gate)
+        {
+            _lastError = errors.Count > 0 ? string.Join("; ", errors) : "sunucu tanımlı değil";
+            _lastAttemptUtc = _now();
+        }
+        Changed?.Invoke();
+        return false;
+    }
+
+    /// <summary>
+    /// Revizyon 65: hassas yenileme — ilk yanıt veren sunucuya en çok <paramref name="samples"/> sorgu (ardışık), en kısa gidiş-dönüşlü yanıt saklanır
+    /// (belirsizlik = onun yarısı). Hiçbiri olmazsa <see cref="RefreshAsync"/> gibi hata kaydedilir; önceki geçerli ölçüm silinmez.
+    /// </summary>
+    public async Task<bool> RefreshPreciseAsync(int samples, CancellationToken ct = default)
+    {
+        var errors = new List<string>();
+        foreach (string server in Servers)
+        {
+            ReferenceSample? best = null;
+            for (int i = 0; i < Math.Max(1, samples); i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var sample = await source.QueryAsync(server, Timeout, ct).ConfigureAwait(false);
+                    if (sample.RoundTrip > MaxRoundTrip)
+                    {
+                        errors.Add($"{server}: gidiş-dönüş {sample.RoundTrip.TotalMilliseconds:0} ms (çok yüksek, belirsiz)");
+                        continue;
+                    }
+                    if (best is null || sample.RoundTrip < best.RoundTrip) best = sample;
+                }
+                catch (Exception ex) when (ex is SocketException or TimeoutException or InvalidDataException or IOException or ArgumentException)
+                {
+                    errors.Add($"{server}: {ex.Message}");
+                    if (best is null) break;   // sunucu yanıt vermiyor: sıradakine geç (gereksiz tekrar yok)
+                }
+            }
+            if (best is null) continue;
+            lock (_gate)
+            {
+                // MeasuredUtc, Stopwatch ile aynı ana taşınır (yanıt anı); _now() testte sahte saat olabilir.
+                _last = best.MonoTimestamp != 0 ? best with { MeasuredUtc = _now() - Stopwatch.GetElapsedTime(best.MonoTimestamp) } : best with { MeasuredUtc = _now() };
+                _lastError = null;
+                _lastAttemptUtc = _now();
+            }
+            Changed?.Invoke();
+            return true;
         }
         lock (_gate)
         {

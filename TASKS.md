@@ -150,6 +150,21 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 65 — IPICO hızlı ve yüksek hassasiyetli zaman eşitleme (sürüm 0.12.4)
+
+| No | İş | Durum |
+|---|---|---|
+| R65-01 | Eski eşitlemede zaman kayıplarının ölçülmesi (gerçek reader, salt okunur) | ✅ |
+| R65-02 | Kalıcı kontrol bağlantısı, help önbelleği, sabit beklemelerin kaldırılması, dinamik sorgu sayısı | ✅ |
+| R65-03 | Dengeli ince ayar, ölçülen setdate işleme gecikmesi, tekdüze zaman çizgisi, paralel NTP (en kısa gidiş-dönüş) | ✅ |
+| R65-04 | Zaten hedefteyse (±50 ms) saat değiştirilmez; en çok 2 setdate | ✅ |
+| R65-05 | Başka bağlantının yanıtı (reader yanıtları bütün bağlantılara yazar) → ölçüm reddi | ✅ |
+| R65-06 | Pencere alanları (önce / sonra, belirsizlik, süre, sorgu, protokol, son eşitleme, ölçülen ↔ tahmin) | ✅ `--r63` 18/18 |
+| R65-07 | Bilgisayar sesli bildirimi kaldırıldı (reader buzzer komutu belgelenmemiş) | ✅ |
+| R65-08 | Gerçek reader salt okunur ölçüm karşılaştırması (eski / yeni, 8'er deneme) | ✅ |
+| R65-09 | Gerçek reader ESİTLEME karşılaştırması (`--ipico-esitle-karsilastir`, saat değiştirir) | ⏳ kullanıcı onayı + aktif yarış olmadığı teyidi |
+| R65-10 | IP-X Get-Date / Set-Date (milisaniye) | ⛔ bayt biçimi belgelenmemiş |
+
 ## Revizyon 64 — YBT Client Windows güvenlik uyumluluğu ve kod imzalama altyapısı (sürüm 0.12.3)
 
 | No | İş | Durum |

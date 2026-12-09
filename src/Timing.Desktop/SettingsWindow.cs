@@ -547,10 +547,6 @@ public sealed class SettingsWindow : Window
               "Comma separated, tried in order. Default: national time (TÜBİTAK UME) and tr.pool.ntp.org. Without internet the reference cannot be verified and no reader is shown green; local reading and results keep working."),
             v => v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).All(h => Uri.CheckHostName(h) != UriHostNameType.Unknown) ? null : L("geçerli sunucu adları girin.", "enter valid server names."), 360);
 
-        Check(L("Zaman eşitlemesinde sesli bildirim", "Sound notification on clock synchronisation"), () => _draft.ClockSyncSound, v => _draft.ClockSyncSound = v,
-            L("Zamanı Eşitle başarılı olup reader saati yeniden okunarak tolerans içinde doğrulandığında iki kısa bip. IPICO belgelerinde reader'ın dahili buzzer'ını uzaktan çaldıran komut yok; ses bu bilgisayardan verilir. Eşitleme başarısızsa ses yok.",
-              "Two short beeps when Synchronise succeeds and the reader clock is re-read and verified within tolerance. IPICO documents no remote command for the reader's internal buzzer; the sound comes from this computer. No sound on failure."));
-
         Header(L("Bu yarışın reader'ları", "Readers in this event"), Scope.Reader);
         if (Rt is not { } rt)
         {
@@ -1223,7 +1219,7 @@ public sealed class SettingsWindow : Window
         [nameof(AppSettings.Theme), nameof(AppSettings.UiScalePercent), nameof(AppSettings.RowHeight), nameof(AppSettings.HiddenColumns), nameof(AppSettings.LeftPanelWidth),
          nameof(AppSettings.RightPanelWidth), nameof(AppSettings.RightPanelVisible), nameof(AppSettings.StatusColors), nameof(AppSettings.FullScreen), nameof(AppSettings.RememberWindow)],
         [nameof(AppSettings.Host), nameof(AppSettings.Port), nameof(AppSettings.AutoReconnect), nameof(AppSettings.ConnectTimeoutSeconds),
-         nameof(AppSettings.ClockToleranceMs), nameof(AppSettings.ReferenceTimeServers), nameof(AppSettings.ClockSyncSound)],
+         nameof(AppSettings.ClockToleranceMs), nameof(AppSettings.ReferenceTimeServers)],
         [nameof(AppSettings.CompanyName)],
         [], [], [nameof(AppSettings.CentralServerUrl), nameof(AppSettings.CentralAutoSync), nameof(AppSettings.CentralSyncIntervalSeconds)], [],
         [nameof(AppSettings.TemplateFinish), nameof(AppSettings.TemplateSplit), nameof(AppSettings.TemplateResult)],

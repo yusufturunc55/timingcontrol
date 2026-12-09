@@ -33,8 +33,9 @@ public static class ReaderClockInterval
 /// <param name="ReaderMinusPcUtc">Reader yerel saati − bilgisayar UTC saati (ölçüm aralığının ortası).</param>
 /// <param name="HalfWidth">Kesin ölçüm aralığının yarısı (reader'ın kendi belirsizliği; referans belirsizliği ayrı eklenir).</param>
 /// <param name="RoundTrip">En küçük getdate gidiş-dönüş süresi (bağlantı gecikmesi).</param>
+/// <param name="NetworkRoundTrip">Revizyon 65: TCP bağlantı kurulum süresi (yalnızca ağ; getdate gidiş-dönüşünden farkı reader'ın işleme süresidir).</param>
 public sealed record DirectClockMeasurement(int ReaderId, DateTime MeasuredUtc, TimeSpan ReaderMinusPcUtc, TimeSpan HalfWidth, TimeSpan RoundTrip,
-    int Queries, string ZoneText, string LastReply, string Endpoint, string LocalInterface)
+    int Queries, string ZoneText, string LastReply, string Endpoint, string LocalInterface, TimeSpan? NetworkRoundTrip = null)
 {
     /// <summary>Reader yerel − bilgisayar yerel (Revizyon 54 hesabının girdisi).</summary>
     public TimeSpan ReaderMinusPcLocal(TimeSpan localUtcOffset) => ReaderMinusPcUtc - localUtcOffset;
@@ -47,53 +48,6 @@ public sealed record ReaderControlReport(bool Ok, string Message, DirectClockMea
 /// <summary>Revizyon 63: <c>getdate</c> ile saniye geçişini yakalayarak ölçüm (ağ kullanır; mantık <see cref="ReaderClockInterval"/>'de test edilir).</summary>
 public static class ReaderClockProbe
 {
-    /// <summary>Ölçüm aralığı bu yarı genişliğin altına inince durulur.</summary>
-    public static readonly TimeSpan TargetHalfWidth = TimeSpan.FromMilliseconds(5);
-
-    public static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(3);
-
-    /// <summary>İnce ayar turu sınırı (her tur bir saniye geçişi bekler; ölçüm en çok ~1 + 6 sn sürer).</summary>
-    public const int MaxRefineRounds = 6;
-
-    /// <summary>
-    /// Saniye geçişini arar: önce kısa aralıklarla sorgular (≥ 1 sn kapsar), sonra beklenen geçiş anının hemen önüne / arkasına zamanlanmış
-    /// sorgularla aralığı daraltır. En çok ~<paramref name="maxQueries"/> sorgu.
-    /// </summary>
-    public static async Task<(long Lo, long Hi, IReadOnlyList<IpicoDateSample> Samples)> MeasureAsync(IpicoControlClient client, CancellationToken ct, int maxQueries = 90)
-    {
-        var samples = new List<IpicoDateSample>();
-        (long Lo, long Hi)? b = null;
-        // 1) Kaba arama: ~20 ms aralıklarla, aralık 1 sn'den dar olana (bir saniye geçişi görülene) kadar.
-        while (samples.Count < 70)
-        {
-            samples.Add(await client.GetDateAsync(ReplyTimeout, ct).ConfigureAwait(false));
-            b = ReaderClockInterval.Bounds(samples) ?? throw new InvalidDataException("Reader saat yanıtları tutarsız (zaman geri gitti ya da yanıt gecikti); ölçüm reddedildi.");
-            if (b.Value.Hi - b.Value.Lo < ReaderClockInterval.Second.Ticks * 9 / 10 && samples.Count >= 4) break;
-            await Task.Delay(20, ct).ConfigureAwait(false);
-        }
-        // 2) İnce ayar: bir sonraki reader saniye geçişinin beklenen anına göre zamanlanmış sorgular.
-        var rtt = samples.Min(s => s.RoundTrip);
-        int round = 0;
-        while (samples.Count < maxQueries && round < MaxRefineRounds && b is { } cur && (cur.Hi - cur.Lo) / 2 > TargetHalfWidth.Ticks)
-        {
-            long mid = (cur.Lo + cur.Hi) / 2;
-            long quarter = Math.Max((cur.Hi - cur.Lo) / 4, TimeSpan.TicksPerMillisecond);
-            // Sırayla geçişin biraz önü / arkası: yanıt hangi saniyeyi gösterirse göstersin aralık daralır.
-            long shift = (round % 2 == 0 ? -quarter : quarter);
-            DateTime now = client.NowUtc();
-            DateTime readerNow = now.AddTicks(mid);
-            DateTime edge = new DateTime(readerNow.Ticks - readerNow.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Unspecified).AddSeconds(1);
-            DateTime sendAt = DateTime.SpecifyKind(edge, DateTimeKind.Utc).AddTicks(-mid + shift - rtt.Ticks / 2);
-            while (sendAt - now < TimeSpan.FromMilliseconds(30)) { sendAt = sendAt.AddSeconds(1); }
-            await WaitUntilAsync(client, sendAt, ct).ConfigureAwait(false);
-            samples.Add(await client.GetDateAsync(ReplyTimeout, ct).ConfigureAwait(false));
-            b = ReaderClockInterval.Bounds(samples) ?? throw new InvalidDataException("Reader saat yanıtları tutarsız (zaman geri gitti ya da yanıt gecikti); ölçüm reddedildi.");
-            rtt = samples.Min(s => s.RoundTrip);
-            round++;
-        }
-        return (b!.Value.Lo, b.Value.Hi, samples);
-    }
-
     /// <summary>Tekdüze sayaca göre hedef ana kadar bekler (son milisaniyeler döngüyle).</summary>
     public static async Task WaitUntilAsync(IpicoControlClient client, DateTime targetUtc, CancellationToken ct)
     {
@@ -158,11 +112,17 @@ public static class ReaderDeviceProbe
             try
             {
                 mark = client.Transcript.Length;
-                var first = await client.GetDateAsync(ReaderClockProbe.ReplyTimeout, ct).ConfigureAwait(false);
+                var first = await client.GetDateAsync(ReaderClockProbeSession.ReplyTimeout, ct).ConfigureAwait(false);
                 L("> getdate");
                 L(client.Transcript.ToString()[mark..].TrimEnd());
                 L($"[OK] Ayrıştırıldı: reader yerel {first.Reader.Local:dd.MM.yyyy HH:mm:ss}, saat dilimi metni \"{first.Reader.Zone}\", gidiş-dönüş {first.RoundTrip.TotalMilliseconds:0.0} ms");
-                var (lo, hi, samples) = await ReaderClockProbe.MeasureAsync(client, ct).ConfigureAwait(false);
+                // Revizyon 65: hızlı ölçüm (saniye geçişi + 2 ince ayar); yalnızca getdate.
+                var probe = new ReaderClockProbeSession(client);
+                await probe.TransitionAsync(null, first.RoundTrip, ct).ConfigureAwait(false);
+                await probe.RefineAsync(ct).ConfigureAwait(false);
+                await probe.RefineAsync(ct).ConfigureAwait(false);
+                var (lo, hi) = probe.Bounds!.Value;
+                var samples = probe.Samples;
                 var o = TimeSpan.FromTicks((lo + hi) / 2);
                 var half = TimeSpan.FromTicks((hi - lo) / 2);
                 var pcLocal = TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow);

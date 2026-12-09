@@ -298,17 +298,18 @@ public class Revizyon63ReaderSaatTests
     }
 
     [Fact]
-    public void Sesli_bildirim_ayari_varsayilan_acik_ve_kalici()
+    public void Bilgisayardan_sesli_bildirim_yok_eski_ayar_dosyasi_sorunsuz_okunur()
     {
-        Assert.True(new Timing.Storage.AppSettings().ClockSyncSound);
-        string dir = Path.Combine(Path.GetTempPath(), "r63-ses-" + Guid.NewGuid().ToString("N"));
+        // Revizyon 65 (kullanıcı kararı): bilgisayardan hiçbir ses verilmez; reader buzzer komutu belgelenmediği için ses yok.
+        Assert.Null(typeof(Timing.Storage.AppSettings).GetProperty("ClockSyncSound"));
+        Assert.False(IpicoControlProtocol.BuzzerCommandDocumented);
+        string dir = Path.Combine(Path.GetTempPath(), "r65-ses-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         string file = Path.Combine(dir, "ayarlar.json");
-        var s = new Timing.Storage.AppSettings { ClockSyncSound = false };
-        s.Save(file);
-        Assert.False(Timing.Storage.AppSettings.Load(file).ClockSyncSound);
-        File.WriteAllText(file, "{}");
-        Assert.True(Timing.Storage.AppSettings.Load(file).ClockSyncSound);   // eski ayar dosyası → açık
+        File.WriteAllText(file, "{\"ClockSyncSound\": true, \"ClockToleranceMs\": 400}");   // Revizyon 63 – 64 ayar dosyası
+        var loaded = Timing.Storage.AppSettings.Load(file);
+        Assert.Equal(400, loaded.ClockToleranceMs);
+        Assert.Null(loaded.LoadProblem);
         Directory.Delete(dir, true);
     }
 
