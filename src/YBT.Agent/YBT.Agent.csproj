@@ -6,6 +6,7 @@
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <AssemblyTitle>YBT Agent servisi</AssemblyTitle>
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>Ybt.Agent</RootNamespace>
     <AssemblyName>YBT.Agent</AssemblyName>

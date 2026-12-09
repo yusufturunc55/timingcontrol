@@ -1,5 +1,18 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-09 — Sürüm 0.12.3: Revizyon 64 — YBT Client kurulumunda Windows güvenlik uyumluluğu ve kod imzalama altyapısı
+
+Sorun: YBT-Client-Setup.exe başka bir saha bilgisayarında Windows Güvenliği tarafından engellendi. Ayrıntı: `docs/GUVENLIK_UYUMLULUGU.md`.
+
+- **İnceleme (bu geliştirme bilgisayarı):** Smart App Control kapalı; Defender / CodeIntegrity / AppLocker kayıtlarında YBT olayı yok — engel burada yeniden üretilemedi. Dört dosya Defender ile tarandı: tehdit yok. Dosyaların hiçbiri dijital imzalı değil (sertifika yok): Smart App Control ve SmartScreen'in imzasız, itibarı olmayan dosyaları engellemesinin temel nedeni. Kesin neden saha bilgisayarının kayıtlarıyla belirlenecek.
+- **Saha tanılaması:** `tools\saha-guvenlik-tanilama.ps1` (dist'e de kopyalanır) — SALT OKUNUR: Smart App Control durumu, Defender tespitleri (tespit adı, dosya), CodeIntegrity (SAC / WDAC), AppLocker, SmartScreen, WDAC politikaları, dosya imzası / SHA-256 / .sha256 karşılaştırması / "internetten indirildi" işareti → Masaüstüne rapor. Hiçbir ayar değiştirilmez.
+- **Kurulum paketi düzeltmesi:** imzasız EXE'ler artık `%TEMP%` klasörüne açılmaz ve oradan çalıştırılmaz (güvenlik yazılımlarının "zararlı yükleyici" sezgisine uyan kalıp). Yük gömülü SHA-256 listesiyle (`payload.sha256`) bellekte doğrulanır, dosyalar korumalı program klasörüne `.yeni` adıyla açılıp yeniden denetlenir, Agent sürümü dosya çalıştırılmadan sürüm bilgisinden okunur. PowerShell kurulumda kullanılmaz; servis Windows SCM API'siyle kurulur; yönetici yetkisi yalnızca kurulum paketinde.
+- **Dosya bilgileri:** YBT.exe ürün adı "YBT" (önceki: Timing Control Center), açıklamalar "YBT yarış zamanlama" / "YBT Client" / "YBT Agent servisi" / "YBT Client Kurulum", sürüm, orijinal YBT simgesi. Şirket alanı mevcut "YBT" marka adı; tüzel şirket adı ve telif metni uydurulmadı.
+- **Kod imzalama altyapısı:** `tools\imza.ps1` — gerçek sertifika tanımlanınca (`YBT_SIGN_THUMBPRINT`, `YBT_SIGN_TIMESTAMP_URL`, signtool) YBT.exe, YBT.Client.exe / YBT.Agent.exe (yüke girmeden) ve YBT-Client-Setup.exe SHA-256 + RFC 3161 zaman damgasıyla imzalanır ve doğrulanır. Kendinden imzalı / süresi geçmiş / Code Signing olmayan / güvenilmeyen köke bağlı sertifika reddedilir. `YBT_SIGN_REQUIRED=1` imzasız paketi kapıda durdurur. **Geçerli sertifikamız yok: paket İMZASIZ teslim edilir ve öyle raporlanır.**
+- **Kalite kapısı 8. aşama:** `tools\guvenlik-denetimi.ps1` — dosya bilgisi, simge, imza durumu, Microsoft Defender taraması (dışlanmamış klasördeki kopya üzerinde; tespit = kapı başarısız). `SURUM.txt` ve kurulum günlüğü imza durumunu Windows doğrulamasıyla (WinVerifyTrust, `Ybt.Agent.Core.Security.Authenticode`) yazar.
+- Kalite kapısı: `dist\YBT-<sürüm>.exe` açık programca kilitliyse `-yeni` adıyla yazılır (0.12.2'de kapı bu adımda duruyordu).
+- Korunan: masaüstü / Başlat menüsü kısayolu, Agent otomatik servis, kalıcı Agent ID, yapılandırma ve yerel veri, Client kapanınca Agent'ın çalışması.
+
 ## 2026-12-09 — Sürüm 0.12.2: Revizyon 63 — IPICO reader saatini doğrudan okuma ve gerçek Zamanı Eşitle
 
 Ana YBT.exe'de doğrudan Ethernet ile bağlı IPICO Elite reader için. YBT Client / Agent / Docker / merkezi sunucudan bağımsız.

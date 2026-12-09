@@ -11,9 +11,12 @@ eşleştirme YOKTUR** — ekranlarda "Henüz geliştirilmedi" olarak görünür.
 | `dist\YBT-Client-Setup.exe` (ve `dist\YBT-Client-Setup-<sürüm>.exe`) | Kurulum / yükseltme / kaldırma paketi. Tek dosya; içinde Client ve Agent var. USB bellekten çalıştırılabilir. |
 | `dist\YBT-Client-Setup.exe.sha256` | Paketin SHA-256 özeti (kopyalamada bozulmadığını doğrulamak için). |
 | `dist\YBT.Client.exe`, `dist\YBT.Agent.exe` | Kurulumun içindekiyle aynı programlar (inceleme / test için; saha kurulumunda yalnızca Setup kullanılır). |
+| `dist\saha-guvenlik-tanilama.ps1` | (Revizyon 64) Kurulum Windows güvenliği tarafından engellenirse saha bilgisayarında SALT OKUNUR çalıştırılır; engelleyen bileşeni ve nedeni Windows kayıtlarından rapora yazar. Ayrıntı: `docs\GUVENLIK_UYUMLULUGU.md`. |
 
 Paket **dijital olarak imzalanmamıştır** (kod imzalama sertifikası yok). Windows SmartScreen "Windows bilgisayarınızı korudu / bilinmeyen
-yayımcı" uyarısı verebilir: "Ek bilgi → Yine de çalıştır" yalnızca dosya YBT ekibinden geldiyse ve özeti teslim notuyla aynıysa seçilir:
+yayımcı" uyarısı verebilir: "Ek bilgi → Yine de çalıştır" yalnızca dosya YBT ekibinden geldiyse, özeti teslim notuyla aynıysa ve bilgi işlem
+politikası izin veriyorsa seçilir. **Smart App Control** açık bilgisayarda imzasız paket engellenir ve bu engel geçilemez; Smart App Control,
+Defender, SmartScreen KAPATILMAZ, istisna eklenmez — kalıcı çözüm güvenilir sertifikayla imzalı paket (`docs\GUVENLIK_UYUMLULUGU.md`):
 
 ```powershell
 Get-FileHash .\YBT-Client-Setup.exe -Algorithm SHA256

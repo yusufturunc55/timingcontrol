@@ -15,6 +15,7 @@
     <SelfContained>false</SelfContained>
     <ApplicationIcon>..\Timing.Desktop\Assets\YBT.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyTitle>YBT Client Kurulum</AssemblyTitle>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,6 +24,10 @@
 
   <ItemGroup Condition="'$(PayloadZip)' != ''">
     <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip" />
+  </ItemGroup>
+  <!-- Revizyon 64: yük özetleri (SHA-256); kurulum yükü bunlarla doğrulamadan dosya yazmaz. -->
+  <ItemGroup Condition="'$(PayloadManifest)' != ''">
+    <EmbeddedResource Include="$(PayloadManifest)" LogicalName="payload.sha256" />
   </ItemGroup>
 
   <Import Project="..\YbtClientVersion.targets" />

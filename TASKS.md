@@ -150,6 +150,19 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 64 — YBT Client Windows güvenlik uyumluluğu ve kod imzalama altyapısı (sürüm 0.12.3)
+
+| No | İş | Durum |
+|---|---|---|
+| R64-01 | Bu bilgisayarda engel kayıtları (SAC, Defender, CodeIntegrity, AppLocker) | ✅ olay yok, engel burada üretilemedi |
+| R64-02 | Saha bilgisayarı salt okunur tanılama betiği | ✅ bu bilgisayarda çalıştırıldı |
+| R64-03 | Kurulum: %TEMP% açma / oradan çalıştırma kaldırıldı, yük SHA-256 doğrulaması | ✅ derleme + paketleme; ⏳ gerçek kurulum testi (yönetici onayı) |
+| R64-04 | Dosya bilgileri (ürün / açıklama / sürüm / simge) | ✅ |
+| R64-05 | Authenticode imzalama altyapısı + kapı denetimi + Defender taraması | ✅ altyapı; ⛔ gerçek imza (sertifika yok) |
+| R64-06 | Temiz Windows 11 (SAC açık) ortamında kurulum | ⛔ ortam yok (Sandbox / sanal makine yok) |
+| R64-07 | Saha bilgisayarının tanılama raporu ile gerçek nedenin belirlenmesi | ⏳ kullanıcı |
+| R64-08 | Kod imzalama sertifikası temini | ⏳ kullanıcı (gerçek şirket / kişi bilgileriyle) |
+
 ## Revizyon 63 — IPICO reader saatini doğrudan okuma ve gerçek Zamanı Eşitle (sürüm 0.12.2)
 
 | No | İş | Durum |

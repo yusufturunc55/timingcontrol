@@ -109,7 +109,14 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.12.2)
+## Mevcut yazılım durumu (v0.12.3)
+
+### Revizyon 64 (0.12.3): Windows güvenlik uyumluluğu ve kod imzalama altyapısı
+
+- YBT-Client-Setup.exe başka saha bilgisayarında Windows Güvenliği tarafından engellendi. Bu bilgisayarda engel yeniden üretilemedi (SAC kapalı, kayıt yok); neden saha raporuyla (`saha-guvenlik-tanilama.ps1`) belirlenecek. Olası neden: imzasız, itibarı olmayan paket + Smart App Control / SmartScreen.
+- Kurulum %TEMP%'e dosya açmıyor / oradan çalıştırmıyor; yük SHA-256 doğrulaması. İmzalama altyapısı `tools\imza.ps1` hazır, sertifika YOK. `docs/GUVENLIK_UYUMLULUGU.md`.
+
+## Önceki sürüm durumu (v0.12.2)
 
 ### Revizyon 63 (0.12.2): IPICO reader saatini doğrudan okuma ve gerçek Zamanı Eşitle
 

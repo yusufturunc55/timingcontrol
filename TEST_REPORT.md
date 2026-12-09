@@ -191,12 +191,21 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
 
+## T-081 — Revizyon 64: YBT Client Windows güvenlik uyumluluğu ve kod imzalama altyapısı, sürüm 0.12.3 (2026-12-09)
+
+- Bu bilgisayar: Smart App Control KAPALI, Defender açık; Defender / CodeIntegrity / AppLocker kayıtlarında YBT olayı yok → engel burada yeniden üretilemedi.
+- Defender taraması (MpCmdRun, dışlanmamış klasördeki kopyalar): YBT.exe, YBT.Client.exe, YBT.Agent.exe, YBT-Client-Setup.exe → tehdit yok. Derleme klasöründe tarama 0x80508023 ile atlanıyordu (büyük olasılıkla Defender dışlaması; dışlama listesi yönetici olmadan okunamadı, değiştirilmedi).
+- `saha-guvenlik-tanilama.ps1` bu bilgisayarda çalıştırıldı (rapor üretildi, ayar değişmedi; test raporu silindi).
+- `Revizyon64ImzaTests` 2/2 (Microsoft imzalı dosya geçerli, imzasız "İMZASIZ", değiştirilmiş dosya geçersiz); Agent.Tests 38/38.
+- `client-paketle.ps1`: payload.sha256 üretildi ve Setup'a gömüldü; paket "IMZASIZ" raporlandı.
+- YAPILAMAYAN: gerçek sertifikayla imzalama (sertifika yok); temiz Windows 11 / Smart App Control açık ortamda kurulum (Sandbox / sanal makine yok); saha bilgisayarı kayıtları (rapor bekleniyor). Gerçek kurulum testi (`tools\client-kurulum-testi.ps1`, yönetici) bu revizyonda kullanıcı onayı bekliyor.
+
 ## T-080 — Revizyon 63: IPICO reader saatini doğrudan okuma, Zamanı Eşitle ve sesli bildirim, sürüm 0.12.2 (2026-12-09)
 
 - Birim / entegrasyon: `Revizyon63ReaderSaatTests` 14/14 (127.0.0.1 sahte IPICO kontrol sunucusu — GERÇEK CİHAZ DEĞİL): getdate ayrıştırma, komut izin listesi (buzzer / beep komutu yok), saniye geçişi aralık hesabı, yerel arayüz seçimi, +2345 ms ölçümü, ulaşılamayan port, −7,3 sn eşitleme, aktif yarışta red, help'te setdate yoksa red, NTP yoksa yalnızca bilgisayar saati onayıyla, saat dilimi korunur, değişmeyen saat başarılı gösterilmez, sesli bildirim ayarı varsayılan açık ve kalıcı. `Revizyon54ReaderTests` güncellendi (Zamanı Eşitle artık destekleniyor; ulaşılamayan reader'da başarı yok).
 - Arayüz tanılaması `--r63`: 16/16 — pencere açılınca getdate (chip beklenmedi), alanlar (reader / bilgisayar / NTP / fark / belirsizlik ±9–14 ms / gecikme / son ölçüm / kontrol bağlantısı / help), Eşitle → setdate + yeniden ölçüm (kalan fark −4 / −12 ms), "Reader saati başarıyla eşitlendi" ve eşitleme sonrası fark, tek sesli bildirim; aktif yarışta red ve ses yok; ikinci reader kendi bildirimi; ayar kapalıyken ses yok; ulaşılamayan reader'da ses yok. Ses tanılamada çağrı sayılarak denetlendi (gerçek hoparlör duyulmadı).
 - Gerçek cihaz: `YBT.exe --ipico-saat 172.29.7.7` salt okunur denemesi — Ethernet (172.29.7.20) doğru seçildi; reader erişilemez (ping yok, ARP "Incomplete", 9999 / 10000 / 10200 kapalı) → **getdate ve setdate gerçek cihazda DENENMEDİ**. Reader buzzer'ı: IPICO Elite kılavuzu 2.4 / Developers Guide 2.3.2'de uzaktan komut yok → gönderilmedi, cihazda doğrulanacak bir komut da yok.
-- Kalite kapısı: bkz. aşağıdaki kapı raporu (0.12.2).
+- Kalite kapısı 9/9 GEÇTİ (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261209-123455\rapor.txt`); son kopyalama adımında `dist\YBT-0.12.2.exe` açık program tarafından kilitliydi, kapının ürettiği EXE `dist\YBT.exe` ve `dist\YBT-0.12.2-ses.exe` olarak kopyalandı.
 
 ## T-079 — Revizyon 62 ek talimat: masaüstü kısayolu ve kurulum sonrası açılış, sürüm 0.12.1 (2026-12-09)
 

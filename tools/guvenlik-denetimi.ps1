@@ -1,0 +1,60 @@
+# YBT paket guvenlik denetimi (Revizyon 64; kalite kapisi 8. asama sonunda). YALNIZCA OKUR / TARAR - Windows guvenlik ayarlarina,
+# Defender'a, SmartScreen'e, Smart App Control'e dokunmaz; istisna EKLEMEZ.
+# Kullanim:  powershell -ExecutionPolicy Bypass -File .\tools\guvenlik-denetimi.ps1 -Dir <yayin klasoru>
+# Denetimler (YBT.exe, YBT.Client.exe, YBT.Agent.exe, YBT-Client-Setup.exe):
+#   1) Windows dosya bilgisi: urun adi, aciklama, surum, simge (bos olmamali).
+#   2) Dijital imza (Authenticode): imzalama tanimliysa gecerli + SHA-256 + zaman damgasi olmali; tanimsizsa "IMZASIZ" olarak raporlanir.
+#      YBT_SIGN_REQUIRED=1 iken imzasiz / gecersiz dosya = BASARISIZ.
+#   3) Microsoft Defender ile dosya taramasi (MpCmdRun -Scan -ScanType 3 -DisableRemediation). Tespit = BASARISIZ (tespit adi raporlanir).
+# Cikis kodu 0 = gecti, 1 = basarisiz.
+param([Parameter(Mandatory = $true)][string]$Dir)
+
+. (Join-Path $PSScriptRoot 'imza.ps1')
+$files = 'YBT.exe', 'YBT.Client.exe', 'YBT.Agent.exe', 'YBT-Client-Setup.exe'
+$fail = @()
+$config = Get-YbtSigningConfig
+if ($config.Enabled) { Write-Host "Kod imzalama: ACIK - $($config.Subject); zaman damgasi $($config.Timestamp)" }
+else { Write-Host ("Kod imzalama: KAPALI - " + ($config.Problems -join '; ') + '. Paket IMZASIZ olarak teslim edilir (imzali gosterilmez).') }
+
+foreach ($n in $files) {
+    $f = Join-Path $Dir $n
+    if (-not (Test-Path $f)) { $fail += "$n yok"; continue }
+    $v = (Get-Item $f).VersionInfo
+    $ver = $v.ProductVersion -replace '\+.*$', ''
+    if (-not $v.ProductName -or -not $v.FileDescription -or -not $ver) { $fail += "$n dosya bilgisi eksik (urun / aciklama / surum)" }
+    $icon = $null
+    try { Add-Type -AssemblyName System.Drawing; $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($f) } catch { $icon = $null }
+    $s = Test-YbtSignature $f $config
+    Write-Host ("{0}: urun '{1}', aciklama '{2}', surum {3}, sirket '{4}', simge {5}; imza: {6}" -f $n, $v.ProductName, $v.FileDescription, $ver, $v.CompanyName, $(if ($icon) { 'var' } else { 'YOK' }), $s.Text)
+    if (-not $icon) { $fail += "$n simgesi okunamadi" }
+    if ($config.Enabled -and -not $s.Ok) { $fail += "$n imza dogrulanamadi: $($s.Text)" }
+    if ($config.Required -and -not $s.Ok) { $fail += "$n imzasiz / gecersiz (YBT_SIGN_REQUIRED=1)" }
+}
+
+$mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
+if (-not (Test-Path $mp)) { Write-Host 'Defender taramasi: MpCmdRun.exe yok - TARANMADI.' }
+else {
+    # Gelistirme bilgisayarinda derleme klasoru Defender dislamasinda olabilir (MpCmdRun 0x80508023 = taranmadi). Saha bilgisayarindaki
+    # gibi taransin diye dosyalar dislanmamis ortak klasore KOPYALANIP orada taranir; kopyalar sonra silinir. Dislama EKLENMEZ / DEGISTIRILMEZ.
+    $scanDir = Join-Path $env:PUBLIC ('ybt-defender-taramasi-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Force $scanDir | Out-Null
+    foreach ($n in $files) {
+        $src = Join-Path $Dir $n
+        if (-not (Test-Path $src)) { continue }
+        $f = Join-Path $scanDir $n
+        Copy-Item $src $f -Force
+        $out = & $mp -Scan -ScanType 3 -File $f -DisableRemediation 2>&1 | Out-String
+        $code = $LASTEXITCODE
+        if ($code -eq 0) { Write-Host "Defender taramasi: $n - tehdit bulunmadi." }
+        elseif ($code -eq 2 -and $out -match 'Threat|threats? found|found \d+ threat') {
+            $name = ([regex]::Matches($out, 'Threat\s*:\s*(.+)') | ForEach-Object { $_.Groups[1].Value.Trim() }) -join ', '
+            $fail += "Defender $n dosyasinda tehdit bildirdi: $name (yanlis pozitifse docs\GUVENLIK_UYUMLULUGU.md - Microsoft'a gonderim)"
+        }
+        else { Write-Host "Defender taramasi: $n - tarama tamamlanamadi (kod $code): $($out.Trim())"; $fail += "Defender taramasi $n icin tamamlanamadi (kod $code)" }
+    }
+    try { [IO.Directory]::Delete($scanDir, $true) } catch { Write-Host "Not: tarama kopyalari silinemedi: $scanDir" }
+}
+
+if ($fail.Count -gt 0) { $fail | ForEach-Object { Write-Host "HATA: $_" }; exit 1 }
+Write-Host 'Guvenlik denetimi GECTI.'
+exit 0

@@ -105,6 +105,43 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
 
     public static Stream? OpenPayload() => Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip");
 
+    /// <summary>Revizyon 64: paketleme sırasında yazılan yük özetleri ("sha256  yol" satırları; tools\client-paketle.ps1).</summary>
+    public static Stream? OpenPayloadManifest() => Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.sha256");
+
+    /// <summary>Yükteki dosyalar (zip içi yol, '/' ayraçlı).</summary>
+    public static readonly string[] PayloadFiles = ["YBT.Client.exe", "Agent/YBT.Agent.exe"];
+
+    /// <summary>
+    /// Revizyon 64: yük bütünlüğü — gömülü özet listesi ile zip içindeki her dosyanın SHA-256'sı karşılaştırılır (diske yazılmadan).
+    /// Beklenmeyen / eksik dosya ya da özet farkı → kurulum başlamadan durur.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> VerifyPayload()
+    {
+        using var manifestStream = OpenPayloadManifest() ?? throw new SetupException("Bu derlemede yük özet listesi (payload.sha256) yok; paket tools\\client-paketle.ps1 ile üretilmeli.");
+        using var reader = new StreamReader(manifestStream);
+        var expected = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.Trim().Length == 0) continue;
+            var parts = line.Split("  ", 2);
+            if (parts.Length != 2 || parts[0].Length != 64) throw new SetupException("Yük özet listesi bozuk.");
+            expected[parts[1].Trim()] = parts[0].ToLowerInvariant();
+        }
+        using var payload = OpenPayload() ?? throw new SetupException("Bu derlemede kurulum yükü yok (yalnızca tools\\client-paketle.ps1 ile üretilen YBT-Client-Setup.exe kurulum yapar).");
+        using var zip = new ZipArchive(payload, ZipArchiveMode.Read);
+        var names = zip.Entries.Where(e => e.Length > 0 || !e.FullName.EndsWith('/')).Select(e => e.FullName.Replace('\\', '/')).ToList();
+        if (!names.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(PayloadFiles.OrderBy(n => n, StringComparer.Ordinal))
+            || !expected.Keys.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(PayloadFiles.OrderBy(n => n, StringComparer.Ordinal)))
+            throw new SetupException("Kurulum yükünün içeriği beklenen dosyalarla aynı değil: " + string.Join(", ", names));
+        foreach (var e in zip.Entries)
+        {
+            using var es = e.Open();
+            string hash = Convert.ToHexString(SHA256.HashData(es)).ToLowerInvariant();
+            if (hash != expected[e.FullName.Replace('\\', '/')]) throw new SetupException($"Kurulum yükü bozuk: {e.FullName} SHA-256 özeti paketlemedekiyle aynı değil.");
+        }
+        return expected;
+    }
+
     public static string SelfSha256()
     {
         using var fs = File.OpenRead(Environment.ProcessPath!);
@@ -139,8 +176,10 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
         Say($"YBT Client kurulumu başladı (sürüm {Version}, paket SHA-256 {SelfSha256()}).");
         Say($"Program klasörü: {_o.InstallDir} · Veri klasörü: {_o.DataRoot} · Servis: {_o.ServiceName}");
 
-        using var payload = OpenPayload() ?? throw new SetupException("Bu derlemede kurulum yükü yok (yalnızca tools\\client-paketle.ps1 ile üretilen YBT-Client-Setup.exe kurulum yapar).");
-        string temp = Path.Combine(Path.GetTempPath(), "ybt-setup-" + Guid.NewGuid().ToString("N"));
+        // Revizyon 64: yük önce bellekte doğrulanır; geçici klasöre (%TEMP%) dosya AÇILMAZ, oradan program ÇALIŞTIRILMAZ.
+        var hashes = VerifyPayload();
+        Say("Kurulum yükü doğrulandı (SHA-256): " + string.Join(", ", hashes.Select(h => $"{h.Key} {h.Value[..12]}…")));
+        var staged = new List<string>();
         var previous = ReadState(_o.InstallDir);
         if (previous is not null && !previous.ServiceName.Equals(_o.ServiceName, StringComparison.OrdinalIgnoreCase))
             throw new SetupException($"Bu klasörde başka servis adıyla kurulum var ({previous.ServiceName}). Önce onu kaldırın.");
@@ -151,27 +190,37 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
 
         try
         {
-            ZipFile.ExtractToDirectory(payload, temp);
-            var files = new[] { "YBT.Client.exe", Path.Combine("Agent", "YBT.Agent.exe") };
-            foreach (var f in files)
+            // 1) Yeni dosyalar korumalı program klasörüne ".yeni" adıyla açılır (yalnızca yöneticiler / SYSTEM yazabilir), özetleri yeniden denetlenir.
+            //    Sürüm, dosya çalıştırılmadan Windows sürüm bilgisinden okunur.
+            Directory.CreateDirectory(Path.Combine(_o.InstallDir, "Agent"));
+            ProtectProgramFolder(_o.InstallDir);
+            using (var payload = OpenPayload()!)
+            using (var zip = new ZipArchive(payload, ZipArchiveMode.Read))
             {
-                if (!File.Exists(Path.Combine(temp, f))) throw new SetupException("Kurulum yükü eksik: " + f);
+                foreach (var e in zip.Entries)
+                {
+                    string rel = e.FullName.Replace('\\', '/');
+                    string target = rel == "YBT.Client.exe" ? _o.ClientExe : _o.AgentExe;
+                    string stage = target + ".yeni";
+                    staged.Add(stage);
+                    e.ExtractToFile(stage, overwrite: true);
+                    using var fs = File.OpenRead(stage);
+                    if (Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant() != hashes[rel]) throw new SetupException($"Açılan dosyanın özeti uyuşmuyor: {rel}");
+                }
             }
-            string agentVersion = RunAndRead(Path.Combine(temp, "Agent", "YBT.Agent.exe"), "--version").Trim();
+            string agentVersion = (FileVersionInfo.GetVersionInfo(_o.AgentExe + ".yeni").ProductVersion ?? "").Split('+')[0];
             if (agentVersion != Version) throw new SetupException($"Kurulum yükündeki Agent sürümü ({agentVersion}) paket sürümüyle ({Version}) aynı değil.");
 
-            // 1) Servisi durdur, bu klasörden çalışan Client'ları kapat (Client yalnızca arayüzdür; veri Agent'tadır).
+            // 2) Servisi durdur, bu klasörden çalışan Client'ları kapat (Client yalnızca arayüzdür; veri Agent'tadır).
             bool wasRunning = ServiceControl.Query(_o.ServiceName).State == ServiceRunState.Running;
             StopService();
             CloseClients();
 
-            // 2) Program dosyaları (eski dosyalar ".eski" olarak saklanır; hata olursa geri konur).
-            Directory.CreateDirectory(Path.Combine(_o.InstallDir, "Agent"));
-            ProtectProgramFolder(_o.InstallDir);
+            // 3) Program dosyaları (eski dosyalar ".eski" olarak saklanır; hata olursa geri konur).
             var copies = new List<(string Source, string Target)>
             {
-                (Path.Combine(temp, "YBT.Client.exe"), _o.ClientExe),
-                (Path.Combine(temp, "Agent", "YBT.Agent.exe"), _o.AgentExe),
+                (_o.ClientExe + ".yeni", _o.ClientExe),
+                (_o.AgentExe + ".yeni", _o.AgentExe),
             };
             if (!string.Equals(Path.GetFullPath(Environment.ProcessPath!), Path.GetFullPath(_o.SetupExe), StringComparison.OrdinalIgnoreCase))
                 copies.Add((Environment.ProcessPath!, _o.SetupExe));
@@ -188,7 +237,10 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
                     }
                     CopyWhenReleased(source, target);
                 }
-                File.WriteAllText(Path.Combine(_o.InstallDir, "SURUM.txt"), $"YBT Client {Version}{Environment.NewLine}Kurulum: {DateTime.Now:dd.MM.yyyy HH:mm}{Environment.NewLine}İmza: YOK (dijital olarak imzalanmamış paket){Environment.NewLine}");
+                File.WriteAllText(Path.Combine(_o.InstallDir, "SURUM.txt"),
+                    $"YBT Client {Version}{Environment.NewLine}Kurulum: {DateTime.Now:dd.MM.yyyy HH:mm}{Environment.NewLine}" +
+                    $"Dijital imza (Windows doğrulaması): Setup {Authenticode.Describe(Environment.ProcessPath!)} · Client {Authenticode.Describe(_o.ClientExe)} · Agent {Authenticode.Describe(_o.AgentExe)}{Environment.NewLine}");
+                Say("Dijital imza (Windows doğrulaması): Setup " + Authenticode.Describe(Environment.ProcessPath!) + " · Agent " + Authenticode.Describe(_o.AgentExe));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -198,7 +250,7 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
                 throw new SetupException("Program dosyaları kopyalanamadı: " + ex.Message);
             }
 
-            // 3) Servis kaydı + veri klasörü izinleri (yalnızca SYSTEM, Yöneticiler ve bu servis yazabilir).
+            // 4) Servis kaydı + veri klasörü izinleri (yalnızca SYSTEM, Yöneticiler ve bu servis yazabilir).
             bool created = ServiceControl.InstallOrUpdate(new ServiceDefinition(_o.ServiceName,
                 _o.IsDefaultService ? ServiceControl.DefaultDisplayName : $"{ServiceControl.DefaultDisplayName} ({_o.ServiceName})",
                 ServiceControl.DefaultDescription, _o.AgentServiceCommand));
@@ -206,7 +258,7 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
             FolderAcl.Apply(paths, FolderAcl.ServiceSid(_o.ServiceName));
             Say("Veri klasörü izinleri uygulandı: " + _o.DataRoot);
 
-            // 4) Başlat ve doğrula (IPC ile gerçek sürüm).
+            // 5) Başlat ve doğrula (IPC ile gerçek sürüm).
             ServiceControl.Start(_o.ServiceName);
             var st = ServiceControl.WaitFor(_o.ServiceName, ServiceRunState.Running, TimeSpan.FromSeconds(30));
             if (st.State != ServiceRunState.Running) throw new SetupException($"Servis başlatılamadı: {st.Text}. Ayrıntı: {paths.Logs}");
@@ -215,7 +267,7 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
             Say($"YBT Agent servisi çalışıyor ve IPC ile yanıt verdi (sürüm {agentReply}).");
             foreach (var (bak, _) in backups) File.Delete(bak);
 
-            // 5) Kısayollar, Program Ekle / Kaldır, kurulum kaydı.
+            // 6) Kısayollar, Program Ekle / Kaldır, kurulum kaydı.
             if (_o.Shortcuts) CreateShortcuts();
             WriteUninstallEntry();
             AtomicFile.WriteJson(_o.StateFile, new InstallState(Version, _o.InstallDir, _o.DataRoot, _o.ServiceName, _o.PipeName, _o.Shortcuts, DateTime.UtcNow));
@@ -226,23 +278,18 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
         }
         finally
         {
-            try
+            foreach (var f in staged)
             {
-                if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
-            }
-            catch (IOException ex)
-            {
-                _log?.Warn("Geçici kurulum klasörü silinemedi: " + ex.Message);
+                try
+                {
+                    if (File.Exists(f)) File.Delete(f);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _log?.Warn("Ara kurulum dosyası silinemedi: " + f + " — " + ex.Message);
+                }
             }
         }
-    }
-
-    private static string RunAndRead(string exe, string args)
-    {
-        using var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true })!;
-        string text = p.StandardOutput.ReadToEnd();
-        if (!p.WaitForExit(30_000)) throw new SetupException("Agent sürüm denetimi yanıt vermedi.");
-        return text;
     }
 
     private string? PingAgent(TimeSpan timeout)

@@ -137,6 +137,16 @@ Gerçekleşen kod yapısının ilk plandan farkları: `Timing.Storage.Local` →
 - Genişleme noktaları (henüz yok): `/api/v1` altında Web Admin, cihaz envanteri ve yönetimi, Agent bağlantıları, canlı chip aktarımı, çevrimdışı senkronizasyon, uzaktan yönetim, SIM router'lı reader'lar.
 - Dış erişim; kimlik doğrulama, HTTPS ve Nginx ters vekil ile ayrı bir revizyonda, kullanıcı onayıyla eklenir.
 
+### Paket güvenliği ve kod imzalama (Revizyon 64, sürüm 0.12.3)
+
+```
+ derle.ps1 8. aşama: YBT.exe yayın ─► imza (tools\imza.ps1; yalnızca gerçek sertifika) ─► client-paketle.ps1:
+     Client / Agent yayın ─► imza ─► payload.zip + payload.sha256 ─► Setup (gömülü) ─► imza
+ ─► guvenlik-denetimi.ps1: dosya bilgisi, simge, Authenticode, Defender taraması (salt okunur)
+ YBT-Client-Setup.exe (yönetici): yük SHA-256 (bellekte) ─► Program Files\YBT Client\*.yeni ─► servis durdur ─► değiştir ─► SCM servis ─► IPC doğrulama
+     (%TEMP% yok, geçici klasörden çalıştırma yok; SURUM.txt imza durumu = WinVerifyTrust)
+```
+
 ### Reader saati: IPICO 9999 kontrol portu (Revizyon 63, sürüm 0.12.2)
 
 ```

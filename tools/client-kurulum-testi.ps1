@@ -98,8 +98,15 @@ try {
     if (Test-Path $base) { [IO.Directory]::Delete($base, $true) }
 
     # ---- 1. Kurulum
+    $tempBefore = @(Get-ChildItem $env:TEMP -Directory -Filter 'ybt-setup-*' -ErrorAction SilentlyContinue).Count
     $code = Invoke-Setup @()
     Write-Sonuc ($code -eq 0) "kurulum cikis kodu 0 (gercek: $code)"
+    # Revizyon 64: %TEMP% icine dosya acilmaz / oradan program calistirilmaz; ara ".yeni" dosyasi kalmaz.
+    Write-Sonuc (@(Get-ChildItem $env:TEMP -Directory -Filter 'ybt-setup-*' -ErrorAction SilentlyContinue).Count -eq $tempBefore) 'gecici klasore (TEMP) kurulum dosyasi acilmadi'
+    Write-Sonuc (@(Get-ChildItem $inst -Recurse -Filter '*.yeni' -ErrorAction SilentlyContinue).Count -eq 0) 'program klasorunde ara .yeni dosyasi kalmadi'
+    $kurLog = (Get-ChildItem (Join-Path $data 'Logs') -Filter '*kurulum*' -ErrorAction SilentlyContinue | Get-Content -Raw -Encoding UTF8) -join ''
+    Write-Sonuc ($kurLog -match 'Kurulum y.k. do.ruland. \(SHA-256\)') 'kurulum yuku SHA-256 ile dogrulandi (kurulum gunlugu)'
+
     $s = Get-CimInstance Win32_Service -Filter "Name='$svc'"
     Write-Sonuc ($null -ne $s) 'Windows servisi olustu'
     Write-Sonuc ($s.State -eq 'Running') "servis calisiyor ($($s.State))"
@@ -143,7 +150,9 @@ try {
     $reg = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\YBTClient.$svc" -ErrorAction SilentlyContinue
     Write-Sonuc ($null -ne $reg -and $reg.UninstallString -like '*--uninstall*') 'Program Ekle / Kaldir kaydi'
     $sig = (Get-AuthenticodeSignature (Join-Path $inst 'YBT-Client-Setup.exe')).Status
-    Write-Sonuc ($sig -ne 'Valid') "paket imzali gosterilmiyor (Authenticode: $sig)"
+    $surum = Get-Content (Join-Path $inst 'SURUM.txt') -Raw -Encoding UTF8
+    $beklenen = if ($sig -eq 'Valid') { 'Setup imzal. ve do.ruland.' } elseif ($sig -eq 'NotSigned') { 'Setup .MZASIZ' } else { 'Setup imza DO.RULANAMADI' }
+    Write-Sonuc ($surum -match $beklenen) "SURUM.txt imza durumu Windows dogrulamasiyla ayni (Authenticode: $sig)"
 
     # ---- 2. Ikinci ornek engellenir
     $p2 = Start-Process (Join-Path $inst 'Agent\YBT.Agent.exe') -ArgumentList '--console', '--root', $data, '--pipe', $pipe -Wait -PassThru -WindowStyle Hidden

@@ -141,6 +141,11 @@ Invoke-Asama '8/9' 'Paketleme' {
     dotnet publish src\Timing.Desktop\Timing.Desktop.csproj -c Release -r win-x64 --self-contained true `
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
         -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $script:pub --nologo -v q
+    # Revizyon 64: kod imzalama (yalnizca gercek sertifika tanimliysa; tools\imza.ps1). Tanimli degilse imzasiz kalir, 8. asama sonunda raporlanir.
+    if ($LASTEXITCODE -eq 0) {
+        . (Join-Path $PSScriptRoot 'tools\imza.ps1')
+        if (-not (Invoke-YbtSign (Get-YbtSigningConfig) @((Join-Path $script:pub 'YBT.exe')))) { $global:LASTEXITCODE = 1 }
+    }
     # Revizyon 56: merkezi sunucu paketi (framework-dependent linux-x64; icerik, LF satir sonu, parola yoklugu ve surum denetlenir).
     if ($LASTEXITCODE -eq 0) {
         & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\sunucu-paketle.ps1') -Out $script:pub
@@ -149,6 +154,10 @@ Invoke-Asama '8/9' 'Paketleme' {
     # Revizyon 62: YBT Client + YBT Agent + YBT-Client-Setup.exe (gomulu yuk; surum ve icerik denetlenir; imzasiz).
     if ($LASTEXITCODE -eq 0) {
         & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\client-paketle.ps1') -Out $script:pub | ForEach-Object { Write-Rapor "     $_" }
+    }
+    # Revizyon 64: dosya bilgisi, dijital imza durumu ve Microsoft Defender taramasi (yalnizca okur; guvenlik ayari degistirmez).
+    if ($LASTEXITCODE -eq 0) {
+        & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\guvenlik-denetimi.ps1') -Dir $script:pub | ForEach-Object { Write-Rapor "     $_" }
     }
 }
 
@@ -175,7 +184,8 @@ Invoke-Asama '9/9' 'Surum denetimi' {
 # Butun asamalar gecti: EXE dist klasorune yazilir (once surumlu kopya; acik program dist\YBT.exe'yi kilitliyorsa YBT-yeni.exe).
 New-Item -ItemType Directory -Force dist | Out-Null
 $built = Join-Path $script:pub 'YBT.exe'
-Copy-Item $built ("dist\YBT-{0}.exe" -f $script:version) -Force
+try { Copy-Item $built ("dist\YBT-{0}.exe" -f $script:version) -Force -ErrorAction Stop }
+catch { Copy-Item $built ("dist\YBT-{0}-yeni.exe" -f $script:version) -Force; Write-Rapor ("UYARI: dist\YBT-{0}.exe acik oldugu icin dist\YBT-{0}-yeni.exe olarak yazildi." -f $script:version) 'Yellow' }
 Copy-Item (Join-Path $script:pub 'YBT.Server-linux-x64.tar.gz') 'dist\YBT.Server-linux-x64.tar.gz' -Force
 Write-Rapor ("Sunucu paketi: {0}" -f (Resolve-Path 'dist\YBT.Server-linux-x64.tar.gz')) 'Green'
 # Revizyon 56 (kullanici istegi): sunucu paketi ayrica C:\YBT-Server-Deploy klasorune yazilir ve acilarak dogrulanir (+ .sha256, KURULUM.md).
@@ -200,7 +210,10 @@ foreach ($f in 'YBT.Client.exe', 'YBT.Agent.exe', 'YBT-Client-Setup.exe', 'YBT-C
     }
 }
 Copy-Item (Join-Path $script:pub 'YBT-Client-Setup.exe') ("dist\YBT-Client-Setup-{0}.exe" -f $script:version) -Force
-Write-Rapor ("YBT Client paketi: {0} (imzasiz; SHA-256 {1})" -f (Resolve-Path ("dist\YBT-Client-Setup-{0}.exe" -f $script:version)), ((Get-Content 'dist\YBT-Client-Setup.exe.sha256' -Raw).Split(' ')[0])) 'Green'
+# Revizyon 64: saha bilgisayari kurulum engeli tanilamasi (salt okunur) paketle birlikte.
+Copy-Item (Join-Path $PSScriptRoot 'tools\saha-guvenlik-tanilama.ps1') 'dist\saha-guvenlik-tanilama.ps1' -Force
+$setupSig = (Get-AuthenticodeSignature ("dist\YBT-Client-Setup-{0}.exe" -f $script:version)).Status
+Write-Rapor ("YBT Client paketi: {0} (dijital imza: {2}; SHA-256 {1})" -f (Resolve-Path ("dist\YBT-Client-Setup-{0}.exe" -f $script:version)), ((Get-Content 'dist\YBT-Client-Setup.exe.sha256' -Raw).Split(' ')[0]), $(if ($setupSig -eq 'Valid') { 'imzali, dogrulandi' } else { "IMZASIZ ($setupSig)" })) 'Green'
 if ($notChecked.Count -gt 0) { Write-Rapor ("UYARI: denetlenmeyen gercek yaris testleri: " + ($notChecked -join ', ')) 'Yellow' }
 $exe = Get-Item $target
 Write-Rapor ("Tamam: {0}  ({1:N1} MB) - surum {2} - rapor {3}" -f $exe.FullName, ($exe.Length / 1MB), $script:version, $report) 'Green'
