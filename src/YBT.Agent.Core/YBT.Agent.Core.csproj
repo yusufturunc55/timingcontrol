@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Revizyon 62: YBT Agent (Windows servisi) ve YBT Client ortak çekirdeği — yollar, cihaz kimliği, yapılandırma, sunucu adresi kuralı,
+    sağlık denetimi, yerel SQLite deposu, yerel IPC (named pipe), Windows servis yönetimi, klasör izinleri, cihaz anahtarı saklama.
+    Timing.* projelerine BAŞVURMAZ: saha bilgisayarı bileşenleri yarış motorundan / YBT.exe'den bağımsızdır.
+    Sürüm tek kaynaktan: src\Timing.Desktop\Timing.Desktop.csproj (YbtClientVersion.targets).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Ybt.Agent.Core</RootNamespace>
+    <AssemblyName>YBT.Agent.Core</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
+    <!-- Gömülü SQLite kitaplığının bilinen güvenlik açığı (GHSA-2m69-gcr7-jv3q) giderilmiş sürümü (Timing.Storage ile aynı). -->
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Agent.Tests" />
+  </ItemGroup>
+
+  <Import Project="..\YbtClientVersion.targets" />
+</Project>

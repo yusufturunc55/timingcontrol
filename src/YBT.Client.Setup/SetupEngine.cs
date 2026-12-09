@@ -1,0 +1,431 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text.Json;
+using Microsoft.Win32;
+using Ybt.Agent.Core;
+using Ybt.Agent.Core.Ipc;
+using Ybt.Agent.Core.Security;
+using Ybt.Agent.Core.Service;
+
+namespace Ybt.Client.Setup;
+
+/// <summary>Kurulum seçenekleri. Varsayılanlar saha kurulumudur; diğerleri yalıtılmış test kurulumu içindir.</summary>
+public sealed record SetupOptions
+{
+    public static string DefaultInstallDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "YBT Client");
+
+    public string InstallDir { get; init; } = DefaultInstallDir;
+    public string DataRoot { get; init; } = AgentPaths.DefaultRoot;
+    public string ServiceName { get; init; } = ServiceControl.DefaultName;
+    public string PipeName { get; init; } = AgentOps.DefaultPipeName;
+    public bool Shortcuts { get; init; } = true;
+    public bool Launch { get; init; } = true;
+    public bool Quiet { get; init; }
+
+    public bool IsDefaultService => ServiceName == ServiceControl.DefaultName;
+
+    /// <summary>Program Ekle / Kaldır anahtarı (test kurulumu ayrı anahtar kullanır, saha kurulumunu etkilemez).</summary>
+    public string UninstallKey => IsDefaultService ? "YBTClient" : "YBTClient." + ServiceName;
+
+    public string ShortcutName => IsDefaultService ? "YBT Client.lnk" : $"YBT Client ({ServiceName}).lnk";
+
+    public string ClientExe => Path.Combine(InstallDir, "YBT.Client.exe");
+    public string AgentExe => Path.Combine(InstallDir, "Agent", "YBT.Agent.exe");
+    public string SetupExe => Path.Combine(InstallDir, "YBT-Client-Setup.exe");
+    public string StateFile => Path.Combine(InstallDir, "kurulum.json");
+
+    /// <summary>Client'a verilecek ortak bağımsız değişkenler (varsayılan kurulumda boş).</summary>
+    public string ClientArgs => IsDefaultService ? "" : $"--pipe \"{PipeName}\" --service-name \"{ServiceName}\"";
+
+    public string AgentServiceCommand => $"\"{AgentExe}\" --service" +
+        (DataRoot == AgentPaths.DefaultRoot ? "" : $" --root \"{DataRoot}\"") +
+        (PipeName == AgentOps.DefaultPipeName ? "" : $" --pipe \"{PipeName}\"") +
+        (IsDefaultService ? "" : $" --service-name \"{ServiceName}\"");
+
+    public IEnumerable<string> ShortcutFiles()
+    {
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), ShortcutName);
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "YBT", ShortcutName);
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), ShortcutName);
+    }
+}
+
+/// <summary>Kurulu durumun kaydı (<c>kurulum.json</c>, program klasöründe; kaldırma ve yükseltme bunu okur). Gizli bilgi İÇERMEZ.</summary>
+public sealed record InstallState(string Version, string InstallDir, string DataRoot, string ServiceName, string PipeName, bool Shortcuts, DateTime InstalledUtc);
+
+/// <summary>Kurulum hatası (kullanıcıya gösterilen metin).</summary>
+public sealed class SetupException(string message) : Exception(message);
+
+/// <summary>
+/// Revizyon 62: YBT Client + YBT Agent kurulum motoru. Kurulum / yükseltme:
+/// yük doğrulanır → servis durdurulur → eski program dosyaları ".eski" olarak saklanır, yenileri kopyalanır (hata olursa geri konur)
+/// → servis kaydı (otomatik başlangıç, LocalService, yeniden başlatma) → veri klasörü izinleri → servis başlatılır ve IPC ile sürüm
+/// doğrulanır → kısayollar, Program Ekle / Kaldır kaydı. Veri klasörü (Agent ID, yapılandırma, yerel veritabanı) yükseltmede ve
+/// kaldırmada KORUNUR. Kaldırma yalnızca bilinen program dosyalarını siler.
+/// </summary>
+public sealed class SetupEngine(SetupOptions options, Action<string> output)
+{
+    private readonly SetupOptions _o = options;
+    private AgentLog? _log;
+
+    public static string Version => AgentVersion.Text;
+
+    private void Say(string text)
+    {
+        output(text);
+        _log?.Info(text);
+    }
+
+    public static bool IsElevated
+    {
+        get
+        {
+            using var id = WindowsIdentity.GetCurrent();
+            return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator);
+        }
+    }
+
+    public static Stream? OpenPayload() => Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip");
+
+    public static string SelfSha256()
+    {
+        using var fs = File.OpenRead(Environment.ProcessPath!);
+        return Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant();
+    }
+
+    private void CheckSafeLocations()
+    {
+        string install = Path.GetFullPath(_o.InstallDir).TrimEnd('\\');
+        string data = Path.GetFullPath(_o.DataRoot).TrimEnd('\\');
+        if (Path.GetPathRoot(install)!.TrimEnd('\\').Equals(install, StringComparison.OrdinalIgnoreCase)) throw new SetupException("Program klasörü sürücü kökü olamaz.");
+        // C:\YBT gerçek yarış klasörüdür: program ya da Agent verisi oraya kurulmaz.
+        string races = Path.GetFullPath(Path.Combine(Path.GetPathRoot(Environment.SystemDirectory)!, "YBT")).TrimEnd('\\');
+        foreach (var (what, p) in new[] { ("Program klasörü", install), ("Veri klasörü", data) })
+        {
+            if (p.Equals(races, StringComparison.OrdinalIgnoreCase) || p.StartsWith(races + "\\", StringComparison.OrdinalIgnoreCase))
+                throw new SetupException($"{what} yarış klasörü ({races}) içinde olamaz.");
+        }
+        if (data.StartsWith(install + "\\", StringComparison.OrdinalIgnoreCase) || install.StartsWith(data + "\\", StringComparison.OrdinalIgnoreCase) || data.Equals(install, StringComparison.OrdinalIgnoreCase))
+            throw new SetupException("Program klasörü ile veri klasörü ayrı olmalı (kaldırmada veri korunur).");
+    }
+
+    // ===================================================================== kurulum / yükseltme
+
+    public int Install()
+    {
+        if (!IsElevated) throw new SetupException("Kurulum yönetici yetkisi ister (Windows izin penceresinde Evet deyin).");
+        CheckSafeLocations();
+        var paths = new AgentPaths(_o.DataRoot);
+        paths.EnsureFolders();
+        _log = new AgentLog(paths.Logs, "kurulum");
+        Say($"YBT Client kurulumu başladı (sürüm {Version}, paket SHA-256 {SelfSha256()}).");
+        Say($"Program klasörü: {_o.InstallDir} · Veri klasörü: {_o.DataRoot} · Servis: {_o.ServiceName}");
+
+        using var payload = OpenPayload() ?? throw new SetupException("Bu derlemede kurulum yükü yok (yalnızca tools\\client-paketle.ps1 ile üretilen YBT-Client-Setup.exe kurulum yapar).");
+        string temp = Path.Combine(Path.GetTempPath(), "ybt-setup-" + Guid.NewGuid().ToString("N"));
+        var previous = ReadState(_o.InstallDir);
+        if (previous is not null && !previous.ServiceName.Equals(_o.ServiceName, StringComparison.OrdinalIgnoreCase))
+            throw new SetupException($"Bu klasörde başka servis adıyla kurulum var ({previous.ServiceName}). Önce onu kaldırın.");
+        var existing = ServiceControl.QueryConfig(_o.ServiceName);
+        if (existing is not null && !existing.BinaryPath.Contains(_o.AgentExe, StringComparison.OrdinalIgnoreCase))
+            throw new SetupException($"\"{_o.ServiceName}\" servisi başka bir konumdan kurulu ({existing.BinaryPath}). Önce o kurulumu kaldırın.");
+        Say(previous is null && existing is null ? "Yeni kurulum." : $"Yükseltme / onarım (önceki sürüm {previous?.Version ?? "bilinmiyor"}). Agent ID, ayarlar ve yerel veri korunur.");
+
+        try
+        {
+            ZipFile.ExtractToDirectory(payload, temp);
+            var files = new[] { "YBT.Client.exe", Path.Combine("Agent", "YBT.Agent.exe") };
+            foreach (var f in files)
+            {
+                if (!File.Exists(Path.Combine(temp, f))) throw new SetupException("Kurulum yükü eksik: " + f);
+            }
+            string agentVersion = RunAndRead(Path.Combine(temp, "Agent", "YBT.Agent.exe"), "--version").Trim();
+            if (agentVersion != Version) throw new SetupException($"Kurulum yükündeki Agent sürümü ({agentVersion}) paket sürümüyle ({Version}) aynı değil.");
+
+            // 1) Servisi durdur, bu klasörden çalışan Client'ları kapat (Client yalnızca arayüzdür; veri Agent'tadır).
+            bool wasRunning = ServiceControl.Query(_o.ServiceName).State == ServiceRunState.Running;
+            StopService();
+            CloseClients();
+
+            // 2) Program dosyaları (eski dosyalar ".eski" olarak saklanır; hata olursa geri konur).
+            Directory.CreateDirectory(Path.Combine(_o.InstallDir, "Agent"));
+            ProtectProgramFolder(_o.InstallDir);
+            var copies = new List<(string Source, string Target)>
+            {
+                (Path.Combine(temp, "YBT.Client.exe"), _o.ClientExe),
+                (Path.Combine(temp, "Agent", "YBT.Agent.exe"), _o.AgentExe),
+            };
+            if (!string.Equals(Path.GetFullPath(Environment.ProcessPath!), Path.GetFullPath(_o.SetupExe), StringComparison.OrdinalIgnoreCase))
+                copies.Add((Environment.ProcessPath!, _o.SetupExe));
+            var backups = new List<(string Backup, string Target)>();
+            try
+            {
+                foreach (var (source, target) in copies)
+                {
+                    if (File.Exists(target))
+                    {
+                        string bak = target + ".eski";
+                        File.Copy(target, bak, overwrite: true);
+                        backups.Add((bak, target));
+                    }
+                    File.Copy(source, target, overwrite: true);
+                }
+                File.WriteAllText(Path.Combine(_o.InstallDir, "SURUM.txt"), $"YBT Client {Version}{Environment.NewLine}Kurulum: {DateTime.Now:dd.MM.yyyy HH:mm}{Environment.NewLine}İmza: YOK (dijital olarak imzalanmamış paket){Environment.NewLine}");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Say("Program dosyaları kopyalanamadı, önceki dosyalar geri konuyor: " + ex.Message);
+                foreach (var (bak, target) in backups) File.Copy(bak, target, overwrite: true);
+                if (wasRunning) TryStartService();
+                throw new SetupException("Program dosyaları kopyalanamadı: " + ex.Message);
+            }
+
+            // 3) Servis kaydı + veri klasörü izinleri (yalnızca SYSTEM, Yöneticiler ve bu servis yazabilir).
+            bool created = ServiceControl.InstallOrUpdate(new ServiceDefinition(_o.ServiceName,
+                _o.IsDefaultService ? ServiceControl.DefaultDisplayName : $"{ServiceControl.DefaultDisplayName} ({_o.ServiceName})",
+                ServiceControl.DefaultDescription, _o.AgentServiceCommand));
+            Say(created ? $"Windows servisi oluşturuldu: {_o.ServiceName} (otomatik başlangıç, NT AUTHORITY\\LocalService)." : $"Windows servisi güncellendi: {_o.ServiceName}.");
+            FolderAcl.Apply(paths, FolderAcl.ServiceSid(_o.ServiceName));
+            Say("Veri klasörü izinleri uygulandı: " + _o.DataRoot);
+
+            // 4) Başlat ve doğrula (IPC ile gerçek sürüm).
+            ServiceControl.Start(_o.ServiceName);
+            var st = ServiceControl.WaitFor(_o.ServiceName, ServiceRunState.Running, TimeSpan.FromSeconds(30));
+            if (st.State != ServiceRunState.Running) throw new SetupException($"Servis başlatılamadı: {st.Text}. Ayrıntı: {paths.Logs}");
+            string? agentReply = PingAgent(TimeSpan.FromSeconds(20));
+            if (agentReply != Version) throw new SetupException($"Agent servisi çalışıyor ama IPC doğrulaması başarısız ({agentReply ?? "yanıt yok"}). Ayrıntı: {paths.Logs}");
+            Say($"YBT Agent servisi çalışıyor ve IPC ile yanıt verdi (sürüm {agentReply}).");
+            foreach (var (bak, _) in backups) File.Delete(bak);
+
+            // 5) Kısayollar, Program Ekle / Kaldır, kurulum kaydı.
+            if (_o.Shortcuts) CreateShortcuts();
+            WriteUninstallEntry();
+            AtomicFile.WriteJson(_o.StateFile, new InstallState(Version, _o.InstallDir, _o.DataRoot, _o.ServiceName, _o.PipeName, _o.Shortcuts, DateTime.UtcNow));
+            Say("Kurulum tamamlandı.");
+
+            if (_o.Launch && !_o.Quiet)
+            {
+                // Sihirbaz bu (yönetici) süreçten açılır: sunucu adresini kaydetmek için ayrıca izin istenmez. Sihirbaz kapanınca kapanır.
+                Process.Start(new ProcessStartInfo(_o.ClientExe, ("--setup-wizard " + _o.ClientArgs).Trim()) { UseShellExecute = false, WorkingDirectory = _o.InstallDir });
+                Say("İlk kurulum sihirbazı açıldı.");
+            }
+            return 0;
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+            }
+            catch (IOException ex)
+            {
+                _log?.Warn("Geçici kurulum klasörü silinemedi: " + ex.Message);
+            }
+        }
+    }
+
+    private static string RunAndRead(string exe, string args)
+    {
+        using var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true })!;
+        string text = p.StandardOutput.ReadToEnd();
+        if (!p.WaitForExit(30_000)) throw new SetupException("Agent sürüm denetimi yanıt vermedi.");
+        return text;
+    }
+
+    private string? PingAgent(TimeSpan timeout)
+    {
+        var until = DateTime.UtcNow + timeout;
+        var client = new AgentPipeClient(_o.PipeName) { ConnectTimeout = TimeSpan.FromSeconds(1) };
+        while (DateTime.UtcNow < until)
+        {
+            var r = client.SendAsync(AgentOps.Ping).GetAwaiter().GetResult();
+            if (r.Ok) return r.Data?["version"]?.GetValue<string>();
+            Thread.Sleep(500);
+        }
+        return null;
+    }
+
+    private void StopService()
+    {
+        var st = ServiceControl.Query(_o.ServiceName);
+        if (st.State is ServiceRunState.NotInstalled or ServiceRunState.Stopped) return;
+        Say("YBT Agent servisi durduruluyor…");
+        ServiceControl.Stop(_o.ServiceName);
+        st = ServiceControl.WaitFor(_o.ServiceName, ServiceRunState.Stopped, TimeSpan.FromSeconds(30));
+        if (st.State != ServiceRunState.Stopped) throw new SetupException("Servis 30 sn içinde durmadı: " + st.Text);
+    }
+
+    private void TryStartService()
+    {
+        try
+        {
+            ServiceControl.Start(_o.ServiceName);
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            Say("Önceki servis yeniden başlatılamadı: " + ex.Message);
+        }
+    }
+
+    private void CloseClients()
+    {
+        foreach (var p in Process.GetProcessesByName("YBT.Client"))
+        {
+            using (p)
+            {
+                string? path;
+                try
+                {
+                    path = p.MainModule?.FileName;
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                {
+                    continue; // Başka oturumun / erişilemeyen süreç: bu kurulumun dosyası değilse dokunulmaz.
+                }
+                if (path is null || !path.StartsWith(Path.GetFullPath(_o.InstallDir).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) continue;
+                Say($"Açık YBT Client kapatılıyor (süreç {p.Id}); Agent ve veriler etkilenmez.");
+                p.Kill();
+                p.WaitForExit(10_000);
+            }
+        }
+    }
+
+    /// <summary>Program klasörü: kalıtım kesilir; yalnızca SYSTEM / Yöneticiler / TrustedInstaller yazar, kullanıcılar okur ve çalıştırır
+    /// (servis ikili dosyası standart kullanıcı tarafından değiştirilemez — kök dışı özel klasörde de).</summary>
+    internal static DirectorySecurity ProgramFolderSecurity()
+    {
+        var sec = new DirectorySecurity();
+        sec.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        const InheritanceFlags inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+        sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+        sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+        sec.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute, inherit, PropagationFlags.None, AccessControlType.Allow));
+        sec.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+        return sec;
+    }
+
+    private void ProtectProgramFolder(string dir)
+    {
+        new DirectoryInfo(dir).SetAccessControl(ProgramFolderSecurity());
+        foreach (var sub in Directory.EnumerateFileSystemEntries(dir, "*", SearchOption.AllDirectories))
+        {
+            FileSystemSecurity s = Directory.Exists(sub) ? new DirectoryInfo(sub).GetAccessControl() : new FileInfo(sub).GetAccessControl();
+            s.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);
+            foreach (FileSystemAccessRule rule in s.GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier))) s.RemoveAccessRuleSpecific(rule);
+            if (s is DirectorySecurity ds) new DirectoryInfo(sub).SetAccessControl(ds);
+            else new FileInfo(sub).SetAccessControl((FileSecurity)s);
+        }
+    }
+
+    private void CreateShortcuts()
+    {
+        var files = _o.ShortcutFiles().ToList();
+        Shortcut.Create(files[0], _o.ClientExe, _o.ClientArgs, "YBT Client — saha bilgisayarı durum ekranı");
+        Shortcut.Create(files[1], _o.ClientExe, _o.ClientArgs, "YBT Client — saha bilgisayarı durum ekranı");
+        Shortcut.Create(files[2], _o.ClientExe, ("--tray " + _o.ClientArgs).Trim(), "YBT Client (oturum açılınca bildirim alanında)");
+        Say("Kısayollar: masaüstü, Başlat menüsü (YBT), oturum açılışı (bildirim alanı).");
+    }
+
+    private void WriteUninstallEntry()
+    {
+        using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var key = hklm.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + _o.UninstallKey);
+        key.SetValue("DisplayName", _o.IsDefaultService ? "YBT Client" : $"YBT Client ({_o.ServiceName})");
+        key.SetValue("DisplayVersion", Version);
+        key.SetValue("Publisher", "YBT");
+        key.SetValue("InstallLocation", _o.InstallDir);
+        key.SetValue("DisplayIcon", _o.ClientExe);
+        key.SetValue("UninstallString", $"\"{_o.SetupExe}\" --uninstall --install-dir \"{_o.InstallDir}\"");
+        key.SetValue("QuietUninstallString", $"\"{_o.SetupExe}\" --uninstall --quiet --install-dir \"{_o.InstallDir}\"");
+        key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+        key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        long kb = new[] { _o.ClientExe, _o.AgentExe, _o.SetupExe }.Where(File.Exists).Sum(f => new FileInfo(f).Length) / 1024;
+        key.SetValue("EstimatedSize", (int)Math.Min(int.MaxValue, kb), RegistryValueKind.DWord);
+    }
+
+    public static InstallState? ReadState(string installDir)
+    {
+        string file = Path.Combine(installDir, "kurulum.json");
+        if (!File.Exists(file)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<InstallState>(File.ReadAllText(file), AtomicFile.Json);
+        }
+        catch (JsonException)
+        {
+            return null; // Bozuk kayıt: kurulum / kaldırma komut satırı seçenekleriyle sürer.
+        }
+    }
+
+    // ===================================================================== kaldırma
+
+    public int Uninstall()
+    {
+        if (!IsElevated) throw new SetupException("Kaldırma yönetici yetkisi ister.");
+        var state = ReadState(_o.InstallDir);
+        var o = state is null ? _o : _o with { DataRoot = state.DataRoot, ServiceName = state.ServiceName, PipeName = state.PipeName };
+        var engine = new SetupEngine(o, output);
+        return engine.UninstallCore();
+    }
+
+    private int UninstallCore()
+    {
+        var paths = new AgentPaths(_o.DataRoot);
+        if (Directory.Exists(paths.Logs)) _log = new AgentLog(paths.Logs, "kurulum");
+        Say($"YBT Client kaldırılıyor (program klasörü {_o.InstallDir}, servis {_o.ServiceName}).");
+        StopService();
+        if (ServiceControl.Delete(_o.ServiceName))
+        {
+            Say("Windows servisi silindi: " + _o.ServiceName);
+            for (int i = 0; i < 40 && ServiceControl.Query(_o.ServiceName).State != ServiceRunState.NotInstalled; i++) Thread.Sleep(250);
+        }
+        CloseClients();
+        foreach (var lnk in _o.ShortcutFiles())
+        {
+            string? target = Shortcut.Target(lnk);
+            if (target is not null && target.Equals(_o.ClientExe, StringComparison.OrdinalIgnoreCase))
+            {
+                File.Delete(lnk);
+                string dir = Path.GetDirectoryName(lnk)!;
+                if (Path.GetFileName(dir) == "YBT" && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+            }
+        }
+        using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+            hklm.DeleteSubKeyTree(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\" + _o.UninstallKey, throwOnMissingSubKey: false);
+
+        // Yalnızca bilinen program dosyaları silinir. Çalışan kurulum programı kendisini silemez → yeniden başlatmada silinir.
+        string self = Path.GetFullPath(Environment.ProcessPath!);
+        bool selfInside = false;
+        foreach (var f in new[] { _o.ClientExe, _o.AgentExe, _o.SetupExe, _o.StateFile, Path.Combine(_o.InstallDir, "SURUM.txt"),
+                     _o.ClientExe + ".eski", _o.AgentExe + ".eski", _o.SetupExe + ".eski" })
+        {
+            if (!File.Exists(f)) continue;
+            if (Path.GetFullPath(f).Equals(self, StringComparison.OrdinalIgnoreCase))
+            {
+                selfInside = true;
+                MoveFileExW(f, null, MOVEFILE_DELAY_UNTIL_REBOOT);
+                continue;
+            }
+            File.Delete(f);
+        }
+        foreach (var d in new[] { Path.Combine(_o.InstallDir, "Agent"), _o.InstallDir })
+        {
+            if (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d);
+            else if (Directory.Exists(d) && selfInside && d == _o.InstallDir) MoveFileExW(d, null, MOVEFILE_DELAY_UNTIL_REBOOT);
+        }
+        Say("Program kaldırıldı. Veriler KORUNDU (Agent ID, ayarlar, yerel veritabanı, günlükler): " + _o.DataRoot);
+        if (selfInside) Say("Kurulum programı çalıştığı için bir sonraki yeniden başlatmada silinecek.");
+        return 0;
+    }
+
+    private const int MOVEFILE_DELAY_UNTIL_REBOOT = 0x4;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool MoveFileExW(string existing, string? newName, int flags);
+}

@@ -4,14 +4,15 @@
 # Asamalar (sirayla; biri basarisiz olursa sonrakiler calismaz, dist klasorune HICBIR SEY yazilmaz):
 #   1 Statik analiz (derleyici + .NET cozumleyicileri, her uyari hata; mimari kural testleri)
 #   2 Derleme (Release, butun projeler)
-#   3 Birim testleri (Protocol / Racing / Storage / Reader / Server)
+#   3 Birim testleri (Protocol / Racing / Storage / Reader / Server / Agent)
 #   4 Entegrasyon testleri (App.Tests, revizyon disi)
 #   5 Regresyon testleri (App.Tests Revizyon*, veri guvenligi haric)
-#   6 Arayuz testleri (gercek WPF pencereleri, tools\arayuz-testleri.ps1)
+#   6 Arayuz testleri (gercek WPF pencereleri, tools\arayuz-testleri.ps1; Revizyon 62: YBT Client --diag)
 #   7 Veri guvenligi testleri (gercek yarislarin GECICI KOPYALARI; ozgun klasorlere yazilmaz)
-#   8 Paketleme (tek dosya EXE + Revizyon 56 YBT.Server Linux x64 paketi, gecici klasore)
+#   8 Paketleme (tek dosya EXE + Revizyon 56 YBT.Server Linux x64 paketi + Revizyon 62 YBT Client / Agent / Setup, gecici klasore)
 #   9 Surum denetimi (EXE surumu = csproj Version; CHANGELOG ust basligi = Version + YbtRevision)
-# Yalnizca 9 asamanin hepsi gecerse dist\YBT.exe, dist\YBT-<surum>.exe ve dist\YBT.Server-linux-x64.tar.gz (+ C:\YBT-Server-Deploy) yazilir; cikti "Tamam:" satiriyla biter.
+# Yalnizca 9 asamanin hepsi gecerse dist\YBT.exe, dist\YBT-<surum>.exe, dist\YBT.Server-linux-x64.tar.gz (+ C:\YBT-Server-Deploy) ve
+# dist\YBT.Client.exe, dist\YBT.Agent.exe, dist\YBT-Client-Setup.exe (+ surumlu kopya, .sha256) yazilir; cikti "Tamam:" satiriyla biter.
 # Rapor: %LOCALAPPDATA%\YBT\kalite-kapisi\<zaman>\rapor.txt
 
 $ErrorActionPreference = 'Stop'
@@ -100,7 +101,7 @@ function Invoke-Test([string]$name, [string[]]$projects, [string]$filter) {
         Write-Rapor ("     {0}: toplam {1}, gecen {2}, basarisiz {3}, calismayan {4}" -f $_.BaseName, $c.total, $c.passed, $c.failed, $c.notExecuted)
     }
 }
-$unit = @('tests\Protocol.Tests', 'tests\Racing.Tests', 'tests\Storage.Tests', 'tests\Reader.Tests', 'tests\Server.Tests')
+$unit = @('tests\Protocol.Tests', 'tests\Racing.Tests', 'tests\Storage.Tests', 'tests\Reader.Tests', 'tests\Server.Tests', 'tests\Agent.Tests')
 $app = @('tests\App.Tests')
 
 Invoke-Asama '1/9' 'Statik analiz' {
@@ -118,6 +119,17 @@ Invoke-Asama '5/9' 'Regresyon testleri' { Invoke-Test 'regresyon' $app 'FullyQua
 Invoke-Asama '6/9' 'Arayuz testleri' {
     & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\arayuz-testleri.ps1') -Exe $script:desktopExe -Out (Join-Path $runDir 'arayuz')
     Get-Content (Join-Path $runDir 'arayuz\ozet.txt') -ErrorAction SilentlyContinue | ForEach-Object { Add-Content -Path $report -Value "     $_" -Encoding UTF8 }
+    # Revizyon 62: YBT Client WPF tanilamasi (surec ici gercek Agent konsol kipi, gecici klasor; kurulu servise / ProgramData'ya dokunmaz).
+    if ($LASTEXITCODE -eq 0) {
+        $clientExe = Join-Path $artifacts 'bin\YBT.Client\release_win-x64\YBT.Client.exe'
+        $clientOut = Join-Path $runDir 'arayuz\client'
+        $cp = Start-Process $clientExe -ArgumentList '--diag', "`"$clientOut`"", '--pipe', ('YBT.Agent.diag.' + [guid]::NewGuid().ToString('N')) -Wait -PassThru
+        $lines = @(Get-Content (Join-Path $clientOut 'sonuc.txt') -Encoding UTF8 -ErrorAction SilentlyContinue)
+        $last = $lines | Select-Object -Last 1
+        Write-Rapor "     YBT Client --diag: $last"
+        $lines | Where-Object { $_.StartsWith('[HATA]') } | ForEach-Object { Write-Rapor "     $_" 'Red' }
+        $global:LASTEXITCODE = if ($cp.ExitCode -eq 0 -and $last -match 'HATA 0$') { 0 } else { 1 }
+    }
 }
 Invoke-Asama '7/9' 'Veri guvenligi testleri' { Invoke-Test 'veri-guvenligi' $app 'Kategori=VeriGuvenligi' }
 
@@ -134,6 +146,10 @@ Invoke-Asama '8/9' 'Paketleme' {
         & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\sunucu-paketle.ps1') -Out $script:pub
         if ($LASTEXITCODE -eq 0) { Write-Rapor ("     sunucu paketi: " + (Join-Path $script:pub 'YBT.Server-linux-x64.tar.gz')) }
     }
+    # Revizyon 62: YBT Client + YBT Agent + YBT-Client-Setup.exe (gomulu yuk; surum ve icerik denetlenir; imzasiz).
+    if ($LASTEXITCODE -eq 0) {
+        & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\client-paketle.ps1') -Out $script:pub | ForEach-Object { Write-Rapor "     $_" }
+    }
 }
 
 Invoke-Asama '9/9' 'Surum denetimi' {
@@ -147,8 +163,13 @@ Invoke-Asama '9/9' 'Surum denetimi' {
     $serverDll = Join-Path $script:pub 'sunucu-yayin\YBT.Server\YBT.Server.dll'
     $serverVersion = if (Test-Path $serverDll) { (Get-Item $serverDll).VersionInfo.ProductVersion } else { '' }
     $okServer = $serverVersion -and $serverVersion.StartsWith($script:version) -and (Test-Path (Join-Path $script:pub 'YBT.Server-linux-x64.tar.gz'))
-    Write-Rapor "     csproj $script:version / Revizyon $revision - EXE $exeVersion - YBT.Server $serverVersion - CHANGELOG: $top"
-    $global:LASTEXITCODE = if ($okExe -and $okLog -and $okServer) { 0 } else { 1 }
+    $clientVersions = @('YBT.Client.exe', 'YBT.Agent.exe', 'YBT-Client-Setup.exe') | ForEach-Object {
+        $f = Join-Path $script:pub $_
+        if (Test-Path $f) { (Get-Item $f).VersionInfo.ProductVersion -replace '\+.*$', '' } else { 'yok' }
+    }
+    $okClient = @($clientVersions | Where-Object { $_ -ne $script:version }).Count -eq 0
+    Write-Rapor "     csproj $script:version / Revizyon $revision - EXE $exeVersion - YBT.Server $serverVersion - Client/Agent/Setup $($clientVersions -join ' / ') - CHANGELOG: $top"
+    $global:LASTEXITCODE = if ($okExe -and $okLog -and $okServer -and $okClient) { 0 } else { 1 }
 }
 
 # Butun asamalar gecti: EXE dist klasorune yazilir (once surumlu kopya; acik program dist\YBT.exe'yi kilitliyorsa YBT-yeni.exe).
@@ -168,6 +189,18 @@ try {
     Copy-Item $built $target -Force
     Write-Rapor 'UYARI: Program acik oldugu icin dist\YBT.exe degistirilemedi. Yeni surum dist\YBT-yeni.exe olarak yazildi.' 'Yellow'
 }
+# Revizyon 62: YBT Client paketi (acik Client / kurulum dosyayi kilitliyorsa -yeni adiyla).
+foreach ($f in 'YBT.Client.exe', 'YBT.Agent.exe', 'YBT-Client-Setup.exe', 'YBT-Client-Setup.exe.sha256') {
+    $dst = Join-Path 'dist' $f
+    try { Copy-Item (Join-Path $script:pub $f) $dst -Force -ErrorAction Stop }
+    catch {
+        $dst = Join-Path 'dist' ($f -replace '\.exe', '-yeni.exe')
+        Copy-Item (Join-Path $script:pub $f) $dst -Force
+        Write-Rapor "UYARI: $f kullanimda oldugu icin $dst olarak yazildi." 'Yellow'
+    }
+}
+Copy-Item (Join-Path $script:pub 'YBT-Client-Setup.exe') ("dist\YBT-Client-Setup-{0}.exe" -f $script:version) -Force
+Write-Rapor ("YBT Client paketi: {0} (imzasiz; SHA-256 {1})" -f (Resolve-Path ("dist\YBT-Client-Setup-{0}.exe" -f $script:version)), ((Get-Content 'dist\YBT-Client-Setup.exe.sha256' -Raw).Split(' ')[0])) 'Green'
 if ($notChecked.Count -gt 0) { Write-Rapor ("UYARI: denetlenmeyen gercek yaris testleri: " + ($notChecked -join ', ')) 'Yellow' }
 $exe = Get-Item $target
 Write-Rapor ("Tamam: {0}  ({1:N1} MB) - surum {2} - rapor {3}" -f $exe.FullName, ($exe.Length / 1MB), $script:version, $report) 'Green'

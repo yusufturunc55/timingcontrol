@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Revizyon 62: YBT Agent — Windows servisi (YBTAgent). Arka plan işlerinin tek sahibi; Client yalnızca yerel IPC ile konuşur.
+    Dağıtım: self-contained, tek dosya, win-x64 (saha bilgisayarına .NET kurulmaz).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Ybt.Agent</RootNamespace>
+    <AssemblyName>YBT.Agent</AssemblyName>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <ApplicationIcon>..\Timing.Desktop\Assets\YBT.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\YBT.Agent.Core\YBT.Agent.Core.csproj" />
+  </ItemGroup>
+
+  <Import Project="..\YbtClientVersion.targets" />
+</Project>

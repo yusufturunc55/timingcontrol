@@ -10,8 +10,8 @@
     <SatelliteResourceLanguages>tr</SatelliteResourceLanguages>
     <!-- Sürüm (Revizyon 38): her revizyonda Version ve YbtRevision güncellenir. Arayüz, Hakkında, hata kayıtları ve Windows dosya
          özellikleri bu iki değeri EXE'den okur (Timing.App.ProgramVersion); başka yerde sürüm metni yazılmaz. -->
-    <Version>0.11.9</Version>
-    <YbtRevision>61</YbtRevision>
+    <Version>0.12.0</Version>
+    <YbtRevision>62</YbtRevision>
     <!-- Resmi program simgesi (Revizyon 39): EXE'ye gömülür (masaüstü kısayolu, görev çubuğu, Başlat menüsü bunu kullanır).
          Kaynak Assets\ybt-simge-256.png DEĞİŞTİRİLMEZ; ICO tools\simge-olustur.ps1 ile üretilir. Sonraki sürümlerde aynı dosya. -->
     <ApplicationIcon>Assets\YBT.ico</ApplicationIcon>

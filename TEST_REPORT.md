@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-09 · Sürüm 0.11.9
+Son güncelleme: 2026-12-09 · Sürüm 0.12.0
 
 ## Özet
 
@@ -190,6 +190,32 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-078 — Revizyon 62: YBT Client, YBT Agent ve Windows kurulum paketi, sürüm 0.12.0 (2026-12-09)
+
+**Kalite kapısı (`derle.ps1`, 11:09–11:21, git e99b843 + kaydedilmemiş Revizyon 62 değişiklikleri):** 9 / 9 aşama GEÇTİ. `dist\YBT-0.12.0.exe` (61,7 MB), `dist\YBT-Client-Setup-0.12.0.exe` (137,7 MB, İMZASIZ, SHA-256 `37a74b1a…dd923`), `dist\YBT.Client.exe` (73,8 MB), `dist\YBT.Agent.exe` (37,4 MB), `dist\YBT.Server-linux-x64.tar.gz`. İlk deneme 8. aşamada ortam nedeniyle durdu (kapı Git Bash'ten başlatıldı, GNU `tar` Windows yolunu çözemedi; kod değişmeden PowerShell'den yeniden çalıştırıldı).
+
+| Aşama | Sonuç |
+|---|---|
+| 1 Statik analiz | 10 / 10 (mimari kurallar yeni projeleri de tarar) |
+| 2 Derleme | Release, 0 uyarı |
+| 3 Birim | 419 / 419 (yeni `Agent.Tests` 36) |
+| 4 Entegrasyon | 47 / 47 |
+| 5 Regresyon | 410 / 410 |
+| 6 Arayüz | 16 / 16 YBT.exe tanılaması + YBT Client `--diag` 40 / 40 |
+| 7 Veri güvenliği | 119 / 119 |
+| 8 Paketleme | YBT.exe + sunucu paketi + Client / Agent / Setup (gömülü yük, sürüm denetimi) |
+| 9 Sürüm denetimi | 0.12.0 / Revizyon 62 = YBT.exe = YBT.Server = Client = Agent = Setup = CHANGELOG |
+
+**`Agent.Tests` (36):** kimlik kalıcı ve ad / IP'den bağımsız, farklı kurulumlar farklı kimlik, klon şüphesinde kimlik değişmez, bozuk kimlik dosyasının üzerine yazılmaz; sunucu adresi kuralı (17 durum: HTTPS, HTTP yalnızca yerel ağ + geliştirme izni, kullanıcı bilgisi / sorgu reddi); yapılandırma kalıcı, bozuk dosya korunur, gizli alan yok; sağlık denetimi (hazır / hazır değil / YBT değil / gerçek kapalı port); SQLite deposu; DPAPI cihaz anahtarı dosyada açık değil; ACL kuralları; gerçek named pipe IPC durumu; yükseltilmemiş kullanıcının yönetim isteği reddi (kalite kapısı normal kullanıcıyla çalışır); konsol kipinde sahibin ayarı kalıcı; ikinci örnek (aynı klasör / aynı boru) engeli; bozuk / 64 KB üstü istek reddi; Agent yokken sahte durum yok; gerçek `YBT.Agent.exe`: ikinci örnek çıkış kodu 3, zorla sonlandırma sonrası aynı kimlik, düzgün kapanış, Client bağlantıları kapanınca Agent çalışmayı sürdürür.
+
+**Bulunan hata (geliştirme sırasında):** IPC çağıran kimliği `WindowsIdentity.GetCurrent` ile tanımlama düzeyinde okunamıyordu (0x542 ERROR_BAD_IMPERSONATION_LEVEL) → her `status` isteği hata veriyordu. Kök neden düzeltmesi: `PipeCallerToken` (ImpersonateNamedPipeClient → OpenThreadToken(OpenAsSelf) → RevertToSelf her durumda → TokenUser / TokenElevation / TokenGroups).
+
+**YBT Client WPF `--diag` (40):** gerçek pencereler, süreç içi gerçek Agent (geçici klasör), 127.0.0.1 üzerinde gerçek TCP sağlık sunucusu: ana ekran değerleri Agent'tan; merkezi ad / eşleştirme "Eşleştirilmedi"; aktarım sayıları ve tablolar "Henüz geliştirilmedi", sahte satır yok, "Online" yok; Ayarlar'da internet adresinde HTTP ve izinsiz HTTP reddi, kaydetme (UAC açılmadan), Bağlantıyı Sına; ana ekran Bağlantıyı Sına / Durumu Yenile; sunucu kapalı → "Erişilemiyor"; Log Kayıtları; sihirbaz 4 adım ve Tamamla; Agent durunca "IPC bağlantısı yok" ve "güncel değil" uyarısı; Agent yeniden başlayınca aynı kimlik ve ayar.
+
+**Gerçek kurulum testi (`tools\client-kurulum-testi.ps1`, YÖNETİCİ, kullanıcı onayıyla; yalıtılmış servis `YBTAgentTest`, `C:\YBT-Client-Test`): 46 / 46 GEÇTİ** — servis oluştu / çalışıyor / otomatik / LocalService / komut satırı, yeniden başlatma eylemleri (5 / 30 / 60 sn, 1 gün), servis SID UNRESTRICTED, sınırlı ayrıcalıklar, süreç LOCAL SERVICE; IPC; veri klasörü ve ACL'ler (kullanıcılar yazamaz, servis değiştirir, kalıtım kesik, program klasörü salt okunur); kısayollar; Program Ekle / Kaldır; imzasız gösteriliyor; ikinci örnek engeli; yükseltilmiş yöneticinin ayar kaydı; gerçek Docker sağlık denetimi `ybt-dev` 127.0.0.1:8088 ve `ybt-test` 127.0.0.1:8089 → Ready (YBT.Server 0.11.8); internet adresine HTTP reddi; süreç zorla sonlandırıldı → Windows yeniden başlattı, aynı kimlik ve ayar; servis yeniden başlatma; yükseltme (kimlik / yapılandırma dosyası değişmedi, `.eski` temizlendi); kaldırma (servis, dosyalar, kısayollar, kayıt silindi; veri korundu); yeniden kurulumda aynı kimlik; saha servisi `YBTAgent` ve `C:\YBT` değişmedi. Test servisi ve klasörü sonunda silindi. **Not:** bu test sürüm yükseltmeden önce üretilen paketle (0.11.9 etiketli, kod aynı) yapıldı; dist'teki 0.12.0 paketiyle yeniden çalıştırılmadı.
+
+**Doğrulanmadı:** temiz Windows / sanal makinede kurulum (Windows Sandbox bu bilgisayarda yok); bilgisayar yeniden başlatıldıktan sonra servisin kendiliğinden başlaması (yalnızca otomatik başlangıç ayarı doğrulandı); yükseltilmemiş STANDART kullanıcının kurulu servise yönetim isteği (birim testte aynı kod yolu sınandı); gerçek saha bilgisayarı ve ikinci bilgisayardan LAN testi; SmartScreen davranışı; bildirim alanı simgesinin ve oturum açılışı kısayolunun gerçek oturumda çalışması; Client'ın elle (fareyle) kullanımı.
 
 ## T-077 — Revizyon 61: merkezi envanter ekranı ve senkronizasyon düzeltmesi, sürüm 0.11.9 (2026-12-09)
 

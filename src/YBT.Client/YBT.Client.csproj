@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Revizyon 62: YBT Client — saha personelinin kullandığı görsel kontrol uygulaması (WPF). Arka plan işi YAPMAZ; her bilgiyi YBT Agent
+    servisinden yerel IPC (named pipe) ile alır. Tasarım ana YBT ile aynı: tema, stiller, özel pencere başlığı ve simge dosyaları
+    Timing.Desktop'tan BAĞLANTI olarak derlenir (kopya yok, tek kaynak).
+    Dağıtım: self-contained, tek dosya, win-x64.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Ybt.Client</RootNamespace>
+    <AssemblyName>YBT.Client</AssemblyName>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <ApplicationIcon>..\Timing.Desktop\Assets\YBT.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Bildirim alanı simgesi için yalnızca NotifyIcon kullanılır; WinForms adları WPF ile karışmasın. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\YBT.Agent.Core\YBT.Agent.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Timing.Desktop\Theme.cs" Link="Shared\Theme.cs" />
+    <Compile Include="..\Timing.Desktop\GridLook.cs" Link="Shared\GridLook.cs" />
+    <Compile Include="..\Timing.Desktop\WindowFrame.cs" Link="Shared\WindowFrame.cs" />
+    <Compile Include="..\Timing.Desktop\UiTree.cs" Link="Shared\UiTree.cs" />
+    <Compile Include="..\Timing.Desktop\AppIcon.cs" Link="Shared\AppIcon.cs" />
+    <Compile Include="..\Timing.App\ScreenFit.cs" Link="Shared\ScreenFit.cs" />
+    <Page Include="..\Timing.Desktop\Styles.xaml" Link="Styles.xaml" />
+    <Resource Include="..\Timing.Desktop\Assets\YBT.ico" Link="Assets\YBT.ico" />
+    <Resource Include="..\Timing.Desktop\Assets\ybt-simge-256.png" Link="Assets\ybt-simge-256.png" />
+  </ItemGroup>
+
+  <Import Project="..\YbtClientVersion.targets" />
+</Project>

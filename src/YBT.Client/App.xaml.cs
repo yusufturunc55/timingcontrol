@@ -1,0 +1,172 @@
+using System.Windows;
+using Timing.Desktop;
+using Ybt.Agent.Core;
+using Ybt.Agent.Core.Ipc;
+using Ybt.Agent.Core.Service;
+
+namespace Ybt.Client;
+
+/// <summary>Komut satırı seçenekleri.</summary>
+public sealed record ClientOptions(string PipeName, string ServiceName, bool Wizard, bool Tray, string? Diagnose, string? ServiceAction,
+    string? SetServer = null, bool AllowHttp = false, bool CompleteSetup = false, bool NoElevation = false, bool SetupWizardOnly = false)
+{
+    public static ClientOptions Parse(string[] args)
+    {
+        string? Arg(string name)
+        {
+            int i = Array.IndexOf(args, name);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
+        return new(Arg("--pipe") ?? AgentOps.DefaultPipeName, Arg("--service-name") ?? ServiceControl.DefaultName,
+            args.Contains("--wizard"), args.Contains("--tray"), Arg("--diag"), Arg("--service"),
+            Arg("--set-server"), args.Contains("--allow-http"), args.Contains("--complete-setup"),
+            args.Contains("--diag"), args.Contains("--setup-wizard"));
+    }
+}
+
+/// <summary>
+/// Revizyon 62: YBT Client uygulaması. Kullanıcı başına tek örnek (ikinci açılış var olan pencereyi öne getirir). Ana pencere kapatılınca
+/// bildirim alanında kalır; "Çıkış" Client'ı kapatır — Agent servisi ETKİLENMEZ (ayrı süreç, Windows servisi).
+/// Özel kipler: <c>--service start|stop|restart</c> (yönetici olarak açılan yardımcı; işlemi yapar ve kapanır), <c>--diag &lt;klasör&gt;</c> (tanılama).
+/// </summary>
+public partial class App : Application
+{
+    private Mutex? _single;
+    private EventWaitHandle? _showSignal;
+    private TrayIcon? _tray;
+
+    internal static ClientOptions Options { get; private set; } = ClientOptions.Parse([]);
+    internal static AgentConnection Agent { get; private set; } = null!;
+    internal static AgentLog Log { get; private set; } = null!;
+    internal ClientMainWindow? MainView { get; private set; }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        Options = ClientOptions.Parse(e.Args);
+        Log = new AgentLog(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YBT", "Client", "kayitlar"), "client");
+        DispatcherUnhandledException += (_, ex) =>
+        {
+            Log.Error("Client beklenmedik hata", ex.Exception);
+            ex.Handled = true;
+            MessageBox.Show("Beklenmedik hata: " + ex.Exception.Message, "YBT Client", MessageBoxButton.OK, MessageBoxImage.Error);
+        };
+
+        if (Options.ServiceAction is { } action)
+        {
+            Shutdown(ServiceActions.Run(action, Options.ServiceName, Log));
+            return;
+        }
+        if (Options.SetServer is not null || Options.CompleteSetup)
+        {
+            Shutdown(ClientCommands.RunHelper(Options, Log));
+            return;
+        }
+
+        if (Options.SetupWizardOnly)
+        {
+            // Kurulum paketinin açtığı sihirbaz (yönetici süreci): yalnızca sihirbaz; kapanınca çıkar. Tek örnek kilidini almaz.
+            Theme.Apply(this, "dark");
+            AppIcon.ApplyToAllWindows();
+            Agent = new AgentConnection(Options.PipeName, Options.ServiceName);
+            _ = RunSetupWizardAsync();
+            return;
+        }
+
+        string suffix = Options.PipeName;
+        _single = new Mutex(initiallyOwned: true, @"Local\YBT.Client." + suffix, out bool first);
+        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\YBT.Client.Show." + suffix);
+        if (!first && Options.Diagnose is null)
+        {
+            _showSignal.Set();
+            Shutdown(0);
+            return;
+        }
+
+        Theme.Apply(this, "dark");
+        AppIcon.ApplyToAllWindows();
+        Agent = new AgentConnection(Options.PipeName, Options.ServiceName);
+        Log.Info($"YBT Client başladı (v{AgentVersion.Text}, boru {Options.PipeName}).");
+
+        if (Options.Diagnose is { } outDir)
+        {
+            MainView = new ClientMainWindow();
+            _ = ClientDiagnostics.RunAsync(this, outDir);
+            return;
+        }
+
+        _tray = new TrayIcon(ShowMain, () => _ = Agent.RefreshAsync(), ExitClient);
+        MainView = new ClientMainWindow();
+        MainView.Closing += (_, args) =>
+        {
+            if (_exiting) return;
+            args.Cancel = true;
+            MainView.Hide();
+            _tray?.Balloon("YBT Client bildirim alanında çalışmaya devam ediyor. YBT Agent servisi Client'tan bağımsızdır.");
+        };
+        if (!Options.Tray) MainView.Show();
+        ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(ShowMain), null, Timeout.Infinite, executeOnlyOnce: false);
+        _ = StartAsync();
+    }
+
+    private bool _exiting;
+
+    private async Task StartAsync()
+    {
+        try
+        {
+            await Agent.RefreshAsync();
+            // İlk kurulum: Agent'ta sihirbaz tamamlanmamışsa (ya da --wizard) sihirbaz açılır. Agent'a ulaşılamıyorsa ana ekran hatayı gösterir.
+            if (Options.Wizard || (Agent.Status is { SetupCompletedUtc: null } && !Options.Tray))
+            {
+                ShowMain();
+                MainView?.OpenWizard();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Client açılışında hata", ex);
+        }
+    }
+
+    private async Task RunSetupWizardAsync()
+    {
+        try
+        {
+            await Agent.RefreshAsync();
+            var w = new SetupWizardWindow();
+            w.Closed += (_, _) => Shutdown(0);
+            w.Show();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Kurulum sihirbazı açılamadı", ex);
+            Shutdown(1);
+        }
+    }
+
+    internal void ShowMain()
+    {
+        if (MainView is null) return;
+        MainView.Show();
+        if (MainView.WindowState == WindowState.Minimized) MainView.WindowState = WindowState.Normal;
+        MainView.Activate();
+    }
+
+    internal void ExitClient()
+    {
+        _exiting = true;
+        Log.Info("YBT Client kapatıldı (Agent servisi çalışmaya devam eder).");
+        _tray?.Dispose();
+        MainView?.Close();
+        Shutdown(0);
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _tray?.Dispose();
+        _showSignal?.Dispose();
+        _single?.Dispose();
+        base.OnExit(e);
+    }
+}

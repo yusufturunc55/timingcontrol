@@ -1,0 +1,121 @@
+# Saha Bilgisayarı Kurulumu — YBT Client ve YBT Agent (Revizyon 62, 0.12.0)
+
+Bu belge YBT Client ve YBT Agent servisinin bir saha (yarış noktası) bilgisayarına nasıl kurulacağını, servisin nasıl yönetileceğini ve
+geliştirme ortamında yerel ağ testinin nasıl yapılacağını anlatır. **Bu revizyonda reader bağlantısı, chip toplama, veri aktarımı ve cihaz
+eşleştirme YOKTUR** — ekranlarda "Henüz geliştirilmedi" olarak görünür.
+
+## 1. Teslim dosyaları
+
+| Dosya | Ne işe yarar |
+|---|---|
+| `dist\YBT-Client-Setup.exe` (ve `dist\YBT-Client-Setup-<sürüm>.exe`) | Kurulum / yükseltme / kaldırma paketi. Tek dosya; içinde Client ve Agent var. USB bellekten çalıştırılabilir. |
+| `dist\YBT-Client-Setup.exe.sha256` | Paketin SHA-256 özeti (kopyalamada bozulmadığını doğrulamak için). |
+| `dist\YBT.Client.exe`, `dist\YBT.Agent.exe` | Kurulumun içindekiyle aynı programlar (inceleme / test için; saha kurulumunda yalnızca Setup kullanılır). |
+
+Paket **dijital olarak imzalanmamıştır** (kod imzalama sertifikası yok). Windows SmartScreen "Windows bilgisayarınızı korudu / bilinmeyen
+yayımcı" uyarısı verebilir: "Ek bilgi → Yine de çalıştır" yalnızca dosya YBT ekibinden geldiyse ve özeti teslim notuyla aynıysa seçilir:
+
+```powershell
+Get-FileHash .\YBT-Client-Setup.exe -Algorithm SHA256
+```
+
+Saha bilgisayarına .NET kurulmasına gerek yoktur (paket kendi çalışma zamanını içerir; Windows 10 / 11 x64).
+
+## 2. Kurulum (ilk kez)
+
+1. `YBT-Client-Setup.exe` dosyasını bilgisayara (ya da USB belleğe) kopyalayın, çift tıklayın.
+2. Windows izin penceresinde **Evet** deyin (kurulum yönetici yetkisi ister).
+3. Açılan pencerede `E` yazıp Enter'a basın. Kurulum:
+   - programı `C:\Program Files\YBT Client` klasörüne kopyalar (kullanıcılar bu klasörü değiştiremez),
+   - **YBTAgent** Windows servisini kurar ("YBT Agent - Yarış Veri Aktarım Servisi"; otomatik başlar, oturum açmadan çalışır,
+     en düşük yetkili `NT AUTHORITY\LocalService` hesabı, hata ile kapanırsa Windows 5 sn / 30 sn / 60 sn sonra yeniden başlatır),
+   - veri klasörünü `C:\ProgramData\YBT\Agent` (Config, Data, Logs, Backups) oluşturur ve izinlerini ayarlar (yalnızca SYSTEM,
+     Yöneticiler ve YBTAgent servisi yazabilir),
+   - servisi başlatır ve Agent'ın yanıt verdiğini (sürüm) doğrular,
+   - masaüstü, Başlat menüsü (YBT klasörü) ve oturum açılışı (bildirim alanı) kısayollarını oluşturur,
+   - "Uygulamalar ve özellikler" listesine **YBT Client** kaydını ekler,
+   - **ilk kurulum sihirbazını** açar.
+4. Sihirbaz (4 adım):
+   1. **Bilgisayar bilgileri** — Windows adı ve IP adresleri otomatik gösterilir. YBT bilgisayar adını DEĞİŞTİRMEZ, sabit IP istemez.
+   2. **Merkezi sunucu** — sunucu adresini girin, **Bağlantıyı Sına** ile gerçek sağlık denetimi yapın (`/health/ready`).
+      Üretimde `https://` zorunludur. Yerel geliştirme sunucusu için "Yerel geliştirme ortamı (HTTP)" kutusunu işaretleyin
+      (yalnızca yerel ağ adresleri: 127.0.0.1, 10.x, 172.16–31.x, 192.168.x, noktasız bilgisayar adı). Adres olmadan da devam edilebilir.
+   3. **Cihaz eşleştirme** — kod alanı yalnızca hazırlıktır; bu sürümde eşleştirme YAPILMAZ, bilgisayar "Eşleştirilmedi" görünür.
+   4. **Kurulum özeti** — Agent'tan okunan gerçek durum. **Kurulumu Tamamla**.
+
+Kurulum günlüğü: `C:\ProgramData\YBT\Agent\Logs\kurulum-YYYYMMDD.log`.
+
+## 3. Yükseltme
+
+Yeni `YBT-Client-Setup.exe` aynı şekilde çalıştırılır ("Kurulu sürüm X → Y yükseltilecek"). Servis durdurulur, açık YBT Client
+kapatılır, eski program dosyaları geçici olarak `.eski` adıyla saklanır (kopyalama başarısız olursa geri konur), servis yeniden başlatılıp
+doğrulanır. **Agent ID, ayarlar (sunucu adresi), yerel veritabanı ve günlükler korunur.**
+
+## 4. Kaldırma
+
+"Ayarlar → Uygulamalar → YBT Client → Kaldır" ya da `YBT-Client-Setup.exe --uninstall`. Servis durdurulup silinir, program dosyaları,
+kısayollar ve kayıt silinir. **Veriler varsayılan olarak KORUNUR** (`C:\ProgramData\YBT\Agent`): yeniden kurulumda aynı Agent ID kullanılır.
+Verileri de silmek gerekiyorsa (yalnızca bilgisayar yarış dışına çıkarılırken) yönetici olarak bu klasörü elle silin.
+
+## 5. Servis yönetimi
+
+| İşlem | Yol |
+|---|---|
+| Durum | YBT Client ana ekranı "Agent servis durumu" (Çalışıyor / Durduruldu / Başlatılıyor / Hata) ya da `Get-Service YBTAgent` |
+| Başlat / Durdur / Yeniden Başlat | YBT Client → Ayarlar → YBT AGENT SERVİSİ (Windows izni ister) ya da yönetici PowerShell'de aşağıdaki komut |
+| Günlük | YBT Client → Log Kayıtları, ya da `C:\ProgramData\YBT\Agent\Logs\agent-YYYYMMDD.log` |
+
+```powershell
+Restart-Service YBTAgent
+```
+
+- YBT Client'ı kapatmak (bildirim alanı → Çıkış) Agent'ı DURDURMAZ. Pencereyi kapatmak Client'ı bildirim alanına küçültür.
+- Agent bilgisayar başına tek örnektir (ikinci örnek başlamaz).
+- Sunucu adresi değiştirmek yönetici yetkisi ister: Client Windows izni sorar (yönetici parolası Client'ta saklanmaz / sorulmaz).
+
+## 6. Agent ID
+
+- Kurulumda değil, servis İLK çalıştığında rastgele üretilir (`Config\agent-id.json`); IP adresinden, bilgisayar adından ve MAC
+  adresinden bağımsızdır; yeniden başlatma, yükseltme, kaldırıp yeniden kurma sonrasında değişmez.
+- Kurulum paketi kimlik taşımaz: aynı paketle kurulan iki bilgisayarın kimliği farklıdır.
+- Kimlik dosyasında bilgisayarın Windows kimliğinin (MachineGuid) yalnızca özeti tutulur; dosya başka bilgisayara (disk kopyası /
+  klon) taşınırsa Client'ta kırmızı "Klonlanmış bilgisayar şüphesi" uyarısı çıkar; kimlik kendiliğinden değiştirilmez (ileride sunucu
+  tarafında çözülecek).
+- YBT.exe Ayarlar'daki "YBT.exe kurulum kimliği" ayrı bir değerdir (YBT.exe ayarlarına ait); cihazın Agent ID'si DEĞİLDİR.
+
+## 7. Güvenlik özeti
+
+- Gelen bağlantı portu AÇILMAZ, güvenlik duvarı ayarı DEĞİŞTİRİLMEZ. Agent yalnızca dışarıya (sunucuya) bağlanır.
+- Client ↔ Agent iletişimi yalnızca yerel named pipe (`\\.\pipe\YBT.Agent.v1`); ağdan erişim reddedilir; ayar değiştirme yalnızca
+  yükseltilmiş yönetici (UAC) ile.
+- Parola, API anahtarı ya da cihaz anahtarı kaynakta, EXE'de, ayar dosyasında, günlükte yok. Cihaz anahtarı altyapısı (R63 için)
+  makineye özel DPAPI ile şifreli `Config\secrets` altında; bu sürümde anahtar yok.
+- HTTP yalnızca açıkça işaretlenen yerel geliştirme ortamında; internet adresinde reddedilir.
+
+## 8. Geliştirme: Docker sunucusuyla yerel ağ testi (dış ağa açmadan)
+
+Docker sunucusu (`ybt-dev` 127.0.0.1:8088, `ybt-test` 127.0.0.1:8089) yalnızca geliştirme bilgisayarının kendisinden erişilebilir.
+Bu yüzden:
+
+- **Geliştirme bilgisayarında** Client / Agent testi: sunucu adresi `http://127.0.0.1:8088` + "Yerel geliştirme ortamı (HTTP)".
+- **Ayrı bir saha bilgisayarından** LAN testi için Docker'ın yayın adresi bilinçli olarak yerel ağ IP'sine açılmalıdır — bu
+  **kullanıcı onayı gerektirir, kendiliğinden yapılmaz** (Revizyon 59 kuralı: Docker yalnızca 127.0.0.1'e yayın yapar). Onay verilirse:
+  1. `ybt-dev` için yayın adresini geliştirme bilgisayarının LAN IP'sine bağlayın (0.0.0.0 DEĞİL), yalnızca 8088.
+  2. Windows Güvenlik Duvarı'nda yalnızca o port için, yalnızca **Özel** ağ profili ve yalnızca yerel alt ağdan izin veren TEK kural.
+  3. Saha bilgisayarında adres `http://<geliştirme-bilgisayarı-LAN-IP>:8088` + "Yerel geliştirme ortamı (HTTP)".
+  4. Test bitince kuralı ve yayın adresini geri alın. İnternete (modem port yönlendirmesi, Cloudflare, VPN) AÇMAYIN.
+- Üretimde merkezi sunucu HTTPS ile kullanılır (Ubuntu sunucusuna geçiş ayrı onaylı plan: `docs/DOCKER_UBUNTU_GECIS_PLANI.md`).
+
+## 9. Test komutları (geliştirici)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\client-paketle.ps1 -Out $env:LOCALAPPDATA\tcc-r62-paket
+```
+
+Gerçek kurulum testi (yönetici; yalıtılmış `YBTAgentTest` servisi, `C:\YBT-Client-Test`; saha kurulumuna dokunmaz):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\client-kurulum-testi.ps1 -Setup .\dist\YBT-Client-Setup.exe -Out $env:LOCALAPPDATA\tcc-r62-kurulum-testi
+```
+
+Agent'ı servis olmadan çalıştırma (geliştirme): `YBT.Agent.exe --console --root <klasör> --pipe <ad>`; Client: `YBT.Client.exe --pipe <ad>`.

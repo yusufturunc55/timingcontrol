@@ -8,6 +8,10 @@
     <Project Path="src/Timing.App/Timing.App.csproj" />
     <Project Path="src/Timing.Desktop/Timing.Desktop.csproj" />
     <Project Path="src/YBT.Server/YBT.Server.csproj" />
+    <Project Path="src/YBT.Agent.Core/YBT.Agent.Core.csproj" />
+    <Project Path="src/YBT.Agent/YBT.Agent.csproj" />
+    <Project Path="src/YBT.Client/YBT.Client.csproj" />
+    <Project Path="src/YBT.Client.Setup/YBT.Client.Setup.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Protocol.Tests/Protocol.Tests.csproj" />
@@ -17,5 +21,6 @@
     <Project Path="tests/App.Tests/App.Tests.csproj" />
     <Project Path="tests/LoadTests/LoadTests.csproj" />
     <Project Path="tests/Server.Tests/Server.Tests.csproj" />
+    <Project Path="tests/Agent.Tests/Agent.Tests.csproj" />
   </Folder>
 </Solution>

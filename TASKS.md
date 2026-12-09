@@ -150,6 +150,21 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 62 — YBT Client, YBT Agent ve Windows kurulum paketi (sürüm 0.12.0)
+
+| No | İş | Durum |
+|---|---|---|
+| R62-01 | R61 kalite kapısı (9 / 9) ve commit `v0.11.9` | ✅ |
+| R62-02 | YBT Agent Windows servisi (LocalService, servis SID, otomatik başlangıç, çökme sonrası yeniden başlatma, tek örnek), kalıcı Agent ID, ProgramData veri klasörü + ACL, SQLite temeli | ✅ `Agent.Tests` 36 + gerçek kurulum testi 46 |
+| R62-03 | Güvenli yerel IPC (named pipe ACL, yönetim işlemi yalnızca yükseltilmiş yönetici; kimlik Win32 belirtecinden) | ✅ birim + gerçek servis |
+| R62-04 | YBT Client WPF (Ana Ekran, Reader'lar, Geçişler, Log Kayıtları, Ayarlar; bildirim alanı; "Henüz geliştirilmedi") + 4 adımlı ilk kurulum sihirbazı | ✅ WPF `--diag` 40 / 40 |
+| R62-05 | YBT-Client-Setup.exe (kurulum / yükseltme / kaldırma, kısayollar, Program Ekle / Kaldır, imzasız olduğu yazılı) | ✅ gerçek kurulum testi (yalıtılmış `YBTAgentTest`) |
+| R62-06 | YBT.exe "Agent ID (bu kurulum)" → "YBT.exe kurulum kimliği" (cihaz Agent ID'siyle karışmasın) | ✅ |
+| R62-07 | Kalite kapısına Agent testleri, Client tanılaması, Client paketi | ✅ |
+| R62-08 | Temiz Windows / sanal makinede kurulum, yeniden başlatma (reboot) sonrası otomatik başlangıç, fiziksel saha bilgisayarı, ikinci bilgisayardan LAN testi | ⏳ doğrulanmadı (ortam yok / kullanıcı) |
+| R62-09 | Kod imzalama sertifikası | ⏳ yok (paket imzasız) |
+| R62-10 | Güvenli eşleştirme kodu, merkezi kayıt / heartbeat, reader TCP, chip toplama / aktarım, uzaktan yönetim, otomatik güncelleme | ⏳ kapsam dışı (R63+, ayrı onay) |
+
 ## Revizyon 61 — Merkezi envanter ekranı ve senkronizasyon düzeltmesi (sürüm 0.11.9)
 
 | No | İş | Durum |

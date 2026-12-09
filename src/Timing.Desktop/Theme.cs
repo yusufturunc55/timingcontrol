@@ -51,7 +51,8 @@ public static class Theme
         app.Resources.MergedDictionaries.Add(colors);
         app.Resources.MergedDictionaries.Add(new ResourceDictionary
         {
-            Source = new Uri("/YBT;component/Styles.xaml", UriKind.Relative),
+            // Revizyon 62: bileşen adı derlemeden alınır — aynı dosya YBT Client'a da bağlantı olarak derlenir (YBT.Client;component).
+            Source = new Uri($"/{typeof(Theme).Assembly.GetName().Name};component/Styles.xaml", UriKind.Relative),
         });
     }
 

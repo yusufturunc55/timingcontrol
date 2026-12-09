@@ -702,11 +702,15 @@ public sealed class SettingsWindow : Window
 
         // Revizyon 60: geliştirilmemiş alt özellikler AYRI ve açıkça "geliştirilmedi" olarak gösterilir (menü artık "yakında" değil).
         Header(L("YBT Agent ve veri aktarımı (geliştirilmedi)", "YBT Agent and data transfer (not built)"), Scope.Planned);
-        ReadOnlyRow(L("Agent ID (bu kurulum)", "Agent ID (this installation)"), _draft.InstallationId, copy: true);
-        Note(L("Agent ID bu YBT kurulumunun kimliğidir; Web Admin'deki bilgisayar kimliği (GUID) DEĞİLDİR ve onunla otomatik eşleştirilmez. "
-               + "İleride güvenli eşleştirme (pairing) ile bağlanacak; IP adresi ya da bilgisayar adı benzerliğinden eşleştirme yapılmaz.",
-               "The Agent ID identifies this YBT installation; it is NOT the Web Admin computer id (GUID) and is never matched automatically. "
-               + "Secure pairing will link them later; nothing is matched by IP address or computer-name similarity."));
+        // Revizyon 62: bu değer YBT.exe'nin (kullanıcı ayarlarının) kurulum kimliğidir; cihazın Agent ID'si DEĞİLDİR. Cihaz kimliği
+        // YBT Client / YBT Agent servisinde (ProgramData) tutulur — iki kimlik aynı cihazı farklı gösterip karışıklık yaratmasın diye ayrı adlandırılır.
+        ReadOnlyRow(L("YBT.exe kurulum kimliği", "YBT.exe installation id"), _draft.InstallationId, copy: true);
+        Note(L("Bu kimlik yalnızca bu bilgisayardaki YBT.exe ayarlarına aittir; cihazın Agent ID'si DEĞİLDİR. Saha bilgisayarının Agent ID'si "
+               + "YBT Client'ta (YBT Agent servisi) görünür. Web Admin'deki bilgisayar kimliğiyle otomatik eşleştirilmez; IP adresi ya da "
+               + "bilgisayar adı benzerliğinden eşleştirme yapılmaz (güvenli eşleştirme sonraki revizyonda).",
+               "This id belongs only to the YBT.exe settings on this computer; it is NOT the device's Agent ID. The field computer's Agent ID "
+               + "is shown in YBT Client (YBT Agent service). It is never matched automatically with the Web Admin computer id, nor by IP "
+               + "address or computer-name similarity (secure pairing comes in a later revision)."));
         ReadOnlyRow(L("Canlı veri aktarımı", "Live data transfer"), L("yok — YBT Agent / heartbeat / chip aktarımı geliştirilmedi", "none — YBT Agent / heartbeat / chip transfer not built"));
         Passive(L("Bilgisayar eşleştirme (pairing)", "Computer pairing"), "button");
         Passive(L("Otomatik veri aktarımı", "Automatic data transfer"), "check");

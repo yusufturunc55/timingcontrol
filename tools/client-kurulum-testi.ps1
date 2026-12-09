@@ -1,0 +1,187 @@
+# YBT Client / Agent GERCEK kurulum testi (Revizyon 62). YONETICI olarak calistirilir (Windows izni).
+# Yalitilmis: servis adi YBTAgentTest, boru YBT.Agent.kurulum-testi, program C:\YBT-Client-Test\Program, veri C:\YBT-Client-Test\Veri.
+# Saha kurulumuna (YBTAgent, C:\Program Files\YBT Client, C:\ProgramData\YBT\Agent) ve C:\YBT yaris klasorune DOKUNMAZ.
+# Kullanim:  powershell -ExecutionPolicy Bypass -File .\tools\client-kurulum-testi.ps1 -Setup <YBT-Client-Setup.exe> -Out <klasor>
+# Sonuc:     <Out>\sonuc.txt ([OK] / [HATA] satirlari, SONUC satiri). Basarisizsa cikis kodu 1.
+param(
+    [Parameter(Mandatory = $true)][string]$Setup,
+    [Parameter(Mandatory = $true)][string]$Out,
+    [string]$DockerDev = 'http://127.0.0.1:8088',
+    [string]$DockerTest = 'http://127.0.0.1:8089'
+)
+
+$ErrorActionPreference = 'Stop'
+$svc = 'YBTAgentTest'
+$pipe = 'YBT.Agent.kurulum-testi'
+$base = 'C:\YBT-Client-Test'
+$inst = Join-Path $base 'Program'
+$data = Join-Path $base 'Veri'
+$common = @('--quiet', '--install-dir', $inst, '--data-root', $data, '--service-name', $svc, '--pipe', $pipe, '--no-launch')
+New-Item -ItemType Directory -Force $Out | Out-Null
+$sonuc = Join-Path $Out 'sonuc.txt'
+$script:ok = 0; $script:fail = 0; $script:lines = @()
+
+function Write-Sonuc([bool]$cond, [string]$what) {
+    if ($cond) { $script:ok++; $l = "[OK]   $what" } else { $script:fail++; $l = "[HATA] $what" }
+    $script:lines += $l
+    Write-Host $l
+}
+
+function Invoke-Setup([string[]]$extra, [string]$exe = $Setup) {
+    $log = Join-Path $Out ('setup-' + (Get-Date -Format 'HHmmssfff') + '.txt')
+    $p = Start-Process -FilePath $exe -ArgumentList (($common + $extra + @('--log', $log)) | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -Wait -PassThru -WindowStyle Hidden
+    return $p.ExitCode
+}
+
+function Send-Agent([string]$json) {
+    $c = New-Object System.IO.Pipes.NamedPipeClientStream('.', $pipe, [System.IO.Pipes.PipeDirection]::InOut, [System.IO.Pipes.PipeOptions]::None, [System.Security.Principal.TokenImpersonationLevel]::Identification)
+    try {
+        $c.Connect(3000)
+        $b = [Text.Encoding]::UTF8.GetBytes($json + "`n")
+        $c.Write($b, 0, $b.Length); $c.Flush()
+        $r = New-Object IO.StreamReader($c, [Text.Encoding]::UTF8)
+        return ($r.ReadLine() | ConvertFrom-Json)
+    } finally { $c.Dispose() }
+}
+
+function Get-AgentStatus {
+    for ($i = 0; $i -lt 40; $i++) {
+        try { $r = Send-Agent '{"op":"status"}'; if ($r.ok) { return $r.data } } catch { Start-Sleep -Milliseconds 500; continue }
+        Start-Sleep -Milliseconds 500
+    }
+    return $null
+}
+
+function Get-ServicePid { (Get-CimInstance Win32_Service -Filter "Name='$svc'").ProcessId }
+
+function Test-NoBroadWrite([string]$path) {
+    $broad = @('S-1-5-32-545', 'S-1-1-0', 'S-1-5-11', 'S-1-5-4')
+    $bad = (Get-Acl $path).Access | Where-Object {
+        $_.AccessControlType -eq 'Allow' -and ($broad -contains $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value) -and
+        (($_.FileSystemRights -band ([Security.AccessControl.FileSystemRights]'WriteData,AppendData,Delete,ChangePermissions,TakeOwnership')) -ne 0)
+    }
+    return (@($bad).Count -eq 0)
+}
+
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Write-Host 'Bu test yonetici olarak calistirilmalidir.'; exit 5 }
+if (-not (Test-Path $Setup)) { Write-Host "Setup yok: $Setup"; exit 1 }
+$fieldBefore = (Get-Service YBTAgent -ErrorAction SilentlyContinue)
+$racesBefore = if (Test-Path 'C:\YBT') { (Get-ChildItem 'C:\YBT' -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum) } else { $null }
+
+try {
+    # Onceki yarim test kaldiysa temizle (yalnizca test servisi / test klasoru)
+    if (Get-Service $svc -ErrorAction SilentlyContinue) { Invoke-Setup @('--uninstall') | Out-Null }
+    if (Test-Path $base) { [IO.Directory]::Delete($base, $true) }
+
+    # ---- 1. Kurulum
+    $code = Invoke-Setup @()
+    Write-Sonuc ($code -eq 0) "kurulum cikis kodu 0 (gercek: $code)"
+    $s = Get-CimInstance Win32_Service -Filter "Name='$svc'"
+    Write-Sonuc ($null -ne $s) 'Windows servisi olustu'
+    Write-Sonuc ($s.State -eq 'Running') "servis calisiyor ($($s.State))"
+    Write-Sonuc ($s.StartMode -eq 'Auto') "otomatik baslangic ($($s.StartMode))"
+    Write-Sonuc ($s.StartName -eq 'NT AUTHORITY\LocalService') "en dusuk yetkili hesap ($($s.StartName))"
+    Write-Sonuc ($s.PathName -like "*$inst\Agent\YBT.Agent.exe*--service*") "servis komutu: $($s.PathName)"
+    $sc = (& sc.exe qfailure $svc | Out-String)
+    Write-Sonuc ($sc -match 'RESET_PERIOD.*86400' -and $sc -match '5000' -and $sc -match '30000' -and $sc -match '60000') 'hata sonrasi yeniden baslatma 5 sn / 30 sn / 60 sn, sayac 1 gun'
+    $sidtype = (& sc.exe qsidtype $svc | Out-String)
+    Write-Sonuc ($sidtype -match 'UNRESTRICTED') 'servis SID turu UNRESTRICTED'
+    $priv = (& sc.exe qprivs $svc | Out-String)
+    Write-Sonuc ($priv -match 'SeChangeNotifyPrivilege' -and $priv -match 'SeImpersonatePrivilege' -and $priv -notmatch 'SeDebug|SeBackup|SeTakeOwnership') 'gereken ayricaliklar sinirli'
+    $owner = (Invoke-CimMethod -InputObject (Get-CimInstance Win32_Process -Filter "ProcessId=$($s.ProcessId)") -MethodName GetOwner)
+    Write-Sonuc ($owner.User -eq 'LOCAL SERVICE') "Agent sureci LOCAL SERVICE hesabinda ($($owner.Domain)\$($owner.User))"
+    $st = Get-AgentStatus
+    Write-Sonuc ($null -ne $st -and -not $st.consoleMode) 'IPC: Agent servis kipinde yanit verdi'
+    $id1 = $st.agentId
+    Write-Sonuc ([guid]::TryParse($id1, [ref][guid]::Empty)) "Agent ID: $id1"
+    Write-Sonuc ($st.windowsComputerName -eq $env:COMPUTERNAME) "bilgisayar adi: $($st.windowsComputerName)"
+    Write-Sonuc ($st.store.ready) "yerel veritabani: $($st.store.message)"
+    Write-Sonuc ((Test-Path (Join-Path $data 'Config\agent-id.json')) -and (Test-Path (Join-Path $data 'Data\agent.db'))) 'veri klasoru: Config, Data, Logs, Backups'
+    foreach ($d in $data, (Join-Path $data 'Config'), (Join-Path $data 'Data'), (Join-Path $data 'Logs')) { Write-Sonuc (Test-NoBroadWrite $d) "ACL: kullanicilar yazamaz - $d" }
+    $svcAce = (Get-Acl $data).Access | Where-Object { $_.IdentityReference.Value -eq "NT SERVICE\$svc" }
+    Write-Sonuc ($null -ne $svcAce -and ($svcAce.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify) "ACL: NT SERVICE\$svc degistirebilir"
+    Write-Sonuc ((Get-Acl $data).AreAccessRulesProtected) 'ACL: veri klasorunde kalitim kesik'
+    Write-Sonuc ((Test-NoBroadWrite $inst) -and (Test-NoBroadWrite (Join-Path $inst 'Agent'))) 'ACL: program klasorunu kullanicilar degistiremez'
+    $lnk = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "YBT Client ($svc).lnk"
+    $startup = Join-Path ([Environment]::GetFolderPath('CommonStartup')) "YBT Client ($svc).lnk"
+    Write-Sonuc ((Test-Path $lnk) -and (Test-Path $startup)) 'kisayollar: masaustu, Baslat menusu, oturum acilisi'
+    $reg = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\YBTClient.$svc" -ErrorAction SilentlyContinue
+    Write-Sonuc ($null -ne $reg -and $reg.UninstallString -like '*--uninstall*') 'Program Ekle / Kaldir kaydi'
+    $sig = (Get-AuthenticodeSignature (Join-Path $inst 'YBT-Client-Setup.exe')).Status
+    Write-Sonuc ($sig -ne 'Valid') "paket imzali gosterilmiyor (Authenticode: $sig)"
+
+    # ---- 2. Ikinci ornek engellenir
+    $p2 = Start-Process (Join-Path $inst 'Agent\YBT.Agent.exe') -ArgumentList '--console', '--root', $data, '--pipe', $pipe -Wait -PassThru -WindowStyle Hidden
+    Write-Sonuc ($p2.ExitCode -eq 3) "ikinci Agent ornegi engellendi (cikis $($p2.ExitCode))"
+    Write-Sonuc ((Get-Service $svc).Status -eq 'Running') 'ilk ornek (servis) etkilenmedi'
+
+    # ---- 3. Yonetim islemi (yukseltilmis yonetici) + sunucu sagligi
+    $r = Send-Agent ('{"op":"set-server","args":{"url":"' + $DockerDev + '","allowDevelopmentHttp":true}}')
+    Write-Sonuc ($r.ok) "yukseltilmis yonetici sunucu adresini kaydetti ($DockerDev)"
+    $h = Send-Agent '{"op":"test-server"}'
+    Write-Host "     ybt-dev sagligi: $($h.data.state) - $($h.data.message)"
+    $script:lines += "       ybt-dev ($DockerDev) sagligi: $($h.data.state) - $($h.data.message)"
+    $h2 = Send-Agent ('{"op":"test-server","args":{"url":"' + $DockerTest + '","allowDevelopmentHttp":true}}')
+    $script:lines += "       ybt-test ($DockerTest) sagligi: $($h2.data.state) - $($h2.data.message)"
+    $h3 = Send-Agent '{"op":"test-server","args":{"url":"http://ybt.ornek.com:8088","allowDevelopmentHttp":true}}'
+    Write-Sonuc ($h3.data.state -eq 'InvalidAddress') 'internet adresine HTTP reddedildi'
+
+    # ---- 4. Cokme -> Windows servisi yeniden baslatir, ayni kimlik
+    $pid1 = Get-ServicePid
+    Stop-Process -Id $pid1 -Force
+    $pid2 = 0
+    for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 500; $pid2 = Get-ServicePid; if ($pid2 -and $pid2 -ne $pid1 -and (Get-Service $svc).Status -eq 'Running') { break } }
+    Write-Sonuc ($pid2 -and $pid2 -ne $pid1) "surec sonlandirildi ($pid1) -> Windows servisi yeniden baslatti ($pid2)"
+    $st = Get-AgentStatus
+    Write-Sonuc ($st.agentId -eq $id1 -and $st.serverUrl -eq $DockerDev) 'cokme sonrasi ayni Agent ID ve ayar'
+
+    # ---- 5. Duzenli yeniden baslatma
+    Restart-Service $svc
+    $st = Get-AgentStatus
+    Write-Sonuc ($st.agentId -eq $id1) 'servis yeniden baslatildi: ayni Agent ID'
+
+    # ---- 6. Yukseltme (ayni paketle onarim/yukseltme): veri, kimlik, ayar korunur
+    $cfgBefore = Get-Content (Join-Path $data 'Config\agent.json') -Raw
+    $idBefore = Get-Content (Join-Path $data 'Config\agent-id.json') -Raw
+    $code = Invoke-Setup @()
+    Write-Sonuc ($code -eq 0) "yukseltme cikis kodu 0 (gercek: $code)"
+    $st = Get-AgentStatus
+    Write-Sonuc ($st.agentId -eq $id1 -and $st.serverUrl -eq $DockerDev) 'yukseltme sonrasi ayni Agent ID ve sunucu adresi'
+    Write-Sonuc (((Get-Content (Join-Path $data 'Config\agent-id.json') -Raw) -eq $idBefore) -and ((Get-Content (Join-Path $data 'Config\agent.json') -Raw) -eq $cfgBefore)) 'kimlik ve yapilandirma dosyalari degismedi'
+    Write-Sonuc (@(Get-ChildItem $inst -Recurse -Filter '*.eski').Count -eq 0) 'yukseltmeden sonra .eski yedekleri temizlendi'
+
+    # ---- 7. Kaldirma: program gider, veri kalir
+    $code = Invoke-Setup @('--uninstall')
+    Write-Sonuc ($code -eq 0) "kaldirma cikis kodu 0 (gercek: $code)"
+    Write-Sonuc ($null -eq (Get-Service $svc -ErrorAction SilentlyContinue)) 'servis silindi'
+    Write-Sonuc (-not (Test-Path (Join-Path $inst 'YBT.Client.exe')) -and -not (Test-Path (Join-Path $inst 'Agent\YBT.Agent.exe'))) 'program dosyalari silindi'
+    Write-Sonuc (-not (Test-Path $lnk) -and -not (Test-Path $startup)) 'kisayollar silindi'
+    Write-Sonuc ($null -eq (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\YBTClient.$svc" -ErrorAction SilentlyContinue)) 'Program Ekle / Kaldir kaydi silindi'
+    Write-Sonuc ((Get-Content (Join-Path $data 'Config\agent-id.json') -Raw) -eq $idBefore -and (Test-Path (Join-Path $data 'Data\agent.db'))) 'veriler korundu (Agent ID, veritabani)'
+
+    # ---- 8. Yeniden kurulum: ayni kimlik
+    $code = Invoke-Setup @()
+    $st = Get-AgentStatus
+    Write-Sonuc ($code -eq 0 -and $st.agentId -eq $id1) 'kaldirip yeniden kurunca ayni Agent ID'
+    $code = Invoke-Setup @('--uninstall')
+    Write-Sonuc ($code -eq 0 -and $null -eq (Get-Service $svc -ErrorAction SilentlyContinue)) 'son kaldirma'
+}
+catch {
+    Write-Sonuc $false ('test hatasi: ' + $_.Exception.Message)
+    try { if (Get-Service $svc -ErrorAction SilentlyContinue) { Invoke-Setup @('--uninstall') | Out-Null } } catch { Write-Host 'temizlik: test servisi kaldirilamadi' }
+}
+finally {
+    # Saha kurulumu ve yaris klasoru etkilenmedi mi?
+    $fieldAfter = (Get-Service YBTAgent -ErrorAction SilentlyContinue)
+    Write-Sonuc ((($null -eq $fieldBefore) -and ($null -eq $fieldAfter)) -or (($null -ne $fieldBefore) -and ($null -ne $fieldAfter) -and $fieldBefore.Status -eq $fieldAfter.Status)) 'saha servisi (YBTAgent) etkilenmedi'
+    if ($null -ne $racesBefore) {
+        $racesAfter = (Get-ChildItem 'C:\YBT' -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum)
+        Write-Sonuc ($racesAfter.Count -eq $racesBefore.Count -and $racesAfter.Sum -eq $racesBefore.Sum) 'C:\YBT yaris klasoru degismedi'
+    }
+    if (Test-Path (Join-Path $data 'Logs')) { Copy-Item (Join-Path $data 'Logs\*') $Out -Force }
+    if (-not (Get-Service $svc -ErrorAction SilentlyContinue) -and (Test-Path $base)) { [IO.Directory]::Delete($base, $true) }
+    $script:lines += "SONUC: OK $($script:ok)  HATA $($script:fail)"
+    [IO.File]::WriteAllLines($sonuc, $script:lines)
+}
+if ($script:fail -gt 0) { exit 1 } else { exit 0 }

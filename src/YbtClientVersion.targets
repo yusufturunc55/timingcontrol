@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    Revizyon 62: YBT Client / YBT Agent / kurulum paketi sürümü tek kaynaktan — src\Timing.Desktop\Timing.Desktop.csproj (Version + YbtRevision).
+    Ayrı sürüm YAZILMAZ (YBT.Server ile aynı yöntem).
+  -->
+  <PropertyGroup>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>YBT Client</Product>
+    <Company>YBT</Company>
+  </PropertyGroup>
+  <Target Name="YbtClientVersion" BeforeTargets="GetAssemblyVersion">
+    <XmlPeek XmlInputPath="$(MSBuildThisFileDirectory)Timing.Desktop\Timing.Desktop.csproj" Query="/Project/PropertyGroup/Version/text()">
+      <Output TaskParameter="Result" PropertyName="Version" />
+    </XmlPeek>
+    <XmlPeek XmlInputPath="$(MSBuildThisFileDirectory)Timing.Desktop\Timing.Desktop.csproj" Query="/Project/PropertyGroup/YbtRevision/text()">
+      <Output TaskParameter="Result" PropertyName="YbtRevision" />
+    </XmlPeek>
+    <PropertyGroup>
+      <InformationalVersion>$(Version)</InformationalVersion>
+      <FileVersion>$(Version).0</FileVersion>
+      <AssemblyVersion>$(Version).0</AssemblyVersion>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="YbtRevision" Value="$(YbtRevision)" />
+    </ItemGroup>
+  </Target>
+</Project>

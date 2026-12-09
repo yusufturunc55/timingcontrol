@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Revizyon 62: YBT-Client-Setup.exe — YBT Client + YBT Agent servisi kurulum / yükseltme / kaldırma paketi.
+    Ücretsiz / lisans sorunu olmayan yol: üçüncü taraf kurulum aracı İNDİRİLMEZ; paket .NET ile yazılmış kendi kurucumuzdur
+    (MIT lisanslı .NET çalışma zamanı ile tek dosya). Yük (Client + Agent tek dosya EXE'leri) tools\client-paketle.ps1 ile
+    payload.zip olarak gömülür (PayloadZip özelliği). Yükü olmayan derleme (Debug / testler) kurulum yapmaz, hata verir.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Ybt.Client.Setup</RootNamespace>
+    <AssemblyName>YBT-Client-Setup</AssemblyName>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <ApplicationIcon>..\Timing.Desktop\Assets\YBT.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\YBT.Agent.Core\YBT.Agent.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PayloadZip)' != ''">
+    <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip" />
+  </ItemGroup>
+
+  <Import Project="..\YbtClientVersion.targets" />
+</Project>

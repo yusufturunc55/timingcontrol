@@ -137,6 +137,24 @@ Gerçekleşen kod yapısının ilk plandan farkları: `Timing.Storage.Local` →
 - Genişleme noktaları (henüz yok): `/api/v1` altında Web Admin, cihaz envanteri ve yönetimi, Agent bağlantıları, canlı chip aktarımı, çevrimdışı senkronizasyon, uzaktan yönetim, SIM router'lı reader'lar.
 - Dış erişim; kimlik doğrulama, HTTPS ve Nginx ters vekil ile ayrı bir revizyonda, kullanıcı onayıyla eklenir.
 
+### Saha bilgisayarı: YBT Client ↔ YBT Agent (Revizyon 62, sürüm 0.12.0)
+
+```
+ YBT-Client-Setup.exe (yönetici, gömülü payload.zip) ──► C:\Program Files\YBT Client\{YBT.Client.exe, Agent\YBT.Agent.exe}  (kullanıcıya salt okunur)
+        │ servis kaydı (SCM)                         └─► kısayollar, Program Ekle / Kaldır, kurulum.json
+        ▼
+ YBTAgent Windows servisi (LocalService + NT SERVICE\YBTAgent SID, otomatik, 5/30/60 sn yeniden başlatma)
+   AgentRuntime ── agent.lock (tek örnek) ── AgentIdentityStore (Config\agent-id.json; GUID + MachineGuid özeti)
+        │          ── AgentConfigStore (Config\agent.json; sunucu adresi, gizli bilgi yok) ── LocalStore (Data\agent.db, boş)
+        │          ── ServerHealth (/health/ready, /health/live; HTTPS, HTTP yalnızca yerel geliştirme)
+        │  C:\ProgramData\YBT\Agent (ACL: SYSTEM / Yöneticiler / servis)
+        ▼
+ named pipe YBT.Agent.v1 (ACL; ağ reddedilir; yönetim işlemi = yükseltilmiş yönetici, kimlik Win32 belirtecinden)
+        ▲
+ YBT.Client.exe (WPF, kullanıcı oturumu, bildirim alanı) ── yetki reddinde kendi kopyası UAC ile --set-server / --complete-setup
+ Gelecek (R63+): eşleştirme kodu → cihaz anahtarı (DeviceKeyStore, DPAPI) → heartbeat / reader / chip aktarımı Agent'ta
+```
+
 ### Envanter ekranı ve değişiklik bildirimi (Revizyon 61, sürüm 0.11.9)
 
 ```
