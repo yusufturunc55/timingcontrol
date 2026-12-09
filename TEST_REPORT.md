@@ -198,6 +198,7 @@ Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hı
 - `saha-guvenlik-tanilama.ps1` bu bilgisayarda çalıştırıldı (rapor üretildi, ayar değişmedi; test raporu silindi).
 - `Revizyon64ImzaTests` 2/2 (Microsoft imzalı dosya geçerli, imzasız "İMZASIZ", değiştirilmiş dosya geçersiz); Agent.Tests 38/38.
 - `client-paketle.ps1`: payload.sha256 üretildi ve Setup'a gömüldü; paket "IMZASIZ" raporlandı.
+- Kalite kapısı 9/9 GEÇTİ (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261209-130705\rapor.txt`); Defender taraması 4/4 tehdit yok; paket İMZASIZ raporlandı.
 - YAPILAMAYAN: gerçek sertifikayla imzalama (sertifika yok); temiz Windows 11 / Smart App Control açık ortamda kurulum (Sandbox / sanal makine yok); saha bilgisayarı kayıtları (rapor bekleniyor). Gerçek kurulum testi (`tools\client-kurulum-testi.ps1`, yönetici) bu revizyonda kullanıcı onayı bekliyor.
 
 ## T-080 — Revizyon 63: IPICO reader saatini doğrudan okuma, Zamanı Eşitle ve sesli bildirim, sürüm 0.12.2 (2026-12-09)
