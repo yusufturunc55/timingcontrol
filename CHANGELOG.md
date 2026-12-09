@@ -1,5 +1,16 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-09 — Sürüm 0.12.5: Revizyon 66 — YBT Agent Smart App Control engeli: kök neden, DLL'lerin geçici klasörden kaldırılması, başarısız kurulumun gösterilmesi
+
+SPOR-COM1'de Smart App Control (VerifiedAndReputableDesktop, CodeIntegrity 3077 / 3089) `YBT.Agent.exe`'yi engelledi. Ayrıntı ve sertifika araştırması: `docs/GUVENLIK_UYUMLULUGU.md` (3a–3c).
+
+- **Kesin neden:** `YBT.Agent.exe`, `YBT.Client.exe`, `YBT-Client-Setup.exe`, `YBT.exe` İMZASIZ (Windows doğrulaması NotSigned); üçüncü taraf `e_sqlite3.dll` İMZASIZ; .NET / WPF DLL'leri geçerli Microsoft imzalı. Ayrıca 0.12.0 – 0.12.4'te tek dosya EXE'ler (Setup dahil) imzasız `e_sqlite3.dll`'yi çalışma anında `%TEMP%\.net` klasörüne çıkarıp oradan yüklüyordu — EXE imzalansa bile SAC bu DLL'i engellerdi. 0.12.3'teki "kurulum %TEMP%'e dosya açmaz" ifadesi bu yüzden eksikti.
+- **Paketleme:** `IncludeNativeLibrariesForSelfExtract=false` — yerel DLL'ler program klasörüne açık dosya olarak kurulur (Client kökü + `Agent\`), geçici klasöre hiçbir şey çıkarılmaz (gerçek denemede Agent `e_sqlite3.dll`'yi kendi klasöründen yükledi; Client tanılaması 40/40). Yükteki BÜTÜN EXE / DLL'lerin imzası denetlenir: geçerli imzalı Microsoft / üçüncü taraf dosyaları korunur, imzasızlar sertifika varsa imzalanır, bozuk / güvenilmeyen imza paketi durdurur; sıra iç bileşenler → yük → Setup. Rapor `dist\YBT-Client-imza-raporu.txt`; program klasörü ağacı `dist\YBT-Client-Dosyalar` (tek başına `dist\YBT.Client.exe` / `dist\YBT.Agent.exe` artık yazılmaz — DLL'leri olmadan çalışmazlar).
+- **Kurulum:** yük yalnızca program klasörüne `.exe` / `.dll` yazabilir (alt yol / `..` reddedilir), SHA-256 listesi bütün dosyaları kapsar, `kurulu-dosyalar.txt` kaldırmada kullanılır, `SURUM.txt` her dosyanın imza durumunu yazar. **Agent başlatılamazsa ya da IPC doğrulanamazsa kurulum BAŞARISIZ** (çıkış kodu ≠ 0, Client açılmaz, kısayol / kaldırma kaydı yazılmaz): CodeIntegrity / Operational günlüğü (3077, 3033) YALNIZCA OKUNUR, engellenen dosya + politika + imza durumu gösterilir; önceki program dosyaları geri konur, yeni kurulumda servis kaydı silinir. Agent ID, yapılandırma, yerel veri, masaüstü kısayolu korunur.
+- **Sertifika:** GEÇERLİ KOD İMZALAMA SERTİFİKAMIZ YOK — paket İMZASIZ ve Smart App Control açık bilgisayarda Agent YİNE ENGELLENİR (bu sürüm engeli kaldırmaz; engeli açıkça gösterir). Azure Artifact Signing Türkiye'deki kuruluşlar için uygun değil (yalnızca ABD / Kanada / AB / Birleşik Krallık ve bazı kaynaklara göre birkaç ülke daha; Türkiye yok). Öneri: Microsoft Güvenilir Kök Programı'ndaki bir kuruluştan şirket adına OV Code Signing sertifikası (donanım anahtarı / bulut HSM).
+- **Yapılmayan:** Smart App Control açıkken gerçek kurulum ve servis testi (bu bilgisayarda SAC kapalı; açmak güvenlik politikası değişikliği — yapılmadı). Windows güvenlik ayarlarına, Defender'a, SmartScreen'e, SAC'a dokunulmadı; istisna eklenmedi.
+- Bilinen risk (değiştirilmedi): ana `YBT.exe` de tek dosya ve `e_sqlite3.dll`'yi geçici klasöre çıkarıyor; SAC açık bilgisayarda aynı engel beklenir.
+
 ## 2026-12-09 — Sürüm 0.12.4: Revizyon 65 — IPICO hızlı ve yüksek hassasiyetli zaman eşitleme
 
 Ana YBT.exe'de; Docker / merkezi sunucu / YBT Client gerekmez. Yalnızca belgelenmiş `help`, `getdate`, `setdate.yymmddHH:MM:SS` (9999 kontrol portu).

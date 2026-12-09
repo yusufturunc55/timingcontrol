@@ -21,6 +21,10 @@
   <ItemGroup>
     <ProjectReference Include="..\YBT.Agent.Core\YBT.Agent.Core.csproj" />
   </ItemGroup>
+  <!-- Revizyon 66: Code Integrity (Smart App Control) olaylarını YALNIZCA OKUMAK için (Agent başlatılamazsa neden gösterilir). -->
+  <ItemGroup>
+    <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.0" />
+  </ItemGroup>
 
   <ItemGroup Condition="'$(PayloadZip)' != ''">
     <EmbeddedResource Include="$(PayloadZip)" LogicalName="payload.zip" />

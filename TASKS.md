@@ -150,6 +150,19 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 66 — YBT Agent Smart App Control engeli (sürüm 0.12.5)
+
+| No | İş | Durum |
+|---|---|---|
+| R66-01 | Client / Agent / Setup / DLL imza durumu (Windows doğrulaması) | ✅ YBT dosyaları + e_sqlite3.dll İMZASIZ; Microsoft DLL'leri geçerli |
+| R66-02 | Yerel DLL'lerin %TEMP%\.net'e çıkarılması kaldırıldı (program klasörüne açık dosya) | ✅ gerçek Agent / Client denemesi |
+| R66-03 | Yükteki bütün EXE / DLL imzalama, geçerli imzaları koruma, sıra iç → yük → Setup, imza raporu | ✅ altyapı; ⛔ gerçek imza (sertifika yok) |
+| R66-04 | Agent başlamazsa kurulum BAŞARISIZ + Code Integrity engeli gösterimi + geri alma | ✅ kod + testler; ⏳ gerçek kurulum testi (yönetici onayı) |
+| R66-05 | Azure Artifact Signing uygunluğu / sertifika önerisi | ✅ araştırıldı: Türkiye uygun değil → OV sertifika |
+| R66-06 | Smart App Control açıkken gerçek kurulum / servis testi | ⛔ bu bilgisayarda SAC kapalı (açmak politika değişikliği); SPOR-COM1'de kullanıcı |
+| R66-07 | Kod imzalama sertifikası temini | ⏳ kullanıcı (gerçek şirket bilgileriyle) |
+| R66-08 | Ana YBT.exe'de aynı DLL çıkarma riski | ⏳ kullanıcı kararı |
+
 ## Revizyon 65 — IPICO hızlı ve yüksek hassasiyetli zaman eşitleme (sürüm 0.12.4)
 
 | No | İş | Durum |

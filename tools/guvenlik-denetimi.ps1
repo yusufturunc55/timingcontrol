@@ -1,7 +1,7 @@
 # YBT paket guvenlik denetimi (Revizyon 64; kalite kapisi 8. asama sonunda). YALNIZCA OKUR / TARAR - Windows guvenlik ayarlarina,
 # Defender'a, SmartScreen'e, Smart App Control'e dokunmaz; istisna EKLEMEZ.
 # Kullanim:  powershell -ExecutionPolicy Bypass -File .\tools\guvenlik-denetimi.ps1 -Dir <yayin klasoru>
-# Denetimler (YBT.exe, YBT.Client.exe, YBT.Agent.exe, YBT-Client-Setup.exe):
+# Denetimler (YBT.exe, YBT.Client.exe, YBT.Agent.exe, YBT-Client-Setup.exe; Revizyon 66: + Client / Agent DLL'leri):
 #   1) Windows dosya bilgisi: urun adi, aciklama, surum, simge (bos olmamali).
 #   2) Dijital imza (Authenticode): imzalama tanimliysa gecerli + SHA-256 + zaman damgasi olmali; tanimsizsa "IMZASIZ" olarak raporlanir.
 #      YBT_SIGN_REQUIRED=1 iken imzasiz / gecersiz dosya = BASARISIZ.
@@ -10,7 +10,15 @@
 param([Parameter(Mandatory = $true)][string]$Dir)
 
 . (Join-Path $PSScriptRoot 'imza.ps1')
-$files = 'YBT.exe', 'YBT.Client.exe', 'YBT.Agent.exe', 'YBT-Client-Setup.exe'
+# Revizyon 66: Client / Agent program klasoru agaci olarak (YBT-Client-Dosyalar); agactaki BUTUN DLL'lerin imzasi da raporlanir.
+$files = 'YBT.exe', 'YBT-Client-Dosyalar\YBT.Client.exe', 'YBT-Client-Dosyalar\Agent\YBT.Agent.exe', 'YBT-Client-Setup.exe'
+$tree = Join-Path $Dir 'YBT-Client-Dosyalar'
+$dlls = @()
+if (Test-Path $tree) {
+    # Yol agactan kurulur (kisa 8.3 / uzun yol farki yolu bozmasin).
+    $dlls = @(Get-ChildItem $tree -Recurse -File -Filter *.dll | ForEach-Object {
+        if ($_.Directory.Name -eq 'Agent') { 'YBT-Client-Dosyalar\Agent\' + $_.Name } else { 'YBT-Client-Dosyalar\' + $_.Name } })
+}
 $fail = @()
 $config = Get-YbtSigningConfig
 if ($config.Enabled) { Write-Host "Kod imzalama: ACIK - $($config.Subject); zaman damgasi $($config.Timestamp)" }
@@ -31,6 +39,13 @@ foreach ($n in $files) {
     if ($config.Required -and -not $s.Ok) { $fail += "$n imzasiz / gecersiz (YBT_SIGN_REQUIRED=1)" }
 }
 
+foreach ($n in $dlls) {
+    $s = Test-YbtSignature (Join-Path $Dir $n) $config
+    Write-Host ("{0}: imza: {1}" -f $n, $s.Text)
+    if ($s.Status -notin 'Valid', 'NotSigned') { $fail += "$n imzasi gecersiz / guvenilmiyor: $($s.Text)" }
+    if ($config.Required -and $s.Status -ne 'Valid') { $fail += "$n imzasiz / gecersiz (YBT_SIGN_REQUIRED=1)" }
+}
+
 $mp = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
 if (-not (Test-Path $mp)) { Write-Host 'Defender taramasi: MpCmdRun.exe yok - TARANMADI.' }
 else {
@@ -38,10 +53,10 @@ else {
     # gibi taransin diye dosyalar dislanmamis ortak klasore KOPYALANIP orada taranir; kopyalar sonra silinir. Dislama EKLENMEZ / DEGISTIRILMEZ.
     $scanDir = Join-Path $env:PUBLIC ('ybt-defender-taramasi-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force $scanDir | Out-Null
-    foreach ($n in $files) {
+    foreach ($n in ($files + $dlls)) {
         $src = Join-Path $Dir $n
         if (-not (Test-Path $src)) { continue }
-        $f = Join-Path $scanDir $n
+        $f = Join-Path $scanDir ($n -replace '[\\/]', '_')
         Copy-Item $src $f -Force
         $out = & $mp -Scan -ScanType 3 -File $f -DisableRemediation 2>&1 | Out-String
         $code = $LASTEXITCODE

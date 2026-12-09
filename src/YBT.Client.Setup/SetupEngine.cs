@@ -108,8 +108,24 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
     /// <summary>Revizyon 64: paketleme sırasında yazılan yük özetleri ("sha256  yol" satırları; tools\client-paketle.ps1).</summary>
     public static Stream? OpenPayloadManifest() => Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.sha256");
 
-    /// <summary>Yükteki dosyalar (zip içi yol, '/' ayraçlı).</summary>
-    public static readonly string[] PayloadFiles = ["YBT.Client.exe", "Agent/YBT.Agent.exe"];
+    /// <summary>Yükte bulunması ZORUNLU dosyalar (zip içi yol, '/' ayraçlı).</summary>
+    public static readonly string[] RequiredPayloadFiles = ["YBT.Client.exe", "Agent/YBT.Agent.exe"];
+
+    /// <summary>
+    /// Revizyon 66: yük = program klasörü ağacı (kök: Client + DLL'leri, Agent/: Agent + DLL'leri). Yalnızca bu iki klasörde, yalnızca
+    /// .exe / .dll, alt yol / ".." YOK — yük program klasörü dışına dosya yazdıramaz.
+    /// </summary>
+    public static bool IsAllowedPayloadPath(string rel)
+    {
+        string name = rel.StartsWith("Agent/", StringComparison.Ordinal) ? rel["Agent/".Length..] : rel;
+        if (name.Length == 0 || name.Contains('/') || name.Contains('\\') || name.Contains("..", StringComparison.Ordinal)) return false;
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+        string ext = Path.GetExtension(name);
+        return ext.Equals(".exe", StringComparison.OrdinalIgnoreCase) || ext.Equals(".dll", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Kurulu program dosyalarının listesi (kaldırma bunu okur; yükteki DLL'ler sürümden sürüme değişebilir).</summary>
+    public string InstalledListFile => Path.Combine(_o.InstallDir, "kurulu-dosyalar.txt");
 
     /// <summary>
     /// Revizyon 64: yük bütünlüğü — gömülü özet listesi ile zip içindeki her dosyanın SHA-256'sı karşılaştırılır (diske yazılmadan).
@@ -130,9 +146,12 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
         using var payload = OpenPayload() ?? throw new SetupException("Bu derlemede kurulum yükü yok (yalnızca tools\\client-paketle.ps1 ile üretilen YBT-Client-Setup.exe kurulum yapar).");
         using var zip = new ZipArchive(payload, ZipArchiveMode.Read);
         var names = zip.Entries.Where(e => e.Length > 0 || !e.FullName.EndsWith('/')).Select(e => e.FullName.Replace('\\', '/')).ToList();
-        if (!names.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(PayloadFiles.OrderBy(n => n, StringComparer.Ordinal))
-            || !expected.Keys.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(PayloadFiles.OrderBy(n => n, StringComparer.Ordinal)))
-            throw new SetupException("Kurulum yükünün içeriği beklenen dosyalarla aynı değil: " + string.Join(", ", names));
+        var bad = names.Where(n => !IsAllowedPayloadPath(n)).ToList();
+        if (bad.Count > 0) throw new SetupException("Kurulum yükünde izin verilmeyen dosya yolu: " + string.Join(", ", bad));
+        if (RequiredPayloadFiles.Any(r => !names.Contains(r, StringComparer.Ordinal)))
+            throw new SetupException("Kurulum yükünde zorunlu dosya eksik: " + string.Join(", ", RequiredPayloadFiles.Where(r => !names.Contains(r, StringComparer.Ordinal))));
+        if (!names.OrderBy(n => n, StringComparer.Ordinal).SequenceEqual(expected.Keys.OrderBy(n => n, StringComparer.Ordinal)))
+            throw new SetupException("Kurulum yükünün içeriği özet listesiyle aynı değil: " + string.Join(", ", names));
         foreach (var e in zip.Entries)
         {
             using var es = e.Open();
@@ -180,6 +199,8 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
         var hashes = VerifyPayload();
         Say("Kurulum yükü doğrulandı (SHA-256): " + string.Join(", ", hashes.Select(h => $"{h.Key} {h.Value[..12]}…")));
         var staged = new List<string>();
+        var stagedPairs = new List<(string Stage, string Target)>();
+        var startedUtc = DateTime.UtcNow;
         var previous = ReadState(_o.InstallDir);
         if (previous is not null && !previous.ServiceName.Equals(_o.ServiceName, StringComparison.OrdinalIgnoreCase))
             throw new SetupException($"Bu klasörde başka servis adıyla kurulum var ({previous.ServiceName}). Önce onu kaldırın.");
@@ -200,9 +221,11 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
                 foreach (var e in zip.Entries)
                 {
                     string rel = e.FullName.Replace('\\', '/');
-                    string target = rel == "YBT.Client.exe" ? _o.ClientExe : _o.AgentExe;
+                    if (!IsAllowedPayloadPath(rel)) throw new SetupException("Kurulum yükünde izin verilmeyen dosya yolu: " + rel);
+                    string target = Path.Combine(_o.InstallDir, rel.Replace('/', Path.DirectorySeparatorChar));
                     string stage = target + ".yeni";
                     staged.Add(stage);
+                    stagedPairs.Add((stage, target));
                     e.ExtractToFile(stage, overwrite: true);
                     using var fs = File.OpenRead(stage);
                     if (Convert.ToHexString(SHA256.HashData(fs)).ToLowerInvariant() != hashes[rel]) throw new SetupException($"Açılan dosyanın özeti uyuşmuyor: {rel}");
@@ -217,14 +240,11 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
             CloseClients();
 
             // 3) Program dosyaları (eski dosyalar ".eski" olarak saklanır; hata olursa geri konur).
-            var copies = new List<(string Source, string Target)>
-            {
-                (_o.ClientExe + ".yeni", _o.ClientExe),
-                (_o.AgentExe + ".yeni", _o.AgentExe),
-            };
+            var copies = new List<(string Source, string Target)>(stagedPairs);
             if (!string.Equals(Path.GetFullPath(Environment.ProcessPath!), Path.GetFullPath(_o.SetupExe), StringComparison.OrdinalIgnoreCase))
                 copies.Add((Environment.ProcessPath!, _o.SetupExe));
             var backups = new List<(string Backup, string Target)>();
+            var createdFiles = new List<string>();
             try
             {
                 foreach (var (source, target) in copies)
@@ -235,17 +255,22 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
                         File.Copy(target, bak, overwrite: true);
                         backups.Add((bak, target));
                     }
+                    else createdFiles.Add(target);
                     CopyWhenReleased(source, target);
                 }
+                File.WriteAllLines(InstalledListFile, stagedPairs.Select(p => Path.GetRelativePath(_o.InstallDir, p.Target)));
+                // Revizyon 66: kurulan BÜTÜN program dosyalarının imza durumu (Windows doğrulaması) — Smart App Control yüklenen her DLL'i denetler.
+                var sigLines = new List<string> { $"Setup {Authenticode.Describe(Environment.ProcessPath!)}" };
+                sigLines.AddRange(stagedPairs.Select(p => $"{Path.GetRelativePath(_o.InstallDir, p.Target)} {Authenticode.Describe(p.Target)}"));
                 File.WriteAllText(Path.Combine(_o.InstallDir, "SURUM.txt"),
                     $"YBT Client {Version}{Environment.NewLine}Kurulum: {DateTime.Now:dd.MM.yyyy HH:mm}{Environment.NewLine}" +
-                    $"Dijital imza (Windows doğrulaması): Setup {Authenticode.Describe(Environment.ProcessPath!)} · Client {Authenticode.Describe(_o.ClientExe)} · Agent {Authenticode.Describe(_o.AgentExe)}{Environment.NewLine}");
-                Say("Dijital imza (Windows doğrulaması): Setup " + Authenticode.Describe(Environment.ProcessPath!) + " · Agent " + Authenticode.Describe(_o.AgentExe));
+                    $"Dijital imza (Windows doğrulaması):{Environment.NewLine}  " + string.Join(Environment.NewLine + "  ", sigLines) + Environment.NewLine);
+                Say("Dijital imza (Windows doğrulaması): " + string.Join(" · ", sigLines));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Say("Program dosyaları kopyalanamadı, önceki dosyalar geri konuyor: " + ex.Message);
-                foreach (var (bak, target) in backups) File.Copy(bak, target, overwrite: true);
+                RestoreFiles(backups, createdFiles);
                 if (wasRunning) TryStartService();
                 throw new SetupException("Program dosyaları kopyalanamadı: " + ex.Message);
             }
@@ -258,12 +283,36 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
             FolderAcl.Apply(paths, FolderAcl.ServiceSid(_o.ServiceName));
             Say("Veri klasörü izinleri uygulandı: " + _o.DataRoot);
 
-            // 5) Başlat ve doğrula (IPC ile gerçek sürüm).
-            ServiceControl.Start(_o.ServiceName);
-            var st = ServiceControl.WaitFor(_o.ServiceName, ServiceRunState.Running, TimeSpan.FromSeconds(30));
-            if (st.State != ServiceRunState.Running) throw new SetupException($"Servis başlatılamadı: {st.Text}. Ayrıntı: {paths.Logs}");
-            string? agentReply = PingAgent(TimeSpan.FromSeconds(20));
-            if (agentReply != Version) throw new SetupException($"Agent servisi çalışıyor ama IPC doğrulaması başarısız ({agentReply ?? "yanıt yok"}). Ayrıntı: {paths.Logs}");
+            // 5) Başlat ve doğrula (IPC ile gerçek sürüm). Revizyon 66: Agent başlamazsa kurulum BAŞARILI GÖSTERİLMEZ — Windows Uygulama
+            //    Denetimi (Smart App Control) kayıtları okunur (yalnızca okur), önceki program dosyaları geri konur, yeni kurulumda servis silinir.
+            string? startProblem = null;
+            try
+            {
+                ServiceControl.Start(_o.ServiceName);
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                startProblem = "Servis başlatılamadı: " + ex.Message;
+            }
+            if (startProblem is null)
+            {
+                var st = ServiceControl.WaitFor(_o.ServiceName, ServiceRunState.Running, TimeSpan.FromSeconds(30));
+                if (st.State != ServiceRunState.Running) startProblem = $"Servis başlatılamadı: {st.Text}.";
+            }
+            string? agentReply = startProblem is null ? PingAgent(TimeSpan.FromSeconds(20)) : null;
+            if (startProblem is null && agentReply != Version) startProblem = $"Agent servisi çalışıyor ama IPC doğrulaması başarısız ({agentReply ?? "yanıt yok"}).";
+            if (startProblem is not null)
+            {
+                var blocks = CodeIntegrityLog.BlocksSince(startedUtc.AddSeconds(-5), _o.InstallDir);
+                string why = blocks.Count == 0
+                    ? "Windows Uygulama Denetimi (Code Integrity) kayıtlarında bu klasör için engel bulunmadı."
+                    : "WINDOWS UYGULAMA DENETİMİ ENGELLEDİ (Smart App Control / App Control): " + string.Join(" | ", blocks.Select(b => b.Describe()))
+                      + ". Çözüm: dosyaların güvenilir bir kod imzalama sertifikasıyla imzalanması (docs\\GUVENLIK_UYUMLULUGU.md). Windows güvenlik ayarlarını KAPATMAYIN.";
+                Say("KURULUM BAŞARISIZ — " + startProblem + " " + why);
+                bool fresh = previous is null && existing is null;
+                RollBack(backups, createdFiles, fresh, wasRunning);
+                throw new SetupException($"KURULUM BAŞARISIZ: {startProblem} {why} Ayrıntı: {paths.Logs}");
+            }
             Say($"YBT Agent servisi çalışıyor ve IPC ile yanıt verdi (sürüm {agentReply}).");
             foreach (var (bak, _) in backups) File.Delete(bak);
 
@@ -289,6 +338,53 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
                     _log?.Warn("Ara kurulum dosyası silinemedi: " + f + " — " + ex.Message);
                 }
             }
+        }
+    }
+
+    private static void RestoreFiles(List<(string Backup, string Target)> backups, List<string> createdFiles)
+    {
+        foreach (var (bak, target) in backups) File.Copy(bak, target, overwrite: true);
+        foreach (var f in createdFiles)
+        {
+            if (File.Exists(f)) File.Delete(f);
+        }
+    }
+
+    /// <summary>
+    /// Revizyon 66: Agent başlatılamadı → servis durdurulur, önceki program dosyaları geri konur (yeni eklenenler silinir); yeni kurulumda
+    /// servis kaydı da silinir (yarım kurulum bırakılmaz), yükseltmede önceki sürüm çalışıyorsa yeniden başlatılır. Veri klasörü DEĞİŞMEZ.
+    /// </summary>
+    private void RollBack(List<(string Backup, string Target)> backups, List<string> createdFiles, bool fresh, bool wasRunning)
+    {
+        try
+        {
+            StopService();
+        }
+        catch (SetupException ex)
+        {
+            Say("Geri alma: servis durdurulamadı: " + ex.Message);
+        }
+        try
+        {
+            RestoreFiles(backups, createdFiles);
+            if (fresh)
+            {
+                if (ServiceControl.Delete(_o.ServiceName)) Say("Geri alma: yeni oluşturulan servis kaydı silindi: " + _o.ServiceName);
+                foreach (var f in new[] { InstalledListFile, Path.Combine(_o.InstallDir, "SURUM.txt") })
+                {
+                    if (File.Exists(f)) File.Delete(f);
+                }
+                Say("Geri alma: program dosyaları kaldırıldı; kurulum YAPILMADI. Veri klasörü korundu.");
+            }
+            else
+            {
+                Say("Geri alma: önceki program dosyaları geri kondu.");
+                if (wasRunning) TryStartService();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Say("Geri alma TAMAMLANAMADI: " + ex.Message);
         }
     }
 
@@ -551,8 +647,20 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
         // Yalnızca bilinen program dosyaları silinir. Çalışan kurulum programı kendisini silemez → yeniden başlatmada silinir.
         string self = Path.GetFullPath(Environment.ProcessPath!);
         bool selfInside = false;
-        foreach (var f in new[] { _o.ClientExe, _o.AgentExe, _o.SetupExe, _o.StateFile, Path.Combine(_o.InstallDir, "SURUM.txt"),
-                     _o.ClientExe + ".eski", _o.AgentExe + ".eski", _o.SetupExe + ".eski" })
+        var known = new List<string> { _o.ClientExe, _o.AgentExe, _o.SetupExe, _o.StateFile, Path.Combine(_o.InstallDir, "SURUM.txt"),
+            _o.ClientExe + ".eski", _o.AgentExe + ".eski", _o.SetupExe + ".eski" };
+        // Revizyon 66: yükle kurulan DLL'ler (liste kurulumda yazılır; yalnızca izinli yollar — program klasörü dışı silinmez).
+        if (File.Exists(InstalledListFile))
+        {
+            foreach (var rel in File.ReadAllLines(InstalledListFile).Select(l => l.Trim().Replace('\\', '/')).Where(l => l.Length > 0 && IsAllowedPayloadPath(l)))
+            {
+                string f = Path.Combine(_o.InstallDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                known.Add(f);
+                known.Add(f + ".eski");
+            }
+            known.Add(InstalledListFile);
+        }
+        foreach (var f in known.Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!File.Exists(f)) continue;
             if (Path.GetFullPath(f).Equals(self, StringComparison.OrdinalIgnoreCase))

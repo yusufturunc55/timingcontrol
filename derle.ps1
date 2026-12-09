@@ -12,7 +12,7 @@
 #   8 Paketleme (tek dosya EXE + Revizyon 56 YBT.Server Linux x64 paketi + Revizyon 62 YBT Client / Agent / Setup, gecici klasore)
 #   9 Surum denetimi (EXE surumu = csproj Version; CHANGELOG ust basligi = Version + YbtRevision)
 # Yalnizca 9 asamanin hepsi gecerse dist\YBT.exe, dist\YBT-<surum>.exe, dist\YBT.Server-linux-x64.tar.gz (+ C:\YBT-Server-Deploy) ve
-# dist\YBT.Client.exe, dist\YBT.Agent.exe, dist\YBT-Client-Setup.exe (+ surumlu kopya, .sha256) yazilir; cikti "Tamam:" satiriyla biter.
+# dist\YBT-Client-Dosyalar\ (Revizyon 66), dist\YBT-Client-imza-raporu.txt, dist\YBT-Client-Setup.exe (+ surumlu kopya, .sha256) yazilir; cikti "Tamam:" satiriyla biter.
 # Rapor: %LOCALAPPDATA%\YBT\kalite-kapisi\<zaman>\rapor.txt
 
 $ErrorActionPreference = 'Stop'
@@ -172,7 +172,7 @@ Invoke-Asama '9/9' 'Surum denetimi' {
     $serverDll = Join-Path $script:pub 'sunucu-yayin\YBT.Server\YBT.Server.dll'
     $serverVersion = if (Test-Path $serverDll) { (Get-Item $serverDll).VersionInfo.ProductVersion } else { '' }
     $okServer = $serverVersion -and $serverVersion.StartsWith($script:version) -and (Test-Path (Join-Path $script:pub 'YBT.Server-linux-x64.tar.gz'))
-    $clientVersions = @('YBT.Client.exe', 'YBT.Agent.exe', 'YBT-Client-Setup.exe') | ForEach-Object {
+    $clientVersions = @('YBT-Client-Dosyalar\YBT.Client.exe', 'YBT-Client-Dosyalar\Agent\YBT.Agent.exe', 'YBT-Client-Setup.exe') | ForEach-Object {
         $f = Join-Path $script:pub $_
         if (Test-Path $f) { (Get-Item $f).VersionInfo.ProductVersion -replace '\+.*$', '' } else { 'yok' }
     }
@@ -200,7 +200,14 @@ try {
     Write-Rapor 'UYARI: Program acik oldugu icin dist\YBT.exe degistirilemedi. Yeni surum dist\YBT-yeni.exe olarak yazildi.' 'Yellow'
 }
 # Revizyon 62: YBT Client paketi (acik Client / kurulum dosyayi kilitliyorsa -yeni adiyla).
-foreach ($f in 'YBT.Client.exe', 'YBT.Agent.exe', 'YBT-Client-Setup.exe', 'YBT-Client-Setup.exe.sha256') {
+# Revizyon 66: Client / Agent artik tek basina calismaz (DLL'leri yaninda) - dist'e program klasoru agaci + imza raporu yazilir.
+$treeDst = 'dist\YBT-Client-Dosyalar'
+try {
+    if (Test-Path $treeDst) { [IO.Directory]::Delete((Resolve-Path $treeDst).Path, $true) }
+    Copy-Item (Join-Path $script:pub 'YBT-Client-Dosyalar') $treeDst -Recurse -ErrorAction Stop
+} catch { Write-Rapor "UYARI: dist\YBT-Client-Dosyalar yazilamadi (dosya kullanimda olabilir): $($_.Exception.Message)" 'Yellow' }
+Copy-Item (Join-Path $script:pub 'imza-raporu.txt') 'dist\YBT-Client-imza-raporu.txt' -Force
+foreach ($f in 'YBT-Client-Setup.exe', 'YBT-Client-Setup.exe.sha256') {
     $dst = Join-Path 'dist' $f
     try { Copy-Item (Join-Path $script:pub $f) $dst -Force -ErrorAction Stop }
     catch {

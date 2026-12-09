@@ -137,6 +137,16 @@ Gerçekleşen kod yapısının ilk plandan farkları: `Timing.Storage.Local` →
 - Genişleme noktaları (henüz yok): `/api/v1` altında Web Admin, cihaz envanteri ve yönetimi, Agent bağlantıları, canlı chip aktarımı, çevrimdışı senkronizasyon, uzaktan yönetim, SIM router'lı reader'lar.
 - Dış erişim; kimlik doğrulama, HTTPS ve Nginx ters vekil ile ayrı bir revizyonda, kullanıcı onayıyla eklenir.
 
+### Client paketi ve Smart App Control (Revizyon 66, sürüm 0.12.5)
+
+```
+ client-paketle.ps1: publish (tek dosya, IncludeNativeLibrariesForSelfExtract=false) ─► yük ağacı = program klasörü
+     kök: YBT.Client.exe + WPF DLL'leri (Microsoft imzalı) + e_sqlite3.dll · Agent\: YBT.Agent.exe + e_sqlite3.dll
+   ─► her .exe/.dll: Valid → koru · NotSigned → imzala (sertifika varsa) · diğer → DURDUR ─► payload.zip + payload.sha256 ─► Setup ─► imza
+ Setup: yol kuralı (yalnızca kök / Agent\, .exe/.dll) ─► .yeni ─► .eski yedek ─► kopya ─► servis başlat + IPC
+     başarısız → CodeIntegrity 3077/3033 oku (yalnızca okur) ─► geri al (yeni kurulumda servis sil) ─► KURULUM BAŞARISIZ
+```
+
 ### Hızlı / hassas reader saat eşitleme (Revizyon 65, sürüm 0.12.4)
 
 ```

@@ -121,6 +121,14 @@ try {
     Write-Sonuc ($priv -match 'SeChangeNotifyPrivilege' -and $priv -match 'SeImpersonatePrivilege' -and $priv -notmatch 'SeDebug|SeBackup|SeTakeOwnership') 'gereken ayricaliklar sinirli'
     $owner = (Invoke-CimMethod -InputObject (Get-CimInstance Win32_Process -Filter "ProcessId=$($s.ProcessId)") -MethodName GetOwner)
     Write-Sonuc ($owner.User -eq 'LOCAL SERVICE') "Agent sureci LOCAL SERVICE hesabinda ($($owner.Domain)\$($owner.User))"
+    # Revizyon 66 (Smart App Control): yerel DLL'ler program klasorunden yuklenir; servis hesabinin %TEMP%\.net klasorune cikarilmaz.
+    $sqliteMod = @((Get-Process -Id $s.ProcessId).Modules | Where-Object { $_.ModuleName -match '^e_sqlite3' } | ForEach-Object { $_.FileName })
+    Write-Sonuc ($sqliteMod.Count -gt 0 -and $sqliteMod[0] -like "$inst\Agent\*") "Agent SQLite DLL'ini program klasorunden yukledi: $($sqliteMod -join ', ')"
+    $svcTemp = Join-Path $env:windir 'ServiceProfiles\LocalService\AppData\Local\Temp\.net\YBT.Agent'
+    Write-Sonuc (-not (Test-Path $svcTemp)) "servis hesabinin gecici klasorune DLL cikarilmadi ($svcTemp yok)"
+    Write-Sonuc ((Test-Path (Join-Path $inst 'wpfgfx_cor3.dll')) -and (Test-Path (Join-Path $inst 'Agent\e_sqlite3.dll')) -and (Test-Path (Join-Path $inst 'kurulu-dosyalar.txt'))) 'program klasorunde Client / Agent DLL lerine ve kurulu dosya listesine sahip'
+    $surum = Get-Content (Join-Path $inst 'SURUM.txt') -Raw -Encoding UTF8
+    Write-Sonuc ($surum -match 'Agent\\e_sqlite3\.dll' -and $surum -match 'wpfgfx_cor3\.dll') 'SURUM.txt butun program dosyalarinin imza durumunu yaziyor'
     $st = Get-AgentStatus
     Write-Sonuc ($null -ne $st -and -not $st.consoleMode) 'IPC: Agent servis kipinde yanit verdi'
     $id1 = $st.agentId
@@ -227,6 +235,7 @@ try {
     Write-Sonuc ($code -eq 0) "kaldirma cikis kodu 0 (gercek: $code)"
     Write-Sonuc ($null -eq (Get-Service $svc -ErrorAction SilentlyContinue)) 'servis silindi'
     Write-Sonuc (-not (Test-Path (Join-Path $inst 'YBT.Client.exe')) -and -not (Test-Path (Join-Path $inst 'Agent\YBT.Agent.exe'))) 'program dosyalari silindi'
+    Write-Sonuc (@(Get-ChildItem $inst -Recurse -Filter '*.dll' -ErrorAction SilentlyContinue).Count -eq 0 -and -not (Test-Path (Join-Path $inst 'kurulu-dosyalar.txt'))) 'Revizyon 66: kurulan DLL lerin hepsi silindi'
     Write-Sonuc (-not (Test-Path $lnk) -and -not (Test-Path $startMenu) -and -not (Test-Path $startup) -and @(Get-ClientLinks $cExe).Count -eq 0) 'butun kisayollar silindi (masaustu, Baslat, oturum acilisi)'
     Write-Sonuc ($null -eq (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\YBTClient.$svc" -ErrorAction SilentlyContinue)) 'Program Ekle / Kaldir kaydi silindi'
     Write-Sonuc ((Get-Content (Join-Path $data 'Config\agent-id.json') -Raw) -eq $idBefore -and (Test-Path (Join-Path $data 'Data\agent.db'))) 'veriler korundu (Agent ID, veritabani)'

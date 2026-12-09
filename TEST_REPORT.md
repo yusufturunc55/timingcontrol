@@ -191,6 +191,15 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
 
+## T-083 — Revizyon 66: YBT Agent Smart App Control engeli, sürüm 0.12.5 (2026-12-09)
+
+- Saha kaydı (kullanıcı, SPOR-COM1): CodeIntegrity 3077 + 3089, `YBT.Agent.exe`, politika VerifiedAndReputableDesktop; kurulum 0.12.0 / 0.12.2.
+- İmza durumu (Get-AuthenticodeSignature, bu bilgisayar): YBT.Agent.exe, YBT.Client.exe, YBT-Client-Setup.exe, YBT.exe → NotSigned; e_sqlite3.dll → NotSigned; .NET / WPF çalışma zamanı DLL'leri (172 + 279 yönetilen, 14 + 5 yerel) → Valid (Microsoft / .NET).
+- `IncludeNativeLibrariesForSelfExtract=false` ile yayınlanan Agent (`--console`): `e_sqlite3.dll` program klasöründen yüklendi, `%TEMP%\.net` altında yeni klasör yok. Yayınlanan Client `--diag`: 40/40 OK; wpfgfx_cor3 / PresentationNative_cor3 / e_sqlite3 program klasöründen.
+- `Revizyon66SmartAppControlTests` 18/18 (yük yolu kuralı, CodeIntegrity 3077 ayrıştırma ve klasör dışı olayın alınmaması, gerçek günlüğün yalnızca okunması, paketleme kuralları, "Agent başlamazsa başarısız + geri alma" sırası, güvenlik ayarı komutu yok); Agent.Tests 56/56.
+- Kalite kapısı 9/9 GEÇTİ (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261209-150231\rapor.txt`) → `dist\YBT-0.12.5.exe`, `dist\YBT-Client-Setup-0.12.5.exe` (İMZASIZ), `dist\YBT-Client-imza-raporu.txt`. Defender taraması bütün EXE / DLL'lerde tehdit yok.
+- YAPILMADI: Smart App Control açıkken gerçek kurulum / servis testi (bu bilgisayarda SAC kapalı; açmak güvenlik politikası değişikliği); gerçek imzalama (sertifika yok); yönetici yetkili gerçek kurulum testi (`tools\client-kurulum-testi.ps1`, yeni denetimler eklendi) — kullanıcı onayı bekliyor.
+
 ## T-082 — Revizyon 65: IPICO hızlı ve yüksek hassasiyetli zaman eşitleme, sürüm 0.12.4 (2026-12-09)
 
 - Gerçek reader 172.29.7.10:9999, yerel arayüz Ethernet 172.29.7.20 (salt okunur: help / getdate). TCP bağlantı süresi ~1–1,6 ms; getdate gidiş-dönüşü ~41–60 ms (reader komut işleme); aynı yazımda iki getdate sırayla işleniyor; reader getdate yanıtını AÇIK BÜTÜN kontrol bağlantılarına yazıyor; yalnızca CRLF / LF sonlandırıcı yanıt alıyor.

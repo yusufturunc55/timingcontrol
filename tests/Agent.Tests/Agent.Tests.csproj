@@ -15,5 +15,7 @@
     <ProjectReference Include="..\..\src\YBT.Agent.Core\YBT.Agent.Core.csproj" />
     <!-- Gerçek süreç testleri için YBT.Agent.exe önce derlenir (derleme çıktısı başvurulmaz). -->
     <ProjectReference Include="..\..\src\YBT.Agent\YBT.Agent.csproj" ReferenceOutputAssembly="false" />
+    <!-- Revizyon 66: kurulum motoru (yük yolu kuralı, Code Integrity günlük ayrıştırma). -->
+    <ProjectReference Include="..\..\src\YBT.Client.Setup\YBT.Client.Setup.csproj" />
   </ItemGroup>
 </Project>

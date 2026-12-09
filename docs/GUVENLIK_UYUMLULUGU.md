@@ -96,15 +96,87 @@ Microsoft'un bulut hizmetlerindedir; hiçbir paket "kesin engellenmez" diye gös
 Sertifika denetimi: Code Signing amacı (EKU 1.3.6.1.5.5.7.3.3), özel anahtara erişim, süresi, kendinden imzalı olmaması, Windows
 güvenilen köklerine zincir. Biri tutmazsa imzalama yapılmaz.
 
-İmzalanan dosyalar ve sıra (kalite kapısı 8. aşama):
+İmzalanan dosyalar ve sıra (kalite kapısı 8. aşama; Revizyon 66):
 1. `YBT.exe` (yayından hemen sonra)
-2. `YBT.Client.exe`, `YBT.Agent.exe` — kurulum yüküne GİRMEDEN önce (kurulan dosyalar da imzalı olur)
-3. `YBT-Client-Setup.exe` (yük gömüldükten sonra)
+2. Kurulum yükündeki BÜTÜN `.exe` / `.dll` dosyaları — yüke GİRMEDEN önce: `YBT.Client.exe`, `Agent\YBT.Agent.exe` ve imzasız üçüncü taraf
+   `e_sqlite3.dll` (Client ve Agent klasöründe). **Geçerli imzalı Microsoft / üçüncü taraf dosyalarına DOKUNULMAZ** (WPF DLL'leri:
+   `D3DCompiler_47_cor3.dll`, `PenImc_cor3.dll`, `PresentationNative_cor3.dll`, `vcruntime140_cor3.dll`, `wpfgfx_cor3.dll`). İmzası bozuk /
+   güvenilmeyen dosya paketi DURDURUR.
+3. `YBT-Client-Setup.exe` (yük ve SHA-256 listesi gömüldükten sonra)
+Rapor: `dist\YBT-Client-imza-raporu.txt` (dosya, Windows doğrulaması, imzalayan, yapılan işlem); kurulumda `SURUM.txt` bütün dosyalar.
 
 Komut: `signtool sign /sha1 <parmak izi> /fd SHA256 /tr <url> /td SHA256 /d "YBT" <dosyalar>` → ardından her dosya doğrulanır
 (geçerli imza + zaman damgası + SHA-256 özet).
 
 Kalite kapısı `tools\guvenlik-denetimi.ps1`: dosya bilgileri, simge, imza durumu ve Microsoft Defender taraması (tespit = kapı başarısız).
+
+## 3a. Smart App Control engeli — SPOR-COM1 (Revizyon 66)
+
+Saha kaydı (kullanıcı): CodeIntegrity olay **3077** (engel) + **3089** (imza bilgisi), engellenen dosya `YBT.Agent.exe`, kurulum 0.12.0 ve
+0.12.2, politika `VerifiedAndReputableDesktop` (Smart App Control, Policy ID 0283ac0f-fff1-49ae-ada1-8a933130cad6) — hem kurulum
+sırasında geçici klasörden çalıştırılırken hem Windows servisi başlatılırken.
+
+**Kesin neden (bu bilgisayarda Windows doğrulamasıyla, 2026-12-09):**
+
+| Dosya | Durum |
+|---|---|
+| `YBT.Agent.exe`, `YBT.Client.exe`, `YBT-Client-Setup.exe`, `YBT.exe` | **İMZASIZ** (NotSigned) — hiç imza yok |
+| `e_sqlite3.dll` (SQLitePCLRaw, üçüncü taraf) | **İMZASIZ** |
+| .NET / WPF çalışma zamanı DLL'leri (coreclr, wpfgfx_cor3, PresentationNative_cor3, D3DCompiler_47_cor3, vcruntime140_cor3, …) | Geçerli (Microsoft / .NET imzalı) |
+
+Smart App Control, Microsoft'un bulut itibarı (ISG) olmayan dosyalarda **güvenilir bir sağlayıcının kod imzalama sertifikasıyla geçerli
+imza** ister; imzasız, itibarsız `YBT.Agent.exe` bu yüzden engellenir. Ayrıca 0.12.0 – 0.12.4'te tek dosya EXE'ler (Setup dahil)
+imzasız `e_sqlite3.dll`'yi çalışma anında `%TEMP%\.net\…` klasörüne çıkarıp oradan yüklüyordu (.NET `IncludeNativeLibrariesForSelfExtract`);
+SAC yüklenen her DLL'i de denetler → EXE imzalansa bile bu DLL engellenirdi. **0.12.3'teki "kurulum %TEMP%'e dosya açmaz" ifadesi bu yüzden
+eksikti** (kurulum kodu açmıyordu, .NET çalışma zamanı açıyordu).
+
+**Revizyon 66 düzeltmeleri (sertifikasız yapılabilenler):**
+- Yerel DLL'ler artık hiçbir yerde geçici klasöre çıkarılmaz: Client ve Agent program klasörüne açık dosya olarak kurulur (`kurulu-dosyalar.txt`),
+  Setup tek dosyadır ve SQLite yüklemez. Gerçek denemede Agent `e_sqlite3.dll`'yi `Program Files\YBT Client\Agent\` içinden yükledi.
+- Paketleme yükteki bütün EXE / DLL'leri denetler ve (sertifika varsa) imzasızları imzalar; geçerli imzaları korur.
+- Agent başlatılamazsa / IPC doğrulanamazsa kurulum **BAŞARISIZ** biter (çıkış kodu ≠ 0, Client açılmaz, kısayol / kaldırma kaydı yazılmaz),
+  CodeIntegrity günlüğü (3077 / 3033) YALNIZCA OKUNUR ve engellenen dosya, politika, dosyanın imza durumu gösterilir; önceki program dosyaları
+  geri konur, yeni kurulumda servis kaydı silinir. Veri klasörü (Agent ID, ayarlar, yerel veri) değişmez.
+
+**Bunlar engeli TEK BAŞINA KALDIRMAZ.** Engelin kalıcı çözümü: dosyaların güvenilir bir kod imzalama sertifikasıyla imzalanmasıdır (bkz. 3b).
+Yeni EXE'ler hâlâ İMZASIZDIR.
+
+## 3b. Hangi sertifika / imzalama hizmeti (araştırma, 2026-12-09)
+
+Kaynaklar: Microsoft Learn "Code signing options for Windows app developers" (2026-11-10), "Code signing for Smart App Control"
+(2026-09-28), "Test your app with Smart App Control" (2026-09-21); Microsoft Q&A başlıkları.
+
+- **Azure Artifact Signing (eski adı Trusted Signing):** Microsoft'un önerdiği hizmet (aylık yaklaşık 9,99 ABD doları, Azure ücretli abonelik
+  gerekir; ücretsiz / deneme aboneliği desteklenmez). Microsoft'un belgesine göre **kuruluşlar için yalnızca ABD, Kanada, Avrupa Birliği ve
+  Birleşik Krallık**; bireysel geliştirici yalnızca ABD ve Kanada. Bazı güncel kaynaklar listeye Avustralya, Yeni Zelanda, Japonya, Güney Kore,
+  Singapur, İsviçre, Norveç, İsrail'i ekliyor — **Türkiye hiçbir listede yok.** Türkiye'de kayıtlı bir şirket için şu an UYGUN DEĞİL
+  (yalnızca listelenen ülkelerde tescilli bir tüzel kişiliğiniz varsa o kişilik adına başvurulabilir). Başvurudan önce Azure portalındaki
+  güncel uygunluk ekranı kontrol edilmelidir.
+- **Önerilen: OV (Organization Validation) Code Signing sertifikası** — Microsoft Güvenilir Kök Programı'ndaki bir sertifika kuruluşundan
+  (ör. DigiCert, Sectigo, GlobalSign, SSL.com, Certum), şirketin gerçek tüzel bilgileriyle (ticaret sicili, vergi no, adres, telefon
+  doğrulaması). Yaklaşık yıllık 150–300 ABD doları (Microsoft belgesindeki aralık). Özel anahtar 2023'ten beri **USB donanım anahtarında ya
+  da kuruluşun bulut HSM imza hizmetinde** verilir (PFX dosyası verilmez). Microsoft belgesine göre OV, SmartScreen açısından Artifact Signing
+  ile işlevsel olarak eşdeğerdir; Microsoft'un sayfalarında Smart App Control için EV ŞARTI YOKTUR ("güvenilir sağlayıcılardan" sertifika).
+  SAC hem RSA hem ECC imzayı destekler.
+- **EV sertifika:** daha pahalı (400+ ABD doları), 2024'ten beri SmartScreen'de anında itibar VERMEZ — gerekmiyor.
+- **Kendinden imzalı sertifika:** yalnızca geliştirme / kurum içi; SAC'ı geçmez — KULLANILMAZ.
+
+Sertifika gelince yapılacaklar: signtool (Windows SDK) kurulu bilgisayarda token takılı / bulut imza istemcisi açıkken `YBT_SIGN_THUMBPRINT`,
+`YBT_SIGN_TIMESTAMP_URL` (sertifika kuruluşunun RFC 3161 adresi) ve `YBT_SIGN_REQUIRED=1` tanımlanıp kalite kapısı çalıştırılır.
+
+## 3c. Smart App Control açıkken test
+
+- **Bu geliştirme bilgisayarında SAC KAPALI.** Microsoft'un belgesine göre kapalı / açık durumu Ayarlar'dan tek yönlüdür; test için
+  açmanın tek yolu BitLocker korumasını askıya alma, Defender dinamik imzalarını silme ve Gelişmiş Başlangıç'ta kayıt değeri değiştirmektir —
+  bu bir **Windows güvenlik politikası değişikliğidir**, kullanıcı kuralı gereği YAPILMADI. App Control denetim (audit) politikası
+  (`SmartAppControlAuditNoISG`, citool) da politika değişikliğidir — YAPILMADI.
+- **SAC açık gerçek test yalnızca SPOR-COM1 (SAC zaten açık) üzerinde yapılabilir:**
+  1. İmzasız 0.12.5 ile (sertifika gelmeden): kurulum BAŞARISIZ bitmeli, ekranda / günlükte "WINDOWS UYGULAMA DENETİMİ ENGELLEDİ … YBT.Agent.exe
+     … İMZASIZ" görünmeli, program klasörü geri alınmış, Client açılmamış olmalı. (Engel BEKLENEN sonuçtur.)
+  2. İmzalı paketle (sertifika gelince): kurulum başarılı, `Get-Service YBTAgent` Running, Client açılıyor; CodeIntegrity günlüğünde
+     3077 YOK; `dist\YBT-Client-imza-raporu.txt` bütün YBT dosyaları "imzalandı".
+  3. Her iki denemeden sonra `saha-guvenlik-tanilama.ps1` raporu.
+- **Durum (2026-12-09): SAC açık test YAPILMADI** (bu bilgisayarda kapalı; sertifika yok).
 
 ## 4. Saha kurulumu (20 bilgisayar)
 
