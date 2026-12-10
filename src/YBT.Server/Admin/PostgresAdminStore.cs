@@ -339,6 +339,11 @@ public sealed class PostgresAdminStore : IAdminStore, IAsyncDisposable
     public Task DeleteComputerAsync(long id, int rowVersion, AuditEntry audit, CancellationToken ct) => Run(async c =>
     {
         await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        // Revizyon 70: hiç bağlanmamış bilgisayarın kullanılmamış eşleştirme kodları (geçici kayıt) bilgisayarla birlikte kaldırılır.
+        await Exec(c, tx, """
+            DELETE FROM ybt_pairing_codes WHERE computer_id = @id AND used_utc IS NULL
+               AND EXISTS (SELECT 1 FROM ybt_computers WHERE id = @id AND row_version = @v AND last_seen_utc IS NULL)
+            """, ct, ("id", id), ("v", rowVersion)).ConfigureAwait(false);
         int n = await Exec(c, tx, """
             DELETE FROM ybt_computers WHERE id = @id AND row_version = @v AND last_seen_utc IS NULL
                AND NOT EXISTS (SELECT 1 FROM ybt_readers WHERE computer_id = @id)
@@ -435,6 +440,91 @@ public sealed class PostgresAdminStore : IAdminStore, IAsyncDisposable
 
     public Task TouchApiKeyAsync(long id, DateTime atUtc, CancellationToken ct) => Run(c =>
         Exec(c, null, "UPDATE ybt_api_keys SET last_used_utc = @t WHERE id = @id", ct, ("t", atUtc), ("id", id)), ct);
+
+    // ===================================================================== cihaz eşleştirme (Revizyon 70)
+
+    private const string CodeColumns = "id, computer_id, code_hash, created_utc, expires_utc, used_utc, revoked_utc, created_by";
+
+    private static PairingCode MapCode(NpgsqlDataReader r) => new(r.GetInt64(0), r.GetInt64(1), r.GetString(2), UtcReq(r, 3), UtcReq(r, 4), Utc(r, 5), Utc(r, 6), r.GetString(7));
+
+    private const string CredentialColumns =
+        "id, computer_id, agent_id, key_prefix, key_hash, created_utc, revoked_utc, last_heartbeat_utc, machine_name, local_ips, agent_version, os_version, last_ip";
+
+    private static DeviceCredential MapCredential(NpgsqlDataReader r) => new(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetString(4), UtcReq(r, 5),
+        Utc(r, 6), Utc(r, 7), r.GetString(8), r.GetString(9), r.GetString(10), r.GetString(11), r.GetString(12));
+
+    public Task<PairingCode> CreatePairingCodeAsync(PairingCode code, AuditEntry audit, CancellationToken ct) => Run(async c =>
+    {
+        await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await Exec(c, tx, "UPDATE ybt_pairing_codes SET revoked_utc = @t WHERE computer_id = @c AND used_utc IS NULL AND revoked_utc IS NULL", ct,
+            ("t", code.CreatedUtc), ("c", code.ComputerId)).ConfigureAwait(false);
+        var created = (await Query(c, tx, $"""
+            INSERT INTO ybt_pairing_codes (computer_id, code_hash, created_utc, expires_utc, created_by) VALUES (@c, @h, @t, @e, @b) RETURNING {CodeColumns}
+            """, MapCode, ct, ("c", code.ComputerId), ("h", code.CodeHash), ("t", code.CreatedUtc), ("e", code.ExpiresUtc), ("b", code.CreatedBy)).ConfigureAwait(false)).Single();
+        await InsertAudit(c, tx, audit, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return created;
+    }, ct);
+
+    public Task<IReadOnlyList<PairingCode>> ListActivePairingCodesAsync(DateTime nowUtc, CancellationToken ct) => Run<IReadOnlyList<PairingCode>>(async c =>
+        await Query(c, null, $"SELECT {CodeColumns} FROM ybt_pairing_codes WHERE used_utc IS NULL AND revoked_utc IS NULL AND expires_utc > @n ORDER BY id",
+            MapCode, ct, ("n", nowUtc)).ConfigureAwait(false), ct);
+
+    public Task<DeviceCredential> CompletePairingAsync(long codeId, DeviceCredential x, AuditEntry audit, CancellationToken ct) => Run(async c =>
+    {
+        await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        int used = await Exec(c, tx, """
+            UPDATE ybt_pairing_codes SET used_utc = @t WHERE id = @id AND computer_id = @c AND used_utc IS NULL AND revoked_utc IS NULL AND expires_utc > @t
+            """, ct, ("t", x.CreatedUtc), ("id", codeId), ("c", x.ComputerId)).ConfigureAwait(false);
+        if (used == 0) throw new StoreConflictException("Eşleştirme kodu kullanılmış, iptal edilmiş ya da süresi dolmuş.");
+        var enabled = await Query(c, tx, "SELECT enabled FROM ybt_computers WHERE id = @c FOR UPDATE", r => r.GetBoolean(0), ct, ("c", x.ComputerId)).ConfigureAwait(false);
+        if (enabled.Count == 0) throw new StoreNotFoundException("Bilgisayar bulunamadı.");
+        if (!enabled[0]) throw new AdminValidationException("Bu bilgisayar kaydı devre dışı; eşleştirilemez.");
+        await Exec(c, tx, "UPDATE ybt_device_credentials SET revoked_utc = @t WHERE revoked_utc IS NULL AND (computer_id = @c OR agent_id = @a)", ct,
+            ("t", x.CreatedUtc), ("c", x.ComputerId), ("a", x.AgentId)).ConfigureAwait(false);
+        var created = (await Query(c, tx, $"""
+            INSERT INTO ybt_device_credentials (computer_id, agent_id, key_prefix, key_hash, created_utc, last_heartbeat_utc, machine_name, local_ips, agent_version, os_version, last_ip)
+            VALUES (@c, @a, @p, @h, @t, @t, @m, @l, @v, @o, @i) RETURNING {CredentialColumns}
+            """, MapCredential, ct, ("c", x.ComputerId), ("a", x.AgentId), ("p", x.KeyPrefix), ("h", x.KeyHash), ("t", x.CreatedUtc), ("m", x.MachineName),
+            ("l", x.LocalIps), ("v", x.AgentVersion), ("o", x.OsVersion), ("i", x.LastIp)).ConfigureAwait(false)).Single();
+        await Exec(c, tx, "UPDATE ybt_computers SET last_seen_utc = @t WHERE id = @c", ct, ("t", x.CreatedUtc), ("c", x.ComputerId)).ConfigureAwait(false);
+        await InsertAudit(c, tx, audit, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return created;
+    }, ct);
+
+    public Task<IReadOnlyList<DeviceCredential>> ListActiveCredentialsAsync(CancellationToken ct) => Run<IReadOnlyList<DeviceCredential>>(async c =>
+        await Query(c, null, $"SELECT {CredentialColumns} FROM ybt_device_credentials WHERE revoked_utc IS NULL ORDER BY id", MapCredential, ct).ConfigureAwait(false), ct);
+
+    public Task<DeviceCredential?> FindCredentialAsync(string keyHash, CancellationToken ct) => Run(async c =>
+        (await Query(c, null, $"SELECT {CredentialColumns} FROM ybt_device_credentials WHERE key_hash = @h", MapCredential, ct, ("h", keyHash)).ConfigureAwait(false))
+            .FirstOrDefault(), ct);
+
+    public Task<bool> RecordHeartbeatAsync(long credentialId, DateTime atUtc, DeviceReport report, CancellationToken ct) => Run(async c =>
+    {
+        await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var rows = await Query(c, tx, """
+            UPDATE ybt_device_credentials SET last_heartbeat_utc = @t, machine_name = @m, local_ips = @l, agent_version = @v, os_version = @o, last_ip = @i
+            WHERE id = @id AND revoked_utc IS NULL RETURNING computer_id
+            """, r => r.GetInt64(0), ct, ("t", atUtc), ("m", report.MachineName), ("l", report.LocalIps), ("v", report.AgentVersion), ("o", report.OsVersion),
+            ("i", report.RemoteIp), ("id", credentialId)).ConfigureAwait(false);
+        if (rows.Count == 0) return false;
+        await Exec(c, tx, "UPDATE ybt_computers SET last_seen_utc = @t WHERE id = @c", ct, ("t", atUtc), ("c", rows[0])).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return true;
+    }, ct);
+
+    public Task<int> RevokePairingAsync(long computerId, DateTime atUtc, AuditEntry audit, CancellationToken ct) => Run(async c =>
+    {
+        await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        int n = await Exec(c, tx, "UPDATE ybt_device_credentials SET revoked_utc = @t WHERE computer_id = @c AND revoked_utc IS NULL", ct,
+            ("t", atUtc), ("c", computerId)).ConfigureAwait(false);
+        await Exec(c, tx, "UPDATE ybt_pairing_codes SET revoked_utc = @t WHERE computer_id = @c AND used_utc IS NULL AND revoked_utc IS NULL", ct,
+            ("t", atUtc), ("c", computerId)).ConfigureAwait(false);
+        await InsertAudit(c, tx, audit, ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+        return n;
+    }, ct);
 
     public async ValueTask DisposeAsync()
     {

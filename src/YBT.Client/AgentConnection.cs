@@ -53,6 +53,9 @@ public sealed class AgentConnection(string pipeName, string serviceName)
 
     public Task<AgentResponse> CompleteSetupAsync() => Pipe.SendAsync(AgentOps.CompleteSetup);
 
+    /// <summary>Revizyon 70: tek kullanımlık kodla eşleştirme (kod saklanmaz / günlüğe yazılmaz).</summary>
+    public Task<AgentResponse> PairAsync(string code) => Pipe.SendAsync(AgentOps.Pair, new PairArgs(code));
+
     public async Task<IReadOnlyList<string>?> LogsAsync(int max)
     {
         var r = await Pipe.SendAsync(AgentOps.Logs, new { max }).ConfigureAwait(true);

@@ -127,7 +127,7 @@ public sealed partial class WebAdminTests : IDisposable
         }
         // Uygulanmış migration metni değiştirilirse sunucudaki checksum tutmaz: değişiklik YENİ sürümle yapılmalı. Bu liste bilinçli olarak sabittir.
         var pinned = Migrations.All.ToDictionary(m => m.Version, m => m.Checksum);
-        Assert.Equal(3, pinned.Count);
+        Assert.Equal(4, pinned.Count);
         Assert.Equal(Migrations.All[0].Checksum, new Migration(1, "x", Migrations.All[0].Sql.Replace("\n", "\r\n", StringComparison.Ordinal)).Checksum);
         Assert.Contains("CREATE TABLE IF NOT EXISTS ybt_schema_migrations", Migrations.CreateHistorySql);
     }
@@ -351,10 +351,10 @@ public sealed partial class WebAdminTests : IDisposable
         Assert.Equal("Çalışıyor", d.GetProperty("server").GetProperty("status").GetString());
         Assert.Equal(20, d.GetProperty("inventory").GetProperty("computersRegistered").GetInt32());
         Assert.Equal(20, d.GetProperty("inventory").GetProperty("readersRegistered").GetInt32());
-        // Bağlantı izleme yok: bağlı sayıları null (sıfır ya da uydurma sayı değil) ve nedeni yazılı.
-        Assert.Equal(JsonValueKind.Null, d.GetProperty("connectedComputers").ValueKind);
+        // Revizyon 70: bağlı bilgisayar sayısı gerçek heartbeat kayıtlarından (hiç eşleşme yok → 0); reader fiziksel bağlantısı doğrulanmıyor → null.
+        Assert.Equal(0, d.GetProperty("connectedComputers").GetInt32());
         Assert.Equal(JsonValueKind.Null, d.GetProperty("connectedReaders").ValueKind);
-        Assert.Contains("doğrulanamaz", d.GetProperty("connectionNote").GetString());
+        Assert.Contains("doğrulanmıyor", d.GetProperty("connectionNote").GetString());
         // Veritabanı yapılandırılmadı (test): bağlı gösterilmez.
         Assert.Equal("NotConfigured", d.GetProperty("database").GetProperty("state").GetString());
         // Disk her işletim sisteminde gerçekten ölçülür; Linux dışı işlemci / RAM "ölçülemedi".

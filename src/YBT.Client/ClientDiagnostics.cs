@@ -155,19 +155,42 @@ internal static class ClientDiagnostics
             Click(wiz.NextButton);
             await WaitFor(() => wiz.Step == 2 || wiz.Gate.Text.Length > 0, 15);
             Check(wiz.Step == 2 && App.Agent.Status?.ServerUrl == server.Url, "Adım 2 → 3: adres Agent'a kaydedildi " + wiz.Gate.Text);
-            var pairCode = Find<TextBox>(wiz).Single(t => Equals(t.Tag, "wizard:pair-code"));
-            Check(!pairCode.IsEnabled && AllText(wiz).Any(t => t.Contains("EŞLEŞTİRİLMEMİŞ", StringComparison.Ordinal)), "Adım 3: eşleştirme kodu hazırlık, eşleştirilmiş gösterilmez");
+            Check(wiz.PairCodeBox.IsEnabled && AllText(wiz).Any(t => t.StartsWith("Eşleştirilmedi", StringComparison.Ordinal)), "Adım 3: kod kutusu etkin, eşleştirilmemiş gösterilir");
+            // Revizyon 70: geçersiz kod → eşleştirilmez; geçerli tek kullanımlık kod → eşleştirilir.
+            wiz.PairCodeBox.Text = "ZZZZ-ZZZZ";
+            Click(ButtonByTag(wiz, "wizard:pair"));
+            await WaitFor(() => wiz.PairResult.Text.Contains("geçersiz", StringComparison.Ordinal), 15);
+            Check(wiz.PairResult.Text.Contains("geçersiz", StringComparison.Ordinal) && App.Agent.Status?.PairingState == "NotPaired", "Adım 3: geçersiz kod reddedildi: " + wiz.PairResult.Text);
+            wiz.PairCodeBox.Text = FakeHealthServer.PairCode;
+            Click(ButtonByTag(wiz, "wizard:pair"));
+            await WaitFor(() => wiz.PairResult.Text.StartsWith("Eşleştirildi", StringComparison.Ordinal), 15);
+            Check(wiz.PairResult.Text.StartsWith("Eşleştirildi", StringComparison.Ordinal) && App.Agent.Status?.PairingState == "Paired"
+                  && App.Agent.Status.CentralComputerName == FakeHealthServer.ComputerName, "Adım 3: geçerli kodla eşleştirildi: " + wiz.PairResult.Text);
+            Check(server.SawDeviceKey && !server.SawCodeOnHeartbeat, "Eşleştirme sonrası heartbeat cihaz anahtarıyla (Bearer) gönderildi");
             Snap(wiz, Path.Combine(outDir, "sihirbaz-3.png"));
+            // Geri → İleri: kalıcı denetimler (adres / kod kutusu) yeniden yerleşir, hata vermez.
+            Click(wiz.BackButton);
+            await WaitFor(() => wiz.Step == 1);
+            Check(wiz.Step == 1 && wiz.UrlBox.Text == server.Url, "Geri: sunucu adımı yeniden açıldı (adres korunur)");
+            wiz.Go(2);
+            await Settle();
+            Check(wiz.Step == 2 && Find<TextBox>(wiz).Any(t => ReferenceEquals(t, wiz.PairCodeBox)), "İleri: eşleştirme adımı yeniden açıldı");
             Click(wiz.NextButton);
             await WaitFor(() => wiz.Step == 3, 15);
             var sum = AllText(wiz).ToList();
-            Check(sum.Any(t => t.StartsWith("Erişilebilir", StringComparison.Ordinal)) && sum.Any(t => t.StartsWith("Eşleştirilmedi", StringComparison.Ordinal)) && sum.Contains(App.Agent.Status!.AgentId),
-                "Adım 4: özet gerçek durumlar (erişilebilir, eşleştirilmedi, Agent ID)");
+            Check(sum.Any(t => t.StartsWith("Erişilebilir", StringComparison.Ordinal)) && sum.Any(t => t.StartsWith("Eşleştirildi", StringComparison.Ordinal)) && sum.Contains(App.Agent.Status!.AgentId),
+                "Adım 4: özet gerçek durumlar (erişilebilir, eşleştirildi, Agent ID)");
             Snap(wiz, Path.Combine(outDir, "sihirbaz-4.png"));
             Click(wiz.NextButton);
             await WaitFor(() => !wiz.IsVisible, 15);
             await App.Agent.RefreshAsync();
             Check(App.Agent.Status?.SetupCompletedUtc is not null && !wiz.IsVisible, "Kurulumu Tamamla: Agent'a kaydedildi, sihirbaz kapandı");
+            await WaitFor(() => App.Agent.Status?.Heartbeat?.Online == true && App.Agent.Status.AssignedReaders is { Count: 1 }, 15);
+            main.Render();
+            Check(main.Values["pc:pairing"].Text.StartsWith("Eşleştirildi", StringComparison.Ordinal) && main.Values["pc:heartbeat"].Text.StartsWith("Çevrimiçi", StringComparison.Ordinal),
+                "Ana ekran: eşleştirildi + heartbeat çevrimiçi: " + main.Values["pc:heartbeat"].Text);
+            Check(AllText(main).Any(t => t.Contains("Bağlantı doğrulanmadı", StringComparison.Ordinal)) && !AllText(main).Any(t => t.Contains("Reader 01", StringComparison.Ordinal) && t.Contains("Bağlı", StringComparison.Ordinal)),
+                "Ana ekran: merkezden atanan reader listelendi, bağlı gösterilmedi");
 
             // ---- Agent kapandı → Client sahte durum göstermez
             string idBefore = App.Agent.Status!.AgentId;
@@ -268,6 +291,57 @@ internal static class ClientDiagnostics
 
         public string Url { get; }
 
+        /// <summary>Revizyon 70: tanılamanın geçerli tek kullanımlık kodu ve sahte cihaz anahtarı (yalnızca bu süreçte).</summary>
+        public const string PairCode = "TANI-2345";
+        public const string ComputerName = "Tanılama Finish PC";
+        private const string Key = "ybtd_tanilamaanahtari0000000000000000000000";
+        private bool _used;
+        public bool SawDeviceKey { get; private set; }
+        public bool SawCodeOnHeartbeat { get; private set; }
+
+        private static async Task<string> ReadRequestAsync(NetworkStream s)
+        {
+            var data = new List<byte>();
+            var buf = new byte[4096];
+            while (true)
+            {
+                int n = await s.ReadAsync(buf);
+                if (n == 0) break;
+                data.AddRange(buf.AsSpan(0, n).ToArray());
+                string text = Encoding.UTF8.GetString([.. data]);
+                int end = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                if (end < 0) continue;
+                var m = System.Text.RegularExpressions.Regex.Match(text[..end], @"Content-Length:\s*(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                int length = m.Success ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+                if (Encoding.UTF8.GetByteCount(text) - Encoding.UTF8.GetByteCount(text[..(end + 4)]) >= length) return text;
+            }
+            return Encoding.UTF8.GetString([.. data]);
+        }
+
+        private (string Status, string Body) Respond(string req)
+        {
+            string line = req.Split("\r\n")[0];
+            if (line.Contains("/health/live", StringComparison.Ordinal)) return ("200 OK", "{\"status\":\"live\",\"version\":\"9.9.9\"}");
+            if (line.Contains("/health/", StringComparison.Ordinal)) return ("200 OK", "{\"status\":\"ready\"}");
+            bool csrf = req.Contains("X-YBT-Istek: 1", StringComparison.OrdinalIgnoreCase);
+            if (line.Contains("/api/v1/device/pair", StringComparison.Ordinal))
+            {
+                var o = System.Text.Json.Nodes.JsonNode.Parse(req[(req.IndexOf("\r\n\r\n", StringComparison.Ordinal) + 4)..])!;
+                if (!csrf || _used || o["code"]?.GetValue<string>() != PairCode) return ("400 Bad Request", "{\"error\":\"Eşleştirme kodu geçersiz, kullanılmış ya da süresi dolmuş.\"}");
+                _used = true;
+                return ("200 OK", System.Text.Json.JsonSerializer.Serialize(new { computerUid = "d1a90000-0000-4000-8000-000000000070", computerName = ComputerName, agentId = o["agentId"]!.GetValue<string>(), deviceKey = Key, heartbeatSeconds = 10 }));
+            }
+            if (!req.Contains("Authorization: Bearer " + Key, StringComparison.Ordinal)) return ("401 Unauthorized", "{\"error\":\"Cihaz eşleştirmesi geçersiz.\",\"code\":\"device-revoked\"}");
+            SawDeviceKey = true;
+            if (req.Contains(PairCode, StringComparison.Ordinal)) SawCodeOnHeartbeat = true;
+            if (line.Contains("/api/v1/device/heartbeat", StringComparison.Ordinal))
+                return ("200 OK", System.Text.Json.JsonSerializer.Serialize(new { computerUid = "d1a90000-0000-4000-8000-000000000070", computerName = ComputerName, computerEnabled = true, heartbeatSeconds = 10, inventoryRevision = 3, serverUtc = DateTime.UtcNow }));
+            if (line.Contains("/api/v1/device/readers", StringComparison.Ordinal))
+                return ("200 OK", System.Text.Json.JsonSerializer.Serialize(new { computerUid = "d1a90000-0000-4000-8000-000000000070", computerName = ComputerName, inventoryRevision = 3,
+                    readers = new[] { new { deviceUid = "r-70", name = "Reader 01", ip = "192.0.2.70", tcpPort = 10000, connectionMethod = "TCP", description = "", connectionStateName = "Bağlantı doğrulanmadı" } } }));
+            return ("404 Not Found", "{\"error\":\"yok\"}");
+        }
+
         private async Task LoopAsync()
         {
             while (!_cts.IsCancellationRequested)
@@ -288,13 +362,9 @@ internal static class ClientDiagnostics
                         try
                         {
                             var s = c.GetStream();
-                            var buf = new byte[4096];
-                            int n = await s.ReadAsync(buf);
-                            string req = Encoding.ASCII.GetString(buf, 0, n);
-                            string body = req.Contains("/health/live", StringComparison.Ordinal)
-                                ? "{\"status\":\"live\",\"version\":\"9.9.9\"}"
-                                : "{\"status\":\"ready\"}";
-                            string resp = $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
+                            string req = await ReadRequestAsync(s);
+                            var (status, body) = Respond(req);
+                            string resp = $"HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
                             await s.WriteAsync(Encoding.UTF8.GetBytes(resp));
                         }
                         catch (IOException)

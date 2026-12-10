@@ -164,3 +164,24 @@ public sealed class StoreUnavailableException(string message, Exception? inner =
 
 /// <summary>İş kuralı ihlali (doğrulama hatası). Mesaj kullanıcıya gösterilir.</summary>
 public sealed class AdminValidationException(string message) : Exception(message);
+
+/// <summary>
+/// Revizyon 70: tek kullanımlık cihaz eşleştirme kodu. Kodun kendisi saklanmaz; yalnızca PBKDF2 özeti (<see cref="CodeHash"/>). Kod yalnızca
+/// <see cref="ComputerId"/> bilgisayar kaydı için geçerlidir; kullanılınca (<see cref="UsedUtc"/>), süresi dolunca ya da aynı bilgisayar için yeni kod
+/// üretilince / eşleştirme kaldırılınca (<see cref="RevokedUtc"/>) geçersizdir.
+/// </summary>
+public sealed record PairingCode(long Id, long ComputerId, string CodeHash, DateTime CreatedUtc, DateTime ExpiresUtc, DateTime? UsedUtc, DateTime? RevokedUtc, string CreatedBy)
+{
+    public bool IsActive(DateTime nowUtc) => UsedUtc is null && RevokedUtc is null && ExpiresUtc > nowUtc;
+}
+
+/// <summary>
+/// Revizyon 70: eşleştirilmiş cihazın (YBT Agent) kimlik bilgisi. Anahtarın kendisi yalnızca eşleştirme yanıtında bir kez Agent'a verilir; burada
+/// SHA-256 özeti (<see cref="KeyHash"/>) ve tanıma için ilk karakterleri (<see cref="KeyPrefix"/>) saklanır. Bilgisayar başına ve Agent başına en çok
+/// bir etkin kayıt. Cihaz kimliği IP adresinden bağımsızdır (<see cref="LastIp"/> yalnızca bilgi).
+/// </summary>
+public sealed record DeviceCredential(long Id, long ComputerId, string AgentId, string KeyPrefix, string KeyHash, DateTime CreatedUtc, DateTime? RevokedUtc,
+    DateTime? LastHeartbeatUtc, string MachineName, string LocalIps, string AgentVersion, string OsVersion, string LastIp);
+
+/// <summary>Revizyon 70: Agent'ın eşleştirme / heartbeat isteğinde bildirdiği bilgiler (gizli değer yok).</summary>
+public sealed record DeviceReport(string AgentId, string MachineName, string LocalIps, string AgentVersion, string OsVersion, string RemoteIp);

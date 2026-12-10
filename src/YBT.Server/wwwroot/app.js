@@ -259,7 +259,8 @@
           infoCard('Zaman senkronizasyonu', ntp === true ? 'NTP eşitli' : ntp === false ? 'Eşitli değil' : 'Doğrulanmadı',
             'Sunucu saati (UTC): ' + String(d.time.utc || '').replace('T', ' ').substring(0, 19) + ' — ' + d.time.detail, ntp === true ? 'ok' : ntp === false ? 'bad' : 'warn'),
           infoCard('Kayıtlı bilgisayar', inv ? String(inv.computersRegistered) : '—', inv ? inv.computersEnabled + ' etkin' : 'Veritabanı kullanılamıyor'),
-          infoCard('Bağlı bilgisayar', d.connectedComputers === null ? '—' : String(d.connectedComputers), d.connectionNote),
+          infoCard('Bağlı bilgisayar', d.connectedComputers === null || d.connectedComputers === undefined ? '—' : String(d.connectedComputers),
+            (d.pairedComputers === null || d.pairedComputers === undefined ? '' : d.pairedComputers + ' eşleştirilmiş. ') + d.connectionNote, d.connectedComputers > 0 ? 'ok' : null),
           infoCard("Kayıtlı reader", inv ? String(inv.readersRegistered) : '—', inv ? inv.readersEnabled + ' etkin' : 'Veritabanı kullanılamıyor'),
           infoCard("Bağlı reader", d.connectedReaders === null ? '—' : String(d.connectedReaders), d.connectionNote));
         view.appendChild(cards);
@@ -289,8 +290,25 @@
 
   function shortUid(uid) { return el('span', { cls: 'mono', title: uid, text: uid.slice(0, 8) + '…' }); }
 
+  // Revizyon 70: merkezi bağlantı durumu (gerçek heartbeat): yeşil çevrimiçi, kırmızı çevrimdışı, gri henüz eşleştirilmemiş.
+  function linkBadge(link) {
+    const kind = link.connection === 'online' ? 'ok' : link.connection === 'offline' ? 'bad' : 'muted';
+    return el('span', { cls: 'badge ' + kind, text: '\u25CF ' + link.connectionName });
+  }
+
+  function linkDetails(link) {
+    if (!link.paired) {
+      return link.pendingCodeExpiresUtc ? el('span', { cls: 'muted', text: 'Kod bekleniyor (bitiş ' + fmtTime(link.pendingCodeExpiresUtc) + ')' }) : '';
+    }
+    return el('span', null,
+      el('strong', { text: link.machineName || '—' }),
+      el('div', { cls: 'muted mono', text: link.localIps || 'IP bildirilmedi' }),
+      el('div', { cls: 'muted', text: 'Agent ' + (link.agentVersion || '?') }));
+  }
+
   function computers() {
-    view.appendChild(el('div', { cls: 'note', text: 'Bağlantı durumu ve son bağlantı zamanı cihazlardan gelecek (YBT Agent henüz geliştirilmedi). Şimdilik bütün kayıtlar "Bilinmiyor"; bağlı olduğu doğrulanmamış cihaz bağlı gösterilmez.' }));
+    view.appendChild(el('div', { cls: 'note', text: 'Bağlantı durumu eşleştirilmiş YBT Agent\'ın kimliği doğrulanmış heartbeat\'inden gelir (10 sn\'de bir; 30 sn gelmezse çevrimdışı). '
+      + 'Bilgisayar adı / IP aynı diye cihaz yetkilendirilmez; IP değişmesi eşleştirmeyi bozmaz. Liste 10 sn\'de bir yenilenir.' }));
     const holder = el('div');
     let list = [];
     const f = filterBar(draw, '+ Bilgisayar Ekle', function () { computerForm(null); });
@@ -300,10 +318,16 @@
     function draw() {
       holder.textContent = '';
       const rows = list.filter(function (c) {
-        return (f.showOff() || c.enabled) && matches(f.text(), [c.name, c.address, c.description, c.deviceUid]);
+        return (f.showOff() || c.enabled) && matches(f.text(), [c.name, c.address, c.description, c.deviceUid, c.link.machineName, c.link.localIps]);
       }).map(function (c) {
         const actions = el('td', { cls: 'actions' });
         if (isAdmin()) {
+          if (c.enabled) {
+            actions.appendChild(el('button', { cls: 'btn small primary', type: 'button', text: 'Eşleştir', onclick: function () { pairingCode(c); } }));
+          }
+          if (c.link.paired || c.link.pendingCodeExpiresUtc) {
+            actions.appendChild(el('button', { cls: 'btn small danger', type: 'button', text: 'Eşleştirmeyi Kaldır', onclick: function () { unpair(c); } }));
+          }
           actions.appendChild(el('button', { cls: 'btn small', type: 'button', text: 'Düzenle', onclick: function () { computerForm(c); } }));
           actions.appendChild(el('button', { cls: 'btn small danger', type: 'button', text: c.enabled ? 'Devre Dışı Bırak' : 'Etkinleştir',
             onclick: function () { setEnabled('/api/v1/computers/' + c.id + '/enabled', c, load); } }));
@@ -319,12 +343,14 @@
         }));
         return el('tr', { cls: c.enabled ? null : 'disabled' },
           td(el('span', null, c.name, c.enabled ? null : el('span', null, ' ', badge('Devre dışı')))),
-          td(shortUid(c.deviceUid)), td(c.address, 'mono'), td(stateBadge(c.stateName, c.state)), td(fmtTime(c.lastSeenUtc)),
-          td(readersCell), td(c.description), actions);
+          td(shortUid(c.deviceUid)), td(linkBadge(c.link)), td(linkDetails(c.link)), td(fmtTime(c.link.lastHeartbeatUtc || c.lastSeenUtc)),
+          td(c.address, 'mono'), td(readersCell), td(c.description), actions);
       });
-      holder.appendChild(table(['Bilgisayar adı', 'Cihaz kimliği', 'IP / bağlantı adresi', 'Bağlantı durumu', 'Son bağlantı', "Bağlı reader'lar (sayı)", 'Açıklama', ''], rows,
-        'Gösterilecek bilgisayar yok.'));
-      holder.appendChild(el('div', { cls: 'muted', text: list.length + ' kayıt (' + list.filter(function (c) { return c.enabled; }).length + ' etkin).' }));
+      holder.appendChild(table(['Bilgisayar adı', 'Cihaz kimliği', 'Bağlantı', 'Eşleşen cihaz (ad / yerel IP / Agent)', 'Son bağlantı', 'Kayıtlı adres',
+        "Bağlı reader'lar (sayı)", 'Açıklama', ''], rows, 'Gösterilecek bilgisayar yok.'));
+      const online = list.filter(function (c) { return c.link.connection === 'online'; }).length;
+      holder.appendChild(el('div', { cls: 'muted', text: list.length + ' kayıt (' + list.filter(function (c) { return c.enabled; }).length + ' etkin, '
+        + online + ' çevrimiçi).' }));
     }
 
     function load() {
@@ -347,7 +373,79 @@
       });
     }
 
+    // Revizyon 70: tek kullanımlık eşleştirme kodu (10 dk). Kod yalnızca bu pencerede gösterilir; sunucuda saklanmaz.
+    function pairingCode(c) {
+      const warn = c.link.paired
+        ? 'Bu bilgisayar zaten eşleştirilmiş (' + (c.link.machineName || 'ad bilinmiyor') + '). Yeni kodla eşleştirme yapılırsa önceki cihazın erişimi iptal edilir.'
+        : null;
+      openForm('Eşleştir: ' + c.name, [
+        { type: 'info', text: 'Yalnızca "' + c.name + '" kaydı için tek kullanımlık kod oluşturulur. Kod 10 dakika geçerlidir; kullanıldığında ya da yeni kod oluşturulduğunda geçersiz olur.' },
+        warn ? { type: 'info', kind: 'warn', text: warn } : null
+      ].filter(Boolean), function () {
+        return api('POST', '/api/v1/computers/' + c.id + '/pairing-code').then(function (r) {
+          showCode(c, r);
+          load();
+          return true;
+        });
+      }, { submitText: 'Kod Oluştur' });
+    }
+
+    function showCode(c, r) {
+      const codeBox = el('div', { cls: 'pair-code mono', text: r.code });
+      const left = el('div', { cls: 'muted' });
+      const copyBtn = el('button', { cls: 'btn primary', type: 'button', text: 'Kodu Kopyala' });
+      copyBtn.onclick = function () {
+        const done = function () { toast('Kod kopyalandı.'); };
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(r.code).then(done, function () { selectCode(); });
+        } else {
+          selectCode();
+        }
+      };
+      function selectCode() {
+        const range = document.createRange();
+        range.selectNodeContents(codeBox);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        toast('Kod seçildi: Ctrl+C ile kopyalayın.');
+      }
+      const expires = new Date(r.expiresUtc).getTime();
+      function tick() {
+        const ms = expires - Date.now();
+        if (ms <= 0 || modal.classList.contains('hidden')) {
+          left.textContent = ms <= 0 ? 'Kodun süresi doldu. Yeni kod oluşturun.' : '';
+          codeBox.classList.add('expired');
+          clearInterval(timer);
+          return;
+        }
+        const m = Math.floor(ms / 60000), sec = Math.floor((ms % 60000) / 1000);
+        left.textContent = 'Kalan süre: ' + m + ':' + (sec < 10 ? '0' : '') + sec;
+      }
+      const timer = setInterval(tick, 1000);
+      openForm('Eşleştirme kodu: ' + c.name, [
+        { type: 'node', node: codeBox },
+        { type: 'node', node: left },
+        { type: 'node', node: el('div', { cls: 'modal-actions' }, copyBtn) },
+        { type: 'info', text: 'YBT Client → Güvenli Cihaz Eşleştirme ekranına bu kodu girip "Eşleştir"e basın. Kod tek kullanımlıktır ve yalnızca ' + c.name + ' için geçerlidir.' }
+      ], null, { cancelText: 'Kapat' });
+      tick();
+    }
+
+    function unpair(c) {
+      openForm('Eşleştirmeyi kaldır: ' + c.name, [
+        { type: 'info', kind: 'warn', text: 'Bu bilgisayardaki YBT Agent\'ın erişim anahtarı iptal edilir (' + (c.link.machineName || 'eşleşmiş cihaz yok') + '). '
+          + 'Kullanılmamış eşleştirme kodu da geçersiz olur. Cihaz yeniden bağlanmak için yeni kodla eşleştirilmelidir. İşlem kaydına yazılır.' }
+      ], function () {
+        return api('POST', '/api/v1/computers/' + c.id + '/unpair').then(function () {
+          toast('Eşleştirme kaldırıldı.');
+          load();
+        });
+      }, { submitText: 'Eşleştirmeyi Kaldır' });
+    }
+
     load();
+    refreshTimer = setInterval(load, 10000);
   }
 
   function setEnabled(url, item, reload) {

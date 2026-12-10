@@ -101,22 +101,43 @@ Restart-Service YBTAgent
 - Client ↔ Agent iletişimi yalnızca yerel named pipe (`\\.\pipe\YBT.Agent.v1`); ağdan erişim reddedilir; ayar değiştirme yalnızca
   yükseltilmiş yönetici (UAC) ile.
 - Parola, API anahtarı ya da cihaz anahtarı kaynakta, EXE'de, ayar dosyasında, günlükte yok. Cihaz anahtarı altyapısı (R63 için)
-  makineye özel DPAPI ile şifreli `Config\secrets` altında; bu sürümde anahtar yok.
+  makineye özel DPAPI ile şifreli `Config\secrets\device-key.bin` (Revizyon 70 eşleştirmesiyle oluşur; sunucuda yalnızca özeti).
 - HTTP yalnızca açıkça işaretlenen yerel geliştirme ortamında; internet adresinde reddedilir.
 
-## 8. Geliştirme: Docker sunucusuyla yerel ağ testi (dış ağa açmadan)
+## 8. Cihaz eşleştirme (Revizyon 70)
 
-Docker sunucusu (`ybt-dev` 127.0.0.1:8088, `ybt-test` 127.0.0.1:8089) yalnızca geliştirme bilgisayarının kendisinden erişilebilir.
-Bu yüzden:
+1. **Web Admin → Bilgisayarlar** → ilgili bilgisayar satırında **Eşleştir** → ekrandaki `XXXX-XXXX` kodu kopyalanır.
+   Kod tek kullanımlıktır, 10 dakika geçerlidir ve YALNIZCA o bilgisayar kaydı için geçerlidir.
+2. Saha bilgisayarında **YBT Client** → ilk kurulum sihirbazında "Güvenli cihaz eşleştirme" adımı (ya da ana ekranda **Cihazı Eşleştir**)
+   → kod girilir → **Eşleştir** → Windows yönetici onayı (UAC).
+3. Başarıda Client "Eşleştirildi" ve merkezi bilgisayar adını gösterir; Web Admin'de satır yeşil **Çevrimiçi** olur (heartbeat 10 sn).
+   Saha bilgisayarı kapanırsa / ağ koparsa 30 sn sonra kırmızı **Çevrimdışı**; geri gelince kod istemeden yeniden Çevrimiçi.
+4. Bilgisayarın IP'si değişse de eşleştirme bozulmaz (kimlik IP'ye bağlı değil). Yeniden başlatma ve Client güncellemesi kod istemez.
+5. **Eşleştirmeyi Kaldır** (Web Admin) cihaz anahtarını iptal eder; Client "Eşleştirme kaldırıldı" gösterir, yeniden eşleştirmek için yeni kod gerekir.
+6. Merkezden atanan reader'lar Client'ta "MERKEZDEN ATANAN READER'LAR" panelinde görünür; reader'a henüz bağlanılmaz → "Bağlantı doğrulanmadı".
+   Reader ekleme / atama yalnızca Web Admin'de.
+7. Hatalı kod denemeleri sınırlıdır (çok sayıda hatalı denemeden sonra 15 dk beklenir). Kod ve cihaz anahtarı günlüğe yazılmaz.
 
-- **Geliştirme bilgisayarında** Client / Agent testi: sunucu adresi `http://127.0.0.1:8088` + "Yerel geliştirme ortamı (HTTP)".
-- **Ayrı bir saha bilgisayarından** LAN testi için Docker'ın yayın adresi bilinçli olarak yerel ağ IP'sine açılmalıdır — bu
-  **kullanıcı onayı gerektirir, kendiliğinden yapılmaz** (Revizyon 59 kuralı: Docker yalnızca 127.0.0.1'e yayın yapar). Onay verilirse:
-  1. `ybt-dev` için yayın adresini geliştirme bilgisayarının LAN IP'sine bağlayın (0.0.0.0 DEĞİL), yalnızca 8088.
-  2. Windows Güvenlik Duvarı'nda yalnızca o port için, yalnızca **Özel** ağ profili ve yalnızca yerel alt ağdan izin veren TEK kural.
-  3. Saha bilgisayarında adres `http://<geliştirme-bilgisayarı-LAN-IP>:8088` + "Yerel geliştirme ortamı (HTTP)".
-  4. Test bitince kuralı ve yayın adresini geri alın. İnternete (modem port yönlendirmesi, Cloudflare, VPN) AÇMAYIN.
-- Üretimde merkezi sunucu HTTPS ile kullanılır (Ubuntu sunucusuna geçiş ayrı onaylı plan: `docs/DOCKER_UBUNTU_GECIS_PLANI.md`).
+## 8a. Geliştirme: Docker sunucusuyla yerel ağ testi (internete açmadan)
+
+Docker sunucusu (`ybt-dev` 127.0.0.1:8088, `ybt-test` 127.0.0.1:8089) varsayılan olarak yalnızca geliştirme bilgisayarından erişilebilir.
+Ayrı bir saha bilgisayarından (ör. SPOR-COM1) test için — **kullanıcı kararıyla**:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\docker\YBT-YerelAg.ps1 -Ortam Gelistirme
+```
+(durum + bu bilgisayarın özel IPv4 adresleri ve ağ profilleri)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\docker\YBT-YerelAg.ps1 -Ortam Gelistirme -Ac -Ip <bu-bilgisayarin-yerel-IP> -SahaIp <saha-bilgisayari-IP>
+```
+
+- 127.0.0.1 yayını korunur; YALNIZCA verilen yerel IP eklenir (0.0.0.0 ve genel IP reddedilir). PostgreSQL / YBT.Server yayın yapmaz.
+- Betik güvenlik duvarını DEĞİŞTİRMEZ; yalnızca önerilen kuralı yazdırır (yalnızca saha IP'si, yalnızca Özel profil). Kuralı ekleyip eklememek kullanıcının kararıdır.
+  Ağ profili "Public" ise önce ağın Özel olarak işaretlenmesi gerekir (Windows ayarı — kullanıcı).
+- Saha bilgisayarında sunucu adresi `http://<yerel-IP>:8088` + "Yerel geliştirme ortamı (HTTP)". HTTP yalnızca özel ağ istemcilerinden kabul edilir.
+- Test bitince: `... YBT-YerelAg.ps1 -Ortam Gelistirme -Kapat` ve eklediyseniz güvenlik duvarı kuralını kaldırın. İnternete (modem port yönlendirmesi, tünel) AÇMAYIN.
+- Üretimde merkezi sunucu HTTPS ile kullanılır (Ubuntu geçişi ayrı onaylı plan: `docs/DOCKER_UBUNTU_GECIS_PLANI.md`).
 
 ## 9. Test komutları (geliştirici)
 

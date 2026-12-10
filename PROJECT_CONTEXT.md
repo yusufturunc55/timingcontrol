@@ -109,7 +109,11 @@ Geliştirme:
 | 2026-12-02 | **Kullanıcı kararı (Revizyon 01):** Yeni Yarış yalnızca yarış adı + Tag List; yarış türü/örnek sporcu/ilk reader seçenekleri kaldırıldı; simülasyon ayrı test modülünde; reader'lar yarıştan sonra eklenir. Tag List biçimi tahmin edilmeyecek; örnek dosya gelince kesinleşecek | Gerçek yarış iş akışı adım adım revize ediliyor |
 | 2026-12-03 | **Kullanıcı kararı (geliştirme stratejisi):** geliştirme gerçek yarış organizasyonunun kronolojik iş akışına göre 13 aşamada yapılır (Tag List → yeni yarış → başlangıç listesi → mesafe/kategori → parkur/kontrol noktaları → reader/bilgisayar → donanım testleri → yarış başlangıcı → canlı geçişler → finish/sonuç → sonuç düzeltme → Excel/PDF → merkezi sunucu). Talep edilmeyen yeni özellik geliştirilmez; bir aşama tamamlanmadan sonrakine geçilmez; şu anki aşama Tag List ve başlangıç listesi entegrasyonu | Ayrıntı ve aşama durumu: TASKS.md "Geliştirme stratejisi" |
 
-## Mevcut yazılım durumu (v0.12.8)
+## Mevcut yazılım durumu (v0.12.9)
+
+### Revizyon 70 (0.12.9): Güvenli cihaz eşleştirme ve canlı bağlantı takibi
+
+- Web Admin bilgisayar başına tek kullanımlık 10 dk kod üretir; YBT Client (sihirbaz 3. adım / Cihazı Eşleştir) kodla eşleşir, Agent cihaz anahtarını DPAPI ile saklar, 10 sn'de bir heartbeat gönderir. Web Admin ve YBT.exe Envanter Çevrimiçi / Çevrimdışı (30 sn) / Henüz eşleştirilmemiş gösterir; atanmış reader'lar Client'ta "Bağlantı doğrulanmadı". Eşleştirmeyi Kaldır anahtarı iptal eder. Docker LAN testi `docker\YBT-YerelAg.ps1` (güvenlik duvarı kullanıcıda). SPOR-COM1'de doğrulanmadı.
 
 ### Revizyon 69 (0.12.8): Client yükseltme hatası tanılaması
 

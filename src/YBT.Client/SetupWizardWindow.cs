@@ -8,8 +8,8 @@ namespace Ybt.Client;
 
 /// <summary>
 /// Revizyon 62: YBT Client ilk kurulum sihirbazı — 1 Bilgisayar bilgileri (otomatik; Windows adı DEĞİŞTİRİLMEZ, sabit IP istenmez),
-/// 2 Merkezi sunucu (adres + gerçek sağlık denetimi), 3 Cihaz eşleştirme (yalnızca hazırlık — eşleştirme R63; kod girilse de
-/// eşleştirilmiş SAYILMAZ, ad / IP eşleşmesiyle yetkilendirme yok), 4 Kurulum özeti (gerçek, doğrulanmış durumlar).
+/// 2 Merkezi sunucu (adres + gerçek sağlık denetimi), 3 Güvenli cihaz eşleştirme (Revizyon 70: Web Admin'in tek kullanımlık kodu → Agent
+/// sunucudan cihaza özel anahtar alır; ad / IP eşleşmesiyle yetkilendirme yok), 4 Kurulum özeti (gerçek, doğrulanmış durumlar).
 /// Ayarlar Agent'a yazılır (yönetici izni); Client kendisi hiçbir dosyaya yazmaz.
 /// </summary>
 public sealed class SetupWizardWindow : Window
@@ -24,7 +24,8 @@ public sealed class SetupWizardWindow : Window
     private readonly TextBox _url = new() { MinWidth = 420, Tag = "wizard:url" };
     private readonly CheckBox _http = new() { Content = "Yerel geliştirme ortamı (HTTP) — yalnızca yerel ağdaki sunucu", Tag = "wizard:http", Margin = new Thickness(0, 6, 0, 0) };
     private readonly TextBlock _testResult = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Tag = "wizard:test-result" };
-    private readonly TextBox _pairCode = new() { MinWidth = 220, IsEnabled = false, Tag = "wizard:pair-code" };
+    private readonly TextBox _pairCode = new() { MinWidth = 220, MaxLength = 12, FontSize = 18, CharacterCasing = CharacterCasing.Upper, Tag = "wizard:pair-code" };
+    private readonly TextBlock _pairResult = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Tag = "wizard:pair-result" };
     private ServerHealthResult? _lastTest;
     private int _step;
 
@@ -75,7 +76,10 @@ public sealed class SetupWizardWindow : Window
     internal TextBlock TestResult => _testResult;
     internal TextBlock Gate => _gate;
     internal Button NextButton => _next;
+    internal Button BackButton => _back;
     internal FrameworkElement Body => _body;
+    internal TextBox PairCodeBox => _pairCode;
+    internal TextBlock PairResult => _pairResult;
 
     internal void Go(int step)
     {
@@ -128,6 +132,9 @@ public sealed class SetupWizardWindow : Window
         var p = new StackPanel();
         p.Children.Add(Heading("Adım 2 — Merkezi sunucu"));
         p.Children.Add(new TextBlock { Text = "Merkezi sunucu adresi", Foreground = B("MutedBrush"), Margin = new Thickness(0, 0, 0, 4) });
+        Detach(_url);
+        Detach(_http);
+        Detach(_testResult);
         p.Children.Add(_url);
         p.Children.Add(_http);
         var test = Button("Bağlantıyı Sına", "wizard:test", glyph: "");
@@ -172,12 +179,65 @@ public sealed class SetupWizardWindow : Window
     private UIElement PairingStep()
     {
         var p = new StackPanel();
-        p.Children.Add(Heading("Adım 3 — Cihaz eşleştirme"));
-        p.Children.Add(new TextBlock { Text = "Tek kullanımlık eşleştirme kodu (Web Admin'de oluşturulacak)", Foreground = B("MutedBrush"), Margin = new Thickness(0, 0, 0, 4) });
-        p.Children.Add(_pairCode);
-        p.Children.Add(Banner("Henüz geliştirilmedi: güvenli cihaz eşleştirme R63 kapsamında tamamlanacak. Bu bilgisayar şu an merkezi sunucuyla EŞLEŞTİRİLMEMİŞ durumdadır. " +
-                              "Cihaz yalnızca bilgisayar adı ya da IP adresi aynı diye yetkilendirilmez.", "AmberBrush", "wizard:pair-note"));
+        p.Children.Add(Heading("Adım 3 — Güvenli cihaz eşleştirme"));
+        var s = App.Agent.Status;
+        var (state, brush) = ClientMainWindow.PairingText(s);
+        var rows = Rows();
+        Set(AddRow(rows, "Eşleştirme durumu", "wizard:pair-state"), state, brush);
+        p.Children.Add(rows);
+        p.Children.Add(new TextBlock
+        {
+            Text = "Web Admin → Bilgisayarlar → bu bilgisayarın satırında \"Eşleştir\" ile oluşturulan tek kullanımlık kodu girin (10 dakika geçerli).",
+            Foreground = B("MutedBrush"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 4),
+        });
+        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        Detach(_pairCode);
+        Detach(_pairResult);
+        line.Children.Add(_pairCode);
+        var pair = Button("Eşleştir", "wizard:pair", primary: true, glyph: "");
+        pair.Margin = new Thickness(8, 0, 0, 0);
+        pair.Click += async (_, _) => await PairAsync(pair);
+        line.Children.Add(pair);
+        p.Children.Add(line);
+        p.Children.Add(_pairResult);
+        if (s is { ServerUrl.Length: 0 }) p.Children.Add(Note("UYARI: Önce Adım 2'de merkezi sunucu adresini kaydedin."));
+        p.Children.Add(Note("Kod yalnızca Web Admin'de seçilen bilgisayar kaydı için geçerlidir ve bir kez kullanılabilir. Başarılı eşleştirmede Agent cihaza özel " +
+                            "bir anahtar alır ve bu bilgisayarda şifreli saklar (Windows DPAPI); yönetici parolası kullanılmaz / saklanmaz. Eşleştirme bilgisayar " +
+                            "yeniden başlatılınca ve Client güncellenince korunur; IP adresi değişse de bozulmaz. Bu adımı atlayıp daha sonra ana ekrandaki " +
+                            "\"Cihazı Eşleştir\" düğmesiyle de eşleştirebilirsiniz."));
         return p;
+    }
+
+    internal async Task PairAsync(Button? button)
+    {
+        if (button is not null) button.IsEnabled = false;
+        Set(_pairResult, "Eşleştiriliyor…", "MutedBrush");
+        try
+        {
+            var o = await ClientCommands.PairAsync(_pairCode.Text);
+            Set(_pairResult, o.Message, o.Ok ? "GreenBrush" : "RedBrush");
+            if (o.Ok)
+            {
+                _pairCode.Text = "";
+                Go(2);
+                Set(_pairResult, o.Message, "GreenBrush");
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log.Error("Sihirbaz: Eşleştir", ex);
+            Set(_pairResult, "Eşleştirilemedi: " + ex.Message, "RedBrush");
+        }
+        finally
+        {
+            if (button is not null) button.IsEnabled = true;
+        }
+    }
+
+    /// <summary>Kalıcı denetimi (kod kutusu / sonuç) adım yeniden çizilmeden önce eski panelden ayırır (WPF tek mantıksal üst ister).</summary>
+    private static void Detach(FrameworkElement element)
+    {
+        if (element.Parent is Panel panel) panel.Children.Remove(element);
     }
 
     private UIElement SummaryStep()
@@ -193,10 +253,11 @@ public sealed class SetupWizardWindow : Window
         var h = s?.LastHealth;
         Set(AddRow(rows, "Sunucu erişim testi", "wizard:sum-health"), ClientMainWindow.HealthText(h, s?.ServerUrl ?? ""), h is null ? "MutedBrush" : ClientMainWindow.HealthBrush(h.State));
         Set(AddRow(rows, "Yerel veri klasörü", "wizard:sum-data"), s is null ? "Bilinmiyor" : $"{s.DataFolder}  ({s.Store?.Message})", s?.Store is { Ready: true } ? "TextBrush" : "RedBrush");
-        Set(AddRow(rows, "Cihaz eşleştirme", "wizard:sum-pairing"), "Eşleştirilmedi — güvenli eşleştirme henüz geliştirilmedi (R63)", "AmberBrush");
+        var (pairText, pairBrush) = ClientMainWindow.PairingText(s);
+        Set(AddRow(rows, "Cihaz eşleştirme", "wizard:sum-pairing"), pairText, pairBrush);
         Set(AddRow(rows, "Agent ID", "wizard:sum-id"), s?.AgentId is { Length: > 0 } id ? id : "Bilinmiyor", s?.AgentId is { Length: > 0 } ? "TextBrush" : "RedBrush");
         p.Children.Add(rows);
-        p.Children.Add(Note("Değerler Agent'tan şimdi okundu (doğrulanmış durum). \"Kurulumu Tamamla\" yalnızca sihirbazın tamamlandığını Agent'a kaydeder; eşleştirme yapmaz."));
+        p.Children.Add(Note("Değerler Agent'tan şimdi okundu (doğrulanmış durum). \"Kurulumu Tamamla\" yalnızca sihirbazın tamamlandığını Agent'a kaydeder."));
         return p;
     }
 

@@ -11,6 +11,7 @@ namespace App.Tests;
 /// Revizyon 63: IPICO Elite "9999" kontrol portu ile reader saatinin DOĞRUDAN okunması (getdate) ve eşitlenmesi (setdate). Ağ testleri yalnızca
 /// 127.0.0.1'deki sahte kontrol sunucusuna yapılır (<see cref="FakeIpicoControlServer"/>); gerçek cihaz testi değildir.
 /// </summary>
+[Collection(ReaderClockTimingCollection.Name)]
 public class Revizyon63ReaderSaatTests
 {
     private static readonly DateTime Gun = new(2027, 5, 9, 9, 0, 0);

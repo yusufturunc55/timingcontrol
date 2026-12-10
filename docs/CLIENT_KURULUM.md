@@ -157,7 +157,13 @@ Agent'ın kendi kaydı. İlk satır sınıftır:
 **Yapılmaması gerekenler:** Windows Defender, SmartScreen, Smart App Control, güvenlik duvarı KAPATILMAZ; antivirüs istisnası EKLENMEZ;
 dosyaların "engelini kaldır" işaretiyle oynanmaz. Engel varsa bilgi işlem birimine bildirilir.
 
-## 5. Smart App Control (SAC) ve App Control for Business uyumluluğu
+### 4.1 Merkezi sunucuya eşleştirme (Revizyon 70)
+
+Kurulumdan sonra Client sihirbazında sunucu adresi girilir, ardından Web Admin'de o bilgisayar için **Eşleştir** ile alınan tek kullanımlık
+kod (10 dk) "Güvenli cihaz eşleştirme" adımına yazılır. Ayrıntı: `docs/SAHA_BILGISAYARI_KURULUMU.md` bölüm 8. Eşleştirme imza / sertifika
+güvenini değiştirmez; Smart App Control engeli varsa önce o çözülmelidir (Agent çalışmıyorsa eşleştirme yapılamaz).
+
+ ve App Control for Business uyumluluğu
 
 **Araştırma sonucu (Microsoft Learn, Aralık 2026):**
 

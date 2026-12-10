@@ -1,0 +1,196 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Ybt.Agent.Core.Pairing;
+
+/// <summary>
+/// Revizyon 70: merkezi sunucuyla eşleştirme bilgisi (<c>Config\pairing.json</c>) — YALNIZCA gizli olmayan değerler: sunucu adresi, merkezi
+/// bilgisayar kimliği / adı, Agent ID, eşleştirme zamanı, anahtar öneki. Cihaz anahtarının kendisi <see cref="Security.DeviceKeyStore"/>'da
+/// (DPAPI, makine kapsamı) ayrı ve şifreli durur. Program güncellemesi / yeniden başlatma bu dosyaları silmez (veri klasörü korunur).
+/// </summary>
+public sealed class PairingInfo
+{
+    public const int CurrentSchema = 1;
+
+    public int Schema { get; set; } = CurrentSchema;
+    public string ServerUrl { get; set; } = "";
+    public string ComputerUid { get; set; } = "";
+    public string ComputerName { get; set; } = "";
+    public string AgentId { get; set; } = "";
+    public DateTime PairedUtc { get; set; }
+    public string KeyPrefix { get; set; } = "";
+    public int HeartbeatSeconds { get; set; } = 10;
+
+    /// <summary>Sunucu eşleştirmeyi iptal ettiyse (heartbeat 401) zamanı; cihaz anahtarı silinmiştir.</summary>
+    public DateTime? RevokedUtc { get; set; }
+}
+
+public sealed record PairingLoad(PairingInfo? Info, string? Problem);
+
+public static class PairingStore
+{
+    public static string File(AgentPaths paths) => Path.Combine(paths.Config, "pairing.json");
+
+    /// <summary>Okur; yoksa null. Bozuk dosya DEĞİŞTİRİLMEZ (sorun metni döner; eşleştirilmemiş sayılır).</summary>
+    public static PairingLoad Load(AgentPaths paths)
+    {
+        string file = File(paths);
+        if (!System.IO.File.Exists(file)) return new(null, null);
+        try
+        {
+            var info = JsonSerializer.Deserialize<PairingInfo>(System.IO.File.ReadAllText(file));
+            return info is null || info.ComputerUid.Length == 0 ? new(null, "Eşleştirme dosyası boş ya da eksik.") : new(info, null);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return new(null, "Eşleştirme dosyası okunamadı: " + ex.Message);
+        }
+    }
+
+    public static void Save(AgentPaths paths, PairingInfo info) => AtomicFile.WriteJson(File(paths), info);
+}
+
+/// <summary>Merkezin bildirdiği, bu bilgisayara atanmış reader (fiziksel bağlantısı DOĞRULANMADI).</summary>
+public sealed record AssignedReader(string DeviceUid, string Name, string Ip, int? TcpPort, string ConnectionMethod, string Description, string ConnectionStateName);
+
+public sealed record PairingResponse(string ComputerUid, string ComputerName, string AgentId, string DeviceKey, int HeartbeatSeconds);
+
+public enum CentralCallState
+{
+    Ok,
+    /// <summary>401: anahtar geçersiz / eşleştirme iptal edildi.</summary>
+    Revoked,
+    /// <summary>Sunucu isteği reddetti (400 / 403 / 429 …) — metin sunucunun Türkçe nedeni.</summary>
+    Rejected,
+    /// <summary>Ağ / zaman aşımı / sunucu hatası.</summary>
+    Unreachable,
+}
+
+public sealed record CentralCall<T>(CentralCallState State, T? Value, string Message, int? HttpStatus, long ElapsedMs);
+
+public sealed record HeartbeatReply(string? ComputerUid, string? ComputerName, bool? ComputerEnabled, int HeartbeatSeconds, long InventoryRevision, DateTime ServerUtc);
+
+public sealed record ReadersReply(string? ComputerUid, string? ComputerName, long InventoryRevision, IReadOnlyList<AssignedReader> Readers);
+
+/// <summary>Agent'ın kendini tanıttığı bilgiler (gizli değer yok).</summary>
+public sealed record DeviceHello(string AgentId, string MachineName, string AgentVersion, IReadOnlyList<string> LocalIps, string OsVersion);
+
+/// <summary>
+/// Revizyon 70: merkezi sunucunun cihaz uç noktaları (<c>/api/v1/device/pair|heartbeat|readers</c>). Adres kuralı <see cref="ServerAddressPolicy"/>
+/// (üretimde HTTPS; HTTP yalnızca açıkça işaretlenmiş yerel geliştirme ağında). Yönlendirme izlenmez, çerez yok. Kod / anahtar günlüğe yazılmaz;
+/// hata metnine yalnızca sunucunun nedeni girer. Hata fırlatmaz (iptal hariç).
+/// </summary>
+public static class CentralDeviceClient
+{
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(8);
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static Task<CentralCall<PairingResponse>> PairAsync(string serverUrl, bool allowDevelopmentHttp, string code, DeviceHello hello, TimeSpan timeout,
+        HttpMessageHandler? handler = null, CancellationToken ct = default) =>
+        SendAsync<PairingResponse>(serverUrl, allowDevelopmentHttp, HttpMethod.Post, "api/v1/device/pair", null,
+            new { code, hello.AgentId, hello.MachineName, hello.AgentVersion, hello.LocalIps, hello.OsVersion }, timeout, handler, ct);
+
+    public static Task<CentralCall<HeartbeatReply>> HeartbeatAsync(string serverUrl, bool allowDevelopmentHttp, string deviceKey, DeviceHello hello, TimeSpan timeout,
+        HttpMessageHandler? handler = null, CancellationToken ct = default) =>
+        SendAsync<HeartbeatReply>(serverUrl, allowDevelopmentHttp, HttpMethod.Post, "api/v1/device/heartbeat", deviceKey, hello, timeout, handler, ct);
+
+    public static Task<CentralCall<ReadersReply>> ReadersAsync(string serverUrl, bool allowDevelopmentHttp, string deviceKey, TimeSpan timeout,
+        HttpMessageHandler? handler = null, CancellationToken ct = default) =>
+        SendAsync<ReadersReply>(serverUrl, allowDevelopmentHttp, HttpMethod.Get, "api/v1/device/readers", deviceKey, null, timeout, handler, ct);
+
+    private static async Task<CentralCall<T>> SendAsync<T>(string serverUrl, bool allowDevelopmentHttp, HttpMethod method, string path, string? bearer, object? body,
+        TimeSpan timeout, HttpMessageHandler? handler, CancellationToken ct)
+    {
+        var check = ServerAddressPolicy.Check(serverUrl, allowDevelopmentHttp);
+        if (!check.Valid) return new(CentralCallState.Rejected, default, check.Problem!, null, 0);
+        var sw = Stopwatch.StartNew();
+        using var client = handler is null
+            ? new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = timeout })
+            : new HttpClient(handler, disposeHandler: false);
+        client.Timeout = timeout;
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("YBT-Agent/" + AgentVersion.Text);
+        using var request = new HttpRequestMessage(method, new Uri(check.Address!, path));
+        // Sunucunun değiştiren istek kuralı (Web Admin ile ortak): güvenlik üst bilgisi.
+        request.Headers.Add("X-YBT-Istek", "1");
+        if (bearer is not null) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
+        // Gövde sabit uzunlukla (Content-Length) gönderilir — parça parça (chunked) aktarım bazı vekil / güvenlik cihazlarında sorun çıkarır.
+        if (body is not null) request.Content = new StringContent(JsonSerializer.Serialize(body, body.GetType(), Json), System.Text.Encoding.UTF8, "application/json");
+        try
+        {
+            using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
+            string text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            int code = (int)response.StatusCode;
+            if (response.IsSuccessStatusCode)
+            {
+                try
+                {
+                    var value = JsonSerializer.Deserialize<T>(text, Json);
+                    if (value is not null) return new(CentralCallState.Ok, value, "Tamam", code, sw.ElapsedMilliseconds);
+                }
+                catch (JsonException)
+                {
+                    // Aşağıda "YBT yanıtı değil" olarak döner.
+                }
+                return new(CentralCallState.Unreachable, default, $"Sunucu yanıtı anlaşılamadı (HTTP {code}); adres YBT.Server değil olabilir.", code, sw.ElapsedMilliseconds);
+            }
+            string reason = ErrorOf(text) ?? $"HTTP {code}";
+            var state = response.StatusCode == HttpStatusCode.Unauthorized ? CentralCallState.Revoked
+                : code >= 500 || ErrorOf(text) is null ? CentralCallState.Unreachable
+                : CentralCallState.Rejected;
+            return new(state, default, reason, code, sw.ElapsedMilliseconds);
+        }
+        catch (HttpRequestException ex)
+        {
+            return new(CentralCallState.Unreachable, default, "Sunucuya ulaşılamadı: " + ex.Message, null, sw.ElapsedMilliseconds);
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return new(CentralCallState.Unreachable, default, $"Sunucu {timeout.TotalSeconds:0} sn içinde yanıt vermedi.", null, sw.ElapsedMilliseconds);
+        }
+    }
+
+    private static string? ErrorOf(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String
+                ? e.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            // JSON olmayan hata yanıtı (ör. vekil sayfası): neden HTTP koduyla verilir.
+            return null;
+        }
+    }
+
+    /// <summary>Kullanıcının yazdığı kodun kaba biçim denetimi (asıl doğrulama sunucuda). Boş / çok uzun metin sunucuya gönderilmez.</summary>
+    public static string? CodeProblem(string? code)
+    {
+        string s = new([.. (code ?? "").Where(ch => !char.IsWhiteSpace(ch) && ch != '-')]);
+        if (s.Length == 0) return "Eşleştirme kodunu girin (Web Admin → Bilgisayarlar → Eşleştir).";
+        if (s.Length != 8 || !s.All(char.IsAsciiLetterOrDigit)) return "Eşleştirme kodu 8 karakterdir (ör. ABCD-EFGH).";
+        return null;
+    }
+}
+
+/// <summary>Heartbeat durumu (Client'a gösterilir). Denenmemiş değer uydurulmaz.</summary>
+public sealed record HeartbeatStatus(DateTime? LastAttemptUtc, DateTime? LastOkUtc, string Message, bool Online, int IntervalSeconds);
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum PairingStateKind
+{
+    NotPaired,
+    Paired,
+    /// <summary>Sunucu eşleştirmeyi kaldırdı (anahtar silindi) — yeni kod gerekir.</summary>
+    Revoked,
+    /// <summary>Eşleştirme başka bir sunucu adresi için yapılmış — bu adresle yeniden eşleştirin.</summary>
+    ServerChanged,
+    /// <summary>Eşleştirme bilgisi var ama cihaz anahtarı okunamıyor (başka makineden kopya / bozuk) — yeniden eşleştirin.</summary>
+    KeyMissing,
+}

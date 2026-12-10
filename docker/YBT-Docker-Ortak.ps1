@@ -10,6 +10,8 @@ Set-StrictMode -Version 2
 $script:YbtDockerDir = $PSScriptRoot
 $script:YbtRepo = Split-Path $PSScriptRoot -Parent
 $script:YbtCompose = Join-Path $PSScriptRoot 'compose.yaml'
+# Revizyon 70: istege bagli yerel ag (LAN) katmani; yalnizca yapilandirma.json'da YerelAgIp kayitliysa eklenir (YBT-YerelAg.ps1).
+$script:YbtComposeYerelAg = Join-Path $PSScriptRoot 'compose.yerel-ag.yaml'
 
 function Get-YbtOrtam {
     param([ValidateSet('Gelistirme', 'Test')][string]$Ortam = 'Gelistirme')
@@ -21,12 +23,14 @@ function Get-YbtOrtam {
         Kok = $kok; Secrets = (Join-Path $kok 'secrets'); Yedekler = (Join-Path $kok 'yedekler')
         AyarDosyasi = (Join-Path $kok 'yapilandirma.json')
         Postgres = "$proje-postgres"; Server = "$proje-server"; Nginx = "$proje-nginx"
-        Port = $port; Surum = $null
+        Port = $port; Surum = $null; YerelAgIp = $null; YerelAgPort = 0
     }
     if (Test-Path $o.AyarDosyasi) {
         $ayar = Get-Content $o.AyarDosyasi -Raw | ConvertFrom-Json
         if ($ayar.PSObject.Properties['Port'] -and $ayar.Port) { $o.Port = [int]$ayar.Port }
         if ($ayar.PSObject.Properties['Surum'] -and $ayar.Surum) { $o.Surum = [string]$ayar.Surum }
+        if ($ayar.PSObject.Properties['YerelAgIp'] -and $ayar.YerelAgIp) { $o.YerelAgIp = [string]$ayar.YerelAgIp }
+        if ($ayar.PSObject.Properties['YerelAgPort'] -and $ayar.YerelAgPort) { $o.YerelAgPort = [int]$ayar.YerelAgPort }
     }
     return $o
 }
@@ -34,7 +38,7 @@ function Get-YbtOrtam {
 function Save-YbtAyar {
     param($o)
     New-Item -ItemType Directory -Force $o.Kok | Out-Null
-    $json = [pscustomobject]@{ Proje = $o.Proje; Port = $o.Port; Surum = $o.Surum; Guncelleme = (Get-Date).ToString('s') } | ConvertTo-Json
+    $json = [pscustomobject]@{ Proje = $o.Proje; Port = $o.Port; Surum = $o.Surum; YerelAgIp = $o.YerelAgIp; YerelAgPort = $o.YerelAgPort; Guncelleme = (Get-Date).ToString('s') } | ConvertTo-Json
     [IO.File]::WriteAllText($o.AyarDosyasi, $json, (New-Object Text.UTF8Encoding $false))
 }
 
@@ -70,6 +74,21 @@ function Set-YbtComposeOrtami {
     $env:YBT_WEB_PORT = [string]$o.Port
     $env:YBT_IC_AG = $o.IcAg
     $env:YBT_SECRETS = $o.Secrets
+    if ($o.YerelAgIp) {
+        $env:YBT_LAN_IP = $o.YerelAgIp
+        $env:YBT_LAN_PORT = [string]$o.YerelAgPort
+    }
+    else {
+        Remove-Item Env:YBT_LAN_IP -ErrorAction SilentlyContinue
+        Remove-Item Env:YBT_LAN_PORT -ErrorAction SilentlyContinue
+    }
+}
+
+function Get-YbtComposeDosyalari {
+    param($o)
+    $f = @('-f', $script:YbtCompose)
+    if ($o.YerelAgIp) { $f += @('-f', $script:YbtComposeYerelAg) }
+    return ,$f
 }
 
 function Invoke-YbtCompose {
@@ -79,7 +98,8 @@ function Invoke-YbtCompose {
     # (Revizyon 59 test betigi kok nedeni). Bu islevde yalnizca cikis kodu belirleyicidir.
     $ErrorActionPreference = 'Continue'
     Set-YbtComposeOrtami $o
-    & docker compose -f $script:YbtCompose -p $o.Proje @Arguments 2>&1 | ForEach-Object {
+    $dosyalar = Get-YbtComposeDosyalari $o
+    & docker compose @dosyalar -p $o.Proje @Arguments 2>&1 | ForEach-Object {
         # docker ilerleme cikisini stderr'e yazar; PowerShell bunu ErrorRecord'a sarar: yalnizca metni goster, bos satirlari atla.
         $satir = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { [string]$_ }
         if ($satir -and $satir.Trim() -and $satir -ne 'System.Management.Automation.RemoteException') { Write-Host "  $satir" }

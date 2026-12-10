@@ -5,7 +5,7 @@
 #   %LOCALAPPDATA%\YBT\docker\ybt-test\secrets\test-yonetici.txt
 # Kullanim:
 #   powershell -ExecutionPolicy Bypass -File .\tools\docker-testleri.ps1 [-GeriYuklemeTesti] [-Rapor <dosya>] [-Exe <YBT.exe>]
-param([switch]$GeriYuklemeTesti, [string]$Rapor = '', [string]$Exe = '')
+param([switch]$GeriYuklemeTesti, [string]$Rapor = '', [string]$Exe = '', [switch]$SureDolumuTesti)
 
 # 'Continue': docker komutlari ilerleme bilgisini stderr'e yazar; basari / hata cikis kodu ve HTTP sonuclariyla olculur.
 $ErrorActionPreference = 'Continue'
@@ -247,6 +247,23 @@ else {
         Write-Host "      R61 sonuclari ve ekran goruntuleri: $r61Dir\out" -ForegroundColor Gray
     }
     Write-Sonuc (Wait-YbtHazir $o 120) 'R61: Nginx acik, servis hazir' ''
+}
+
+# ---- 5d) Revizyon 70: GERCEK YBT.Agent.exe (konsol kipi, gecici klasor) <-> ybt-test: gecersiz kod, eslestirme, heartbeat (cevrimici,
+#          makine adi / IP / surum), kullanilmis kod, atanmis reader, baglanti kopmasi (30 sn -> cevrimdisi), yeniden baglanma, kaldirma,
+#          baska kayit icin kod. -SureDolumuTesti: suresi dolmus kod (10 dk bekler). Parola yalnizca dosya yoluyla verilir.
+if (-not (Test-Path $dotnet)) { Write-Sonuc $false 'R70: Agent Docker testi denenemedi (.NET SDK yok)' $dotnet }
+else {
+    $env:YBT_R70_URL = "http://127.0.0.1:$($o.Port)"; $env:YBT_R70_ADMIN_USER = $adminAd; $env:YBT_R70_ADMIN_PASS_FILE = $parolaDosyasi
+    if ($SureDolumuTesti) { $env:YBT_R70_SURE_DOLUMU = '1' }
+    $env:DOTNET_ROOT = Split-Path $dotnet -Parent
+    $cikti70 = & $dotnet test (Join-Path $repo 'tests\Agent.Tests\Agent.Tests.csproj') -c Debug --filter 'FullyQualifiedName~Revizyon70DockerTests' 2>&1
+    $ok70 = ($LASTEXITCODE -eq 0) -and (($cikti70 -join ' ') -match 'Ba.ar.l.!|Passed!')
+    Remove-Item Env:YBT_R70_URL, Env:YBT_R70_ADMIN_USER, Env:YBT_R70_ADMIN_PASS_FILE, Env:YBT_R70_SURE_DOLUMU -ErrorAction SilentlyContinue
+    if (-not $ok70) { $cikti70 | Select-Object -Last 25 | ForEach-Object { Write-Host "      $_" -ForegroundColor Red } }
+    $kapsam = 'gecersiz kod, eslestirme, heartbeat cevrimici, kullanilmis kod, atanmis reader, kopma 30 sn -> cevrimdisi, yeniden baglanma, kaldirma, baska kayit kodu'
+    if ($SureDolumuTesti) { $kapsam += ', suresi dolmus kod' }
+    Write-Sonuc $ok70 'R70: gercek Agent <-> Docker cihaz eslestirme ve heartbeat' $kapsam
 }
 
 # ---- 6) Cikis

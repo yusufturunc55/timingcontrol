@@ -8,7 +8,7 @@ namespace Ybt.Client;
 
 /// <summary>Komut satırı seçenekleri.</summary>
 public sealed record ClientOptions(string PipeName, string ServiceName, bool Wizard, bool Tray, string? Diagnose, string? ServiceAction,
-    string? SetServer = null, bool AllowHttp = false, bool CompleteSetup = false, bool NoElevation = false, bool SetupWizardOnly = false)
+    string? SetServer = null, bool AllowHttp = false, bool CompleteSetup = false, bool NoElevation = false, bool SetupWizardOnly = false, string? Pair = null)
 {
     public static ClientOptions Parse(string[] args)
     {
@@ -20,7 +20,7 @@ public sealed record ClientOptions(string PipeName, string ServiceName, bool Wiz
         return new(Arg("--pipe") ?? AgentOps.DefaultPipeName, Arg("--service-name") ?? ServiceControl.DefaultName,
             args.Contains("--wizard"), args.Contains("--tray"), Arg("--diag"), Arg("--service"),
             Arg("--set-server"), args.Contains("--allow-http"), args.Contains("--complete-setup"),
-            args.Contains("--diag"), args.Contains("--setup-wizard"));
+            args.Contains("--diag"), args.Contains("--setup-wizard"), Arg("--pair"));
     }
 }
 
@@ -57,7 +57,7 @@ public partial class App : Application
             Shutdown(ServiceActions.Run(action, Options.ServiceName, Log));
             return;
         }
-        if (Options.SetServer is not null || Options.CompleteSetup)
+        if (Options.SetServer is not null || Options.CompleteSetup || Options.Pair is not null)
         {
             Shutdown(ClientCommands.RunHelper(Options, Log));
             return;

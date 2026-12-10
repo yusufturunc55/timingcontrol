@@ -13,6 +13,7 @@ namespace App.Tests;
 /// Revizyon 65: hızlı ve yüksek hassasiyetli IPICO zaman eşitleme. Ağ testleri yalnızca 127.0.0.x'teki sahte kontrol sunucusuna yapılır
 /// (<see cref="FakeIpicoControlServer"/>; gerçek cihazdaki ~42 ms komut işleme süresi taklit edilir). Gerçek donanım testi DEĞİLDİR.
 /// </summary>
+[Collection(ReaderClockTimingCollection.Name)]
 public class Revizyon65ZamanEsitlemeTests
 {
     private static readonly TimeSpan Processing = TimeSpan.FromMilliseconds(40);
@@ -83,6 +84,32 @@ public class Revizyon65ZamanEsitlemeTests
     }
 
     // ===================================================================== ölçüm
+
+    [Fact]
+    public async Task Zaman_cizgisi_dayanagi_ayni_anda_alinir_yuk_altinda_kaymaz()
+    {
+        // Revizyon 70: UTC ve Stopwatch ayrı satırlarda okununca iş parçacığı kesintisi kadar kayma olabilir.
+        using var busy = new CancellationTokenSource();
+        var load = Enumerable.Range(0, Environment.ProcessorCount).Select(_ => Task.Run(() => { while (!busy.IsCancellationRequested) Thread.SpinWait(1000); })).ToArray();
+        try
+        {
+            for (int i = 0; i < 200; i++)
+            {
+                var (utc, ts) = Timing.Reader.IpicoControlClient.CaptureAnchor();
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                var now = DateTime.UtcNow;
+                long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+                if (t1 - t0 > System.Diagnostics.Stopwatch.Frequency / 2000) continue;   // denetim okuması kesildiyse bu tur sayılmaz
+                var timeline = utc + System.Diagnostics.Stopwatch.GetElapsedTime(ts, t0 + (t1 - t0) / 2);
+                Assert.InRange((timeline - now).Duration().TotalMilliseconds, 0, 2);
+            }
+        }
+        finally
+        {
+            await busy.CancelAsync();
+            await Task.WhenAll(load);
+        }
+    }
 
     [Fact]
     public async Task Beklenen_farka_zamanlanan_olcum_az_sorguyla_kesin_araligi_bulur()

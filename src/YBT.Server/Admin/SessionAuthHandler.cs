@@ -15,7 +15,7 @@ namespace Ybt.Server.Admin;
 /// Yanıtlar JSON'dur (401 oturum gerekli, 403 yetki yok, 503 veritabanı kullanılamıyor).
 /// </summary>
 public sealed class SessionAuthHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, AuthService auth, ApiKeyService keys)
+    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, AuthService auth, ApiKeyService keys, DeviceService devices)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "YbtOturum";
@@ -25,12 +25,37 @@ public sealed class SessionAuthHandler(
     public const string MustChangeClaim = "ybt:parola-degismeli";
     public const string ScopeClaim = "ybt:kapsam";
     private const string DatabaseProblemKey = "ybt:veritabani-sorunu";
+    public const string CredentialClaim = "ybt:cihaz-kimlik";
+    private const string DeviceProblemKey = "ybt:cihaz-sorunu";
+    private const string CredentialItem = "ybt:cihaz";
+
+    /// <summary>Revizyon 70: cihaz isteğinin doğrulanmış kimlik bilgisi (yalnızca DevicePolicy uç noktalarında).</summary>
+    public static DeviceCredential? CredentialOf(HttpContext context) => context.Items[CredentialItem] as DeviceCredential;
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         try
         {
             string header = Request.Headers.Authorization.ToString();
+            if (header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                && header["Bearer ".Length..].Trim().StartsWith(DeviceService.KeyPrefix, StringComparison.Ordinal))
+            {
+                // Revizyon 70: cihaz (YBT Agent) anahtarı — yalnızca /api/v1/device uç noktaları (DevicePolicy); Web Admin / envantere giremez.
+                var cred = await devices.AuthenticateAsync(header["Bearer ".Length..].Trim(), Context.RequestAborted).ConfigureAwait(false);
+                if (cred is null)
+                {
+                    Context.Items[DeviceProblemKey] = true;
+                    return AuthenticateResult.Fail("Cihaz anahtarı geçersiz ya da eşleştirme iptal edildi.");
+                }
+                var device = new ClaimsIdentity(
+                [
+                    new Claim(ClaimTypes.Name, "cihaz:" + cred.AgentId),
+                    new Claim(KindClaim, "cihaz"),
+                    new Claim(CredentialClaim, cred.Id.ToString(CultureInfo.InvariantCulture)),
+                ], SchemeName);
+                Context.Items[CredentialItem] = cred;
+                return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(device), SchemeName));
+            }
             if (header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             {
                 var key = await keys.ValidateAsync(header["Bearer ".Length..].Trim(), ApiKeyService.InventoryReadScope, Context.RequestAborted).ConfigureAwait(false);
@@ -74,6 +99,12 @@ public sealed class SessionAuthHandler(
             return;
         }
         Response.StatusCode = StatusCodes.Status401Unauthorized;
+        if (Context.Items[DeviceProblemKey] is true)
+        {
+            // Agent bu yanıtı "eşleştirme geçersiz" olarak işler (yeniden kod ister).
+            await Response.WriteAsJsonAsync(new { error = "Cihaz eşleştirmesi geçersiz ya da iptal edildi. Web Admin'den yeni eşleştirme kodu alın.", code = "device-revoked" }).ConfigureAwait(false);
+            return;
+        }
         await Response.WriteAsJsonAsync(new { error = "Oturum açmanız gerekiyor." }).ConfigureAwait(false);
     }
 
@@ -90,6 +121,7 @@ public sealed class SessionAuthHandler(
     public const string ReadPolicy = "Okuma";
     public const string AdminPolicy = "Yonetici";
     public const string InventoryPolicy = "EnvanterOkuma";
+    public const string DevicePolicy = "Cihaz";
 
     public static void AddPolicies(Microsoft.AspNetCore.Authorization.AuthorizationOptions o)
     {
@@ -99,6 +131,7 @@ public sealed class SessionAuthHandler(
         o.AddPolicy(InventoryPolicy, p => p.RequireAuthenticatedUser().RequireAssertion(c =>
             (c.User.HasClaim(KindClaim, "oturum") && c.User.HasClaim(MustChangeClaim, "0"))
             || (c.User.HasClaim(KindClaim, "anahtar") && c.User.HasClaim(ScopeClaim, ApiKeyService.InventoryReadScope))));
+        o.AddPolicy(DevicePolicy, p => p.RequireAuthenticatedUser().RequireClaim(KindClaim, "cihaz"));
     }
 
     /// <summary>İstekteki kullanıcıdan işlem kaydı kimliği.</summary>

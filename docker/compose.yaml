@@ -55,6 +55,9 @@ services:
       Ybt__Deployment__DatabaseHosts: postgres
       Ybt__Deployment__TrustedProxyNetwork: ${YBT_IC_AG}
       AllowedHosts: "localhost;127.0.0.1;[::1]"
+      # Revizyon 70: YBT Agent cihaz baglantisi (eslestirme / heartbeat) bu YEREL gelistirme / test ortaminda HTTP ile de kabul edilir,
+      # yalnizca dongu / ozel ag adresinden gelen istekte. Uretim (compose.uretim.yaml) bu ayari ICERMEZ: HTTPS zorunlu.
+      Ybt__Devices__AllowDevelopmentHttp: "true"
     secrets:
       - ybt_app_db_password
     volumes:

@@ -1,0 +1,18 @@
+# YBT yerel ag (LAN) test katmani (Revizyon 70) - ISTEGE BAGLI. YALNIZCA docker\YBT-YerelAg.ps1 acar / kapatir.
+# Amac: saha bilgisayarinin (ornek SPOR-COM1) ayni yerel agdan Docker'daki YBT.Server'a ulasmasi (cihaz eslestirme / heartbeat testi).
+# Kurallar:
+#  - 127.0.0.1 yayini AYNEN kalir (YBT.exe ve Web Admin yerel adresle calismaya devam eder); bu katman YALNIZCA ek bir yayin ekler.
+#  - Yayin yalnizca bu bilgisayarin TEK bir ozel (RFC 1918) IPv4 adresine yapilir; tum arayuzlere (bos adres) yayin YOK.
+#  - Internete acilmaz: modem / guvenlik duvari port yonlendirmesi YAPILMAZ. Windows guvenlik duvari kurali otomatik eklenmez
+#    (betik yalnizca onerir; kullanici kendisi, yalnizca saha bilgisayarinin IP'sine ve Ozel ag profiline izin verir).
+#  - HTTP yalnizca yerel gelistirme / test icindir (YBT.Server: Ybt:Devices:AllowDevelopmentHttp + istemci ozel agda). Uretimde HTTPS zorunlu.
+
+services:
+  nginx:
+    ports:
+      - "${YBT_LAN_IP:?YBT_LAN_IP tanimli degil - docker/YBT-YerelAg.ps1 kullanin}:${YBT_LAN_PORT:?YBT_LAN_PORT tanimli degil}:80"
+
+  ybt-server:
+    environment:
+      # Web Admin'in yerel ag adresiyle de acilabilmesi icin (Host basligi denetimi). Diger adresler reddedilir.
+      AllowedHosts: "localhost;127.0.0.1;[::1];${YBT_LAN_IP}"

@@ -85,16 +85,21 @@ public static class AdminEndpoints
         }).RequireAuthorization(SessionAuthHandler.SessionPolicy);
 
         // ---- Dashboard
-        api.MapGet("/dashboard", async (DatabaseProbe probe, IAdminStore store, ServerClock clock, SystemMetrics metrics, CancellationToken ct) =>
+        api.MapGet("/dashboard", async (DatabaseProbe probe, IAdminStore store, ServerClock clock, SystemMetrics metrics, DeviceService devices, CancellationToken ct) =>
         {
             var db = await probe.CheckAsync(ct).ConfigureAwait(false);
             var schema = await store.EnsureSchemaAsync(ct).ConfigureAwait(false);
             var sync = await clock.GetSyncAsync(ct).ConfigureAwait(false);
             var cpu = await metrics.CpuAsync(ct).ConfigureAwait(false);
             object? inventory = null;
+            int? connectedComputers = null, pairedComputers = null;
             if (schema.Usable)
             {
                 var computers = await store.ListComputersAsync(ct).ConfigureAwait(false);
+                // Revizyon 70: bağlı bilgisayar = son başarılı heartbeat 30 sn içinde (gerçek kayıtlardan).
+                var links = await devices.LinksAsync(computers, ct).ConfigureAwait(false);
+                connectedComputers = links.Values.Count(l => l.Connection == DeviceConnection.Online);
+                pairedComputers = links.Values.Count(l => l.Connection != DeviceConnection.Unpaired);
                 var readers = await store.ListReadersAsync(ct).ConfigureAwait(false);
                 inventory = new
                 {
@@ -123,21 +128,26 @@ public static class AdminEndpoints
                 schema,
                 time = new { utc = ServerClock.UtcNow, ntpSynchronized = sync.Synchronized, detail = sync.Detail },
                 inventory,
-                // Cihazlardan durum bildiren bileşen (YBT Agent) henüz yok: bağlı sayıları bilinmiyor (null) — sahte değer üretilmez.
-                connectedComputers = (int?)null,
+                // Revizyon 70: bağlı bilgisayar sayısı gerçek heartbeat kayıtlarından. Reader'ların fiziksel bağlantısı henüz doğrulanmıyor: null.
+                connectedComputers,
+                pairedComputers,
                 connectedReaders = (int?)null,
-                connectionNote = "Bağlantı izleme (YBT Agent) henüz geliştirilmedi; bağlı cihaz sayısı doğrulanamaz.",
+                connectionNote = "Bağlı bilgisayar = son 30 sn içinde heartbeat gönderen eşleştirilmiş YBT Agent. Reader fiziksel bağlantısı henüz doğrulanmıyor.",
             });
         }).RequireAuthorization(SessionAuthHandler.ReadPolicy);
 
         // ---- bilgisayarlar
-        api.MapGet("/computers", async (InventoryService inv, CancellationToken ct) =>
-            Results.Ok((await inv.ListComputersAsync(ct).ConfigureAwait(false)).Select(ComputerDto))).RequireAuthorization(SessionAuthHandler.ReadPolicy);
+        api.MapGet("/computers", async (InventoryService inv, DeviceService devices, CancellationToken ct) =>
+        {
+            var views = await inv.ListComputersAsync(ct).ConfigureAwait(false);
+            var links = await devices.LinksAsync(views.Select(v => v.Computer), ct).ConfigureAwait(false);
+            return Results.Ok(views.Select(v => ComputerDto(v, links.GetValueOrDefault(v.Computer.Id))));
+        }).RequireAuthorization(SessionAuthHandler.ReadPolicy);
 
         api.MapPost("/computers", async (ComputerRequest req, HttpContext http, InventoryService inv, CancellationToken ct) =>
         {
             var c = await inv.CreateComputerAsync(SessionAuthHandler.ActorOf(http), new ComputerInput(req.Name, req.Address, req.Description), ct).ConfigureAwait(false);
-            return Results.Ok(ComputerDto(new ComputerView(c, [])));
+            return Results.Ok(ComputerDto(new ComputerView(c, []), null));
         }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
 
         api.MapPut("/computers/{id:long}", async (long id, ComputerRequest req, HttpContext http, InventoryService inv, CancellationToken ct) =>
@@ -151,6 +161,51 @@ public static class AdminEndpoints
             var c = await inv.SetComputerEnabledAsync(SessionAuthHandler.ActorOf(http), id, req.Enabled, req.RowVersion, ct).ConfigureAwait(false);
             return Results.Ok(new { id = c.Id, enabled = c.Enabled, rowVersion = c.RowVersion });
         }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        // ---- Revizyon 70: güvenli cihaz eşleştirme (Web Admin)
+        api.MapPost("/computers/{id:long}/pairing-code", async (long id, HttpContext http, DeviceService devices, CancellationToken ct) =>
+        {
+            var created = await devices.CreatePairingCodeAsync(SessionAuthHandler.ActorOf(http), id, ct).ConfigureAwait(false);
+            return Results.Ok(new
+            {
+                code = created.Code,
+                expiresUtc = created.ExpiresUtc,
+                lifetimeSeconds = (int)devices.Options.CodeLifetime.TotalSeconds,
+                computerId = created.Computer.Id,
+                computerName = created.Computer.Name,
+            });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapPost("/computers/{id:long}/unpair", async (long id, HttpContext http, DeviceService devices, CancellationToken ct) =>
+        {
+            int revoked = await devices.UnpairAsync(SessionAuthHandler.ActorOf(http), id, ct).ConfigureAwait(false);
+            return Results.Ok(new { ok = true, revoked });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        // ---- Revizyon 70: cihaz (YBT Agent) uç noktaları. Taşıma kuralı: HTTPS ya da açıkça izinli yerel geliştirme HTTP'si.
+        var device = api.MapGroup("/device").AddEndpointFilter(async (context, next) =>
+        {
+            var devices = context.HttpContext.RequestServices.GetRequiredService<DeviceService>();
+            if (devices.TransportProblem(context.HttpContext) is { } problem)
+            {
+                return Results.Json(new { error = problem, code = "https-required" }, statusCode: StatusCodes.Status403Forbidden);
+            }
+            return await next(context).ConfigureAwait(false);
+        });
+
+        device.MapPost("/pair", async (PairingRequest req, HttpContext http, DeviceService devices, CancellationToken ct) =>
+        {
+            var r = await devices.PairAsync(req, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false);
+            return Results.Ok(new { computerUid = r.ComputerUid, computerName = r.ComputerName, agentId = r.AgentId, deviceKey = r.DeviceKey, heartbeatSeconds = r.HeartbeatSeconds });
+        }).AllowAnonymous();
+
+        device.MapPost("/heartbeat", async (DeviceHello req, HttpContext http, DeviceService devices, CancellationToken ct) =>
+            Results.Ok(await devices.HeartbeatAsync(SessionAuthHandler.CredentialOf(http)!, req, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false)))
+            .RequireAuthorization(SessionAuthHandler.DevicePolicy);
+
+        device.MapGet("/readers", async (HttpContext http, DeviceService devices, CancellationToken ct) =>
+            Results.Ok(await devices.ReadersForAsync(SessionAuthHandler.CredentialOf(http)!, ct).ConfigureAwait(false)))
+            .RequireAuthorization(SessionAuthHandler.DevicePolicy);
 
         // ---- reader'lar
         // Revizyon 59: silme (yalnızca hiç bağlanmamış cihaz; satır sürümü sorgu dizgisinde).
@@ -202,6 +257,19 @@ public static class AdminEndpoints
             if (http.Request.Headers.IfNoneMatch.ToString() == etag) return Results.StatusCode(StatusCodes.Status304NotModified);
             http.Response.Headers.ETag = etag;
             return Results.Ok(snap);
+        }).RequireAuthorization(SessionAuthHandler.InventoryPolicy);
+
+        // Revizyon 70: canlı bilgisayar durumu (YBT.exe Envanter ekranı) — oturum ya da inventory:read anahtarı. Anlık görüntüden ayrı: ETag yok.
+        api.MapGet("/inventory/status", async (IAdminStore store, DeviceService devices, TimeProvider time, CancellationToken ct) =>
+        {
+            var computers = await store.ListComputersAsync(ct).ConfigureAwait(false);
+            var links = await devices.LinksAsync(computers, ct).ConfigureAwait(false);
+            return Results.Ok(new
+            {
+                serverUtc = time.GetUtcNow().UtcDateTime,
+                onlineWindowSeconds = (int)devices.Options.OnlineWindow.TotalSeconds,
+                computers = computers.Select(c => new { deviceUid = c.DeviceUid, name = c.Name, link = LinkDto(links.GetValueOrDefault(c.Id)) }),
+            });
         }).RequireAuthorization(SessionAuthHandler.InventoryPolicy);
 
         // ---- kullanıcılar
@@ -312,6 +380,8 @@ public static class AdminEndpoints
         StoreNotFoundException => StatusCodes.Status404NotFound,
         StoreConflictException or StoreDuplicateException => StatusCodes.Status409Conflict,
         StoreUnavailableException => StatusCodes.Status503ServiceUnavailable,
+        PairingRejectedException => StatusCodes.Status400BadRequest,
+        PairingLockedException => StatusCodes.Status429TooManyRequests,
         _ => null,
     };
 
@@ -363,7 +433,27 @@ public static class AdminEndpoints
         _ => "Bilinmiyor",
     };
 
-    private static object ComputerDto(ComputerView v) => new
+    /// <summary>Revizyon 70: bağlantı görünümü. Anahtar / kod yok; yalnızca durum ve Agent'ın bildirdiği bilgiler.</summary>
+    private static object LinkDto(DeviceLink? link)
+    {
+        var l = link ?? new DeviceLink(DeviceConnection.Unpaired, null, null);
+        return new
+        {
+            connection = l.Connection switch { DeviceConnection.Online => "online", DeviceConnection.Offline => "offline", _ => "unpaired" },
+            connectionName = l.Connection switch { DeviceConnection.Online => "Çevrimiçi", DeviceConnection.Offline => "Çevrimdışı", _ => "Henüz eşleştirilmemiş" },
+            paired = l.Credential is not null,
+            pairedUtc = l.Credential?.CreatedUtc,
+            agentId = l.Credential?.AgentId,
+            machineName = l.Credential?.MachineName,
+            localIps = l.Credential?.LocalIps,
+            agentVersion = l.Credential?.AgentVersion,
+            osVersion = l.Credential?.OsVersion,
+            lastHeartbeatUtc = l.Credential?.LastHeartbeatUtc,
+            pendingCodeExpiresUtc = l.CodeExpiresUtc,
+        };
+    }
+
+    private static object ComputerDto(ComputerView v, DeviceLink? link) => new
     {
         id = v.Computer.Id,
         name = v.Computer.Name,
@@ -376,6 +466,7 @@ public static class AdminEndpoints
         lastSeenUtc = v.Computer.LastSeenUtc,
         rowVersion = v.Computer.RowVersion,
         readers = v.Readers.Select(r => new { id = r.Id, name = r.Name, enabled = r.Enabled }),
+        link = LinkDto(link),
     };
 
     private static object ReaderDto(ReaderView v) => new

@@ -17,7 +17,10 @@ public static class AgentOps
     public const string SetServer = "set-server";
     public const string CompleteSetup = "complete-setup";
 
-    public static bool IsAdministrative(string op) => op is SetServer or CompleteSetup;
+    /// <summary>Revizyon 70: tek kullanımlık kodla merkezi sunucuya güvenli eşleştirme (yönetim işlemi).</summary>
+    public const string Pair = "pair";
+
+    public static bool IsAdministrative(string op) => op is SetServer or CompleteSetup or Pair;
 
     /// <summary>Yönetim işlemi yetkisiz çağırandan geldiğinde Agent'ın yanıtı (Client bu metne göre Windows izni ister).</summary>
     public const string AdminRequired = "Bu işlem yönetici yetkisi ister. YBT Client Windows izni isteyecektir (UAC).";
@@ -53,15 +56,37 @@ public sealed record AgentStatus
     public string IdentityMessage { get; init; } = "";
     public string WindowsComputerName { get; init; } = "";
 
-    /// <summary>Merkezde eşleştirilmiş bilgisayar adı — eşleştirme (R63) olmadan HER ZAMAN null.</summary>
+    /// <summary>Merkezde eşleştirilmiş bilgisayar adı — eşleştirme olmadan HER ZAMAN null.</summary>
     public string? CentralComputerName { get; init; }
+
+    /// <summary>Revizyon 70: merkezi bilgisayar kimliği (eşleştirilmişse).</summary>
+    public string? CentralComputerUid { get; init; }
+
+    public DateTime? PairedUtc { get; init; }
+
+    /// <summary>Eşleştirmenin yapıldığı sunucu adresi.</summary>
+    public string? PairedServerUrl { get; init; }
+
+    /// <summary>Revizyon 70: son heartbeat (gerçek deneme sonucu; denenmemişse null).</summary>
+    public Pairing.HeartbeatStatus? Heartbeat { get; init; }
+
+    /// <summary>Revizyon 70: merkezin bu bilgisayara atadığı reader'lar (fiziksel bağlantısı DOĞRULANMADI). Null = henüz alınmadı.</summary>
+    public IReadOnlyList<Pairing.AssignedReader>? AssignedReaders { get; init; }
+
+    public DateTime? AssignedReadersUtc { get; init; }
+
+    /// <summary>Eşleştirme durumuyla ilgili sorun / açıklama (ör. iptal, anahtar okunamadı).</summary>
+    public string? PairingMessage { get; init; }
+
+    /// <summary>Son eşleştirme denemesinin hata nedeni (kod içermez). Yükseltilmiş yardımcı yalnızca çıkış kodu döndüğü için Client nedeni buradan okur.</summary>
+    public string? LastPairingError { get; init; }
 
     public IReadOnlyList<NetworkAddress> Addresses { get; init; } = [];
     public string ServerUrl { get; init; } = "";
     public bool AllowDevelopmentHttp { get; init; }
     public ServerHealthResult? LastHealth { get; init; }
 
-    /// <summary>"NotPaired" (R63'e kadar tek değer). Bilgisayar adı / IP eşleşmesiyle yetkilendirme YAPILMAZ.</summary>
+    /// <summary>Revizyon 70: <see cref="Pairing.PairingStateKind"/> adı. Bilgisayar adı / IP eşleşmesiyle yetkilendirme YAPILMAZ.</summary>
     public string PairingState { get; init; } = "NotPaired";
 
     public string AgentVersion { get; init; } = "";
@@ -83,6 +108,9 @@ public sealed record AgentStatus
     public bool ReadersImplemented { get; init; }
     public bool TransferImplemented { get; init; }
 }
+
+/// <summary>Revizyon 70: <see cref="AgentOps.Pair"/> bağımsız değişkeni (kod; günlüğe yazılmaz).</summary>
+public sealed record PairArgs(string Code);
 
 /// <summary><see cref="AgentOps.SetServer"/> / <see cref="AgentOps.TestServer"/> bağımsız değişkenleri.</summary>
 public sealed record ServerArgs(string Url, bool AllowDevelopmentHttp);

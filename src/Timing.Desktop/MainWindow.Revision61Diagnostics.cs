@@ -100,7 +100,7 @@ public partial class MainWindow
         if (inv is null) return report.ToString();
         var pcHeaders = inv.ComputerGrid.Columns.Select(c => c.Header?.ToString() ?? "").ToList();
         var rdHeaders = inv.ReaderGrid.Columns.Select(c => c.Header?.ToString() ?? "").ToList();
-        Ok(pcHeaders.SequenceEqual(["SIRA", "BİLGİSAYAR ADI", "IP / BAĞLANTI ADRESİ", "BAĞLI READER", "AÇIKLAMA", "KAYIT", "BAĞLANTI DURUMU"])
+        Ok(pcHeaders.SequenceEqual(["SIRA", "BİLGİSAYAR ADI", "IP / BAĞLANTI ADRESİ", "BAĞLI READER", "AÇIKLAMA", "KAYIT", "BAĞLANTI DURUMU", "EŞLEŞEN CİHAZ", "YEREL IP", "AGENT SÜRÜMÜ", "SON BAĞLANTI"])
            && rdHeaders.SequenceEqual(["SIRA", "READER ADI", "BAĞLI OLDUĞU BİLGİSAYAR", "IP ADRESİ", "PORT", "AÇIKLAMA", "KAYIT", "BAĞLANTI DURUMU"])
            && !pcHeaders.Concat(rdHeaders).Any(h => h.Contains("KİMLİK", StringComparison.Ordinal) || h.Contains("UID", StringComparison.Ordinal)),
             "Sütunlar: " + string.Join(" | ", pcHeaders) + " // " + string.Join(" | ", rdHeaders) + " (cihaz kimliği ana tabloda yok).");
@@ -112,10 +112,13 @@ public partial class MainWindow
         Ok(r1?.Status == CentralSyncStatus.Ok && pc01 is { ReaderCount: 1, Enabled: true } && inv.LightLabel.StartsWith("Bağlı", StringComparison.Ordinal)
            && inv.LightBrush == Theme.Brush("GreenBrush") && backend.SnapshotRequests != 0,
             $"Envanteri Yenile sunucuya istek gönderdi ({(backend.SnapshotRequests < 0 ? "Docker" : backend.SnapshotRequests + " istek")}); PC01{tag} 1 reader; ışık yeşil: \"{inv.LightLabel}\".");
-        Ok(inv.ComputerRows.All(c => c.StateText == "Bilinmiyor") && inv.ReaderRows.All(r => r.StateText == "Bilinmiyor")
+        // Revizyon 70: bilgisayar durumu heartbeat'ten (eşleştirilmemiş → "Henüz eşleştirilmemiş"; durum alınamazsa "Bilinmiyor"); reader hep "Bilinmiyor".
+        await inv.RefreshDeviceStatusAsync();
+        Pump();
+        Ok(inv.ComputerRows.All(c => c.StateText is "Bilinmiyor" or "Henüz eşleştirilmemiş") && inv.ReaderRows.All(r => r.StateText == "Bilinmiyor")
            && !inv.ComputerRows.Any(c => c.StateText.Contains("Online", StringComparison.OrdinalIgnoreCase) || c.EnabledText.Contains("Online", StringComparison.OrdinalIgnoreCase))
            && !inv.LightLabel.Contains("Online", StringComparison.OrdinalIgnoreCase) && !inv.LightLabel.Contains("çevrimiçi", StringComparison.OrdinalIgnoreCase),
-            "Cihaz bağlantı durumu her satırda \"Bilinmiyor\" (YBT Agent yok; etkin kayıt çevrimiçi gösterilmedi).");
+            "Eşleştirilmemiş bilgisayar çevrimiçi gösterilmedi (\"Henüz eşleştirilmemiş\" / \"Bilinmiyor\"); reader bağlantısı \"Bilinmiyor\".");
         Ok(inv.RevisionText != "—" && inv.LastSyncText != "—" && inv.AutoText.Contains("15 sn", StringComparison.Ordinal) && inv.ServerText == url
            && inv.CountsText == $"{backend.ComputerCount}/{backend.ReaderCount}",
             $"Üst bölüm: sunucu {inv.ServerText}, bilgisayar/reader {inv.CountsText}, revizyon {inv.RevisionText}, son senk. {inv.LastSyncText}, otomatik \"{inv.AutoText}\".");

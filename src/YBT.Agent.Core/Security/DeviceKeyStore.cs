@@ -4,7 +4,7 @@ using System.Text;
 namespace Ybt.Agent.Core.Security;
 
 /// <summary>
-/// Revizyon 62 (R63 hazırlığı — bu revizyonda KULLANILMAZ, sunucuya hiçbir anahtar gönderilmez): her cihazın kendi kimlik doğrulama
+/// Revizyon 62 / 70: her cihazın kendi kimlik doğrulama
 /// anahtarını saklama altyapısı. Anahtar kaynak koda / EXE'ye / günlüğe / agent.json'a YAZILMAZ; <c>Config\secrets\device-key.bin</c>
 /// dosyasında Windows DPAPI (makine kapsamı + YBT'ye özel ek entropi) ile şifreli durur. Servis ile Client farklı kullanıcı bağlamında
 /// çalıştığından kullanıcı kapsamı (CurrentUser) KULLANILMAZ; dosyayı yalnızca SYSTEM, Yöneticiler ve Agent servisi okuyabilir
@@ -34,6 +34,12 @@ public sealed class DeviceKeyStore(AgentPaths paths)
         {
             CryptographicOperations.ZeroMemory(plain);
         }
+    }
+
+    /// <summary>Revizyon 70: anahtarı siler (sunucu eşleştirmeyi iptal ettiğinde ya da yeni eşleştirmeden önce).</summary>
+    public void Delete()
+    {
+        if (Exists) System.IO.File.Delete(File);
     }
 
     /// <summary>Anahtarı çözer; yoksa null. Bozuk / başka makinede şifrelenmiş dosya <see cref="CryptographicException"/>.</summary>

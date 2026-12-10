@@ -1,5 +1,9 @@
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Ybt.Agent.Core.Ipc;
+using Ybt.Agent.Core.Pairing;
+using Ybt.Agent.Core.Security;
 using Ybt.Agent.Core.Service;
 
 namespace Ybt.Agent.Core;
@@ -16,6 +20,18 @@ public sealed record AgentOptions
 
     public IMachineInfo Machine { get; init; } = new WindowsMachineInfo();
     public TimeSpan HealthTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Revizyon 70: merkezi cihaz uç noktaları zaman aşımı.</summary>
+    public TimeSpan CentralTimeout { get; init; } = CentralDeviceClient.DefaultTimeout;
+
+    /// <summary>Revizyon 70: testte sahte HTTP işleyicisi (null = gerçek ağ).</summary>
+    public System.Net.Http.HttpMessageHandler? CentralHandler { get; init; }
+
+    /// <summary>Revizyon 70: heartbeat aralığı (null = sunucunun bildirdiği, varsayılan 10 sn). Yalnızca testler kısaltır.</summary>
+    public TimeSpan? HeartbeatInterval { get; init; }
+
+    /// <summary>Revizyon 70: sunucu son heartbeat'ten bu süre sonra cihazı çevrimdışı sayar; Client'taki "bağlı" göstergesi aynı kuralı kullanır.</summary>
+    public TimeSpan OnlineWindow { get; init; } = TimeSpan.FromSeconds(30);
 }
 
 /// <summary>Aynı bilgisayarda (aynı boru adıyla) ikinci Agent örneği.</summary>
@@ -23,9 +39,9 @@ public sealed class AgentAlreadyRunningException(string message) : Exception(mes
 
 /// <summary>
 /// Revizyon 62: YBT Agent'ın çalışma zamanı — arka plan işlerinin TEK sahibi. Sorumluluklar (bu revizyon): tek örnek kilidi, veri
-/// klasörü, kalıcı kimlik, yapılandırma, yerel SQLite deposu, yerel IPC sunucusu ve merkezi sunucu sağlık denetimi (düzenli + istek
-/// üzerine). Geliştirilmeyenler (reader TCP, chip toplama, aktarım, eşleştirme, heartbeat) YOK ve durumda "geliştirilmedi" olarak
-/// bildirilir. Client kapansa da, internet kesilse de Agent çalışmayı sürdürür (Client'a bağımlı değildir).
+/// klasörü, kalıcı kimlik, yapılandırma, yerel SQLite deposu, yerel IPC sunucusu, merkezi sunucu sağlık denetimi (düzenli + istek
+/// üzerine) ve Revizyon 70'ten beri güvenli cihaz eşleştirme + 10 sn'lik kimliği doğrulanmış heartbeat + atanmış reader listesi.
+/// Geliştirilmeyenler (reader TCP, chip toplama, aktarım) YOK ve durumda "geliştirilmedi" olarak bildirilir. Client kapansa da, internet kesilse de Agent çalışmayı sürdürür (Client'a bağımlı değildir).
 /// </summary>
 public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
 {
@@ -44,6 +60,19 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
     private AgentIdentityResult? _identity;
     private ServerHealthResult? _lastHealth;
     private readonly SemaphoreSlim _healthSignal = new(0);
+
+    // Revizyon 70: güvenli eşleştirme + heartbeat.
+    private PairingInfo? _pairing;
+    private string? _deviceKey;
+    private string? _pairingProblem;
+    private HeartbeatStatus? _heartbeat;
+    private IReadOnlyList<AssignedReader>? _readers;
+    private DateTime? _readersUtc;
+    private long _readersRevision = -1;
+    private Task? _heartbeatLoop;
+    private readonly SemaphoreSlim _heartbeatSignal = new(0);
+    private readonly SemaphoreSlim _pairGate = new(1, 1);
+    private string? _lastPairError;
 
     public AgentRuntime(AgentOptions options)
     {
@@ -111,6 +140,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
 
         var store = Store.Initialize();
         Log.Info($"Yerel veritabanı: {store.Message}");
+        LoadPairing();
 
         _cts = new CancellationTokenSource();
         _pipe = new AgentPipeServer(_options.PipeName, _options.ConsoleMode, Log, HandleAsync);
@@ -123,6 +153,275 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
             throw new AgentAlreadyRunningException($"IPC borusu \"{_options.PipeName}\" açılamadı (başka bir süreç aynı adı kullanıyor olabilir): {ex.Message}");
         }
         _healthLoop = Task.Run(() => HealthLoopAsync(_cts.Token));
+        _heartbeatLoop = Task.Run(() => HeartbeatLoopAsync(_cts.Token));
+    }
+
+    // ===================================================================== Revizyon 70: eşleştirme ve heartbeat
+
+    private DeviceKeyStore Keys => new(Paths);
+
+    private string ReadersCacheFile => Path.Combine(Paths.Config, "atanmis-readerlar.json");
+
+    private sealed record ReadersCache(DateTime Utc, long Revision, string ComputerUid, IReadOnlyList<AssignedReader> Readers);
+
+    /// <summary>Açılışta eşleştirme bilgisini ve cihaz anahtarını okur. Sorun olursa eşleştirme "kullanılamaz" sayılır; dosyalar DEĞİŞTİRİLMEZ.</summary>
+    private void LoadPairing()
+    {
+        var load = PairingStore.Load(Paths);
+        _pairing = load.Info;
+        _pairingProblem = load.Problem;
+        if (load.Problem is not null) Log.Warn(load.Problem + " Cihaz eşleştirilmemiş sayılıyor; dosya değiştirilmedi.");
+        if (_pairing is null) return;
+        string ourId = _identity?.Identity?.AgentId.ToString("D") ?? "";
+        if (!string.Equals(_pairing.AgentId, ourId, StringComparison.OrdinalIgnoreCase))
+        {
+            _pairingProblem = "Eşleştirme bu Agent kimliğine ait değil (kimlik değişmiş ya da dosya başka bilgisayardan kopyalanmış). Yeniden eşleştirin.";
+            Log.Warn(_pairingProblem);
+            return;
+        }
+        if (_pairing.RevokedUtc is not null) return;
+        try
+        {
+            _deviceKey = Keys.Load();
+            if (_deviceKey is null) _pairingProblem = "Cihaz anahtarı bulunamadı. Yeniden eşleştirin.";
+        }
+        catch (CryptographicException ex)
+        {
+            _pairingProblem = "Cihaz anahtarı çözülemedi (başka bilgisayardan kopyalanmış ya da bozuk olabilir). Yeniden eşleştirin. Ayrıntı: " + ex.Message;
+        }
+        if (_pairingProblem is not null) Log.Warn(_pairingProblem);
+        else Log.Info($"Eşleştirme yüklendi: merkezi bilgisayar {_pairing.ComputerName} ({_pairing.ComputerUid}), sunucu {_pairing.ServerUrl}.");
+        try
+        {
+            if (File.Exists(ReadersCacheFile) && JsonSerializer.Deserialize<ReadersCache>(File.ReadAllText(ReadersCacheFile)) is { } cache
+                && cache.ComputerUid == _pairing.ComputerUid)
+            {
+                _readers = cache.Readers;
+                _readersUtc = cache.Utc;
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("Atanmış reader önbelleği okunamadı (sunucudan yeniden alınacak): " + ex.Message);
+        }
+    }
+
+    private PairingStateKind PairingStateOf(AgentConfig config)
+    {
+        if (_pairing is null || !SameAgent()) return PairingStateKind.NotPaired;
+        if (_pairing.RevokedUtc is not null) return PairingStateKind.Revoked;
+        if (_deviceKey is null) return PairingStateKind.KeyMissing;
+        if (!string.Equals(config.ServerUrl.TrimEnd('/'), _pairing.ServerUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)) return PairingStateKind.ServerChanged;
+        return PairingStateKind.Paired;
+    }
+
+    private bool SameAgent() => _pairing is not null && string.Equals(_pairing.AgentId, _identity?.Identity?.AgentId.ToString("D") ?? "", StringComparison.OrdinalIgnoreCase);
+
+    private DeviceHello Hello() => new(
+        _identity?.Identity?.AgentId.ToString("D") ?? "",
+        _options.Machine.ComputerName,
+        AgentVersion.Text,
+        [.. _options.Machine.Addresses().Select(a => a.Address)],
+        RuntimeInformation.OSDescription);
+
+    private TimeSpan HeartbeatInterval() =>
+        _options.HeartbeatInterval ?? TimeSpan.FromSeconds(Math.Clamp(_pairing?.HeartbeatSeconds ?? 10, 5, 300));
+
+    private async Task HeartbeatLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                AgentConfig config;
+                string? key;
+                PairingStateKind state;
+                lock (_gate)
+                {
+                    config = _config.Clone();
+                    key = _deviceKey;
+                    state = PairingStateOf(config);
+                }
+                if (state == PairingStateKind.Paired && key is not null) await HeartbeatOnceAsync(config, key, ct).ConfigureAwait(false);
+                await _heartbeatSignal.WaitAsync(HeartbeatInterval(), ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Düzgün kapanış.
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Heartbeat döngüsü beklenmedik hatayla durdu; servis yeniden başlatılacak", ex);
+            FatalExitCode = 5;
+            Faulted?.Invoke();
+        }
+    }
+
+    private async Task HeartbeatOnceAsync(AgentConfig config, string key, CancellationToken ct)
+    {
+        var r = await CentralDeviceClient.HeartbeatAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, Hello(), _options.CentralTimeout, _options.CentralHandler, ct)
+            .ConfigureAwait(false);
+        var now = DateTime.UtcNow;
+        int interval = (int)HeartbeatInterval().TotalSeconds;
+        bool fetchReaders = false;
+        lock (_gate)
+        {
+            if (!ReferenceEquals(key, _deviceKey)) return; // bu arada yeniden eşleştirildi / iptal edildi
+            var previous = _heartbeat;
+            switch (r.State)
+            {
+                case CentralCallState.Ok:
+                    _heartbeat = new HeartbeatStatus(now, now, $"Merkezi sunucuya bağlı (heartbeat {r.ElapsedMs} ms).", true, interval);
+                    if (previous is null || !previous.Online || previous.LastOkUtc != previous.LastAttemptUtc) Log.Info("Heartbeat: merkezi sunucuya bağlı.");
+                    if (r.Value!.ComputerName is { Length: > 0 } name && _pairing is not null && name != _pairing.ComputerName)
+                    {
+                        Log.Info($"Merkezi bilgisayar adı değişti: \"{_pairing.ComputerName}\" → \"{name}\".");
+                        _pairing.ComputerName = name;
+                        PairingStore.Save(Paths, _pairing);
+                    }
+                    fetchReaders = r.Value.InventoryRevision != _readersRevision;
+                    break;
+                case CentralCallState.Revoked:
+                    RevokeLocally(now, r.Message);
+                    return;
+                default:
+                    _heartbeat = new HeartbeatStatus(now, previous?.LastOkUtc, r.Message, false, interval);
+                    if (previous is null || previous.LastOkUtc == previous.LastAttemptUtc) Log.Warn("Heartbeat başarısız: " + r.Message);
+                    break;
+            }
+        }
+        if (fetchReaders) await RefreshReadersAsync(config, key, r.Value!.InventoryRevision, ct).ConfigureAwait(false);
+    }
+
+    private void RevokeLocally(DateTime now, string reason)
+    {
+        // _gate içinde çağrılır. Anahtar silinir (bir daha gönderilmez); eşleştirme bilgisi iptal zamanıyla saklanır (Client neden gösterir).
+        try
+        {
+            Keys.Delete();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("İptal edilen cihaz anahtarı silinemedi (kullanılmayacak): " + ex.Message);
+        }
+        _deviceKey = null;
+        if (_pairing is not null)
+        {
+            _pairing.RevokedUtc = now;
+            PairingStore.Save(Paths, _pairing);
+        }
+        _readers = null;
+        _readersUtc = null;
+        _readersRevision = -1;
+        try
+        {
+            if (File.Exists(ReadersCacheFile)) File.Delete(ReadersCacheFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("Atanmış reader önbelleği silinemedi: " + ex.Message);
+        }
+        _heartbeat = new HeartbeatStatus(now, _heartbeat?.LastOkUtc, "Eşleştirme merkezi sunucuda kaldırıldı: " + reason, false, _heartbeat?.IntervalSeconds ?? 10);
+        Log.Warn($"Merkezi sunucu bu cihazın eşleştirmesini kaldırdı ya da anahtarı reddetti ({reason}). Cihaz anahtarı silindi; yeni eşleştirme kodu gerekir.");
+    }
+
+    private async Task RefreshReadersAsync(AgentConfig config, string key, long revision, CancellationToken ct)
+    {
+        var r = await CentralDeviceClient.ReadersAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, _options.CentralTimeout, _options.CentralHandler, ct)
+            .ConfigureAwait(false);
+        lock (_gate)
+        {
+            if (!ReferenceEquals(key, _deviceKey)) return;
+            if (r.State == CentralCallState.Revoked)
+            {
+                RevokeLocally(DateTime.UtcNow, r.Message);
+                return;
+            }
+            if (r.State != CentralCallState.Ok)
+            {
+                Log.Warn("Atanmış reader listesi alınamadı (önceki liste korunuyor): " + r.Message);
+                return;
+            }
+            _readers = r.Value!.Readers;
+            _readersUtc = DateTime.UtcNow;
+            _readersRevision = r.Value.InventoryRevision;
+            try
+            {
+                AtomicFile.WriteJson(ReadersCacheFile, new ReadersCache(_readersUtc.Value, _readersRevision, _pairing?.ComputerUid ?? "", _readers));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn("Atanmış reader önbelleği yazılamadı: " + ex.Message);
+            }
+            Log.Info($"Atanmış reader listesi alındı: {_readers.Count} reader (envanter revizyonu {revision}).");
+        }
+    }
+
+    private async Task<AgentResponse> PairAsync(AgentRequest request, IpcCaller caller, CancellationToken ct)
+    {
+        var r = await PairCoreAsync(request, caller, ct).ConfigureAwait(false);
+        lock (_gate) _lastPairError = r.Ok ? null : r.Error;
+        return r.Ok ? AgentResponse.Success(BuildStatus()) : r;
+    }
+
+    private async Task<AgentResponse> PairCoreAsync(AgentRequest request, IpcCaller caller, CancellationToken ct)
+    {
+        var args = request.Args?.Deserialize<PairArgs>(IpcJson.Options);
+        if (CentralDeviceClient.CodeProblem(args?.Code) is { } codeProblem) return AgentResponse.Fail(codeProblem);
+        AgentConfig config;
+        lock (_gate) config = _config.Clone();
+        if (config.ServerUrl.Length == 0) return AgentResponse.Fail("Önce merkezi sunucu adresini kaydedin (Adım 2).");
+        var hello = Hello();
+        if (hello.AgentId.Length == 0) return AgentResponse.Fail("Agent kimliği oluşturulamadı; eşleştirme yapılamaz. Agent kaydını inceleyin.");
+        await _pairGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var r = await CentralDeviceClient.PairAsync(config.ServerUrl, config.AllowDevelopmentHttp, args!.Code, hello, _options.CentralTimeout, _options.CentralHandler, ct)
+                .ConfigureAwait(false);
+            if (r.State != CentralCallState.Ok)
+            {
+                // Girilen kod günlüğe YAZILMAZ.
+                Log.Warn($"Cihaz eşleştirme başarısız ({caller.User}): {r.Message}");
+                return AgentResponse.Fail(r.State == CentralCallState.Unreachable ? r.Message : "Eşleştirilemedi: " + r.Message);
+            }
+            var reply = r.Value!;
+            if (!string.Equals(reply.AgentId, hello.AgentId, StringComparison.OrdinalIgnoreCase) || !reply.DeviceKey.StartsWith("ybtd_", StringComparison.Ordinal))
+            {
+                Log.Warn("Cihaz eşleştirme yanıtı beklenen biçimde değil; kaydedilmedi.");
+                return AgentResponse.Fail("Sunucunun eşleştirme yanıtı beklenen biçimde değil; kaydedilmedi.");
+            }
+            var now = DateTime.UtcNow;
+            var info = new PairingInfo
+            {
+                ServerUrl = config.ServerUrl,
+                ComputerUid = reply.ComputerUid,
+                ComputerName = reply.ComputerName,
+                AgentId = hello.AgentId,
+                PairedUtc = now,
+                KeyPrefix = reply.DeviceKey[..12],
+                HeartbeatSeconds = reply.HeartbeatSeconds,
+            };
+            lock (_gate)
+            {
+                Keys.Save(reply.DeviceKey);
+                PairingStore.Save(Paths, info);
+                _pairing = info;
+                _deviceKey = reply.DeviceKey;
+                _pairingProblem = null;
+                _heartbeat = new HeartbeatStatus(now, now, "Eşleştirildi; heartbeat başlıyor.", true, (int)HeartbeatInterval().TotalSeconds);
+                _readers = null;
+                _readersUtc = null;
+                _readersRevision = -1;
+            }
+            Log.Info($"Cihaz eşleştirildi: merkezi bilgisayar {info.ComputerName} ({info.ComputerUid}), sunucu {info.ServerUrl} ({caller.User}). Cihaz anahtarı şifreli saklandı.");
+            _heartbeatSignal.Release();
+            return AgentResponse.Success(null);
+        }
+        finally
+        {
+            _pairGate.Release();
+        }
     }
 
     private async Task HealthLoopAsync(CancellationToken ct)
@@ -210,6 +509,8 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
                 _healthSignal.Release();
                 return AgentResponse.Success(BuildStatus());
             }
+            case AgentOps.Pair:
+                return await PairAsync(request, caller, ct).ConfigureAwait(false);
             case AgentOps.CompleteSetup:
             {
                 lock (_gate)
@@ -232,11 +533,34 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
     {
         AgentConfig config;
         ServerHealthResult? health;
+        PairingStateKind pairing;
+        PairingInfo? info;
+        HeartbeatStatus? heartbeat;
+        IReadOnlyList<AssignedReader>? readers;
+        DateTime? readersUtc;
+        string? pairingProblem;
+        string? lastPairError;
         lock (_gate)
         {
+            lastPairError = _lastPairError;
             config = _config.Clone();
             health = _lastHealth;
+            pairing = PairingStateOf(config);
+            info = _pairing;
+            heartbeat = _heartbeat;
+            readers = _readers;
+            readersUtc = _readersUtc;
+            pairingProblem = _pairingProblem;
         }
+        // Çevrimiçi göstergesi sunucuyla aynı kural: son başarılı heartbeat 30 sn içinde.
+        if (heartbeat is not null) heartbeat = heartbeat with { Online = pairing == PairingStateKind.Paired && heartbeat.LastOkUtc is { } ok && DateTime.UtcNow - ok <= _options.OnlineWindow };
+        string? pairingMessage = pairing switch
+        {
+            PairingStateKind.Revoked => "Eşleştirme merkezi sunucuda kaldırıldı. Web Admin'den yeni kod alıp yeniden eşleştirin.",
+            PairingStateKind.ServerChanged => $"Eşleştirme başka bir sunucu adresi için yapılmış ({info?.ServerUrl}). Bu adresle yeniden eşleştirin.",
+            PairingStateKind.KeyMissing => pairingProblem ?? "Cihaz anahtarı okunamıyor. Yeniden eşleştirin.",
+            _ => pairingProblem,
+        };
         var machine = _options.Machine;
         var id = _identity;
         return new AgentStatus
@@ -245,12 +569,20 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
             IdentityState = id?.State.ToString() ?? "",
             IdentityMessage = id?.Message ?? "",
             WindowsComputerName = machine.ComputerName,
-            CentralComputerName = null,
+            CentralComputerName = pairing == PairingStateKind.Paired ? info?.ComputerName : null,
+            CentralComputerUid = pairing == PairingStateKind.Paired ? info?.ComputerUid : null,
+            PairedUtc = info?.PairedUtc,
+            PairedServerUrl = info?.ServerUrl,
+            Heartbeat = pairing == PairingStateKind.Paired || pairing == PairingStateKind.Revoked ? heartbeat : null,
+            AssignedReaders = pairing == PairingStateKind.Paired ? readers : null,
+            AssignedReadersUtc = pairing == PairingStateKind.Paired ? readersUtc : null,
+            PairingMessage = pairingMessage,
+            LastPairingError = lastPairError,
             Addresses = machine.Addresses(),
             ServerUrl = config.ServerUrl,
             AllowDevelopmentHttp = config.AllowDevelopmentHttp,
             LastHealth = health,
-            PairingState = "NotPaired",
+            PairingState = pairing.ToString(),
             AgentVersion = AgentVersion.Text,
             AgentRevision = AgentVersion.Revision(typeof(AgentRuntime).Assembly),
             ConsoleMode = _options.ConsoleMode,
@@ -277,6 +609,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
             _cts?.Cancel();
             _pipe?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(6));
             _healthLoop?.Wait(TimeSpan.FromSeconds(6));
+            _heartbeatLoop?.Wait(TimeSpan.FromSeconds(10));
         }
         catch (AggregateException ex)
         {

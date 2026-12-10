@@ -64,4 +64,23 @@ public interface IAdminStore
     Task<ApiKey> CreateApiKeyAsync(ApiKey key, AuditEntry audit, CancellationToken ct);
     Task RevokeApiKeyAsync(long id, DateTime atUtc, AuditEntry audit, CancellationToken ct);
     Task TouchApiKeyAsync(long id, DateTime atUtc, CancellationToken ct);
+
+    // ---- cihaz eşleştirme (Revizyon 70)
+    /// <summary>Yeni kod ekler; aynı bilgisayarın kullanılmamış eski kodlarını aynı işlemde geçersiz kılar (bilgisayar başına tek etkin kod).</summary>
+    Task<PairingCode> CreatePairingCodeAsync(PairingCode code, AuditEntry audit, CancellationToken ct);
+    /// <summary>Kullanılmamış, iptal edilmemiş ve süresi dolmamış kodlar.</summary>
+    Task<IReadOnlyList<PairingCode>> ListActivePairingCodesAsync(DateTime nowUtc, CancellationToken ct);
+    /// <summary>
+    /// Tek işlemde: kodu kullanıldı yapar (yalnızca hâlâ etkinse — değilse <see cref="StoreConflictException"/>), bilgisayar devre dışıysa
+    /// <see cref="AdminValidationException"/>, aynı bilgisayarın ve aynı Agent'ın etkin kimlik bilgilerini iptal eder, yenisini ekler, bilgisayarın son
+    /// bağlantısını yazar, işlem kaydını ekler.
+    /// </summary>
+    Task<DeviceCredential> CompletePairingAsync(long codeId, DeviceCredential credential, AuditEntry audit, CancellationToken ct);
+    Task<IReadOnlyList<DeviceCredential>> ListActiveCredentialsAsync(CancellationToken ct);
+    /// <summary>Özete göre kimlik bilgisi (iptal edilmiş olsa da döner).</summary>
+    Task<DeviceCredential?> FindCredentialAsync(string keyHash, CancellationToken ct);
+    /// <summary>Heartbeat: kimlik bilgisinin son bağlantı / bildirilen bilgilerini ve bilgisayarın son bağlantısını yazar (yalnızca etkin kayıt).</summary>
+    Task<bool> RecordHeartbeatAsync(long credentialId, DateTime atUtc, DeviceReport report, CancellationToken ct);
+    /// <summary>Bilgisayarın etkin kimlik bilgilerini ve kullanılmamış kodlarını iptal eder. İptal edilen kimlik bilgisi sayısı döner.</summary>
+    Task<int> RevokePairingAsync(long computerId, DateTime atUtc, AuditEntry audit, CancellationToken ct);
 }

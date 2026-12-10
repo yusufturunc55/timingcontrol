@@ -150,6 +150,42 @@ public static class Migrations
             );
             CREATE UNIQUE INDEX ybt_api_keys_hash_uq ON ybt_api_keys (key_hash);
             """),
+
+        new(4, "Guvenli cihaz eslestirme ve heartbeat", """
+            -- Tek kullanimlik eslestirme kodlari: kodun kendisi DEGIL, PBKDF2 ozeti saklanir. Kod yalnizca kendi bilgisayar kaydi icin gecerlidir.
+            -- Hic baglanmamis bilgisayar silinirken kullanilmamis kodlari uygulama tarafindan ayni islemde kaldirilir.
+            CREATE TABLE ybt_pairing_codes (
+                id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                computer_id  bigint NOT NULL REFERENCES ybt_computers (id),
+                code_hash    text NOT NULL,
+                created_utc  timestamptz NOT NULL,
+                expires_utc  timestamptz NOT NULL,
+                used_utc     timestamptz NULL,
+                revoked_utc  timestamptz NULL,
+                created_by   text NOT NULL
+            );
+            CREATE INDEX ybt_pairing_codes_computer_ix ON ybt_pairing_codes (computer_id);
+
+            -- Cihaz kimlik bilgileri: anahtarin yalnizca SHA-256 ozeti. Bilgisayar ve Agent basina en cok bir etkin kayit. IP adresi kimlik DEGILDIR.
+            CREATE TABLE ybt_device_credentials (
+                id                  bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                computer_id         bigint NOT NULL REFERENCES ybt_computers (id),
+                agent_id            text NOT NULL,
+                key_prefix          text NOT NULL,
+                key_hash            text NOT NULL,
+                created_utc         timestamptz NOT NULL,
+                revoked_utc         timestamptz NULL,
+                last_heartbeat_utc  timestamptz NULL,
+                machine_name        text NOT NULL DEFAULT '',
+                local_ips           text NOT NULL DEFAULT '',
+                agent_version       text NOT NULL DEFAULT '',
+                os_version          text NOT NULL DEFAULT '',
+                last_ip             text NOT NULL DEFAULT ''
+            );
+            CREATE UNIQUE INDEX ybt_device_credentials_hash_uq ON ybt_device_credentials (key_hash);
+            CREATE UNIQUE INDEX ybt_device_credentials_computer_uq ON ybt_device_credentials (computer_id) WHERE revoked_utc IS NULL;
+            CREATE UNIQUE INDEX ybt_device_credentials_agent_uq ON ybt_device_credentials (agent_id) WHERE revoked_utc IS NULL;
+            """),
     ];
 
     public static int Latest => All[^1].Version;

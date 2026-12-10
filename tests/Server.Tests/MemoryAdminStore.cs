@@ -17,6 +17,8 @@ public sealed class MemoryAdminStore : IAdminStore
     private readonly List<Computer> _computers = [];
     private readonly List<Reader> _readers = [];
     private readonly List<ApiKey> _keys = [];
+    private readonly List<PairingCode> _codes = [];
+    private readonly List<DeviceCredential> _credentials = [];
     private long _nextId = 1;
     private long _revision = 1;
 
@@ -33,6 +35,8 @@ public sealed class MemoryAdminStore : IAdminStore
     public IReadOnlyList<AuditEntry> AuditEntries { get { lock (_lock) return [.. _audit]; } }
     public IReadOnlyList<SessionRecord> Sessions { get { lock (_lock) return [.. _sessions]; } }
     public IReadOnlyList<ApiKey> Keys { get { lock (_lock) return [.. _keys]; } }
+    public IReadOnlyList<PairingCode> Codes { get { lock (_lock) return [.. _codes]; } }
+    public IReadOnlyList<DeviceCredential> Credentials { get { lock (_lock) return [.. _credentials]; } }
 
     public SchemaStatus Schema => Unavailable
         ? new SchemaStatus(SchemaState.Failed, 0, Migrations.Latest, "Test: veritabanı kesik.", DateTime.UtcNow)
@@ -154,6 +158,7 @@ public sealed class MemoryAdminStore : IAdminStore
     {
         int i = _computers.FindIndex(c => c.Id == id && c.RowVersion == rowVersion && c.LastSeenUtc is null);
         if (i < 0 || _readers.Any(r => r.ComputerId == id)) throw new StoreConflictException("Bilgisayar silinemedi.");
+        _codes.RemoveAll(c => c.ComputerId == id && c.UsedUtc is null);
         _computers.RemoveAt(i);
         _revision++;
         AddAudit(audit);
@@ -223,6 +228,80 @@ public sealed class MemoryAdminStore : IAdminStore
     {
         int i = _keys.FindIndex(k => k.Id == id);
         if (i >= 0) _keys[i] = _keys[i] with { LastUsedUtc = atUtc };
+    });
+
+    // ---- cihaz eşleştirme (Revizyon 70)
+    public Task<PairingCode> CreatePairingCodeAsync(PairingCode code, AuditEntry audit, CancellationToken ct) => Run(() =>
+    {
+        for (int i = 0; i < _codes.Count; i++)
+        {
+            if (_codes[i].ComputerId == code.ComputerId && _codes[i].UsedUtc is null && _codes[i].RevokedUtc is null) _codes[i] = _codes[i] with { RevokedUtc = code.CreatedUtc };
+        }
+        var created = code with { Id = _nextId++ };
+        _codes.Add(created);
+        AddAudit(audit);
+        return created;
+    });
+
+    public Task<IReadOnlyList<PairingCode>> ListActivePairingCodesAsync(DateTime nowUtc, CancellationToken ct) =>
+        Run<IReadOnlyList<PairingCode>>(() => [.. _codes.Where(c => c.IsActive(nowUtc))]);
+
+    public Task<DeviceCredential> CompletePairingAsync(long codeId, DeviceCredential credential, AuditEntry audit, CancellationToken ct) => Run(() =>
+    {
+        int ci = _codes.FindIndex(c => c.Id == codeId && c.ComputerId == credential.ComputerId && c.IsActive(credential.CreatedUtc));
+        if (ci < 0) throw new StoreConflictException("Eşleştirme kodu kullanılmış, iptal edilmiş ya da süresi dolmuş.");
+        int pi = _computers.FindIndex(c => c.Id == credential.ComputerId);
+        if (pi < 0) throw new StoreNotFoundException("Bilgisayar bulunamadı.");
+        if (!_computers[pi].Enabled) throw new AdminValidationException("Bu bilgisayar kaydı devre dışı; eşleştirilemez.");
+        _codes[ci] = _codes[ci] with { UsedUtc = credential.CreatedUtc };
+        for (int i = 0; i < _credentials.Count; i++)
+        {
+            var x = _credentials[i];
+            if (x.RevokedUtc is null && (x.ComputerId == credential.ComputerId || x.AgentId == credential.AgentId)) _credentials[i] = x with { RevokedUtc = credential.CreatedUtc };
+        }
+        var created = credential with { Id = _nextId++, LastHeartbeatUtc = credential.CreatedUtc };
+        _credentials.Add(created);
+        _computers[pi] = _computers[pi] with { LastSeenUtc = credential.CreatedUtc };
+        AddAudit(audit);
+        return created;
+    });
+
+    public Task<IReadOnlyList<DeviceCredential>> ListActiveCredentialsAsync(CancellationToken ct) =>
+        Run<IReadOnlyList<DeviceCredential>>(() => [.. _credentials.Where(c => c.RevokedUtc is null)]);
+
+    public Task<DeviceCredential?> FindCredentialAsync(string keyHash, CancellationToken ct) => Run(() => _credentials.FirstOrDefault(c => c.KeyHash == keyHash));
+
+    public Task<bool> RecordHeartbeatAsync(long credentialId, DateTime atUtc, DeviceReport report, CancellationToken ct) => Run(() =>
+    {
+        int i = _credentials.FindIndex(c => c.Id == credentialId && c.RevokedUtc is null);
+        if (i < 0) return false;
+        _credentials[i] = _credentials[i] with
+        {
+            LastHeartbeatUtc = atUtc, MachineName = report.MachineName, LocalIps = report.LocalIps, AgentVersion = report.AgentVersion, OsVersion = report.OsVersion,
+            LastIp = report.RemoteIp,
+        };
+        int pi = _computers.FindIndex(c => c.Id == _credentials[i].ComputerId);
+        if (pi >= 0) _computers[pi] = _computers[pi] with { LastSeenUtc = atUtc };
+        return true;
+    });
+
+    public Task<int> RevokePairingAsync(long computerId, DateTime atUtc, AuditEntry audit, CancellationToken ct) => Run(() =>
+    {
+        int n = 0;
+        for (int i = 0; i < _credentials.Count; i++)
+        {
+            if (_credentials[i].ComputerId == computerId && _credentials[i].RevokedUtc is null)
+            {
+                _credentials[i] = _credentials[i] with { RevokedUtc = atUtc };
+                n++;
+            }
+        }
+        for (int i = 0; i < _codes.Count; i++)
+        {
+            if (_codes[i].ComputerId == computerId && _codes[i].UsedUtc is null && _codes[i].RevokedUtc is null) _codes[i] = _codes[i] with { RevokedUtc = atUtc };
+        }
+        AddAudit(audit);
+        return n;
     });
 }
 

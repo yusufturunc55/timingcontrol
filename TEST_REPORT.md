@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-09 · Sürüm 0.12.8
+Son güncelleme: 2026-12-09 · Sürüm 0.12.9
 
 ## Özet
 
@@ -190,6 +190,17 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-086 — Revizyon 70: güvenli cihaz eşleştirme ve canlı bağlantı takibi, sürüm 0.12.9 (2026-12-09)
+
+- **Kalite kapısı 9/9 GEÇTİ** (2026-12-10, rapor `%LOCALAPPDATA%\YBT\kalite-kapisi61210-133651apor.txt`): Client `--diag` 47/47, veri güvenliği 123/123; `dist\YBT-0.12.9.exe`, `dist\YBT-Client-Setup-0.12.9.exe`, teslim `C:\YBT-Client-Deploy`. Önceki üç deneme düştü: 1) kaynakta sabit sürüm metni; 2) ve 3) Revizyon 65 saat testleri (farklı testler, ölçüm ~33 ms aralık dışı ya da "yanıtlar tutarsız"). Düzeltmelerden sonra 3 tekrar + kapı geçti; hatanın kesin nedeni KANITLANMADI, yeniden görülebilir. Kapıdan sonra yalnızca kod yorumları ve belgeler değişti.
+- Server.Tests 79/79 (`Revizyon70Tests`: kod biçimi / tek kullanım / süre / bilgisayara özgülük, deneme sınırı 429, anahtar özeti, heartbeat → çevrimiçi / 30 sn → çevrimdışı, IP değişimi, kaldırma → 401, inventory:read anahtarı cihaz kimliği değil, HTTP yalnızca açık geliştirme + özel IP, işlem kaydında gizli değer yok, Docker yerel ağ katmanı dar kapsamlı / YAML ayrıştırılabilir / güvenlik duvarını değiştirmez).
+- Agent.Tests R70 + IPC 15/15 (`Revizyon70EslestirmeTests`, sahte merkez): eşleştirme, şifreli anahtar, heartbeat, reader'lar, yeniden başlatma / IP değişiminde kalıcılık, geçersiz kod, iptal → anahtar silinir → yeniden eşleştirme, sunucu değişimi, yönetici işlemi.
+- App.Tests `Revizyon70CihazDurumuTests` geçti; `--r61` 0 HATA (yeni sütunlar). YBT Client `--diag` 47/47 (geçersiz / geçerli kod, Bearer heartbeat, Geri / İleri, ana ekran Eşleştirildi / Çevrimiçi / reader doğrulanmadı).
+- **Gerçek Docker (ybt-test, 127.0.0.1:8089, gerçek `YBT.Agent.exe` konsol süreci)** `Revizyon70DockerTests` GEÇTİ (42 sn): geçersiz kod reddi, eşleştirme, Web Admin çevrimiçi + gerçek makine adı / Agent sürümü / Agent ID, kullanılmış kodun reddi (mevcut eşleştirme bozulmadı), atanmış reader (bağlı gösterilmedi), dashboard bağlı sayısı, Agent durunca 30 sn sonra çevrimdışı, yeniden başlayınca kodsuz çevrimiçi, kod / anahtar günlükte ve pairing.json'da yok, kaldırma → Agent anahtarı sildi (Revoked), başka kaydın kodu yalnızca o kayda bağladı. Süresi dolmuş kod (`YBT_R70_SURE_DOLUMU=1`, gerçek 10 dk bekleme): GEÇTİ (10 dk 47 sn). `tools\docker-testleri.ps1` betiğinin tamamı bu revizyonda çalıştırılmadı.
+- Docker güncelleme: ybt-test ve ybt-dev 0.11.8 → 0.12.9 (önce pg_dump yedeği; ybt-dev'de kullanıcı 1, bilgisayar 20, reader 20, işlem 8 korundu; geçiş 4 uygulandı).
+- `YBT-YerelAg.ps1`: durum kipi, genel IP (8.8.8.8) ve bu bilgisayarda olmayan IP reddi denendi; birleşik compose yapılandırması (127.0.0.1 + yalnızca verilen yerel IP) `docker compose config` ile doğrulandı. Bulunan iki hata düzeltildi (profilsiz sanal bağdaştırıcı; YAML'de ters eğik çizgi kaçışı).
+- YAPILMADI / DOĞRULANMADI: LAN yayını gerçekten açılmadı, güvenlik duvarı kuralı eklenmedi; SPOR-COM1'den eşleştirme; Web Admin'in giriş arkası ekranı tarayıcıda görsel olarak (JS yüklendi, test parolası okunamadı); üretim HTTPS.
 
 ## T-085 — Revizyon 68 + 69: sade Zamanı Eşitle penceresi; Client yükseltme hatası tanılaması, sürüm 0.12.8 (2026-12-09)
 

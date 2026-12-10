@@ -150,6 +150,20 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 70 — Güvenli cihaz eşleştirme ve canlı bağlantı takibi (sürüm 0.12.9)
+
+| No | İş | Durum |
+|---|---|---|
+| R70-01 | Sunucu: tek kullanımlık 10 dk kod, deneme sınırı, cihaz anahtarı, heartbeat, atanmış reader'lar, kaldırma, geçiş 4 | ✅ |
+| R70-02 | Web Admin: Eşleştir / Eşleştirmeyi Kaldır, rozetler, makine adı / IP / sürüm / son bağlantı, dashboard sayısı | ✅ (tarayıcıda giriş arkası görsel olarak denenmedi) |
+| R70-03 | Agent: eşleştirme, DPAPI anahtar, 10 sn heartbeat, iptalde anahtar silme, sunucu değişimi | ✅ |
+| R70-04 | Client: sihirbaz eşleştirme adımı, Cihazı Eşleştir, atanmış reader paneli | ✅ |
+| R70-05 | YBT.exe Envanter canlı durumu | ✅ |
+| R70-06 | Docker yerel ağ katmanı + betik (güvenlik duvarı yalnızca öneri) | ✅ betik / yapılandırma; LAN yayını AÇILMADI |
+| R70-07 | Gerçek Docker uçtan uca test (gerçek Agent süreci) | ✅ |
+| R70-08 | SPOR-COM1'den yerel ağ üzerinden gerçek eşleştirme | ⏳ kullanıcı (güvenlik duvarı kuralı kullanıcıda) |
+| R70-09 | Üretim HTTPS sunucusu | ⏳ ayrı onay (Ubuntu geçiş planı) |
+
 ## Revizyon 69 — Client yükseltme hatası tanılaması (sürüm 0.12.8)
 
 | No | İş | Durum |

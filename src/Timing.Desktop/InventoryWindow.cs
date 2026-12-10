@@ -28,6 +28,12 @@ public sealed class InventoryComputerRow
     public Brush StateBrush { get; init; } = Brushes.Gray;
     public string StateTip { get; init; } = "";
     public string Uid { get; init; } = "";
+
+    /// <summary>Revizyon 70: eşleşen cihazın Windows adı / yerel IP'leri / Agent sürümü / son heartbeat (yalnızca gerçek heartbeat'ten).</summary>
+    public string Machine { get; init; } = "";
+    public string LocalIps { get; init; } = "";
+    public string AgentVersion { get; init; } = "";
+    public string LastSeen { get; init; } = "";
 }
 
 /// <summary>Revizyon 61: Envanter penceresi — merkezi reader satırı (salt okunur).</summary>
@@ -55,7 +61,8 @@ public sealed class InventoryReaderRow
 /// düzenleme, silme Web Admin'de kalır ("Web Admin'i Aç"). Veri kaynağı Ayarlar ve kurulum sihirbazıyla AYNI: <see cref="MainViewModel.CentralSync"/>
 /// ve kayıtlı sunucu adresinin son sağlam önbelleği. "Envanteri Yenile" sunucuya GERÇEK istek gönderir (aynı anda tek istek; arayüz donmaz);
 /// başarı / değişiklik yok (HTTP 304) / hata ayrı bildirilir. Içerik değişince (hangi yoldan olursa) <see cref="MainViewModel.CentralInventoryUpdated"/>
-/// ile liste yeniden kurulur. Işık sunucu / envanter güncelliğidir; cihazların fiziksel bağlantısı YBT Agent olmadığından "Bilinmiyor"dur
+/// ile liste yeniden kurulur. Işık sunucu / envanter güncelliğidir. Revizyon 70: bilgisayar bağlantı durumu YBT Agent heartbeat'inden
+/// (<see cref="CentralDeviceStatus"/>, 10 sn'de bir; alınamazsa "Bilinmiyor"); reader fiziksel bağlantısı henüz "Bilinmiyor"dur
 /// (etkin kayıt çevrimiçi demek değildir). Açık yarış gerekmez; yarış verisine dokunmaz.
 /// </summary>
 public sealed class InventoryWindow : OpsWindow
@@ -82,6 +89,12 @@ public sealed class InventoryWindow : OpsWindow
     private readonly TextBlock _result = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Tag = "inventory:result" };
     private DateTime? _cacheFetchedUtc;
     private bool _busy;
+
+    // Revizyon 70: canlı cihaz durumu (önbelleğe alınmaz; başarısızsa satırlar "Bilinmiyor").
+    public static readonly TimeSpan StatusInterval = TimeSpan.FromSeconds(10);
+    private CentralDeviceStatusResult? _status;
+    private DateTime _nextStatus = DateTime.MinValue;
+    private bool _statusBusy;
 
     public InventoryWindow(MainWindow main) : base(main, L("Envanter", "Inventory"), 1080, 680, TimeSpan.FromSeconds(2))
     {
@@ -139,10 +152,10 @@ public sealed class InventoryWindow : OpsWindow
         body.Children.Add(_tabs);
 
         SetLayout("", top, body);
-        StatusText.Text = L("Salt okunur — bilgisayar ve reader ekleme / düzenleme / silme Web Admin'de yapılır. Etkin kayıt cihazın çevrimiçi olduğu anlamına gelmez; "
-                            + "fiziksel bağlantı durumu Bilinmiyor (YBT Agent henüz geliştirilmedi). Yarış zamanlaması merkezi sunucudan bağımsızdır.",
-            "Read-only — computers and readers are added / edited / deleted in Web Admin. An enabled record does not mean the device is online; "
-            + "physical connection status is Unknown (YBT Agent not built yet). Race timing is independent of the central server.");
+        StatusText.Text = L("Salt okunur — bilgisayar ve reader ekleme / düzenleme / silme Web Admin'de yapılır. Bilgisayar bağlantı durumu YBT Agent heartbeat'inden "
+                            + "(10 sn'de bir yenilenir; 30 sn heartbeat yoksa Çevrimdışı). Reader fiziksel bağlantısı henüz doğrulanmıyor (Bilinmiyor). Yarış zamanlaması merkezi sunucudan bağımsızdır.",
+            "Read-only — computers and readers are added / edited / deleted in Web Admin. Computer connection comes from YBT Agent heartbeats "
+            + "(refreshed every 10 s; Offline after 30 s without a heartbeat). Reader physical connection is not verified yet (Unknown). Race timing is independent of the central server.");
         StatusText.TextWrapping = TextWrapping.Wrap;
 
         Vm.CentralInventoryUpdated += OnInventoryUpdated;
@@ -201,7 +214,11 @@ public sealed class InventoryWindow : OpsWindow
         _computerGrid.Columns.Add(TextColumn(L("BAĞLI READER", "READERS"), nameof(InventoryComputerRow.ReaderCount), 100));
         _computerGrid.Columns.Add(TextColumn(L("AÇIKLAMA", "DESCRIPTION"), nameof(InventoryComputerRow.Description), double.NaN));
         _computerGrid.Columns.Add(StatusColumn(L("KAYIT", "RECORD"), nameof(InventoryComputerRow.EnabledText), nameof(InventoryComputerRow.EnabledBrush), nameof(InventoryComputerRow.EnabledText), 110));
-        _computerGrid.Columns.Add(StatusColumn(L("BAĞLANTI DURUMU", "CONNECTION"), nameof(InventoryComputerRow.StateText), nameof(InventoryComputerRow.StateBrush), nameof(InventoryComputerRow.StateTip), 140));
+        _computerGrid.Columns.Add(StatusColumn(L("BAĞLANTI DURUMU", "CONNECTION"), nameof(InventoryComputerRow.StateText), nameof(InventoryComputerRow.StateBrush), nameof(InventoryComputerRow.StateTip), 170));
+        _computerGrid.Columns.Add(TextColumn(L("EŞLEŞEN CİHAZ", "PAIRED DEVICE"), nameof(InventoryComputerRow.Machine), 140));
+        _computerGrid.Columns.Add(TextColumn(L("YEREL IP", "LOCAL IP"), nameof(InventoryComputerRow.LocalIps), 150, mono: true));
+        _computerGrid.Columns.Add(TextColumn(L("AGENT SÜRÜMÜ", "AGENT VERSION"), nameof(InventoryComputerRow.AgentVersion), 105));
+        _computerGrid.Columns.Add(TextColumn(L("SON BAĞLANTI", "LAST SEEN"), nameof(InventoryComputerRow.LastSeen), 140));
         GridLook.Apply(_computerGrid);
         _computerGrid.ItemsSource = _computers;
         AttachIdMenu(_computerGrid);
@@ -310,8 +327,11 @@ public sealed class InventoryWindow : OpsWindow
         string? selectedPc = (_computerGrid.SelectedItem as InventoryComputerRow)?.Uid;
         string? selectedRd = (_readerGrid.SelectedItem as InventoryReaderRow)?.Uid;
         string unknown = L("Bilinmiyor", "Unknown");
-        string unknownTip = L("Fiziksel bağlantı doğrulanamaz: YBT Agent henüz geliştirilmedi. Etkin kayıt çevrimiçi demek değildir.",
-            "Physical connection cannot be verified: YBT Agent is not built yet. An enabled record does not mean online.");
+        string unknownTip = L("Reader'ın fiziksel bağlantısı henüz doğrulanmıyor. Etkin kayıt bağlı demek değildir.",
+            "Reader physical connection is not verified yet. An enabled record does not mean connected.");
+        var links = _status is { Ok: true } st ? st.Links : null;
+        string pcUnknownTip = _status is null ? L("Cihaz durumu henüz alınmadı.", "Device status not fetched yet.")
+            : L("Cihaz durumu alınamadı: ", "Device status unavailable: ") + _status.Message;
         var muted = Theme.Brush("MutedBrush");
         var green = Theme.Brush("GreenBrush");
         var red = Theme.Brush("RedBrush");
@@ -323,13 +343,20 @@ public sealed class InventoryWindow : OpsWindow
             int n = 0;
             foreach (var c in cache.Computers)
             {
+                var link = links is not null && links.TryGetValue(c.Uid, out var found) ? found : null;
+                var (stateText, stateBrush, stateTip) = links is null ? (unknown, muted, pcUnknownTip) : ComputerState(link);
+                bool hasDevice = link is not null && link.Connection != CentralDeviceConnection.Unpaired;
                 _computers.Add(new InventoryComputerRow
                 {
                     No = ++n, Name = c.Name, Address = c.Address.Length > 0 ? c.Address : "—",
                     ReaderCount = cache.Readers.Count(r => string.Equals(r.ComputerUid, c.Uid, StringComparison.OrdinalIgnoreCase)),
                     Description = c.Description, Enabled = c.Enabled,
                     EnabledText = c.Enabled ? L("Etkin", "Enabled") : L("Devre dışı", "Disabled"), EnabledBrush = c.Enabled ? green : red,
-                    StateText = unknown, StateBrush = muted, StateTip = unknownTip, Uid = c.Uid,
+                    StateText = stateText, StateBrush = stateBrush, StateTip = stateTip, Uid = c.Uid,
+                    Machine = hasDevice ? link!.MachineName ?? "—" : "—",
+                    LocalIps = hasDevice ? link!.LocalIps ?? "—" : "—",
+                    AgentVersion = hasDevice ? link!.AgentVersion ?? "—" : "—",
+                    LastSeen = hasDevice && link!.LastHeartbeatUtc is { } seen ? seen.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) : "—",
                 });
             }
             n = 0;
@@ -457,6 +484,47 @@ public sealed class InventoryWindow : OpsWindow
     {
         // Durum olayları zaten gelir; burada yalnızca otomatik senkronizasyon ayarı değişmişse metin güncellenir.
         if (!_busy) ShowState(Vm.CentralSync.State);
+        if (DateTime.UtcNow >= _nextStatus) _ = RefreshDeviceStatusAsync();
+    }
+
+    /// <summary>Revizyon 70: yeşil / kırmızı / gri — sunucunun heartbeat kuralıyla (30 sn) hesapladığı durum.</summary>
+    private static (string Text, Brush Brush, string Tip) ComputerState(CentralDeviceLink? link) => link?.Connection switch
+    {
+        CentralDeviceConnection.Online => (L("Çevrimiçi", "Online"), Theme.Brush("GreenBrush"),
+            L("YBT Agent son 30 sn içinde kimliği doğrulanmış heartbeat gönderdi.", "YBT Agent sent an authenticated heartbeat within 30 s.")),
+        CentralDeviceConnection.Offline => (L("Çevrimdışı", "Offline"), Theme.Brush("RedBrush"),
+            L("Eşleştirilmiş ama son 30 sn içinde heartbeat yok.", "Paired but no heartbeat in the last 30 s.")),
+        _ => (L("Henüz eşleştirilmemiş", "Not paired yet"), Theme.Brush("MutedBrush"),
+            L("Web Admin → Bilgisayarlar → Eşleştir ile kod alıp YBT Client'ta girin.", "Create a code in Web Admin → Computers → Pair and enter it in YBT Client.")),
+    };
+
+    /// <summary>Revizyon 70: canlı cihaz durumunu sunucudan alır (pencere açıkken 10 sn'de bir; aynı anda tek istek; arayüz donmaz).</summary>
+    internal async Task RefreshDeviceStatusAsync()
+    {
+        if (_statusBusy) return;
+        _statusBusy = true;
+        _nextStatus = DateTime.UtcNow + StatusInterval;
+        try
+        {
+            string url = Vm.CentralServerUrl;
+            if (url.Length == 0)
+            {
+                _status = null;
+                return;
+            }
+            var previous = _status;
+            _status = await CentralDeviceStatus.FetchAsync(Vm.CentralSync, url);
+            if (!_status.Ok && previous?.Ok != false) Vm.Log.Warn("Envanter: cihaz durumu alınamadı — " + _status.Message);
+            if (IsLoaded) ReloadData();
+        }
+        catch (Exception ex)
+        {
+            Vm.Log.Error("Envanter: cihaz durumu", ex);
+        }
+        finally
+        {
+            _statusBusy = false;
+        }
     }
 
     // ===================================================================== yardımcılar

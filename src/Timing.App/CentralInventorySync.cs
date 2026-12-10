@@ -104,6 +104,9 @@ public sealed class CentralInventorySync(string appRoot, AppLog? log = null, Fun
 
     public string AppRoot { get; } = appRoot;
 
+    /// <summary>Revizyon 70: testte sahte HTTP işleyicisi (cihaz durumu isteği de kullanır).</summary>
+    public Func<HttpMessageHandler>? HandlerFactory => handlerFactory;
+
     public CentralSecretStore Secrets { get; } = new(Path.Combine(appRoot, CentralSecretStore.FileName));
 
     public CentralSyncState State { get; private set; } = CentralSyncState.Initial;

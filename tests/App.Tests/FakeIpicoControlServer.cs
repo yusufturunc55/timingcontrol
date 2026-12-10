@@ -7,6 +7,17 @@ using System.Text;
 namespace App.Tests;
 
 /// <summary>
+/// Revizyon 70: milisaniye hassasiyetli reader saati testleri (sahte IPICO sunucusu) başka test sınıflarıyla AYNI ANDA çalıştırılmaz.
+/// Gözlem (kesin kök neden kanıtlanmadı): paralel test sınıflarının CPU yarışı sahte sunucunun / istemcinin zamanlamasını onlarca ms geciktiriyordu (tek başına 15/15 geçen
+/// testler kalite kapısında aralıklı düşüyordu). Ölçüm algoritması ve beklentiler değişmedi.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class ReaderClockTimingCollection
+{
+    public const string Name = "Reader saati zamanlama (paralel değil)";
+}
+
+/// <summary>
 /// Revizyon 63: IPICO Elite "9999" kontrol portunun belgelenmiş davranışını taklit eden sahte sunucu (yalnızca 127.0.0.1). Reader saati =
 /// bilgisayar UTC + <see cref="Offset"/>; getdate saniyeyi aşağı yuvarlar; setdate saati tam saniyeye (salise 0) ayarlar (+ <see cref="ApplyDelay"/>).
 /// Gerçek cihaz DEĞİLDİR — gerçek donanım testi yerine geçmez.
@@ -67,6 +78,8 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
         return Task.CompletedTask;
     }
 
+    private DateTime ReaderAt(DateTime utc) => DateTime.SpecifyKind(utc + Offset, DateTimeKind.Unspecified);
+
     public DateTime ReaderNow() => DateTime.SpecifyKind(DateTime.UtcNow + Offset, DateTimeKind.Unspecified);
 
     private static string Format(DateTime t, string zone) =>
@@ -117,9 +130,15 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                     {
                         string line = all[..i].Trim('\r', ' ');
                         all = all[(i + 1)..];
+                        var arrived = DateTime.UtcNow;
                         Commands.Enqueue(line);
-                        CommandTimes.Enqueue(DateTime.UtcNow);
-                        if (ProcessingDelay > TimeSpan.Zero) await Task.Delay(ProcessingDelay, _cts.Token);
+                        CommandTimes.Enqueue(arrived);
+                        // Saat anı = geliş + işleme süresi (gerçek cihazdaki gibi SABİT). Task.Delay Windows zamanlayıcısında ~15 ms oynar;
+                        // saat gecikme bittikten sonra UtcNow ile okunursa her komuta rastgele sapma eklenir (R65 testlerinin aralıklı
+                        // başarısızlığının olası nedenlerinden biri). Yanıtın geç gönderilmesi ağ gecikmesi gibidir: ölçüm aralığını bozmaz.
+                        var due = arrived + ProcessingDelay;
+                        var wait = due - DateTime.UtcNow;
+                        if (wait > TimeSpan.Zero) await Task.Delay(wait, _cts.Token);
                         if (line == "help")
                         {
                             await Send(HelpListsDate
@@ -128,7 +147,7 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                         }
                         else if (line == "getdate")
                         {
-                            string reply = Format(ReaderNow(), Zone);
+                            string reply = Format(ReaderAt(due), Zone);
                             await Send(reply);
                             if (EchoStaleReplies)
                             {
@@ -140,7 +159,7 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                             var t = DateTime.ParseExact(line[8..], "yyMMddHH:mm:ss", CultureInfo.InvariantCulture);
                             if (!IgnoreSetDate)
                             {
-                                lock (_gate) _offset = t - DateTime.UtcNow - ApplyDelay;
+                                lock (_gate) _offset = t - due - ApplyDelay;
                             }
                             await Send(Format(ReaderNow(), Zone));
                         }

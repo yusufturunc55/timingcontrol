@@ -145,8 +145,31 @@ public sealed class IpicoControlClient : IAsyncDisposable
         _client = client;
         _stream = client.GetStream();
         Endpoint = endpoint;
-        _baseUtc = DateTime.UtcNow;
-        _baseTicks = Stopwatch.GetTimestamp();
+        (_baseUtc, _baseTicks) = CaptureAnchor();
+    }
+
+    /// <summary>
+    /// Revizyon 70: bilgisayar UTC'si ile Stopwatch değerini AYNI ANA bağlar. Önceden iki ayrı satırda okunuyordu; iş parçacığı aradaki
+    /// anda kesilirse (yüklü makine) zaman çizgisi kesinti süresi kadar kayabilir (olası etki; R65 test hatalarının nedeni olduğu kanıtlanmadı). UTC iki Stopwatch okuması arasına
+    /// alınır, aralık 0,5 ms'den kısa olana kadar (en çok 20 kez) yinelenir, en kısa aralığın ortası kullanılır.
+    /// </summary>
+    public static (DateTime Utc, long Timestamp) CaptureAnchor()
+    {
+        DateTime bestUtc = default;
+        long bestTicks = 0, bestGap = long.MaxValue, limit = Stopwatch.Frequency / 2000;
+        for (int i = 0; i < 20 && bestGap > limit; i++)
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            DateTime utc = DateTime.UtcNow;
+            long t1 = Stopwatch.GetTimestamp();
+            if (t1 - t0 < bestGap)
+            {
+                bestGap = t1 - t0;
+                bestUtc = utc;
+                bestTicks = t0 + (t1 - t0) / 2;
+            }
+        }
+        return (bestUtc, bestTicks);
     }
 
     /// <summary>Tekdüze sayaçla UTC (bağlantı açılırken alınan bilgisayar saatine göre; ölçüm sırasında saat ayarı olsa da kaymaz).</summary>
