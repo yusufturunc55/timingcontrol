@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-11 · Sürüm 0.13.0
+Son güncelleme: 2026-12-11 · Sürüm 0.13.1
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1107 / 1107 geçti** (son: T-087 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **17 / 17 geçti** + YBT Client 39 / 39 (T-087) |
+| Otomatik testler | **1107 / 1107 geçti** (son: T-088 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **17 / 17 geçti** + YBT Client 43 / 43 (T-088) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,12 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-088 — Revizyon 72: Client "Cihazı Eşleştir" düğmesi, sürüm 0.13.1 (2026-12-11)
+
+- Kalite kapısı 9 / 9: 1107 / 1107 otomatik test, 17 arayüz tanılaması 0 hata, Defender taraması temiz, sürüm denetimi geçti.
+- YBT Client tanılaması 43 / 43 (gerçek WPF, süreç içi Agent, sahte sunucu): eşleşmemişken düğme görünür, mevcut eşleştirme penceresi açılır, hatalı kodda ayrı hata penceresi, başarıda pencere kapanır ve düğme kaybolur.
+- **Doğrulanmadı:** fiziksel saha bilgisayarında (SPOR-COM1) kurulum ve eşleştirme; gerçek Windows kurulum testi (yönetici onayı gerekir) yapılmadı.
 
 ## T-087 — Revizyon 71: Client sadeleştirme, merkezi yarış, reader renk standardı, sürüm 0.13.0 (2026-12-11)
 

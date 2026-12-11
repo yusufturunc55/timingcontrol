@@ -1,5 +1,10 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-11 — Sürüm 0.13.1: Revizyon 72 — YBT Client "Cihazı Eşleştir" düğmesi
+
+- Eşleştirilmemiş bilgisayarda "Merkezi cihaz ataması bekleniyor" yazısının altında turuncu **Cihazı Eşleştir** düğmesi. Mevcut güvenli eşleştirme penceresini açar (yeni sistem yok); sunucu adresi kayıtlıysa doğrudan kod adımı, değilse önce sunucu adresi adımı.
+- Başarılı eşleştirmede pencere kendiliğinden kapanır, düğme kaybolur, yarış / kontrol noktası / reader bilgileri gelir. Başarısızlıkta ayrı hata penceresi. Eşleştirme kaldırılırsa düğme yeniden görünür.
+
 ## 2026-12-11 — Sürüm 0.13.0: Revizyon 71 — Client sadeleştirme, merkezi yarış yönetimi ve evrensel reader renk standardı
 
 - **Reader renk standardı (siyah / kırmızı / yeşil):** tek karar yeri `Timing.Clock.ReaderStatusStandard` (YBT.exe, Agent, Client, YBT.Server). Siyah = bağlı değil / güncel bilgi yok; kırmızı = bağlı ama saati eşit değil ya da doğrulanmadı; yeşil = bağlı ve saati doğrulanmış. Reader durumunda turuncu / sarı / gri kalmadı; eski (30 sn'den yaşlı) bildirimle eski yeşil gösterilmez.

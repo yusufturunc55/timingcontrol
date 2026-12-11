@@ -3,7 +3,7 @@
 Bu belge YBT Client ve YBT Agent servisinin bir saha (yarış noktası) bilgisayarına nasıl kurulacağını, servisin nasıl yönetileceğini ve
 geliştirme ortamında yerel ağ testinin nasıl yapılacağını anlatır.
 
-> **Revizyon 71 (0.13.0):** Client tek ekrandır; menü, Ayarlar ve "Cihazı Eşleştir" kaldırıldı. Saha personelinin tek işlemi, gerektiğinde
+> **Revizyon 71 (0.13.0):** Client tek ekrandır; menü ve Ayarlar kaldırıldı ("Cihazı Eşleştir" yalnızca eşleştirilmemiş bilgisayarda görünür — Revizyon 72). Saha personelinin tek işlemi, gerektiğinde
 > görünen **ZAMANI EŞİTLE** düğmesidir. Yarış, kontrol noktası, bilgisayar ve reader ataması Web Admin'den yapılır ve Client'a kendiliğinden
 > gelir. Aşağıda "Ayarlar → …" geçen eski adımlar artık geçerli değildir (bkz. bölüm 8b).
 
@@ -111,7 +111,7 @@ Restart-Service YBTAgent
 
 1. **Web Admin → Bilgisayarlar** → ilgili bilgisayar satırında **Eşleştir** → ekrandaki `XXXX-XXXX` kodu kopyalanır.
    Kod tek kullanımlıktır, 10 dakika geçerlidir ve YALNIZCA o bilgisayar kaydı için geçerlidir.
-2. Saha bilgisayarında **YBT Client** → ilk kurulum sihirbazında "Güvenli cihaz eşleştirme" adımı (sonradan yetkili personel: **Ctrl+Shift+K**)
+2. Saha bilgisayarında **YBT Client** → ilk kurulum sihirbazında "Güvenli cihaz eşleştirme" adımı (sonradan: ana ekrandaki turuncu **Cihazı Eşleştir** düğmesi)
    → kod girilir → **Eşleştir** → Windows yönetici onayı (UAC).
 3. Başarıda Client "Eşleştirildi" ve merkezi bilgisayar adını gösterir; Web Admin'de satır yeşil **Çevrimiçi** olur (heartbeat 10 sn).
    Saha bilgisayarı kapanırsa / ağ koparsa 30 sn sonra kırmızı **Çevrimdışı**; geri gelince kod istemeden yeniden Çevrimiçi.

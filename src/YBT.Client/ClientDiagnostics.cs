@@ -50,19 +50,26 @@ internal static class ClientDiagnostics
             await App.Agent.RefreshAsync();
             await Settle();
 
-            // ---- Eşleştirilmemiş bilgisayar: YALNIZCA bekleme iletisi; menü / düğme yok
+            // ---- Eşleştirilmemiş bilgisayar: YALNIZCA bekleme iletisi + turuncu "Cihazı Eşleştir" (Revizyon 72)
             var st = App.Agent.Status;
             Check(st is not null && App.Agent.Error is null, "Agent durumu IPC ile alındı");
             Check(main.Waiting.IsVisible && main.Waiting.Text == ClientMainWindow.WaitingText && !main.WorkVisible, "eşleştirilmemiş: yalnızca \"" + main.Waiting.Text + "\"");
-            Check(!Visible<Button>(main).Any(), "eşleştirilmemiş ekranda düğme yok");
-            foreach (var gone in new[] { "Bağlantıyı Sına", "Durumu Yenile", "Cihazı Eşleştir", "Ayarlar", "Log Kayıtları", "Geçişler", "Ana Ekran" })
+            Check(Visible<Button>(main).ToList() is [var only] && ReferenceEquals(only, main.PairButton) && only.Content as string == "Cihazı Eşleştir" && Equals(only.Background, Theme.Brush("AccentBrush")),
+                "eşleştirilmemiş ekranda tek düğme: turuncu Cihazı Eşleştir");
+            Check(main.PairButton.TranslatePoint(new Point(), main).Y > main.Waiting.TranslatePoint(new Point(0, main.Waiting.ActualHeight), main).Y, "düğme bekleme yazısının altında");
+            foreach (var gone in new[] { "Bağlantıyı Sına", "Durumu Yenile", "Ayarlar", "Log Kayıtları", "Geçişler", "Ana Ekran" })
                 Check(!ButtonTexts(main).Any(t => t.Contains(gone, StringComparison.OrdinalIgnoreCase)), $"\"{gone}\" düğmesi kaldırıldı");
             Snap(main, Path.Combine(outDir, "eslestirilmemis.png"));
 
-            // ---- İlk kurulum sihirbazı (4 adım; teknik personel)
-            main.OpenWizard();
+            // ---- Cihazı Eşleştir: sunucu adresi yokken önce sunucu adımı; ikinci tıklama ikinci pencere açmaz
+            Click(main.PairButton);
+            await Settle();
+            Click(main.PairButton);
             await Settle();
             var wiz = app.Windows.OfType<SetupWizardWindow>().Single();
+            Check(wiz.Step == 1 && wiz.Gate.Text.Contains("sunucu adresini", StringComparison.Ordinal), "Cihazı Eşleştir (adres yok): tek pencere, sunucu adımı — " + wiz.Gate.Text);
+            wiz.Go(0);
+            await Settle();
             Check(AllText(wiz).Any(t => t == Environment.MachineName) && AllText(wiz).Any(t => t.Contains("DEĞİŞTİRMEZ", StringComparison.Ordinal)), "Adım 1: bilgisayar adı otomatik, ad değiştirilmez");
             Snap(wiz, Path.Combine(outDir, "sihirbaz-1.png"));
             Click(wiz.NextButton);
@@ -89,13 +96,26 @@ internal static class ClientDiagnostics
             // Revizyon 70: geçersiz kod → eşleştirilmez; geçerli tek kullanımlık kod → eşleştirilir.
             wiz.PairCodeBox.Text = "ZZZZ-ZZZZ";
             Click(ButtonByTag(wiz, "wizard:pair"));
-            await WaitFor(() => wiz.PairResult.Text.Contains("geçersiz", StringComparison.Ordinal), 15);
-            Check(wiz.PairResult.Text.Contains("geçersiz", StringComparison.Ordinal) && App.Agent.Status?.PairingState == "NotPaired", "Adım 3: geçersiz kod reddedildi: " + wiz.PairResult.Text);
+            await WaitFor(() => wiz.LastPairError is not null, 15);
+            Check(wiz.LastPairError?.Contains("geçersiz", StringComparison.Ordinal) == true && wiz.IsVisible && App.Agent.Status?.PairingState == "NotPaired" && main.PairButton.IsVisible, "geçersiz kod reddedildi (ayrı hata penceresi), düğme duruyor: " + wiz.LastPairError);
+            // Kapatılıp düğmeyle yeniden açılınca doğrudan kod adımı.
+            wiz.Close();
+            await Settle();
+            Click(main.PairButton);
+            await Settle();
+            wiz = app.Windows.OfType<SetupWizardWindow>().Single();
+            Check(wiz.Step == 2 && wiz.PairCodeBox.IsVisible, "Cihazı Eşleştir (adres kayıtlı): doğrudan kod adımı");
+            Snap(wiz, Path.Combine(outDir, "cihazi-eslestir.png"));
             wiz.PairCodeBox.Text = FakeHealthServer.PairCode;
             Click(ButtonByTag(wiz, "wizard:pair"));
-            await WaitFor(() => wiz.PairResult.Text.StartsWith("Eşleştirildi", StringComparison.Ordinal), 15);
-            Check(wiz.PairResult.Text.StartsWith("Eşleştirildi", StringComparison.Ordinal) && App.Agent.Status?.PairingState == "Paired"
-                  && App.Agent.Status.CentralComputerName == FakeHealthServer.ComputerName, "Adım 3: geçerli kodla eşleştirildi: " + wiz.PairResult.Text);
+            await WaitFor(() => !wiz.IsVisible && App.Agent.Status?.PairingState == "Paired", 15);
+            Check(!wiz.IsVisible && App.Agent.Status?.PairingState == "Paired" && App.Agent.Status.CentralComputerName == FakeHealthServer.ComputerName, "geçerli kodla eşleştirildi, pencere kendiliğinden kapandı");
+            Check(!main.PairButton.IsVisible && !main.Waiting.IsVisible && main.WorkVisible, "eşleştirilince Cihazı Eşleştir düğmesi ve bekleme yazısı kayboldu");
+            main.OpenWizard();
+            await Settle();
+            wiz = app.Windows.OfType<SetupWizardWindow>().Single();
+            wiz.Go(2);
+            await Settle();
             Check(server.SawDeviceKey && !server.SawCodeOnHeartbeat, "Eşleştirme sonrası heartbeat cihaz anahtarıyla (Bearer) gönderildi");
             Snap(wiz, Path.Combine(outDir, "sihirbaz-3.png"));
             // Geri → İleri: kalıcı denetimler (adres / kod kutusu) yeniden yerleşir, hata vermez.
@@ -181,6 +201,11 @@ internal static class ClientDiagnostics
             await App.Agent.RefreshAsync();
             Check(App.Agent.Status?.AgentId == idBefore && App.Agent.Status.ServerUrl == urlBefore && App.Agent.Status.SetupCompletedUtc is not null,
                 "Agent yeniden başladı: aynı Agent ID, ayarlar korundu");
+            var again = new ClientMainWindow();
+            again.Show();
+            await Settle();
+            Check(App.Agent.Status?.PairingState == "Paired" && !again.PairButton.IsVisible && again.WorkVisible, "program yeniden açıldı: eşleştirme korundu, Cihazı Eşleştir yok");
+            again.Close();
             code = _fail == 0 ? 0 : 1;
         }
         catch (Exception ex)
@@ -252,7 +277,7 @@ internal static class ClientDiagnostics
         using (var dc = dv.RenderOpen())
         {
             dc.DrawRectangle(Theme.Brush("BgBrush"), null, new Rect(0, 0, width, height));
-            dc.DrawRectangle(new VisualBrush(visual), null, new Rect(0, 0, width, height));
+            dc.DrawRectangle(new VisualBrush(visual) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, width, height) }, null, new Rect(0, 0, width, height));
         }
         bmp.Render(dv);
         var enc = new PngBitmapEncoder();

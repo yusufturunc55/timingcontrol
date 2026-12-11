@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 72 (0.13.1): YBT Client "Cihazı Eşleştir" düğmesi
+
+Eşleştirilmemiş Client'ta tek düğme; mevcut `SetupWizardWindow` eşleştirme adımını açar (`GoToPairing`). Başarıda pencere kapanır.
+
 ### Revizyon 71 (0.13.0): Client sadeleştirme, merkezi yarış yönetimi, reader renk standardı
 
 Reader durumu bütün uygulamalarda üç renk: siyah (bağlı değil), kırmızı (bağlı, saati doğrulanmadı), yeşil (bağlı, saati doğrulandı) — karar `src/Timing.Clock`. Yarış YBT.exe'den merkeze aktarılır; saha görevi yalnızca Web Admin'de yöneticinin etkinleştirip atamasıyla değişir. Agent reader'lara kendiliğinden bağlanır, okumaları yerelde tutar. Okumaların merkeze aktarımı yoktur.

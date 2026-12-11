@@ -81,6 +81,18 @@ public sealed class SetupWizardWindow : Window
     internal TextBox PairCodeBox => _pairCode;
     internal TextBlock PairResult => _pairResult;
 
+    /// <summary>Son eşleştirme hatası (tanılamada hata penceresi açılmaz).</summary>
+    internal string? LastPairError { get; private set; }
+
+    /// <summary>Revizyon 72: "Cihazı Eşleştir" — eşleştirme adımı; sunucu adresi henüz kaydedilmediyse önce sunucu adımı (adres olmadan eşleştirilemez).</summary>
+    internal void GoToPairing()
+    {
+        bool server = App.Agent.Status is { ServerUrl.Length: > 0 };
+        Go(server ? 2 : 1);
+        if (server) Loaded += (_, _) => _pairCode.Focus();
+        else _gate.Text = "Önce merkezi sunucu adresini girip İleri'ye basın.";
+    }
+
     internal void Go(int step)
     {
         _step = Math.Clamp(step, 0, StepNames.Length - 1);
@@ -204,7 +216,7 @@ public sealed class SetupWizardWindow : Window
         p.Children.Add(Note("Kod yalnızca Web Admin'de seçilen bilgisayar kaydı için geçerlidir ve bir kez kullanılabilir. Başarılı eşleştirmede Agent cihaza özel " +
                             "bir anahtar alır ve bu bilgisayarda şifreli saklar (Windows DPAPI); yönetici parolası kullanılmaz / saklanmaz. Eşleştirme bilgisayar " +
                             "yeniden başlatılınca ve Client güncellenince korunur; IP adresi değişse de bozulmaz. Bu adım atlanırsa ana ekranda yalnızca " +
-                            "\"Merkezi cihaz ataması bekleniyor\" görünür; bu pencere teknik personelce Ctrl+Shift+K ile yeniden açılır."));
+                            "\"Merkezi cihaz ataması bekleniyor\" görünür; bu pencere \"Cihazı Eşleştir\" düğmesiyle yeniden açılır."));
         return p;
     }
 
@@ -215,23 +227,35 @@ public sealed class SetupWizardWindow : Window
         try
         {
             var o = await ClientCommands.PairAsync(_pairCode.Text);
-            Set(_pairResult, o.Message, o.Ok ? "GreenBrush" : "RedBrush");
-            if (o.Ok)
+            if (!o.Ok)
             {
-                _pairCode.Text = "";
-                Go(2);
-                Set(_pairResult, o.Message, "GreenBrush");
+                ShowPairError(o.Message);
+                return;
             }
+            // Revizyon 72: başarıda pencere kendiliğinden kapanır; ana ekran merkezi görevi gösterir.
+            App.Log.Info(o.Message);
+            _pairCode.Text = "";
+            Close();
         }
         catch (Exception ex)
         {
             App.Log.Error("Sihirbaz: Eşleştir", ex);
-            Set(_pairResult, "Eşleştirilemedi: " + ex.Message, "RedBrush");
+            ShowPairError("Eşleştirilemedi: " + ex.Message);
         }
         finally
         {
             if (button is not null) button.IsEnabled = true;
         }
+    }
+
+    /// <summary>Revizyon 72: eşleştirme hatası ayrı pencerede (kod yeniden denenebilir).</summary>
+    private void ShowPairError(string message)
+    {
+        App.Log.Warn("Cihaz eşleştirme: " + message);
+        Set(_pairResult, "");
+        LastPairError = message;
+        if (App.Options.Diagnose is not null) return;
+        MessageBox.Show(this, message, "Cihaz Eşleştirilemedi", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
     /// <summary>Kalıcı denetimi (kod kutusu / sonuç) adım yeniden çizilmeden önce eski panelden ayırır (WPF tek mantıksal üst ister).</summary>

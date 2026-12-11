@@ -53,7 +53,8 @@ public static class ClientCommands
         {
             null => new(false, "Windows izni verilmedi; eşleştirme yapılmadı."),
             0 => new(true, Paired()),
-            _ => new(false, App.Agent.Status?.LastPairingError ?? $"Eşleştirilemedi (kod {exit}). Ayrıntı: YBT Agent günlüğü."),
+            // Saniyelik yenileme sürüyorsa RefreshAsync atlanır; hata nedeni eski durumdan okunmasın.
+            _ => new(false, (await App.Agent.Pipe.StatusAsync()).Status?.LastPairingError ?? $"Eşleştirilemedi (kod {exit}). Ayrıntı: YBT Agent günlüğü."),
         };
 
         static string Paired() => $"Eşleştirildi: merkezi bilgisayar \"{App.Agent.Status?.CentralComputerName}\".";

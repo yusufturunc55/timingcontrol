@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-11 · Güncel sürüm: 0.13.0
+Son güncelleme: 2026-12-11 · Güncel sürüm: 0.13.1
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -149,6 +149,11 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 72 — YBT Client "Cihazı Eşleştir" düğmesi (sürüm 0.13.1)
+
+- [x] Eşleştirilmemiş ekranda turuncu düğme → mevcut eşleştirme penceresi; başarıda kapanır, hatada ayrı pencere
+- [ ] SPOR-COM1'de gerçek eşleştirme (kullanıcı)
 
 ## Revizyon 71 — Client sadeleştirme, merkezi yarış yönetimi, reader renk standardı (sürüm 0.13.0)
 

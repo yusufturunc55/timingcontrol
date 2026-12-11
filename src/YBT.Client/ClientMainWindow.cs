@@ -17,7 +17,8 @@ namespace Ybt.Client;
 /// <summary>
 /// Revizyon 71: YBT Client'ın TEK, sade saha ekranı (menü yok). Üstte logo + etkin yarış görevi (merkezden, seçim yok), reader kartları, üç büyük sayaç
 /// ve son chip okumaları. Bütün değerler YBT Agent'tan (yerel IPC) gelir. Saha personelinin tek işlemi "ZAMANI EŞİTLE"dir. Reader renkleri yalnızca
-/// <see cref="ReaderStatusStandard"/> (siyah / kırmızı / yeşil). Eşleştirilmemiş bilgisayarda yalnızca "Merkezi cihaz ataması bekleniyor" görünür.
+/// <see cref="ReaderStatusStandard"/> (siyah / kırmızı / yeşil). Eşleştirilmemiş bilgisayarda yalnızca "Merkezi cihaz ataması bekleniyor"
+/// ve (Revizyon 72) altında turuncu "Cihazı Eşleştir" düğmesi görünür; eşleştirilince düğme kaybolur.
 /// </summary>
 public sealed class ClientMainWindow : Window
 {
@@ -34,6 +35,7 @@ public sealed class ClientMainWindow : Window
         Text = WaitingText, FontSize = 36, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Tag = "client:waiting",
     };
+    private readonly Button _pair = UiKit.Button("Cihazı Eşleştir", "client:pair", primary: true);
     private readonly WrapPanel _readers = new() { Margin = new Thickness(0, 14, 0, 0) };
     private readonly Dictionary<string, TextBlock> _boxes = [];
     private readonly DataGrid _table;
@@ -113,7 +115,16 @@ public sealed class ClientMainWindow : Window
 
         var root = new Grid();
         root.Children.Add(body);
-        root.Children.Add(_waiting);
+        _pair.FontSize = 24;
+        _pair.FontWeight = FontWeights.Bold;
+        _pair.Padding = new Thickness(28, 12, 28, 12);
+        _pair.Margin = new Thickness(0, 24, 0, 0);
+        _pair.HorizontalAlignment = HorizontalAlignment.Center;
+        _pair.Click += (_, _) => OpenWizard(pairing: true);
+        var center = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        center.Children.Add(_waiting);
+        center.Children.Add(_pair);
+        root.Children.Add(center);
         Content = root;
 
         App.Agent.Changed += Render;
@@ -128,7 +139,7 @@ public sealed class ClientMainWindow : Window
             _timer.Stop();
             App.Agent.Changed -= Render;
         };
-        // Teknik personel: ilk kurulum / eşleştirme penceresi (değişiklikler Windows yönetici izni ister; ekranda düğmesi yoktur).
+        // Teknik personel: ilk kurulum / eşleştirme penceresi (değişiklikler Windows yönetici izni ister).
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Key.K || Keyboard.Modifiers != (ModifierKeys.Control | ModifierKeys.Shift)) return;
@@ -145,6 +156,7 @@ public sealed class ClientMainWindow : Window
     internal TextBlock Computer => _computer;
     internal TextBlock Notice => _notice;
     internal TextBlock Waiting => _waiting;
+    internal Button PairButton => _pair;
     internal bool WorkVisible => _work.Visibility == Visibility.Visible;
     internal IReadOnlyDictionary<string, TextBlock> Boxes => _boxes;
     internal IReadOnlyList<ReaderView> Views => _views;
@@ -187,11 +199,12 @@ public sealed class ClientMainWindow : Window
         bool live = c.Error is null && s is not null;
         bool paired = s?.PairingState == nameof(PairingStateKind.Paired);
 
-        // Eşleştirilmemiş (ya da eşleştirmesi kaldırılmış) bilgisayar: yalnızca bekleme iletisi.
+        // Eşleştirilmemiş (ya da eşleştirmesi kaldırılmış) bilgisayar: yalnızca bekleme iletisi ve "Cihazı Eşleştir".
         bool noAgent = s is null;
         bool waiting = !noAgent && !paired;
         _waiting.Text = !noAgent ? WaitingText : c.Error is null ? "YBT Agent'a bağlanılıyor…" : "YBT Agent çalışmıyor";
         _waiting.Visibility = waiting || noAgent ? Visibility.Visible : Visibility.Collapsed;
+        _pair.Visibility = waiting ? Visibility.Visible : Visibility.Collapsed;
         _work.Visibility = waiting || noAgent ? Visibility.Collapsed : Visibility.Visible;
         if (waiting || s is null) return;
 
@@ -281,16 +294,18 @@ public sealed class ClientMainWindow : Window
         MessageBox.Show(this, message, "Zamanı Eşitle", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
-    /// <summary>İlk kurulum / eşleştirme sihirbazı (yalnızca teknik personel; tek pencere).</summary>
-    internal void OpenWizard()
+    /// <summary>İlk kurulum / eşleştirme sihirbazı (tek pencere). <paramref name="pairing"/>: doğrudan eşleştirme adımı.</summary>
+    internal void OpenWizard(bool pairing = false)
     {
         if (Application.Current.Windows.OfType<SetupWizardWindow>().FirstOrDefault() is { } open)
         {
+            if (pairing) open.GoToPairing();
             open.Activate();
             return;
         }
         var w = new SetupWizardWindow();
         if (IsVisible) w.Owner = this;
+        if (pairing) w.GoToPairing();
         w.Closed += async (_, _) => await SafeRefreshAsync();
         w.Show();
     }
