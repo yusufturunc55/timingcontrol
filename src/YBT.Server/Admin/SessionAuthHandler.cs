@@ -58,7 +58,7 @@ public sealed class SessionAuthHandler(
             }
             if (header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             {
-                var key = await keys.ValidateAsync(header["Bearer ".Length..].Trim(), ApiKeyService.InventoryReadScope, Context.RequestAborted).ConfigureAwait(false);
+                var key = await keys.ValidateAsync(header["Bearer ".Length..].Trim(), scope: null, Context.RequestAborted).ConfigureAwait(false);
                 if (key is null) return AuthenticateResult.Fail("Geçersiz anahtar.");
                 var identity = new ClaimsIdentity(
                 [
@@ -123,6 +123,11 @@ public sealed class SessionAuthHandler(
     public const string InventoryPolicy = "EnvanterOkuma";
     public const string DevicePolicy = "Cihaz";
     public const string RaceUploadPolicy = "YarisAktarma";
+    /// <summary>Revizyon 73: yarış gönderme + görev yayımlama (yalnızca <c>races:publish</c> anahtarı).</summary>
+    public const string RacePublishPolicy = "YarisYayimlama";
+    public const string RaceStatusPolicy = "YarisDurumu";
+    /// <summary>Resmi start / ana makine reader durumu bildirimi (iki yarış yetkisinden biri).</summary>
+    public const string RaceReportPolicy = "YarisBildirimi";
 
     public static void AddPolicies(Microsoft.AspNetCore.Authorization.AuthorizationOptions o)
     {
@@ -133,6 +138,12 @@ public sealed class SessionAuthHandler(
             (c.User.HasClaim(KindClaim, "oturum") && c.User.HasClaim(MustChangeClaim, "0"))
             || (c.User.HasClaim(KindClaim, "anahtar") && c.User.HasClaim(ScopeClaim, ApiKeyService.InventoryReadScope))));
         o.AddPolicy(RaceUploadPolicy, p => p.RequireAuthenticatedUser().RequireClaim(KindClaim, "anahtar").RequireClaim(ScopeClaim, ApiKeyService.RacesWriteScope));
+        static bool HasRaceKey(ClaimsPrincipal u) => u.HasClaim(KindClaim, "anahtar")
+            && (u.HasClaim(ScopeClaim, ApiKeyService.RacesPublishScope) || u.HasClaim(ScopeClaim, ApiKeyService.RacesWriteScope));
+        o.AddPolicy(RacePublishPolicy, p => p.RequireAuthenticatedUser().RequireClaim(KindClaim, "anahtar").RequireClaim(ScopeClaim, ApiKeyService.RacesPublishScope));
+        o.AddPolicy(RaceReportPolicy, p => p.RequireAuthenticatedUser().RequireAssertion(c => HasRaceKey(c.User)));
+        o.AddPolicy(RaceStatusPolicy, p => p.RequireAuthenticatedUser().RequireAssertion(c =>
+            (c.User.HasClaim(KindClaim, "oturum") && c.User.HasClaim(MustChangeClaim, "0")) || HasRaceKey(c.User)));
         o.AddPolicy(DevicePolicy, p => p.RequireAuthenticatedUser().RequireClaim(KindClaim, "cihaz"));
     }
 

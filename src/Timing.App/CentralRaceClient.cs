@@ -7,7 +7,14 @@ namespace Timing.App;
 
 public sealed record CentralPointUpload(string Uid, string Name, string Role, double Meters);
 
-public sealed record CentralDistanceUpload(string Uid, string Name, double Meters, IReadOnlyList<CentralPointUpload> Points);
+public sealed record CentralDistanceUpload(string Uid, string Name, double Meters, IReadOnlyList<CentralPointUpload> Points)
+{
+    /// <summary>Revizyon 73: START / FINISH aynı fiziksel yerde.</summary>
+    public bool SharedStartFinish { get; init; }
+
+    /// <summary>Revizyon 73: verilmiş resmi start (yalnızca bilgi; yoksa null).</summary>
+    public string? OfficialStart { get; init; }
+}
 
 public sealed record CentralRaceUpload(string Name, string Date, string Organization, IReadOnlyList<CentralDistanceUpload> Distances);
 
@@ -19,7 +26,7 @@ public sealed record CentralCallResult(bool Ok, int Status, string Message);
 /// Revizyon 71: YBT.exe → merkezi sunucu yarış çağrıları (kayıtlı API anahtarı; <c>races:write</c> yetkisi gerekir). Hata FIRLATMAZ: sunucu yokken
 /// yarış zamanlaması ve doğrudan bağlı reader'lar etkilenmez. Anahtar günlüğe / mesaja yazılmaz.
 /// </summary>
-public static class CentralRaceClient
+public static partial class CentralRaceClient
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -43,7 +50,9 @@ public static class CentralRaceClient
         string? key;
         try
         {
-            key = sync.Secrets.Read(CentralServer.Normalize(address), out string? keyProblem);
+            // Revizyon 73: yarış gönderme anahtarı (en az yetki) kayıtlıysa yarış çağrılarında o kullanılır.
+            string server = CentralServer.Normalize(address);
+            key = sync.Secrets.Read(SendKeySlot(server), out string? keyProblem) ?? sync.Secrets.Read(server, out keyProblem);
             if (key is null) return new(false, 0, keyProblem ?? "Merkezi sunucu API anahtarı girilmedi (Ayarlar → Merkezi Sunucu).");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

@@ -439,7 +439,7 @@
         { type: 'node', node: codeBox },
         { type: 'node', node: left },
         { type: 'node', node: el('div', { cls: 'modal-actions' }, copyBtn) },
-        { type: 'info', text: 'Saha bilgisayarında yetkili teknik personel YBT Client kurulum ekranına (Ctrl+Shift+K) bu kodu girip "Eşleştir"e basın. Kod tek kullanımlıktır ve yalnızca ' + c.name + ' için geçerlidir.' }
+        { type: 'info', text: 'Saha bilgisayarında yetkili teknik personel YBT Client kurulum ekranında ("Cihazı Eşleştir" düğmesi) bu kodu girip "Eşleştir"e basın. Kod tek kullanımlıktır ve yalnızca ' + c.name + ' için geçerlidir.' }
       ], null, { cancelText: 'Kapat' });
       tick();
     }
@@ -561,8 +561,8 @@
 
   // ------------------------------------------------------------------ Yarislar (Revizyon 71)
   function races() {
-    view.appendChild(el('div', { cls: 'note', text: 'Yarışlar YBT programından aktarılır. Aktarılan yarış saha bilgisayarlarını ETKİLEMEZ: önce kontrol noktalarına bilgisayar atayın, sonra yarışı etkinleştirin. '
-      + 'Yarış sürerken görev, reader ve saat değiştirilemez.' }));
+    view.appendChild(el('div', { cls: 'note', text: 'Yarışlar YBT programındaki "Yarışı Sunucuya Gönder" düğmesiyle gelir; saha görevleri kendiliğinden dağıtılır. '
+      + '"Görev alındı" yalnızca saha bilgisayarının kendi onayıdır. Yarış sürerken görev, reader ve saat değiştirilemez.' }));
     const holder = el('div');
     view.appendChild(holder);
     let list = [], pcs = [];
@@ -572,10 +572,36 @@
     function draw() {
       holder.textContent = '';
       if (list.length === 0) {
-        holder.appendChild(el('div', { cls: 'note', text: 'Henüz yarış aktarılmadı. YBT programında yarışı açıp Envanter ekranındaki "Yarışı Merkezi Sunucuya Aktar" düğmesini kullanın (yarış aktarma yetkili anahtar gerekir; Ayarlar bölümü).' }));
+        holder.appendChild(el('div', { cls: 'note', text: 'Henüz yarış gönderilmedi. YBT programında yarışı açıp üst menüdeki "Yarışı Sunucuya Gönder" düğmesini kullanın (yarış gönderme yetkili anahtar gerekir; Ayarlar bölümü).' }));
         return;
       }
       list.forEach(function (r) { holder.appendChild(raceCard(r)); });
+    }
+
+    function connectionBadge(c) {
+      return c.connection === 'online' ? badge('Çevrimiçi', 'ok') : c.connection === 'offline' ? badge('Çevrimdışı', 'warn') : badge('Eşleştirilmemiş', 'muted');
+    }
+
+    function taskBadge(c) {
+      if (c.task === 'received') return badge('Görev alındı', 'ok');
+      if (c.task === 'sent' && c.connection === 'online') return badge('Gönderildi, onay bekleniyor', 'warn');
+      if (c.task === 'none') return badge('Görev dağıtılmadı', 'muted');
+      return badge('Bekliyor', 'warn');
+    }
+
+    // Revizyon 73: gorev dagitimi - sunucuya ulasmak ile saha bilgisayarinin gorevi almasi AYRIDIR.
+    function distribution(r) {
+      const got = r.computers.filter(function (c) { return c.task === 'received'; }).length;
+      const rows = r.computers.map(function (c) {
+        const readers = el('td');
+        if (c.readers.length === 0) readers.appendChild(el('span', { cls: 'muted', text: 'reader yok' }));
+        c.readers.forEach(function (x) { readers.appendChild(el('div', { cls: 'assign-line' }, readerLight(x.status, x.name), el('span', { cls: 'muted', text: x.status ? x.status.text : '' }))); });
+        return el('tr', null, td(el('strong', { text: c.name })), td(connectionBadge(c)), td(taskBadge(c)), td(c.receivedUtc ? fmtTime(c.receivedUtc) : '—'),
+          td(c.points.map(function (p) { return p.name; }).join(', ')), readers, td(fmtTime(c.lastHeartbeatUtc)));
+      });
+      return el('div', null,
+        el('h3', { text: 'Görev dağıtımı' + (r.computers.length ? ': ' + got + ' / ' + r.computers.length + ' bilgisayar görevi aldı' : '') }),
+        table(['Bilgisayar', 'Bağlantı', 'Yarış görevi', 'Alındı', 'Kontrol noktası', 'Reader\'lar', 'Son bağlantı'], rows, 'Saha bilgisayarı görevi yok.'));
     }
 
     function raceCard(r) {
@@ -595,7 +621,9 @@
       const locked = r.state === 'running';
       const rows = r.points.map(function (p) {
         const cell = el('td');
-        if (p.assignments.length === 0) cell.appendChild(el('span', { cls: 'muted', text: 'Bilgisayar atanmadı' }));
+        const direct = (r.mainMachine || []).filter(function (x) { return x.pointUid === p.uid; });
+        direct.forEach(function (x) { cell.appendChild(el('div', { cls: 'assign-line' }, el('strong', { text: 'Ana makine' }), el('span', { cls: 'muted', text: (x.readers || []).join(', ') || 'doğrudan bağlantı' }))); });
+        if (p.assignments.length === 0 && direct.length === 0) cell.appendChild(el('span', { cls: 'muted', text: 'Bilgisayar atanmadı' }));
         p.assignments.forEach(function (a) {
           const line = el('div', { cls: 'assign-line' }, el('strong', { text: a.computerName || '?' }));
           if (a.readers.length === 0) line.appendChild(el('span', { cls: 'muted', text: 'reader yok' }));
@@ -611,8 +639,10 @@
       return el('section', { cls: 'race' },
         el('div', { cls: 'race-head' },
           el('div', null, el('h2', { text: r.name }), el('div', { cls: 'muted', text: [r.date, r.organization].filter(Boolean).join(' · ') }),
-            el('div', { cls: 'muted', text: 'Mesafeler: ' + r.distances.map(function (d) { return d.name; }).join(', ') + ' · Aktarım: ' + fmtTime(r.uploadedUtc) })),
+            el('div', { cls: 'muted', text: 'Mesafeler: ' + r.distances.map(function (d) { return d.name + ' (' + Number(d.meters).toLocaleString('tr-TR') + ' m)' + (d.sharedStartFinish ? ' ortak Start/Finish' : ''); }).join(', ') }),
+            el('div', { cls: 'muted', text: 'Yapılandırma revizyonu: ' + (r.revision || '—') + ' · Son güncelleme: ' + fmtTime(r.uploadedUtc) })),
           badge(r.stateName, kind), buttons),
+        distribution(r), el('h3', { text: 'Kontrol noktaları' }),
         table(['Kontrol noktası', 'Tür', 'Mesafe', 'Bilgisayar ve reader\'lar', ''], rows, 'Kontrol noktası yok.'));
     }
 
@@ -777,10 +807,10 @@
     function createKey() {
       openForm('Entegrasyon anahtarı oluştur', [
         { name: 'name', label: 'Anahtar adı (ör. "Ana makine YBT")', maxlength: 64 },
-        { name: 'scope', label: 'Yetki', type: 'select', value: '0', options: [{ value: '0', text: 'Yalnızca envanter ve durum okuma' }, { value: '1', text: 'Okuma + yarış aktarma (ana makine YBT)' }] },
+        { name: 'scope', label: 'Yetki', type: 'select', value: '0', options: [{ value: '0', text: 'Yalnızca envanter ve durum okuma' }, { value: '2', text: 'Yalnızca yarış gönderme ve görev dağıtma (ana makine YBT)' }, { value: '1', text: 'Okuma + yarış aktarma (eski)' }] },
         { type: 'info', text: 'Anahtar yalnızca bir kez gösterilir; sunucuda yalnızca özeti saklanır. Kaybolursa iptal edip yenisini oluşturun.' }
       ], function (v) {
-        return api('POST', '/api/v1/api-keys', { name: v.name, allowRaces: v.scope === '1' }).then(function (res) {
+        return api('POST', '/api/v1/api-keys', { name: v.name, allowRaces: v.scope === '1', publishOnly: v.scope === '2' }).then(function (res) {
           loadKeys();
           openForm('Anahtar oluşturuldu', [
             { type: 'info', kind: 'warn', text: 'Bu anahtarı şimdi güvenli bir yere kaydedin. Pencere kapandıktan sonra yeniden gösterilemez.' },

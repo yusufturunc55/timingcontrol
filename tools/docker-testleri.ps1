@@ -277,6 +277,38 @@ else {
     Write-Sonuc $ok71 'R71: yaris aktarma, etkinlestirme, atama, Agent gorevi, reader rengi, yaris guvenligi' 'gercek Docker; reader SAHTE (gercek donanim degil)'
 }
 
+# ---- 5f) Revizyon 73: YARISI SUNUCUYA GONDER (races:publish) -> gorev dagitimi -> Agent alindi onayi; yinelenen gonderim, guncelleme, kapali
+#          bilgisayar, cakisma, yetkisiz erisim, suren yaris. Ardindan GERCEK YBT.exe WPF penceresi (--r73) ayni sunucuya karsi.
+if (-not (Test-Path $dotnet)) { Write-Sonuc $false 'R73: yaris gonderme Docker testi denenemedi (.NET SDK yok)' $dotnet }
+else {
+    $env:YBT_R73_URL = "http://127.0.0.1:$($o.Port)"; $env:YBT_R73_ADMIN_USER = $adminAd; $env:YBT_R73_ADMIN_PASS_FILE = $parolaDosyasi
+    $cikti73 = & $dotnet test (Join-Path $repo 'tests\Agent.Tests\Agent.Tests.csproj') -c Debug --filter 'FullyQualifiedName~Revizyon73DockerTests' 2>&1
+    $ok73 = ($LASTEXITCODE -eq 0) -and (($cikti73 -join ' ') -match 'Ba\S{1,3}ar\S{1,3}l\S{1,3}!|Passed!')
+    Remove-Item Env:YBT_R73_URL, Env:YBT_R73_ADMIN_USER, Env:YBT_R73_ADMIN_PASS_FILE -ErrorAction SilentlyContinue
+    if (-not $ok73) { $cikti73 | Select-Object -Last 25 | ForEach-Object { Write-Host "      $_" -ForegroundColor Red } }
+    Write-Sonuc $ok73 'R73: yarisi gonder -> gorev dagitimi -> Agent alindi onayi' 'yetkisiz, kismi, yinelenen, guncelleme, kapali bilgisayar, cakisma, suren yaris'
+}
+if ($r61Exe -and (Test-Path $r61Exe)) {
+    $r73Dir = Join-Path $env:LOCALAPPDATA ('YBT\docker-test-r73-' + (Get-Date -Format 'yyyyMMddHHmmss'))
+    New-Item -ItemType Directory -Force (Join-Path $r73Dir 'out') | Out-Null
+    $env:YBT_R61_URL = "http://127.0.0.1:$($o.Port)"; $env:YBT_R61_ADMIN_USER = $adminAd; $env:YBT_R61_ADMIN_PASS_FILE = $parolaDosyasi; $env:YBT_R61_NGINX = $o.Nginx
+    $p73 = Start-Process -FilePath $r61Exe -ArgumentList @('--r73', (Join-Path $r73Dir 'out'), '--data-root', (Join-Path $r73Dir 'data')) -PassThru
+    $bitti = $p73.WaitForExit(420000)
+    if (-not $bitti) { $p73.Kill() }
+    Remove-Item Env:YBT_R61_URL, Env:YBT_R61_ADMIN_USER, Env:YBT_R61_ADMIN_PASS_FILE, Env:YBT_R61_NGINX -ErrorAction SilentlyContinue
+    & docker start $o.Nginx | Out-Null
+    $sonuc73 = Join-Path $r73Dir 'out\sonuc.txt'
+    if (-not $bitti -or -not (Test-Path $sonuc73)) { Write-Sonuc $false 'R73: YBT.exe tanilamasi tamamlanmadi' $r61Exe }
+    else {
+        foreach ($satir in Get-Content $sonuc73 -Encoding UTF8) {
+            if ($satir.StartsWith('[OK] ')) { Write-Sonuc $true ('R73 WPF: ' + $satir.Substring(5)) '' }
+            elseif ($satir.StartsWith('[HATA] ')) { Write-Sonuc $false ('R73 WPF: ' + $satir.Substring(7)) '' }
+        }
+        Write-Host "      R73 sonuclari ve ekran goruntuleri: $r73Dir\out" -ForegroundColor Gray
+    }
+    Write-Sonuc (Wait-YbtHazir $o 120) 'R73: Nginx acik, servis hazir' ''
+}
+
 # ---- 6) Cikis
 $cikis = Invoke-Api $c 'POST' '/api/v1/auth/logout' @{}
 $me2 = Invoke-Api $c 'GET' '/api/v1/auth/me'

@@ -191,6 +191,7 @@ public sealed class ReaderManagerWindow : OpsWindow
         {
             if (Rt is { HasActiveReaders: true } rt && FormDialog.Confirm(this, Loc.T("Reader.DisconnectAllConfirm"))) _ = rt.DisconnectAllAsync();
         }));
+        toolbar.Children.Add(ToolbarButton("\uE73E", L("Yarış Hazırlığı", "Race Readiness"), () => OpsWindows.ShowReadiness(Main)));   // Revizyon 73
         toolbar.Children.Add(_summary);
 
         var legend = new StackPanel { Orientation = Orientation.Horizontal };

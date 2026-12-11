@@ -230,6 +230,25 @@ public static class Migrations
                 detail          text NOT NULL DEFAULT ''
             );
             """),
+
+        new(6, "Yaris yayimlama: yapilandirma revizyonu ve gorev alindi onayi", """
+            -- Yarisin yapilandirma revizyonu ve ozeti (yalnizca icerik degisince artar).
+            CREATE TABLE ybt_race_configs (
+                race_id          bigint PRIMARY KEY REFERENCES ybt_races (id),
+                config_revision  integer NOT NULL,
+                config_hash      text NOT NULL,
+                published_utc    timestamptz NULL
+            );
+
+            -- Saha bilgisayarinin (Agent) yerel diske kaydettigini onayladigi SON gorev. credential_id: yeniden eslestirmede eski onay gecersizdir.
+            CREATE TABLE ybt_task_receipts (
+                computer_id    bigint PRIMARY KEY,
+                credential_id  bigint NOT NULL,
+                race_uid       text NOT NULL,
+                revision       integer NOT NULL,
+                received_utc   timestamptz NOT NULL
+            );
+            """),
     ];
 
     public static int Latest => All[^1].Version;

@@ -57,13 +57,14 @@ public sealed class AgentReaderManager : IAsyncDisposable
         public bool HasAddress => IPAddress.TryParse(Config.Ip.Trim(), out var ip) && !ip.Equals(IPAddress.Any);
     }
 
-    private sealed record Pending(string ReaderKey, string Raw, DateTime ReceivedUtc, string RaceUid);
+    private sealed record Pending(string ReaderKey, string Raw, DateTime ReceivedUtc, string RaceUid, string PointUid);
 
     private readonly AgentReaderOptions _options;
     private readonly AgentLog _log;
     private readonly LocalStore _store;
     private readonly Func<string?> _changeBlocker;
     private readonly Func<string> _raceUid;
+    private readonly Func<string, string> _pointUid;
     private readonly CancellationTokenSource _cts = new();
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _applyGate = new(1, 1);
@@ -79,13 +80,14 @@ public sealed class AgentReaderManager : IAsyncDisposable
 
     /// <param name="changeBlocker">Saat DEĞİŞTİRMEYİ engelleyen neden (yarış sürüyor / durum güncel değil); yoksa null.</param>
     /// <param name="raceUid">Okumanın ait olduğu etkin yarışın kimliği (yoksa boş).</param>
-    public AgentReaderManager(AgentReaderOptions options, LocalStore store, AgentLog log, Func<string?> changeBlocker, Func<string> raceUid)
+    public AgentReaderManager(AgentReaderOptions options, LocalStore store, AgentLog log, Func<string?> changeBlocker, Func<string> raceUid, Func<string, string>? pointUid = null)
     {
         _options = options;
         _store = store;
         _log = log;
         _changeBlocker = changeBlocker;
         _raceUid = raceUid;
+        _pointUid = pointUid ?? (_ => "");
         _reference = new ReferenceClock(options.TimeSource ?? new SntpTimeSource(), ReferenceClock.DefaultServers);
         _clock = new ReaderClockService(log.Info, log.Warn, _cts.Token)
         {
@@ -181,7 +183,7 @@ public sealed class AgentReaderManager : IAsyncDisposable
             return new TcpLineTransport(host, port, _options.ConnectTimeout, local);
         }, _options.ReconnectBackoff is { } b ? new ReaderSessionOptions { Backoff = b } : null);
         session.StatusChanged += st => OnStatus(e, st);
-        session.LineReceived += l => _lines.Writer.TryWrite(new Pending(e.Config.DeviceUid, l.Raw, l.PcReceivedUtc, _raceUid()));
+        session.LineReceived += l => _lines.Writer.TryWrite(new Pending(e.Config.DeviceUid, l.Raw, l.PcReceivedUtc, _raceUid(), _pointUid(e.Config.DeviceUid)));
         session.ErrorOccurred += m => e.LastError = m;
         e.Session = session;
         session.Start();
@@ -428,7 +430,7 @@ public sealed class AgentReaderManager : IAsyncDisposable
         var parsed = IpicoLineParser.Parse(p.Raw);
         bool tag = parsed is { Kind: RecordKind.TagRead, LrcOk: true, Tag: not null };
         return new ChipRow(p.ReaderKey, p.Raw, tag ? parsed.Tag!.TagId : "",
-            tag ? parsed.Tag!.ReaderTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) : "", p.ReceivedUtc, p.RaceUid);
+            tag ? parsed.Tag!.ReaderTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) : "", p.ReceivedUtc, p.RaceUid, p.PointUid);
     }
 
     public async ValueTask DisposeAsync()

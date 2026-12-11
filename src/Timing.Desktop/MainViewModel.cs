@@ -598,6 +598,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             Raise(name);
         }
+        _nextSendStateUtc = DateTime.MinValue;   // Revizyon 73: aktarım göstergesi yeni yarışa göre hemen yenilenir
     }
 
     // ---- Yapı (sporcular, mesafeler, reader'lar) ----
@@ -713,6 +714,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         CentralSyncTick();
         CentralStatusTick();   // Revizyon 71
+        RaceSendTick();        // Revizyon 73
         var runtime = Runtime;
         if (runtime is null)
         {

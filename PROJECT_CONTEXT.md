@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 73 (0.13.2): Yarışı Sunucuya Gönder
+
+YBT.exe yarış yapılandırmasını (kişisel sporcu verisi olmadan) `races:publish` anahtarıyla gönderir; sunucu ön kontrolden geçen yarışı etkinleştirip her bilgisayara yalnızca kendi görevini heartbeat yanıtıyla verir; Agent diske kaydedince onaylar. Yerel zamanlama sunucudan bağımsızdır. Ayrıntı CHANGELOG / CLAUDE.md.
+
 ### Revizyon 72 (0.13.1): YBT Client "Cihazı Eşleştir" düğmesi
 
 Eşleştirilmemiş Client'ta tek düğme; mevcut `SetupWizardWindow` eşleştirme adımını açar (`GoToPairing`). Başarıda pencere kapanır.

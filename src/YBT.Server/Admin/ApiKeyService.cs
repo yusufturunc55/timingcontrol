@@ -14,20 +14,23 @@ public sealed class ApiKeyService(IAdminStore store, TimeProvider time)
 
     /// <summary>Revizyon 71: YBT.exe'nin yarış aktarması / kendi reader durumunu bildirmesi. Etkinleştirme ve atama YALNIZCA Web Admin'de.</summary>
     public const string RacesWriteScope = "races:write";
+
+    /// <summary>Revizyon 73: yarış gönderme + saha görevlerini yayımlama + dağıtım durumunu okuma. Mevcut anahtarlara EKLENMEZ; envanter okuyamaz.</summary>
+    public const string RacesPublishScope = "races:publish";
     public const string KeyPrefix = "ybt_";
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     public Task<IReadOnlyList<ApiKey>> ListAsync(CancellationToken ct) => store.ListApiKeysAsync(ct);
 
-    public async Task<CreatedApiKey> CreateAsync(Actor actor, string? name, CancellationToken ct, bool allowRaces = false)
+    public async Task<CreatedApiKey> CreateAsync(Actor actor, string? name, CancellationToken ct, bool allowRaces = false, bool publishOnly = false)
     {
         AuthService.RequireAdmin(actor);
         string n = AuthService.Clean(name, 64, "Anahtar adı");
         if (n.Length == 0) throw new AdminValidationException("Anahtar adı boş olamaz (ör. \"Ana makine YBT\").");
         string secret = KeyPrefix + Tokens.New();
         var now = Now;
-        var key = new ApiKey(0, n, secret[..12], Tokens.Sha256(secret), allowRaces ? InventoryReadScope + " " + RacesWriteScope : InventoryReadScope, now, actor.UserName, null, null);
+        var key = new ApiKey(0, n, secret[..12], Tokens.Sha256(secret), publishOnly ? RacesPublishScope : allowRaces ? InventoryReadScope + " " + RacesWriteScope : InventoryReadScope, now, actor.UserName, null, null);
         var created = await store.CreateApiKeyAsync(key, new AuditEntry(0, now, actor.UserName, "anahtar-olusturuldu", n,
             $"Kapsam: {key.Scope}; önek {key.Prefix}…", actor.ClientIp, true), ct).ConfigureAwait(false);
         return new CreatedApiKey(created, secret);
@@ -42,11 +45,11 @@ public sealed class ApiKeyService(IAdminStore store, TimeProvider time)
     }
 
     /// <summary>Bearer anahtarını doğrular (iptal edilmemiş, kapsamı uygun). Kullanım zamanı en çok dakikada bir yazılır.</summary>
-    public async Task<ApiKey?> ValidateAsync(string? secret, string scope, CancellationToken ct)
+    public async Task<ApiKey?> ValidateAsync(string? secret, string? scope, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(secret) || !secret.StartsWith(KeyPrefix, StringComparison.Ordinal) || secret.Length > 128) return null;
         var key = await store.FindApiKeyAsync(Tokens.Sha256(secret), ct).ConfigureAwait(false);
-        if (key is null || key.RevokedUtc is not null || !key.Scope.Split(' ').Contains(scope, StringComparer.Ordinal)) return null;
+        if (key is null || key.RevokedUtc is not null || (scope is not null && !key.Scope.Split(' ').Contains(scope, StringComparer.Ordinal))) return null;
         var now = Now;
         if (key.LastUsedUtc is null || now - key.LastUsedUtc.Value >= TimeSpan.FromMinutes(1)) await store.TouchApiKeyAsync(key.Id, now, ct).ConfigureAwait(false);
         return key;

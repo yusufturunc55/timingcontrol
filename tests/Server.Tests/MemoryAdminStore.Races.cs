@@ -58,6 +58,44 @@ public sealed partial class MemoryAdminStore
         return 0;
     });
 
+    private readonly Dictionary<long, TaskReceipt> _receipts = [];
+
+    public Task<CentralRace> PublishRaceAsync(CentralRace race, IReadOnlyList<RaceAssignment> assignments, AuditEntry audit, CancellationToken ct) => Run(() =>
+    {
+        if (_races.FirstOrDefault(r => r.IsLive && r.RaceUid != race.RaceUid) is { } live) throw new StoreConflictException($"\"{live.Name}\" merkezi sunucuda etkin; yarış gönderilmedi.");
+        if (race.Id == 0)
+        {
+            if (_races.Any(r => r.RaceUid == race.RaceUid)) throw new StoreConflictException("Yarış zaten var.");
+            race = race with { Id = _nextId++ };
+            _races.Add(race);
+        }
+        else
+        {
+            int i = _races.FindIndex(r => r.Id == race.Id && r.RowVersion == race.RowVersion);
+            if (i < 0) throw new StoreConflictException("Yarış bu sırada değiştirildi.");
+            _races[i] = race = race with { RowVersion = race.RowVersion + 1 };
+        }
+        _assignments.RemoveAll(a => a.RaceId == race.Id);
+        foreach (var a in assignments) _assignments.Add(a with { Id = _nextId++, RaceId = race.Id });
+        AddAudit(audit);
+        return race;
+    });
+
+    public Task TouchRaceConfigAsync(long raceId, DateTime utc, CancellationToken ct) => Run(() =>
+    {
+        int i = _races.FindIndex(r => r.Id == raceId);
+        _races[i] = _races[i] with { ConfigRevision = _races[i].ConfigRevision + 1, ConfigHash = "", PublishedUtc = utc };
+        return 0;
+    });
+
+    public Task<IReadOnlyList<TaskReceipt>> ListTaskReceiptsAsync(CancellationToken ct) => Run<IReadOnlyList<TaskReceipt>>(() => [.. _receipts.Values]);
+
+    public Task SaveTaskReceiptAsync(TaskReceipt receipt, CancellationToken ct) => Run(() =>
+    {
+        if (!_receipts.TryGetValue(receipt.ComputerId, out var old) || old with { ReceivedUtc = receipt.ReceivedUtc } != receipt) _receipts[receipt.ComputerId] = receipt;
+        return 0;
+    });
+
     public Task<string?> GetMetaAsync(string key, CancellationToken ct) => Run<string?>(() => _meta.GetValueOrDefault(key));
 
     public Task SetMetaAsync(IReadOnlyList<(string Key, string Value)> values, AuditEntry audit, CancellationToken ct) => Run(() =>

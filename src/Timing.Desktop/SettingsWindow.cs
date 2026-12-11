@@ -19,7 +19,7 @@ namespace Timing.Desktop;
 /// Yarışa özel ayarlar yarış dosyasına, reader'a özel ayarlar reader kaydına yazılır.
 /// Henüz geliştirilmemiş bölümler pasif ve "geliştirme aşamasında" olarak gösterilir.
 /// </summary>
-public sealed class SettingsWindow : Window
+public sealed partial class SettingsWindow : Window
 {
     private enum Scope { General, Event, Reader, Planned, Info }
 
@@ -805,6 +805,7 @@ public sealed class SettingsWindow : Window
               "The read-only (inventory:read) key created in Web Admin → Settings → API Keys. Do NOT enter the admin password."));
         serverBox.TextChanged += (_, _) => ShowKeyState();
         ShowKeyState();
+        BuildSendKey(BoxUrl, serverBox);
 
         Check(L("Otomatik envanter senkronizasyonu", "Automatic inventory sync"), () => _draft.CentralAutoSync, v => _draft.CentralAutoSync = v,
             L("Açılışta, yeni yarış öncesinde ve aşağıdaki aralıkta (adres ve anahtar kayıtlıysa).", "At start-up, before a new race and at the interval below (when address and key are stored)."));

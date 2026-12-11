@@ -96,6 +96,14 @@ public interface IAdminStore
     Task<IReadOnlyList<ReaderStatusRecord>> ListReaderStatusAsync(CancellationToken ct);
     /// <summary>Reader başına son bildirim (üzerine yazılır); bağlı reader'ın son görülmesini de yazar.</summary>
     Task SaveReaderStatusAsync(IReadOnlyList<ReaderStatusRecord> list, CancellationToken ct);
+    // ---- yarış yayımlama ve görev onayları (Revizyon 73)
+    /// <summary>Yarışı ve görevlerini TEK işlemde yazar (önceki görevlerin yerine). Başka etkin yarış varsa <see cref="StoreConflictException"/>; hiçbir şey değişmez.</summary>
+    Task<CentralRace> PublishRaceAsync(CentralRace race, IReadOnlyList<RaceAssignment> assignments, AuditEntry audit, CancellationToken ct);
+    /// <summary>Görevler Web Admin'de elle değişti: yapılandırma revizyonu artar, YBT.exe'nin son gönderimiyle eşitlik bozulur.</summary>
+    Task TouchRaceConfigAsync(long raceId, DateTime utc, CancellationToken ct);
+    Task<IReadOnlyList<TaskReceipt>> ListTaskReceiptsAsync(CancellationToken ct);
+    /// <summary>Bilgisayarın son onayı; aynı yarış + revizyon yinelenirse ilk onay zamanı korunur.</summary>
+    Task SaveTaskReceiptAsync(TaskReceipt receipt, CancellationToken ct);
     Task<string?> GetMetaAsync(string key, CancellationToken ct);
     Task SetMetaAsync(IReadOnlyList<(string Key, string Value)> values, AuditEntry audit, CancellationToken ct);
 }

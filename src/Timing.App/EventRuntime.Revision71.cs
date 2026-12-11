@@ -31,6 +31,12 @@ public sealed partial class EventRuntime
             uid = Guid.NewGuid().ToString("D");
             Db.SetSetting(CentralRaceUidKey, uid);
         }
+        return (uid, CentralUploadOf(uid), null);
+    }
+
+    /// <summary>Verilen kimlikle yarış tanımı (hiçbir şey yazmaz).</summary>
+    private CentralRaceUpload CentralUploadOf(string uid)
+    {
         var distances = new List<CentralDistanceUpload>();
         foreach (var race in Engine.Races)
         {
@@ -40,9 +46,13 @@ public sealed partial class EventRuntime
                 $"{uid}/p{r.Point.Id}",
                 shared.Contains(r.Point.Id) ? "Start / Finish" : r.Point.Name,
                 r.Role switch { PointKind.Start => "start", PointKind.Finish => "finish", _ => "checkpoint" },
-                Math.Max(0, r.DistanceM)))]));
+                Math.Max(0, r.DistanceM)))])
+            {
+                SharedStartFinish = race.Layout == StartFinishLayout.Shared,
+                OfficialStart = race.GunTime?.ToString("yyyy-MM-ddTHH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
+            });
         }
-        return (uid, new(Name, EventDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "", Organization, distances), null);
+        return new(Name, EventDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "", Organization, distances);
     }
 
     /// <summary>Bu programın kendi bağlandığı, merkezi envanterde kayıtlı reader'ların şimdiki durumu (Web Admin aynı rengi göstersin diye).</summary>

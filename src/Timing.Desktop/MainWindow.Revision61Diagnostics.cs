@@ -53,7 +53,8 @@ public partial class MainWindow
         var items = toolbar?.Children.OfType<FrameworkElement>().ToList() ?? [];
         int at = items.IndexOf(InventoryButton);
         var web = at > 0 ? items[at - 1] as Button : null;
-        var unknown = at >= 0 && at + 1 < items.Count ? items[at + 1] : null;
+        // Revizyon 73: Envanter ile Bilinmeyen Chip arasında "Yarışı Sunucuya Gönder" var.
+        var unknown = at >= 0 && at + 2 < items.Count && ReferenceEquals(items[at + 1], SendRaceHost) ? items[at + 2] : null;
         var unknownButton = (unknown as Grid)?.Children.OfType<Button>().FirstOrDefault();
         Ok(web?.Content?.ToString() == Loc.T("Menu.WebServices") && unknownButton?.Content?.ToString() == Loc.T("Menu.UnknownTags")
            && InventoryButton.Content?.ToString() == "Envanter" && ReferenceEquals(InventoryButton.Style, web.Style) && InventoryButton.Tag?.ToString() == "",
@@ -328,6 +329,12 @@ internal abstract class R61Backend : IAsyncDisposable
     public abstract Task AddReaderAsync(string name, string computer, string ip);
     public abstract Task DisableReaderAsync(string name);
     public abstract Task DeleteComputerAsync(string name);
+    /// <summary>Revizyon 73: yalnızca yarış gönderme yetkili (races:publish) anahtar; önceki test yarışları bitirilir.</summary>
+    public abstract Task<string> CreateSendKeyAsync();
+    /// <summary>Revizyon 73: saha bilgisayarı eşleşir, görevini alır ve "alındı" onayı gönderir.</summary>
+    public abstract Task FieldAckAsync(string computer);
+    /// <summary>Revizyon 73: etkin test yarışlarını bitirir.</summary>
+    public abstract Task FinishRacesAsync();
     public abstract Task StopAsync();
     public abstract Task StartAsync();
     public abstract ValueTask DisposeAsync();
@@ -439,6 +446,56 @@ internal sealed class R61FakeBackend : R61Backend
         }
     }
 
+    private readonly string _sendKey = "r73-gonderme-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+    private readonly HashSet<string> _received = [];
+    private string _raceBody = "", _raceUid = "";
+    private int _raceRevision;
+
+    public override Task<string> CreateSendKeyAsync() => Task.FromResult(_sendKey);
+
+    public override Task FieldAckAsync(string computer)
+    {
+        lock (_gate) _received.Add(_pcs.Single(p => p.Name == computer).Uid);
+        return Task.CompletedTask;
+    }
+
+    public override Task FinishRacesAsync() => Task.CompletedTask;
+
+    /// <summary>Revizyon 73: yarış gönderme / durum uçlarının sunucu biçimi (devre dışı reader ön kontrolde reddedilir).</summary>
+    private (string Status, string Body) Race(string method, string path, string body)
+    {
+        string uid = path.Split('/')[4];
+        lock (_gate)
+        {
+            if (method == "GET")
+            {
+                if (uid != _raceUid) return ("404 Not Found", "{\"error\":\"yok\"}");
+                var computers = JsonNode.Parse(_raceBody)!["assignments"]!.AsArray().Select(x => x!["computerUid"]!.GetValue<string>()).Where(x => x.Length > 0).Distinct()
+                    .Select(x => new { computerUid = x, name = _pcs.First(p => p.Uid == x).Name, connection = _received.Contains(x) ? "online" : "offline", task = _received.Contains(x) ? "received" : "waiting", lastHeartbeatUtc = DateTime.UtcNow });
+                return ("200 OK", JsonSerializer.Serialize(new { state = "active", revision = _raceRevision, published = true, computers }));
+            }
+            var node = JsonNode.Parse(body)!.AsObject();
+            bool check = node["checkOnly"]!.GetValue<bool>();
+            node.Remove("checkOnly");
+            string config = node.ToJsonString();
+            var off = node["assignments"]!.AsArray().SelectMany(x => x!["readers"]!.AsArray().Select(r => (Point: x["pointUid"]!.GetValue<string>(), Uid: r!["uid"]!.GetValue<string>())))
+                .Where(x => _rds.Any(r => r.Uid == x.Uid && !r.Enabled)).ToList();
+            var problems = off.Select(x => new
+            {
+                where = node["distances"]![0]!["points"]!.AsArray().First(p => p!["uid"]!.GetValue<string>() == x.Point)!["name"]!.GetValue<string>(),
+                text = "\"" + _rds.First(r => r.Uid == x.Uid).Name + "\" reader'ı merkezi envanterde devre dışı.",
+            }).ToList();
+            bool changed = uid != _raceUid || config != _raceBody;
+            if (!check && problems.Count == 0 && changed)
+            {
+                (_raceUid, _raceBody) = (uid, config);
+                _raceRevision++;
+                _received.Clear();
+            }
+            return (problems.Count > 0 && !check ? "409 Conflict" : "200 OK", JsonSerializer.Serialize(new { ok = problems.Count == 0, changed, revision = _raceRevision, existing = (object?)null, problems }));
+        }
+    }
+
     private async Task Serve(TcpClient client)
     {
         using (client)
@@ -456,7 +513,16 @@ internal sealed class R61FakeBackend : R61Backend
                     if (c > 0) headers[line[..c].Trim()] = line[(c + 1)..].Trim();
                 }
                 string status, body = "", extra = "";
-                if (requestLine is null || !requestLine.StartsWith("GET /api/v1/inventory/snapshot", StringComparison.Ordinal)) status = "404 Not Found";
+                if (requestLine is not null && requestLine.Contains(" /api/v1/races/", StringComparison.Ordinal) && headers.GetValueOrDefault("Authorization") == "Bearer " + _sendKey)
+                {
+                    // Gövde ASCII'dir (System.Text.Json Türkçe harfleri kaçışlı yazar).
+                    var buffer = new char[headers.TryGetValue("Content-Length", out var n) ? int.Parse(n, System.Globalization.CultureInfo.InvariantCulture) : 0];
+                    if (buffer.Length > 0) await reader.ReadBlockAsync(buffer);
+                    var first = requestLine.Split(' ');
+                    (status, body) = Race(first[0], first[1], new string(buffer));
+                    extra = "Content-Type: application/json; charset=utf-8\r\n";
+                }
+                else if (requestLine is null || !requestLine.StartsWith("GET /api/v1/inventory/snapshot", StringComparison.Ordinal)) status = "404 Not Found";
                 else if (!headers.TryGetValue("Authorization", out var auth) || auth != "Bearer " + _key) status = "401 Unauthorized";
                 else
                 {
@@ -538,6 +604,40 @@ internal sealed class R61DockerBackend : R61Backend
         string text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
         if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"Web Admin API {method} {path}: HTTP {(int)res.StatusCode} {text}");
         return text.Length > 0 ? JsonNode.Parse(text) : null;
+    }
+
+    public override async Task<string> CreateSendKeyAsync()
+    {
+        await FinishRacesAsync();
+        return (await Send(HttpMethod.Post, "api/v1/api-keys", new { name = "ybt-exe-r73-" + Guid.NewGuid().ToString("N")[..6], publishOnly = true }))!["secret"]!.GetValue<string>();
+    }
+
+    public override async Task FinishRacesAsync()
+    {
+        foreach (var r in (await Send(HttpMethod.Get, "api/v1/races", null))!.AsArray().Where(r => r!["state"]!.GetValue<string>() is "active" or "running"))
+            await Send(HttpMethod.Post, $"api/v1/races/{r!["id"]}/state", new { state = r["state"]!.GetValue<string>() == "active" ? "stored" : "finished", rowVersion = r["rowVersion"]!.GetValue<int>() });
+    }
+
+    public override async Task FieldAckAsync(string computer)
+    {
+        var code = await Send(HttpMethod.Post, $"api/v1/computers/{Find("computers", computer)["id"]}/pairing-code", new { });
+        using var field = new HttpClient { BaseAddress = new Uri(_url + "/"), Timeout = TimeSpan.FromSeconds(20) };
+        string agent = Guid.NewGuid().ToString();
+        async Task<JsonNode> Call(string path, string? key, object value)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json") };
+            req.Headers.Add("X-YBT-Istek", "1");
+            if (key is not null) req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+            using var res = await field.SendAsync(req).ConfigureAwait(false);
+            string text = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+            if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"Cihaz API {path}: HTTP {(int)res.StatusCode}");
+            return JsonNode.Parse(text)!;
+        }
+        object Hello(object? ack) => new { agentId = agent, machineName = "R73-TANILAMA", agentVersion = "0", localIps = Array.Empty<string>(), osVersion = "", taskAck = ack };
+        var pair = await Call("api/v1/device/pair", null, new { code = code!["code"]!.GetValue<string>(), agentId = agent, machineName = "R73-TANILAMA", agentVersion = "0", localIps = Array.Empty<string>(), osVersion = "" });
+        string deviceKey = pair["deviceKey"]!.GetValue<string>();
+        var task = (await Call("api/v1/device/heartbeat", deviceKey, Hello(null)))["task"]!;
+        await Call("api/v1/device/heartbeat", deviceKey, Hello(new { raceUid = task["raceUid"]!.GetValue<string>(), revision = task["revision"]!.GetValue<int>() }));
     }
 
     private JsonNode Find(string what, string name)

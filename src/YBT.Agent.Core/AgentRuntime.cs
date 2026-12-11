@@ -85,6 +85,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
     private readonly Readers.AgentReaderManager _manager;
     private bool _managerStopped;
     private RaceTask? _task;
+    private bool _taskSaved;
     private string? _raceState;
     private DateTime? _raceStateUtc;
 
@@ -94,7 +95,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         Paths = new AgentPaths(options.Root);
         Log = new AgentLog(Paths.Logs);
         Store = new LocalStore(Paths);
-        _manager = new Readers.AgentReaderManager(options.Readers, Store, Log, ClockChangeBlocker, CurrentRaceUid);
+        _manager = new Readers.AgentReaderManager(options.Readers, Store, Log, ClockChangeBlocker, CurrentRaceUid, CurrentPointUid);
         _manager.Changed += WakeHeartbeat;
     }
 
@@ -187,6 +188,18 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         lock (_gate) return _task?.RaceUid ?? "";
     }
 
+    /// <summary>Revizyon 73: reader'ın şimdiki görevdeki kontrol noktası (bilinmiyorsa boş).</summary>
+    private string CurrentPointUid(string readerUid)
+    {
+        lock (_gate) return _task?.ReaderPoints?.FirstOrDefault(p => string.Equals(p.ReaderUid, readerUid, StringComparison.OrdinalIgnoreCase))?.PointUid ?? "";
+    }
+
+    /// <summary>Alındı onayı: YALNIZCA yerel diske kaydedilmiş görev için (kaydedilemediyse merkezde "alındı" görünmez).</summary>
+    private TaskAck? CurrentAck()
+    {
+        lock (_gate) return _taskSaved && _task is { } t ? new TaskAck(t.RaceUid, t.Revision) : null;
+    }
+
     private void WakeHeartbeat()
     {
         // Reader durumu değişti: merkez eski rengi göstermesin diye sıradaki heartbeat beklenmeden gönderilir (en çok bir bekleyen uyarı).
@@ -238,14 +251,21 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         bool same = JsonSerializer.Serialize(reply.Task) == JsonSerializer.Serialize(_task);
         _task = reply.Task;
         if (reply.ClockCheckSeconds is { } check && reply.ClockToleranceMs is { } tol) _manager.SetClockSettings(check, tol);
-        if (!same) SaveTask(now);
+        if (!same || !_taskSaved)
+        {
+            SaveTask(now);
+            // Onay sıradaki heartbeat beklenmeden gönderilir.
+            if (_taskSaved && _task is not null) WakeHeartbeat();
+        }
     }
 
     private void SaveTask(DateTime now)
     {
         try
         {
+            _taskSaved = false;
             AtomicFile.WriteJson(TaskCacheFile, new TaskCache(now, _pairing?.ComputerUid ?? "", _task));
+            _taskSaved = true;
             Log.Info(_task is { } t ? $"Yarış görevi alındı: {t.RaceName} — {string.Join(", ", t.Points)}." : "Bu bilgisayar için etkin yarış görevi yok.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -302,7 +322,10 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         {
             // Çevrimdışı açılış: son doğrulanmış görev gösterilir; yarış DURUMU eski sayılır (saat değiştirme kapalı kalır).
             if (File.Exists(TaskCacheFile) && JsonSerializer.Deserialize<TaskCache>(File.ReadAllText(TaskCacheFile)) is { } task && task.ComputerUid == _pairing.ComputerUid)
+            {
                 _task = task.Task;
+                _taskSaved = true;
+            }
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -364,7 +387,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
 
     private async Task HeartbeatOnceAsync(AgentConfig config, string key, CancellationToken ct)
     {
-        var r = await CentralDeviceClient.HeartbeatAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, Hello() with { Readers = _manager.Reports() }, _options.CentralTimeout, _options.CentralHandler, ct)
+        var r = await CentralDeviceClient.HeartbeatAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, Hello() with { Readers = _manager.Reports(), TaskAck = CurrentAck() }, _options.CentralTimeout, _options.CentralHandler, ct)
             .ConfigureAwait(false);
         var now = DateTime.UtcNow;
         int interval = (int)HeartbeatInterval().TotalSeconds;
@@ -420,6 +443,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         _readersUtc = null;
         _readersRevision = -1;
         _task = null;
+        _taskSaved = false;
         _raceState = null;
         _raceStateUtc = null;
         try
@@ -525,6 +549,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
                 _readersUtc = null;
                 _readersRevision = -1;
                 _task = null;
+                _taskSaved = false;
                 _raceState = null;
                 _raceStateUtc = null;
                 ApplyReaders();

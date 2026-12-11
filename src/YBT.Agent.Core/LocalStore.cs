@@ -6,7 +6,7 @@ namespace Ybt.Agent.Core;
 public sealed record LocalStoreInfo(bool Ready, string Path, int SchemaVersion, long FileBytes, long? FreeDiskBytes, string Message);
 
 /// <summary>Revizyon 71: depoya yazılacak ham satır (chip boş = chip kaydı değil / sağlaması hatalı).</summary>
-public sealed record ChipRow(string ReaderKey, string RawLine, string Chip, string ReaderTime, DateTime ReceivedUtc, string RaceUid);
+public sealed record ChipRow(string ReaderKey, string RawLine, string Chip, string ReaderTime, DateTime ReceivedUtc, string RaceUid, string PointUid = "");
 
 /// <summary>Revizyon 71: Client tablosundaki bir okuma. Zaman reader'ın ürettiği orijinal zamandır.</summary>
 public sealed record ChipView(long No, string Chip, string ReaderTime, string ReaderKey);
@@ -51,6 +51,11 @@ public sealed class LocalStore(AgentPaths paths)
                 race_uid TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS ix_chip_read_race ON chip_read_race(race_uid, read_id);
+            -- Revizyon 73: okumanın ALINDIĞI sıradaki kontrol noktası. Sonraki görev değişiklikleri eski okumaları başka noktaya bağlayamaz.
+            CREATE TABLE IF NOT EXISTS chip_read_point (
+                read_id INTEGER PRIMARY KEY REFERENCES chip_reads(id),
+                point_uid TEXT NOT NULL
+            );
             -- Sunucuya aktarım durumu (R6x): ham okuma tablosundan ayrı; onay geldiğinde burada işaretlenir.
             CREATE TABLE IF NOT EXISTS transfer_state (
                 read_id INTEGER PRIMARY KEY REFERENCES chip_reads(id),
@@ -108,8 +113,9 @@ public sealed class LocalStore(AgentPaths paths)
             cmd.CommandText = """
                 INSERT INTO chip_reads(reader_key, raw_line, chip, reader_time, received_utc) VALUES ($k, $r, $c, $t, $u);
                 INSERT INTO chip_read_race(read_id, race_uid) VALUES (last_insert_rowid(), $race);
+                INSERT INTO chip_read_point(read_id, point_uid) SELECT last_insert_rowid(), $point WHERE $point <> '';
                 """;
-            foreach (var name in new[] { "$k", "$r", "$c", "$t", "$u", "$race" }) cmd.Parameters.AddWithValue(name, "");
+            foreach (var name in new[] { "$k", "$r", "$c", "$t", "$u", "$race", "$point" }) cmd.Parameters.AddWithValue(name, "");
             foreach (var row in rows)
             {
                 cmd.Parameters["$k"].Value = row.ReaderKey;
@@ -118,6 +124,7 @@ public sealed class LocalStore(AgentPaths paths)
                 cmd.Parameters["$t"].Value = row.ReaderTime;
                 cmd.Parameters["$u"].Value = row.ReceivedUtc.ToString("O");
                 cmd.Parameters["$race"].Value = row.RaceUid;
+                cmd.Parameters["$point"].Value = row.PointUid;
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();

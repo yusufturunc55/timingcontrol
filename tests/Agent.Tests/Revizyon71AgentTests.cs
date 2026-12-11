@@ -35,6 +35,8 @@ public sealed class Revizyon71AgentTests
         public int ToleranceMs { get; set; } = 500;
         public List<(string Uid, string Name, string Ip, int Port)> Readers { get; set; } = [];
         public JsonArray? LastReports { get; private set; }
+        /// <summary>Revizyon 73: son heartbeat'teki görev alındı onayı.</summary>
+        public JsonNode? LastAck { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -47,6 +49,7 @@ public sealed class Revizyon71AgentTests
             if (path.EndsWith("/device/heartbeat", StringComparison.Ordinal))
             {
                 LastReports = JsonNode.Parse(body)!["readers"] as JsonArray;
+                LastAck = JsonNode.Parse(body)!["taskAck"];
                 return Json(HttpStatusCode.OK, new
                 {
                     computerUid = Uid, computerName = "SPOR-COM1", computerEnabled = true, heartbeatSeconds = 10, inventoryRevision = Revision, serverUtc = DateTime.UtcNow,
@@ -347,6 +350,91 @@ public sealed class Revizyon71AgentTests
         Assert.Empty(s.Readers);
         Assert.Null(s.Task);
         Assert.Equal(3, rig.Agent.Store.Reads("yaris-1", 10).Count);
+    }
+
+    [Fact]
+    [Trait("Kategori", "VeriGuvenligi")]
+    public async Task Revizyon73_gorev_kaydedilince_onay_gider_okuma_alindigi_andaki_noktada_kalir()
+    {
+        await using var control = new FakeIpicoControlServer(Turkey);
+        using var a = new DataPort();
+        await using var rig = new Rig();
+        rig.Central.Readers = [("r-1", "Reader 01", "127.0.0.1", a.Port)];
+        rig.Central.Task = null;
+        await rig.StartAsync(control.Port);
+        await rig.Wait(x => x.Readers.Count == 1 && x.Readers[0].Connected);
+        Assert.Null(rig.Central.LastAck);   // görev yokken onay yok
+
+        object Job(string uid, string name, int revision, string point, string pointUid) => new
+        {
+            raceUid = uid, raceName = name, raceDate = "2026-12-20", distances = new[] { "10K", "21K" }, points = new[] { point }, revision,
+            readerPoints = new[] { new { readerUid = "r-1", pointUid } },
+        };
+        // Görev gelir: Client kendiliğinden gösterir; onay YALNIZCA diske yazılan görev için gider.
+        rig.Central.Task = Job("yaris-A", "YARIŞ A", 3, "5K", "nokta-5");
+        var s = await rig.Wait(x => x.Task?.RaceName == "YARIŞ A");
+        Assert.Equal(["10K", "21K"], s.Task!.Distances);
+        Assert.Equal("SPOR-COM1", s.CentralComputerName);
+        await Until(() => rig.Central.LastAck?["revision"]?.GetValue<int>() == 3);
+        Assert.Equal("yaris-A", rig.Central.LastAck!["raceUid"]!.GetValue<string>());
+        Assert.Contains("yaris-A", File.ReadAllText(Path.Combine(rig.Root.Path, "Config", "gorev.json")), StringComparison.Ordinal);
+        a.Send(Line("058003700001"));
+        await rig.Wait(x => x.ChipCount == 1);
+
+        // Yeni yarış: önceki yarışın okumaları eskisinde (ve kendi noktasında) kalır.
+        rig.Central.Task = Job("yaris-B", "YARIŞ B", 1, "FINISH", "nokta-F");
+        s = await rig.Wait(x => x.Task?.RaceName == "YARIŞ B");
+        Assert.Equal(0, s.ChipCount);
+        a.Send(Line("058003700002"));
+        await rig.Wait(x => x.ChipCount == 1);
+        Assert.Equal("nokta-5", Assert.Single(PointsOf(rig, "yaris-A")));
+        Assert.Equal("nokta-F", Assert.Single(PointsOf(rig, "yaris-B")));
+
+        // Aynı yarışta nokta değişirse eski okuma eski noktasında kalır.
+        rig.Central.Task = Job("yaris-B", "YARIŞ B", 2, "15K", "nokta-15");
+        await Until(() => rig.Central.LastAck?["revision"]?.GetValue<int>() == 2);
+        a.Send(Line("058003700003"));
+        await rig.Wait(x => x.ChipCount == 2);
+        Assert.Equal(["nokta-15", "nokta-F"], PointsOf(rig, "yaris-B").Order(StringComparer.Ordinal));
+
+        // Sunucu yokken yeniden başlayan bilgisayar son görevle çalışır; kapalıyken değişen görevi açılınca alır.
+        rig.Central.Offline = true;
+        await rig.Agent.DisposeAsync();
+        await rig.StartAsync(control.Port, pair: false);
+        s = await rig.Wait(x => x.Task?.RaceName == "YARIŞ B" && x.Readers.Count == 1 && x.Readers[0].Connected);
+        rig.Central.Task = Job("yaris-B", "YARIŞ B YENİ", 4, "15K", "nokta-15");
+        rig.Central.Offline = false;
+        await rig.Wait(x => x.Task?.RaceName == "YARIŞ B YENİ", 30);
+        await Until(() => rig.Central.LastAck?["revision"]?.GetValue<int>() == 4);
+        Assert.Equal(2, rig.Agent.Store.Reads("yaris-B", 10).Count);
+        Assert.False(a.ReceivedAnything());   // reader'a hiç bayt yazılmadı
+    }
+
+    /// <summary>Yarışın ham okumalarına kaydedilmiş nokta kimlikleri (yalnızca okur).</summary>
+    private static List<string> PointsOf(Rig rig, string raceUid)
+    {
+        using var con = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(rig.Root.Path, "Data", "agent.db"), Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly, Pooling = false,
+        }.ToString());
+        con.Open();
+        using var cmd = con.CreateCommand();
+        cmd.CommandText = "SELECT p.point_uid FROM chip_read_race r JOIN chip_read_point p ON p.read_id = r.read_id WHERE r.race_uid = $race ORDER BY r.read_id";
+        cmd.Parameters.AddWithValue("$race", raceUid);
+        using var reader = cmd.ExecuteReader();
+        var list = new List<string>();
+        while (reader.Read()) list.Add(reader.GetString(0));
+        return list;
+    }
+
+    private static async Task Until(Func<bool> condition, int seconds = 20)
+    {
+        var until = DateTime.UtcNow.AddSeconds(seconds);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < until, "Beklenen durum oluşmadı.");
+            await Task.Delay(60);
+        }
     }
 
     [Fact]

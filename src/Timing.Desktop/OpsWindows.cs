@@ -185,6 +185,9 @@ public static class OpsWindows
     }
 
     /// <summary>Revizyon 61: merkezi envanter penceresi (salt okunur; açık yarış GEREKMEZ, tek pencere).</summary>
+    /// <summary>Revizyon 73: yarış hazırlık kontrolü.</summary>
+    public static RaceReadinessWindow ShowReadiness(MainWindow main) => ShowSingle("readiness", () => new RaceReadinessWindow(main));
+
     public static InventoryWindow ShowInventory(MainWindow main) => ShowSingle("inventory", () => new InventoryWindow(main));
 }
 

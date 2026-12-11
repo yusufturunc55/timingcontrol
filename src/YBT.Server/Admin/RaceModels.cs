@@ -14,9 +14,15 @@ public enum RaceState
 
 public sealed record RacePointDef(string Uid, string Name, string Role, double Meters);
 
-public sealed record RaceDistanceDef(string Uid, string Name, double Meters, IReadOnlyList<RacePointDef> Points);
+/// <param name="OfficialStart">Revizyon 73: YBT.exe'de verilmiş resmi start (yerel saat metni; yoksa null). Yalnızca bilgi.</param>
+public sealed record RaceDistanceDef(string Uid, string Name, double Meters, IReadOnlyList<RacePointDef> Points, bool SharedStartFinish = false, string? OfficialStart = null);
 
-public sealed record RaceDefinition(IReadOnlyList<RaceDistanceDef> Distances)
+/// <summary>Revizyon 73: YBT.exe'deki cihaz görevi. <paramref name="ComputerUid"/> boş = ana makine (sunucudan bağımsız). Reader <c>Uid</c> boş = merkezi envanterde değil.</summary>
+public sealed record RacePlanItem(string PointUid, string ComputerUid, string ComputerName, IReadOnlyList<RacePlanReader> Readers);
+
+public sealed record RacePlanReader(string Uid, string Name);
+
+public sealed record RaceDefinition(IReadOnlyList<RaceDistanceDef> Distances, IReadOnlyList<RacePlanItem>? Plan = null)
 {
     /// <summary>Fiziksel nokta başına tek kayıt (bir nokta birden çok mesafede olabilir).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -25,7 +31,8 @@ public sealed record RaceDefinition(IReadOnlyList<RaceDistanceDef> Distances)
 
 /// <summary>Merkezi yarış. <paramref name="RaceUid"/> kalıcı benzersiz kimliktir (YBT.exe üretir; aynı yarışın yeniden aktarımı aynı kaydı günceller).</summary>
 public sealed record CentralRace(long Id, string RaceUid, string Name, string RaceDate, string Organization, RaceState State, RaceDefinition Definition, int RowVersion,
-    DateTime UploadedUtc, string UploadedBy, DateTime? ActivatedUtc, DateTime? StartedUtc, DateTime? FinishedUtc)
+    DateTime UploadedUtc, string UploadedBy, DateTime? ActivatedUtc, DateTime? StartedUtc, DateTime? FinishedUtc, int ConfigRevision = 0, string ConfigHash = "",
+    DateTime? PublishedUtc = null)
 {
     public bool IsLive => State is RaceState.Active or RaceState.Running;
 }
@@ -47,5 +54,14 @@ public sealed record ClockSettings(int CheckSeconds, int ToleranceMs)
 {
     public static readonly ClockSettings Default = new(30, 500);
 }
+
+/// <summary>Revizyon 73: bilgisayarın alındığını onayladığı görev. Yeniden eşleştirilen bilgisayarda önceki cihazın onayı geçersizdir (<paramref name="CredentialId"/>).</summary>
+public sealed record TaskReceipt(long ComputerId, long CredentialId, string RaceUid, int Revision, DateTime ReceivedUtc);
+
+/// <summary>Agent'ın heartbeat'teki "görev yerel diske kaydedildi" onayı.</summary>
+public sealed record TaskAck(string? RaceUid, int Revision);
+
+public sealed record RacePublish(string? Name, string? Date, string? Organization, IReadOnlyList<RaceDistanceDef>? Distances, IReadOnlyList<RacePlanItem>? Assignments,
+    bool OfficialStart = false, bool CheckOnly = false);
 
 public sealed record RaceUpload(string? Name, string? Date, string? Organization, IReadOnlyList<RaceDistanceDef>? Distances);

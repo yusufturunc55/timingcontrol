@@ -56,7 +56,7 @@ public sealed record CreatedPairingCode(string Code, DateTime ExpiresUtc, Comput
 public sealed record PairingRequest(string? Code, string? AgentId, string? MachineName, string? AgentVersion, IReadOnlyList<string>? LocalIps, string? OsVersion);
 
 public sealed record DeviceHello(string? AgentId, string? MachineName, string? AgentVersion, IReadOnlyList<string>? LocalIps, string? OsVersion,
-    IReadOnlyList<ReaderStatusReport>? Readers = null);
+    IReadOnlyList<ReaderStatusReport>? Readers = null, TaskAck? TaskAck = null);
 
 public sealed record PairingResult(string ComputerUid, string ComputerName, string AgentId, string DeviceKey, int HeartbeatSeconds);
 
@@ -217,6 +217,7 @@ public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOp
         if (!await store.RecordHeartbeatAsync(cred.Id, now, report, ct).ConfigureAwait(false)) throw new UnauthorizedAccessException("Cihaz eşleştirmesi iptal edildi.");
         // Revizyon 71: reader durumları aynı heartbeat ile gelir; yanıtta saha görevi ve saat denetimi ayarı döner.
         await races.ReportFromComputerAsync(cred.ComputerId, hello.Readers, ct).ConfigureAwait(false);
+        await races.ReceiveAsync(cred, hello.TaskAck, ct).ConfigureAwait(false);
         var computer = await store.GetComputerAsync(cred.ComputerId, ct).ConfigureAwait(false);
         var (raceState, task) = await races.TaskForAsync(cred.ComputerId, ct).ConfigureAwait(false);
         var clock = await races.ClockSettingsAsync(ct).ConfigureAwait(false);

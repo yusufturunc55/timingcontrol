@@ -107,9 +107,8 @@ public sealed class InventoryWindow : OpsWindow
         _refresh.Click += async (_, _) => await RefreshFromServerAsync();
         _webAdmin = ToolbarButton("", L("Web Admin'i Aç", "Open Web Admin"), OpenWebAdmin);
         _webAdmin.Tag = "inventory:webadmin";
-        _upload = ToolbarButton("\uE898", L("Yarışı Merkezi Sunucuya Aktar", "Upload race to central server"), () => { });
+        _upload = ToolbarButton("\uE753", L("Yarışı Sunucuya Gönder", "Send race to server"), () => Main.ShowRaceSend());
         _upload.Tag = "inventory:upload-race";
-        _upload.Click += async (_, _) => await UploadRaceAsync();
 
         // ---- üst bölüm: sunucu, durum, sayılar, son senkronizasyon, revizyon, otomatik senkronizasyon + düğmeler
         var info = new WrapPanel();
@@ -465,27 +464,6 @@ public sealed class InventoryWindow : OpsWindow
         {
             _busy = false;
             _refresh.IsEnabled = !Vm.CentralSync.IsRunning;
-        }
-    }
-
-    /// <summary>Revizyon 71: açık yarışı merkezi sunucuya aktarır (etkinleştirmez; saha görevleri değişmez).</summary>
-    internal async Task UploadRaceAsync()
-    {
-        try
-        {
-            _upload.IsEnabled = false;
-            ShowResult(L("Yarış merkezi sunucuya aktarılıyor…", "Uploading the race…"), error: false);
-            var r = await Vm.UploadRaceToCentralAsync();
-            ShowResult(r.Message, error: !r.Ok);
-        }
-        catch (Exception ex)
-        {
-            Vm.Log.Error("Yarış merkezi sunucuya aktarılamadı", ex);
-            ShowResult(L("Yarış aktarılamadı: ", "Upload failed: ") + ex.Message, error: true);
-        }
-        finally
-        {
-            _upload.IsEnabled = true;
         }
     }
 

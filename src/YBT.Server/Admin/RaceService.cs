@@ -12,7 +12,7 @@ namespace Ybt.Server.Admin;
 /// </list>
 /// Reader rengi yalnızca <see cref="ReaderStatusStandard"/> ile hesaplanır (YBT.exe ve Agent ile aynı dosya).
 /// </summary>
-public sealed class RaceService(IAdminStore store, TimeProvider time, DeviceOptions options, ILogger<RaceService> log)
+public sealed partial class RaceService(IAdminStore store, TimeProvider time, DeviceOptions options, ILogger<RaceService> log)
 {
     public const string CheckSecondsKey = "clock_check_seconds";
     public const string ToleranceKey = "clock_tolerance_ms";
@@ -28,12 +28,7 @@ public sealed class RaceService(IAdminStore store, TimeProvider time, DeviceOpti
     public async Task<CentralRace> UploadAsync(string uid, RaceUpload req, string by, string clientIp, CancellationToken ct)
     {
         uid = Uid(uid);
-        string name = AuthService.Clean(req.Name, 200, "Yarış adı");
-        if (name.Length == 0) throw new AdminValidationException("Yarış adı boş olamaz.");
-        string date = AuthService.Clean(req.Date, 10, "Yarış tarihi");
-        if (date.Length > 0 && !DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-            throw new AdminValidationException("Yarış tarihi yyyy-AA-gg biçiminde olmalı.");
-        string organization = AuthService.Clean(req.Organization, 200, "Organizasyon");
+        var (name, date, organization) = Header(req.Name, req.Date, req.Organization);
         var def = Validate(uid, req.Distances ?? []);
         var now = Now;
         var old = await store.FindRaceAsync(uid, ct).ConfigureAwait(false);
@@ -41,7 +36,7 @@ public sealed class RaceService(IAdminStore store, TimeProvider time, DeviceOpti
             throw new StoreConflictException($"\"{old.Name}\" merkezi sunucuda şu durumda: {Name(old.State)}. Sahadaki görev değişmesin diye aktarım yapılmadı; önce Web Admin'den etkinliği kaldırın ya da yarışı bitirin.");
         var race = old is null
             ? new CentralRace(0, uid, name, date, organization, RaceState.Stored, def, 1, now, by, null, null, null)
-            : old with { Name = name, RaceDate = date, Organization = organization, Definition = def, State = RaceState.Stored, UploadedUtc = now, UploadedBy = by };
+            : old with { Name = name, RaceDate = date, Organization = organization, Definition = def, State = RaceState.Stored, UploadedUtc = now, UploadedBy = by, ConfigHash = "" };
         var saved = await store.SaveRaceAsync(race, Audit(by, clientIp, old is null ? "yaris-aktarildi" : "yaris-yeniden-aktarildi", name,
             $"{def.Distances.Count} mesafe, {def.Points.Count()} kontrol noktası. Yarış ETKİNLEŞTİRİLMEDİ; saha görevleri değişmedi.", now), ct).ConfigureAwait(false);
         // Yeni tanımda artık bulunmayan noktaların atamaları kaldırılır (aynı kimlikli noktalar korunur).
@@ -74,7 +69,8 @@ public sealed class RaceService(IAdminStore store, TimeProvider time, DeviceOpti
             if ((d.Points?.Count ?? 0) > 200) throw new AdminValidationException("Bir mesafede en çok 200 kontrol noktası olabilir.");
             list.Add(new RaceDistanceDef(SubUid(raceUid, d.Uid), AuthService.Clean(d.Name, 100, "Mesafe adı"), Metres(d.Meters),
                 [.. (d.Points ?? []).Select(p => new RacePointDef(SubUid(raceUid, p.Uid), AuthService.Clean(p.Name, 100, "Kontrol noktası adı"),
-                    p.Role is "start" or "finish" ? p.Role : "checkpoint", Metres(p.Meters)))]));
+                    p.Role is "start" or "finish" ? p.Role : "checkpoint", Metres(p.Meters)))],
+                d.SharedStartFinish, AuthService.Clean(d.OfficialStart, 40, "Resmi start") is { Length: > 0 } st ? st : null));
         }
         if (list.Select(d => d.Uid).Distinct(StringComparer.Ordinal).Count() != list.Count) throw new AdminValidationException("Mesafe kimlikleri benzersiz olmalı.");
         return new RaceDefinition(list);
@@ -114,6 +110,9 @@ public sealed class RaceService(IAdminStore store, TimeProvider time, DeviceOpti
         var next = race with
         {
             State = target, RowVersion = rowVersion,
+            // Web Admin'den kaldırılan / bitirilen yarış YBT.exe'de "eşitlendi" görünmez.
+            ConfigHash = target is RaceState.Stored or RaceState.Finished ? "" : race.ConfigHash,
+            PublishedUtc = target == RaceState.Active ? now : race.PublishedUtc,
             ActivatedUtc = target == RaceState.Active ? now : race.ActivatedUtc,
             StartedUtc = target == RaceState.Running ? now : target == RaceState.Active ? null : race.StartedUtc,
             FinishedUtc = target == RaceState.Finished ? now : target == RaceState.Active ? null : race.FinishedUtc,
@@ -142,8 +141,10 @@ public sealed class RaceService(IAdminStore store, TimeProvider time, DeviceOpti
         var all = await store.ListRaceAssignmentsAsync(ct).ConfigureAwait(false);
         if (all.FirstOrDefault(a => a.RaceId == raceId && a.PointUid == point.Uid && a.ComputerId == computerId) is { } same) return same;
         var now = Now;
-        return await store.AddRaceAssignmentAsync(new RaceAssignment(0, raceId, point.Uid, computerId, now, actor.UserName),
+        var added = await store.AddRaceAssignmentAsync(new RaceAssignment(0, raceId, point.Uid, computerId, now, actor.UserName),
             Audit(actor, "yaris-atama", race.Name, $"{point.Name} ← {computer.Name}", now), ct).ConfigureAwait(false);
+        await store.TouchRaceConfigAsync(raceId, now, ct).ConfigureAwait(false);
+        return added;
     }
 
     public async Task UnassignAsync(Actor actor, long raceId, long assignmentId, CancellationToken ct)
@@ -156,6 +157,7 @@ public sealed class RaceService(IAdminStore store, TimeProvider time, DeviceOpti
         string pc = (await store.GetComputerAsync(a.ComputerId, ct).ConfigureAwait(false))?.Name ?? "?";
         string point = race.Definition.Points.FirstOrDefault(p => p.Uid == a.PointUid)?.Name ?? a.PointUid;
         await store.RemoveRaceAssignmentAsync(a.Id, Audit(actor, "yaris-atama-kaldirildi", race.Name, $"{point} ← {pc}", Now), ct).ConfigureAwait(false);
+        await store.TouchRaceConfigAsync(raceId, Now, ct).ConfigureAwait(false);
     }
 
     private static void NotRunning(CentralRace race)
@@ -197,6 +199,7 @@ public sealed class RaceService(IAdminStore store, TimeProvider time, DeviceOpti
     {
         var race = await LiveRaceOfAsync(store, computerId, ct).ConfigureAwait(false);
         if (race is null) return ("none", null);
+        string pcUid = (await store.GetComputerAsync(computerId, ct).ConfigureAwait(false))?.DeviceUid.ToLowerInvariant() ?? "";
         var mine = (await store.ListRaceAssignmentsAsync(ct).ConfigureAwait(false)).Where(a => a.RaceId == race.Id && a.ComputerId == computerId)
             .Select(a => a.PointUid).ToHashSet(StringComparer.Ordinal);
         return (Code(race.State), new
@@ -206,6 +209,10 @@ public sealed class RaceService(IAdminStore store, TimeProvider time, DeviceOpti
             raceDate = race.RaceDate,
             distances = race.Definition.Distances.Where(d => d.Points.Any(p => mine.Contains(p.Uid))).Select(d => d.Name),
             points = race.Definition.Points.Where(p => mine.Contains(p.Uid)).Select(p => p.Name),
+            // Revizyon 73: yapılandırma revizyonu (Agent görevi yerel diske kaydedince bu sayıyla onaylar) ve hangi reader hangi noktada.
+            revision = race.ConfigRevision,
+            readerPoints = (race.Definition.Plan ?? []).Where(i => i.ComputerUid == pcUid && mine.Contains(i.PointUid))
+                .SelectMany(i => i.Readers.Where(r => r.Uid.Length > 0).Select(r => new { readerUid = r.Uid, pointUid = i.PointUid })),
         });
     }
 

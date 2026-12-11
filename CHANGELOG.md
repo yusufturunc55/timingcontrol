@@ -1,5 +1,14 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-11 — Sürüm 0.13.2: Revizyon 73 — Yarışı Sunucuya Gönder ve otomatik saha görevi dağıtımı
+
+- **YBT.exe:** üst menüde Envanter'in yanında **Yarışı Sunucuya Gönder**. Tek tıklama: ön kontrol (hangi mesafe / nokta / cihaz sorunlu yazılır) → gönderme → görevlerin dağıtılması. Durum çubuğu: gri gönderilmedi, turuncu güncelleme gerekli, yeşil eşit, kırmızı başarısız. Sonuç penceresi yalnızca Agent'ların gerçek "alındı" onaylarını sayar. Yeni **Yarış Hazırlığı** ekranı (Reader Yönetimi). Envanter'deki eski aktarma düğmesi yeni akışa bağlandı.
+- **Merkezi sunucu:** `POST /api/v1/races/{uid}/publish`, `GET /api/v1/races/{uid}/status`; yeni en az yetkili anahtar `races:publish` (yalnızca gönderme + durum; envanteri okuyamaz). Aynı içerik yeni revizyon üretmez; başka etkin yarışta çakışma bildirilir; yarış sürerken görev değişikliği reddedilir. Gönderme resmi start DEĞİLDİR. Geçiş 6 (yalnızca ekleme: `ybt_race_configs`, `ybt_task_receipts`).
+- **Web Admin → Yarışlar:** görev dağıtım tablosu (bağlantı, görev alındı / bekliyor, nokta, reader'lar, son bağlantı), revizyon, son güncelleme, ana makine noktaları.
+- **YBT Agent / Client:** görevi kendiliğinden alır, yerel diske kaydettikten SONRA onay gönderir; kapalıyken gönderilen görevi açılınca alır. Ham okumaya alındığı andaki kontrol noktası da yazılır; sonraki görev eski okumayı başka yarışa / noktaya bağlayamaz.
+- **Ayarlar → Merkezi Sunucu:** ayrı "Yarış gönderme anahtarı" (aynı DPAPI şifreli depo).
+- **Henüz yok:** chip okumalarının sunucuya aktarımı.
+
 ## 2026-12-11 — Sürüm 0.13.1: Revizyon 72 — YBT Client "Cihazı Eşleştir" düğmesi
 
 - Eşleştirilmemiş bilgisayarda "Merkezi cihaz ataması bekleniyor" yazısının altında turuncu **Cihazı Eşleştir** düğmesi. Mevcut güvenli eşleştirme penceresini açar (yeni sistem yok); sunucu adresi kayıtlıysa doğrudan kod adımı, değilse önce sunucu adresi adımı.

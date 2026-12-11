@@ -75,13 +75,25 @@ public sealed record HeartbeatReply(string? ComputerUid, string? ComputerName, b
     string? RaceState = null, RaceTask? Task = null, int? ClockCheckSeconds = null, int? ClockToleranceMs = null);
 
 /// <summary>Revizyon 71: Web Admin'de ETKİNLEŞTİRİLEN yarışta bu bilgisayara atanan saha görevi.</summary>
-public sealed record RaceTask(string RaceUid, string RaceName, string? RaceDate, IReadOnlyList<string> Distances, IReadOnlyList<string> Points);
+public sealed record RaceTask(string RaceUid, string RaceName, string? RaceDate, IReadOnlyList<string> Distances, IReadOnlyList<string> Points)
+{
+    /// <summary>Revizyon 73: merkezi yapılandırma revizyonu. Görev yerel diske kaydedilince bu sayıyla "alındı" onayı gönderilir.</summary>
+    public int Revision { get; init; }
+
+    /// <summary>Revizyon 73: hangi reader hangi kontrol noktasında (ham okumaya alındığı andaki nokta yazılır; sonradan değişmez).</summary>
+    public IReadOnlyList<ReaderPoint>? ReaderPoints { get; init; }
+}
+
+public sealed record ReaderPoint(string ReaderUid, string PointUid);
+
+/// <summary>Revizyon 73: görevin yerel diske güvenle kaydedildiğinin onayı (yalnızca başarılı kayıttan sonra gönderilir).</summary>
+public sealed record TaskAck(string RaceUid, int Revision);
 
 public sealed record ReadersReply(string? ComputerUid, string? ComputerName, long InventoryRevision, IReadOnlyList<AssignedReader> Readers);
 
 /// <summary>Agent'ın kendini tanıttığı bilgiler (gizli değer yok).</summary>
 public sealed record DeviceHello(string AgentId, string MachineName, string AgentVersion, IReadOnlyList<string> LocalIps, string OsVersion,
-    IReadOnlyList<Readers.ReaderReport>? Readers = null);
+    IReadOnlyList<Readers.ReaderReport>? Readers = null, TaskAck? TaskAck = null);
 
 /// <summary>
 /// Revizyon 70: merkezi sunucunun cihaz uç noktaları (<c>/api/v1/device/pair|heartbeat|readers</c>). Adres kuralı <see cref="ServerAddressPolicy"/>

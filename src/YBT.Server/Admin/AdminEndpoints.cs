@@ -12,7 +12,7 @@ public sealed record PasswordResetRequest(string? Password);
 public sealed record ComputerRequest(string? Name, string? Address, string? Description, int RowVersion);
 public sealed record ReaderRequest(string? Name, string? Ip, int? TcpPort, long? ComputerId, string? ConnectionMethod, string? Description, int RowVersion);
 public sealed record EnabledRequest(bool Enabled, int RowVersion);
-public sealed record ApiKeyRequest(string? Name, bool AllowRaces = false);
+public sealed record ApiKeyRequest(string? Name, bool AllowRaces = false, bool PublishOnly = false);
 public sealed record RaceStateRequest(string? State, int RowVersion);
 public sealed record RaceAssignRequest(string? PointUid, long ComputerId);
 public sealed record ReaderStatusRequest(IReadOnlyList<ReaderStatusReport>? Readers);
@@ -297,15 +297,20 @@ public static class AdminEndpoints
         // ---- Revizyon 71: yarışlar
         api.MapGet("/races", async (IAdminStore store, RaceService races, CancellationToken ct) =>
         {
-            var computers = (await store.ListComputersAsync(ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
-            var readers = await store.ListReadersAsync(ct).ConfigureAwait(false);
+            var view = await races.ViewDataAsync(ct).ConfigureAwait(false);
+            var computers = view.Computers.ToDictionary(c => c.Id);
+            var readers = view.Readers;
             var status = await races.StatusViewAsync(ct).ConfigureAwait(false);
-            var assignments = await store.ListRaceAssignmentsAsync(ct).ConfigureAwait(false);
+            var assignments = view.Assignments;
             return Results.Ok((await store.ListRacesAsync(ct).ConfigureAwait(false)).Select(r => new
             {
                 id = r.Id, raceUid = r.RaceUid, name = r.Name, date = r.RaceDate, organization = r.Organization, state = RaceService.Code(r.State), stateName = RaceService.Name(r.State),
                 rowVersion = r.RowVersion, uploadedUtc = r.UploadedUtc, uploadedBy = r.UploadedBy, activatedUtc = r.ActivatedUtc, startedUtc = r.StartedUtc, finishedUtc = r.FinishedUtc,
                 distances = r.Definition.Distances,
+                // Revizyon 73: yapılandırma revizyonu, görev dağıtımı ve ana makine (sunucudan bağımsız) noktaları
+                revision = r.ConfigRevision, publishedUtc = r.PublishedUtc, fromYbt = r.Definition.Plan is not null,
+                mainMachine = (r.Definition.Plan ?? []).Where(i => i.ComputerUid.Length == 0).Select(i => new { pointUid = i.PointUid, readers = i.Readers.Select(x => x.Name) }),
+                computers = races.ComputerTasks(r, view),
                 points = r.Definition.Points.Select(p => new
                 {
                     uid = p.Uid, name = p.Name, role = p.Role,
@@ -327,10 +332,26 @@ public static class AdminEndpoints
 
         api.MapPost("/races/{uid:guid}/started", async (Guid uid, HttpContext http, RaceService races, CancellationToken ct) =>
             Results.Ok(new { changed = await races.MarkStartedAsync(uid.ToString(), SessionAuthHandler.ActorOf(http).UserName, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false) }))
-            .RequireAuthorization(SessionAuthHandler.RaceUploadPolicy);
+            .RequireAuthorization(SessionAuthHandler.RaceReportPolicy);
 
         api.MapPost("/readers/status", async (ReaderStatusRequest req, RaceService races, CancellationToken ct) =>
-            Results.Ok(new { saved = await races.ReportFromMainAsync(req.Readers, ct).ConfigureAwait(false) })).RequireAuthorization(SessionAuthHandler.RaceUploadPolicy);
+            Results.Ok(new { saved = await races.ReportFromMainAsync(req.Readers, ct).ConfigureAwait(false) })).RequireAuthorization(SessionAuthHandler.RaceReportPolicy);
+
+        // ---- Revizyon 73: yarışı gönder + saha görevlerini yayımla (tek işlem), dağıtım durumu
+        api.MapPost("/races/{uid:guid}/publish", async (Guid uid, RacePublish req, HttpContext http, RaceService races, CancellationToken ct) =>
+        {
+            var r = await races.PublishAsync(uid.ToString(), req, SessionAuthHandler.ActorOf(http).UserName, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false);
+            bool refused = r.Problems.Count > 0;
+            return Results.Json(new
+            {
+                ok = !refused, checkOnly = req.CheckOnly, changed = r.Changed, revision = r.Race?.ConfigRevision ?? 0, existing = r.Existing, problems = r.Problems,
+                error = refused ? "Yarış gönderilemedi: " + r.Problems[0].Where + " — " + r.Problems[0].Text : null,
+            }, statusCode: refused && !req.CheckOnly ? StatusCodes.Status409Conflict : StatusCodes.Status200OK);
+        }).RequireAuthorization(SessionAuthHandler.RacePublishPolicy);
+
+        api.MapGet("/races/{uid:guid}/status", async (Guid uid, RaceService races, CancellationToken ct) =>
+            await races.StatusOfAsync(uid.ToString(), ct).ConfigureAwait(false) is { } status ? Results.Ok(status) : throw new StoreNotFoundException("Yarış merkezi sunucuda yok."))
+            .RequireAuthorization(SessionAuthHandler.RaceStatusPolicy);
 
         api.MapPost("/races/{id:long}/state", async (long id, RaceStateRequest req, HttpContext http, RaceService races, CancellationToken ct) =>
         {
@@ -405,7 +426,7 @@ public static class AdminEndpoints
 
         api.MapPost("/api-keys", async (ApiKeyRequest req, HttpContext http, ApiKeyService keys, CancellationToken ct) =>
         {
-            var created = await keys.CreateAsync(SessionAuthHandler.ActorOf(http), req.Name, ct, req.AllowRaces).ConfigureAwait(false);
+            var created = await keys.CreateAsync(SessionAuthHandler.ActorOf(http), req.Name, ct, req.AllowRaces, req.PublishOnly).ConfigureAwait(false);
             return Results.Ok(new { key = KeyDto(created.Key), secret = created.Secret });
         }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
 

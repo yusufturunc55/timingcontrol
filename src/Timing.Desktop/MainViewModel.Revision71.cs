@@ -79,17 +79,4 @@ public sealed partial class MainViewModel
             _log.Error("Merkezi cihaz durumu (yerel çalışma etkilenmez)", ex);
         }
     }
-
-    /// <summary>Açık yarışı (mesafeler + kontrol noktaları) merkezi sunucuya aktarır. Yarış etkinleştirilmez; saha görevleri değişmez.</summary>
-    public async Task<CentralCallResult> UploadRaceToCentralAsync()
-    {
-        if (Runtime is not { } rt) return new(false, 0, "Açık yarış yok; önce aktarılacak yarışı açın.");
-        if (CentralServerUrl.Length == 0) return new(false, 0, "Merkezi sunucu adresi tanımlı değil (Ayarlar → Merkezi Sunucu).");
-        var (uid, body, problem) = rt.BuildCentralUpload();
-        if (problem is not null || uid is null || body is null) return new(false, 0, problem ?? "Yarış aktarılamadı.");
-        var r = await CentralRaceClient.UploadAsync(CentralSync, CentralServerUrl, uid, body);
-        if (r.Ok) rt.LogInfo($"Yarış merkezi sunucuya aktarıldı ({body.Distances.Count} mesafe).");
-        else rt.LogWarn("Yarış merkezi sunucuya aktarılamadı: " + r.Message);
-        return r.Ok ? r with { Message = $"\"{body.Name}\" merkezi sunucuya aktarıldı. Etkinleştirme ve bilgisayar ataması Web Admin → Yarışlar'da yapılır." } : r;
-    }
 }

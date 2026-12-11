@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-11 · Sürüm 0.13.1
+Son güncelleme: 2026-12-11 · Sürüm 0.13.2
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1107 / 1107 geçti** (son: T-088 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **17 / 17 geçti** + YBT Client 43 / 43 (T-088) |
+| Otomatik testler | **1118 / 1118 geçti** (son: T-089 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **18 / 18 geçti** + YBT Client 43 / 43 (T-089) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-089 — Revizyon 73: Yarışı Sunucuya Gönder, sürüm 0.13.2 (2026-12-11)
+
+- **Kalite kapısı 9/9:** 1118 otomatik test, 18 WPF tanılaması (`--r73` 19 denetim), Client tanılaması 43/43. Rapor `kalite-kapisi\20261211-142015`.
+- **Gerçek Docker (`ybt-test`): 110 geçti, 0 hata.** Gerçek Agent kodu + PostgreSQL: yeni yarış, çok mesafe, ortak nokta, bir bilgisayarda iki reader, doğru bilgisayara doğru görev, alındı onayı, yeniden gönderim (mükerrer yok), güncelleme, kapalı bilgisayarın sonradan görevi alması, kısmi / hatalı gönderim, yetkisiz anahtarlar, çakışan yarış, süren yarışta kilit. Aynı sunucuya karşı gerçek YBT.exe pencereleri.
+- **`ybt-dev` 0.13.0 → 0.13.2** (önce yedek): şema 6; 20 bilgisayar, 20 reader, 1 kullanıcı, 2 API anahtarı duruyor.
+- **Doğrulanmadı:** fiziksel saha bilgisayarı, gerçek IPICO reader, SPOR-COM1'de kurulum. Web Admin Yarışlar ekranı tarayıcıda yalnızca örnek veriyle görüldü (oturumlu ekran değil; API gerçek). Chip aktarımı yok.
 
 ## T-088 — Revizyon 72: Client "Cihazı Eşleştir" düğmesi, sürüm 0.13.1 (2026-12-11)
 

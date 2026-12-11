@@ -60,6 +60,12 @@
                     <Border Width="1" Background="{StaticResource BorderBrush}" Margin="6,8,8,8"/>
                     <Button Style="{StaticResource ToolButton}" Tag="&#xE774;" Content="{l:T Menu.WebServices}" Click="WebServices_Click"/>
                     <Button x:Name="InventoryButton" Style="{StaticResource ToolButton}" Tag="&#xE7B8;" Content="{l:T Menu.Inventory}" Click="Inventory_Click"/>
+                    <Grid x:Name="SendRaceHost" Background="Transparent" ToolTip="{Binding RaceSendTip}">
+                        <Button x:Name="SendRaceButton" Style="{StaticResource ToolButton}" Tag="&#xE753;" Content="{l:T Menu.SendRace}" Click="SendRace_Click" IsEnabled="{Binding HasEvent}"/>
+                        <!-- Revizyon 73: aktarım göstergesi (çubuk; reader / bilgisayar durum noktalarından ayrı biçim). -->
+                        <Border x:Name="SendRaceIndicator" Width="14" Height="5" CornerRadius="2.5" Background="{Binding RaceSendBrush}" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                Margin="44,5,0,0" IsHitTestVisible="False" Visibility="{Binding EventVisibility}"/>
+                    </Grid>
                     <Grid>
                         <Button Style="{StaticResource ToolButton}" Tag="&#xE9CE;" Content="{l:T Menu.UnknownTags}" Click="UnknownTags_Click"/>
                         <Border Background="{StaticResource RedBrush}" CornerRadius="8" Padding="5,0" HorizontalAlignment="Right" VerticalAlignment="Top"
