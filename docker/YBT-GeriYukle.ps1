@@ -2,7 +2,7 @@
 # yalnizca -GelistirmeVerisiniDegistir ile ve once guvenlik yedegi alinarak degistirilir.
 #   powershell -ExecutionPolicy Bypass -File .\docker\YBT-GeriYukle.ps1 -Dosya <yedek.dump> [-Ortam Test|Gelistirme]
 # Adimlar: SHA-256 denetimi (.sha256 varsa) -> (gelistirmede guvenlik yedegi) -> YBT.Server durdurulur -> pg_restore tek islemde
-# (--clean: hedefteki YBT tablolari yedektekilerle degistirilir) -> YBT.Server baslatilir -> saglik + kayit sayilari.
+# (docker\geri-yukle.sh: hedefteki YBT tablolari yedektekilerle degistirilir; eski semali yedek de yuklenir) -> YBT.Server baslatilir -> saglik + kayit sayilari.
 param(
     [Parameter(Mandatory = $true)][string]$Dosya,
     [ValidateSet('Gelistirme', 'Test')][string]$Ortam = 'Test',
@@ -32,11 +32,13 @@ if ($Ortam -eq 'Gelistirme') {
 $ic = '/tmp/ybt-geri-yukle.dump'
 & docker cp $Dosya "$($o.Postgres):$ic" | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-YbtHata 'Yedek container''a kopyalanamadi.'; exit 1 }
+& docker cp (Join-Path $PSScriptRoot 'geri-yukle.sh') "$($o.Postgres):/tmp/ybt-geri-yukle.sh" | Out-Null
+if ($LASTEXITCODE -ne 0) { Write-YbtHata 'Geri yukleme betigi container''a kopyalanamadi.'; exit 1 }
 Write-YbtBilgi "YBT.Server durduruluyor ($($o.Server))..."
 Invoke-YbtCompose $o @('stop', 'ybt-server') | Out-Null
-& docker exec $o.Postgres pg_restore -U postgres -d ybt --clean --if-exists --no-owner --role=ybt_app --single-transaction --exit-on-error $ic
+& docker exec $o.Postgres sh /tmp/ybt-geri-yukle.sh $ic
 $kod = $LASTEXITCODE
-& docker exec $o.Postgres rm -f $ic | Out-Null
+& docker exec $o.Postgres rm -f $ic "$ic.sql" /tmp/ybt-geri-yukle.sh | Out-Null
 Write-YbtBilgi 'YBT.Server baslatiliyor...'
 Invoke-YbtCompose $o @('start', 'ybt-server') | Out-Null
 if ($kod -ne 0) { Write-YbtHata "pg_restore basarisiz (kod $kod); islem geri alindi (tek islem), veritabani degismedi." }

@@ -15,6 +15,8 @@
   <ItemGroup>
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <InternalsVisibleTo Include="Server.Tests" />
+    <!-- Revizyon 71: READER RENK STANDARDI tek kaynaktan (YBT.exe ve Agent ile aynı dosya; proje başvurusu yok). -->
+    <Compile Include="..\Timing.Clock\ReaderStatusStandard.cs" Link="Shared\ReaderStatusStandard.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- Revizyon 58: Web Admin sayfaları DLL'e gömülür (ServerHost.WebRootNamespace); simge kullanıcının YBT görselinden (kopya yok, değiştirilmez). -->

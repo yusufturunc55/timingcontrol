@@ -8,86 +8,6 @@ using Timing.Storage;
 
 namespace Timing.App;
 
-/// <summary>Revizyon 54: bütün ekranlarda ortak reader durum ışığı.</summary>
-public enum ReaderLightColor
-{
-    /// <summary>Bağlantı yok / reader'a ulaşılamıyor.</summary>
-    Red,
-    /// <summary>Bağlantı var; reader saati referansla uyumsuz ya da henüz doğrulanamadı.</summary>
-    Orange,
-    /// <summary>Bağlantı var, referans saat doğrulandı ve reader saat farkı (belirsizlik dahil) tolerans içinde.</summary>
-    Green,
-}
-
-public sealed record ReaderLight(ReaderLightColor Color, string Text, string Detail);
-
-/// <param name="ReaderVsPc">Reader saati − bu bilgisayarın yerel saati (canlı okumalardan, en küçük gecikme yöntemi). Yetersiz okumada null.</param>
-/// <param name="PcVsReference">Bilgisayar saati − referans (NTP). Referans doğrulanmadıysa null.</param>
-/// <param name="ReaderVsReference">Reader saati − referans saat (Türkiye saati), saat dilimi farkı dahil.</param>
-/// <param name="ZoneShift">Farkın saat dilimi kaynaklı kısmı (15 dk katı; gerçek sapma ile karıştırılmaz). Yoksa sıfır.</param>
-/// <param name="Drift">Gerçek saat sapması (saat dilimi farkı çıkarılmış).</param>
-/// <param name="Uncertainty">Ölçüm belirsizliği (NTP gidiş-dönüşünün yarısı + reader zaman çözünürlüğü).</param>
-public sealed record ReaderClockReport(bool ReferenceVerified, string ReferenceText, TimeSpan? ReaderVsPc, int Samples, TimeSpan? PcVsReference,
-    TimeSpan? ReaderVsReference, TimeSpan ZoneShift, TimeSpan? Drift, TimeSpan Uncertainty, TimeSpan Tolerance, bool Verified, string Reason,
-    DateTime? ReaderClockNow, DateTime? ReferenceNow, bool Direct = false);
-
-/// <summary>Revizyon 54: reader saat farkı hesabı (saf fonksiyonlar; test edilir).</summary>
-public static class ReaderClockMath
-{
-    /// <summary>IPICO okumasının zaman çözünürlüğü (salise) — pasif ölçümün en küçük belirsizliği.</summary>
-    public static readonly TimeSpan ReaderResolution = TimeSpan.FromMilliseconds(10);
-
-    /// <summary>Saat dilimi farkı sayılan en büyük artık (gerçek sapma bundan büyükse fark saat dilimi sayılmaz).</summary>
-    public static readonly TimeSpan ZoneSlack = TimeSpan.FromMinutes(2);
-
-    /// <summary>Toplam farkı saat dilimi (15 dk katı) ve gerçek sapma olarak ayırır.</summary>
-    public static (TimeSpan Zone, TimeSpan Drift) SplitZone(TimeSpan total)
-    {
-        var quarter = TimeSpan.FromMinutes(15);
-        long q = (long)Math.Round(total.Ticks / (double)quarter.Ticks, MidpointRounding.AwayFromZero);
-        var zone = TimeSpan.FromTicks(q * quarter.Ticks);
-        return q != 0 && (total - zone).Duration() <= ZoneSlack ? (zone, total - zone) : (TimeSpan.Zero, total);
-    }
-
-    /// <param name="localUtcOffset">Bu bilgisayarın saat dilimi farkı (UTC'ye göre).</param>
-    /// <param name="referenceUtcOffset">Referans saat diliminin (Türkiye) UTC farkı.</param>
-    public static ReaderClockReport Compute(TimeSpan? readerVsPc, int samples, ReferenceSample? reference, string referenceText,
-        TimeSpan localUtcOffset, TimeSpan referenceUtcOffset, TimeSpan tolerance, DateTime pcUtcNow, TimeSpan? readerUncertainty = null, bool direct = false)
-    {
-        DateTime? referenceNow = reference is { } r0 ? DateTime.SpecifyKind(pcUtcNow - r0.PcOffset + referenceUtcOffset, DateTimeKind.Unspecified) : null;
-        DateTime? readerNow = readerVsPc is { } rv ? DateTime.SpecifyKind(pcUtcNow + localUtcOffset + rv, DateTimeKind.Unspecified) : null;
-        var uncertainty = (reference?.Uncertainty ?? TimeSpan.Zero) + (readerUncertainty ?? ReaderResolution);
-        // Revizyon 63: doğrudan ölçüm (getdate) metinde belirtilir; canlı okuma tahmini değildir.
-        string source = direct ? "Doğrudan ölçüm (getdate): " : "";
-        if (readerVsPc is not TimeSpan readerPc)
-        {
-            string why = samples > 0
-                ? $"Reader saati henüz ölçülemedi: {samples}/{ClockSyncTracker.MinSamples} canlı chip okuması (bağlantıdan sonra okuma gerekir)."
-                : "Reader saati henüz ölçülmedi: bağlantıdan sonra canlı chip okuması gelmedi (YBT reader'a saat sorgusu göndermez).";
-            return new ReaderClockReport(reference is not null, referenceText, null, samples, reference?.PcOffset, null, TimeSpan.Zero, null, uncertainty, tolerance,
-                false, reference is null ? why + " " + referenceText : why, null, referenceNow);
-        }
-        if (reference is null)
-        {
-            return new ReaderClockReport(false, referenceText, readerPc, samples, null, null, TimeSpan.Zero, null, uncertainty, tolerance, false,
-                source + $"Reader − bilgisayar farkı {ReferenceClock.Ms(readerPc)}; referans saat (NTP) doğrulanamadığı için reader saati doğrulanmış sayılmaz. {referenceText}",
-                readerNow, null, direct);
-        }
-        var total = readerPc + reference.PcOffset + (localUtcOffset - referenceUtcOffset);
-        var (zone, drift) = SplitZone(total);
-        bool ok = zone == TimeSpan.Zero && drift.Duration() + uncertainty <= tolerance;
-        string reason = source + (zone != TimeSpan.Zero
-            ? $"Reader saati Türkiye saatinden {ZoneText(zone)} saat dilimi kadar farklı; gerçek sapma ayrıca {ReferenceClock.Ms(drift)}. Reader saat dilimi / saati kontrol edilmeli."
-            : ok
-                ? $"Saat farkı {ReferenceClock.Ms(drift)} (belirsizlik ±{uncertainty.TotalMilliseconds:0} ms) — tolerans ±{tolerance.TotalMilliseconds:0} ms içinde."
-                : $"Saat farkı {ReferenceClock.Ms(drift)} (belirsizlik ±{uncertainty.TotalMilliseconds:0} ms) toleransı (±{tolerance.TotalMilliseconds:0} ms) aşıyor ya da doğrulanamıyor.");
-        return new ReaderClockReport(true, referenceText, readerPc, samples, reference.PcOffset, total, zone, drift, uncertainty, tolerance, ok, reason, readerNow, referenceNow, direct);
-    }
-
-    public static string ZoneText(TimeSpan zone) =>
-        (zone >= TimeSpan.Zero ? "+" : "−") + zone.Duration().ToString(zone.Duration().Minutes == 0 ? "%h" : @"h\:mm", CultureInfo.InvariantCulture) + " sa";
-}
-
 /// <summary>Revizyon 54: "Reader Ekle" sonucu.</summary>
 /// <param name="Created">Yeni reader kaydı açıldı (false = aynı cihazın kaydı yeniden kullanıldı; mükerrer kayıt açılmaz).</param>
 public sealed record DirectReaderResult(ReaderRuntime Reader, bool Created, string Message);
@@ -115,21 +35,7 @@ public sealed partial class EventRuntime
     /// <summary>Revizyon 54: referans saat dilimi (Türkiye; Ayarlar'da saat dilimi seçiliyse o).</summary>
     public TimeZoneInfo ReferenceZone { get; set; } = TurkeyZone();
 
-    public static TimeZoneInfo TurkeyZone()
-    {
-        foreach (string id in new[] { "Europe/Istanbul", "Turkey Standard Time" })
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(id);
-            }
-            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-            {
-                // Bu sistemde bu kimlik yok; sıradaki denenir, en sonda sabit UTC+3 kullanılır.
-            }
-        }
-        return TimeZoneInfo.CreateCustomTimeZone("TR", TimeSpan.FromHours(3), "Türkiye (UTC+03:00)", "Türkiye");
-    }
+    public static TimeZoneInfo TurkeyZone() => ReaderClockMath.TurkeyZone();
 
     // ===================================================================== saat ve durum ışığı
 
@@ -139,6 +45,8 @@ public sealed partial class EventRuntime
         // Revizyon 63: taze doğrudan ölçüm (getdate) varsa esas alınır; yoksa canlı chip okumalarından pasif tahmin.
         if (DataClass == DataClass.Real && DirectClockOf(reader.Config.Id) is { } direct) return ReportFor(direct);
         var (samples, offset) = _clock.Estimate(reader.Config.Id);
+        // Revizyon 71: eski ölçümle yeşil gösterilmez — son canlı okuması bu süreden eski reader'ın pasif tahmini kullanılmaz.
+        if (reader.LastTagPcUtc is { } seen && DateTime.UtcNow - seen > Clock.DirectClockValidFor) (samples, offset) = (0, null);
         var reference = ReferenceClock?.Current;
         string referenceText = ReferenceClock?.StatusText ?? "Referans saat kaynağı yok (NTP ölçümü yapılmadı).";
         var utc = DateTime.UtcNow;
@@ -146,30 +54,35 @@ public sealed partial class EventRuntime
     }
 
     /// <summary>
-    /// Revizyon 54: ortak durum ışığı — ana ekran kartları, sağ panel, Reader Yönetimi, Reader Dashboard ve kurulum bağlantı kontrolü bunu kullanır.
+    /// Revizyon 54 / 71: ortak durum ışığı (READER RENK STANDARDI, <see cref="ReaderStatusStandard"/>: siyah / kırmızı / yeşil) — ana ekran kartları, sağ panel, Reader Yönetimi, Reader Dashboard ve kurulum bağlantı kontrolü bunu kullanır.
     /// Yeşil yalnızca bağlantı açık + referans saat doğrulanmış + reader farkı tolerans içinde. Bağlı olmak tek başına yeşil DEĞİLDİR.
     /// </summary>
     public ReaderLight GetReaderLight(ReaderRuntime reader)
     {
         var c = reader.Config;
         bool sim = DataClass == DataClass.Sim;
-        if (!sim && IsFileReader(c)) return new ReaderLight(ReaderLightColor.Red, "Dosya kaynağı", "Ham veri dosyasından okundu; cihaz bağlantısı yok.");
-        if (!sim && HasNoAddress(c)) return new ReaderLight(ReaderLightColor.Red, "IP yok", "Reader IP adresi tanımlanmadı; bağlantı kurulmadı.");
-        if (IsRemovedReader(c.Id)) return new ReaderLight(ReaderLightColor.Red, "Kaldırıldı", "Reader yarıştan kaldırıldı; geçmiş okumaları korunuyor.");
+        ReaderLight L(bool connected, bool clockOk, string text, string detail) => new(ReaderStatusStandard.Decide(connected, clockOk), text, detail);
+        if (!sim && IsFileReader(c)) return L(false, false, "Dosya kaynağı", "Ham veri dosyasından okundu; cihaz bağlantısı yok.");
+        if (IsRemovedReader(c.Id)) return L(false, false, "Kaldırıldı", "Reader yarıştan kaldırıldı; geçmiş okumaları korunuyor.");
+        // Revizyon 71: saha bilgisayarındaki (YBT Agent) reader'ın GÜNCEL merkezi durumu — bütün uygulamalar aynı rengi gösterir. Ana makineye bağlı
+        // reader merkezi sunucuya bağımlı değildir; güncel merkezi bildirim yoksa yalnızca bu programın kendi bağlantısı esas alınır.
+        if (!sim && !IsMainMachineDevice(c) && RemoteReaderStatus?.Invoke(c.DeviceId) is { } remote) return remote;
+        if (!sim && HasNoAddress(c)) return L(false, false, "IP yok", "Reader IP adresi tanımlanmadı; bağlantı kurulmadı.");
         switch (reader.State)
         {
             case ConnectionState.Connecting:
             case ConnectionState.Reconnecting:
-                return new ReaderLight(ReaderLightColor.Red, "Bağlanıyor", "Bağlantı henüz kurulmadı" + (reader.Detail is { Length: > 0 } d ? $" ({d})" : "") + ".");
+                return L(false, false, "Bağlanıyor", "Bağlantı henüz kurulmadı" + (reader.Detail is { Length: > 0 } d ? $" ({d})" : "") + ".");
             case ConnectionState.Disconnected:
-                return new ReaderLight(ReaderLightColor.Red, "Bağlı değil", reader.LastError ?? "Reader bağlı değil.");
+                return L(false, false, "Bağlı değil", reader.LastError ?? "Reader bağlı değil.");
         }
-        if (sim) return new ReaderLight(ReaderLightColor.Orange, "Sanal", "Simülasyon reader'ı: gerçek cihaz değil, saat referansla doğrulanmaz.");
+        if (sim) return L(true, false, "Sanal", "Simülasyon reader'ı: gerçek cihaz değil, saat referansla doğrulanmaz.");
         var clock = GetReaderClock(reader);
-        return clock.Verified
-            ? new ReaderLight(ReaderLightColor.Green, "Bağlı · saat doğru", clock.Reason)
-            : new ReaderLight(ReaderLightColor.Orange, "Bağlı · saat doğrulanmadı", clock.Reason);
+        return L(true, clock.Verified, clock.Verified ? "Bağlı · saat doğru" : "Bağlı · saat doğrulanmadı", clock.Reason);
     }
+
+    /// <summary>Revizyon 71: merkezi sunucunun bildirdiği GÜNCEL reader durumu (DeviceId → ışık; güncel bilgi yoksa null). Masaüstü bağlar.</summary>
+    public Func<string, ReaderLight?>? RemoteReaderStatus { get; set; }
 
     // ===================================================================== ortak Start / Finish → ana makine
 

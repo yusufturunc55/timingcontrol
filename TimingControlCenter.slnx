@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Timing.Protocol/Timing.Protocol.csproj" />
     <Project Path="src/Timing.Reader/Timing.Reader.csproj" />
+    <Project Path="src/Timing.Clock/Timing.Clock.csproj" />
     <Project Path="src/Timing.Racing/Timing.Racing.csproj" />
     <Project Path="src/Timing.Simulator/Timing.Simulator.csproj" />
     <Project Path="src/Timing.Storage/Timing.Storage.csproj" />

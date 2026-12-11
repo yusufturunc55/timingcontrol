@@ -6,7 +6,7 @@
     { id: 'dashboard', label: 'Dashboard', ready: true },
     { id: 'bilgisayarlar', label: 'Bilgisayarlar', ready: true },
     { id: 'readerlar', label: "Reader'lar", ready: true },
-    { id: 'yarislar', label: 'Yarışlar', ready: false },
+    { id: 'yarislar', label: 'Yarışlar', ready: true },
     { id: 'canli', label: 'Canlı Veriler', ready: false },
     { id: 'uzaktan', label: 'Uzaktan Yönetim', ready: false },
     { id: 'kullanicilar', label: 'Kullanıcılar', ready: true, admin: true },
@@ -80,8 +80,12 @@
 
   function badge(text, kind) { return el('span', { cls: 'badge ' + (kind || 'muted'), text: text }); }
 
-  function stateBadge(name, code) {
-    return badge(name, code === 'online' ? 'ok' : code === 'offline' ? 'bad' : 'muted');
+  // READER RENK STANDARDI (Revizyon 71): SİYAH bağlı değil, KIRMIZI bağlı ama saati eşit değil / doğrulanmamış, YEŞİL bağlı ve saati doğrulanmış.
+  // Rengi yalnızca sunucu belirler (YBT.exe ve YBT Client ile aynı kural); burada başka renk üretilmez.
+  function readerLight(status, label) {
+    const color = status && (status.color === 'red' || status.color === 'green') ? status.color : 'black';
+    const tip = status ? status.text + (status.detail ? ' — ' + status.detail : '') : 'Bağlı değil';
+    return el('span', { cls: 'reader-light ' + color, title: tip }, el('i'), label === undefined ? (status ? status.text : 'Bağlı değil') : label);
   }
 
   function table(headers, rows, emptyText) {
@@ -209,7 +213,7 @@
     view.textContent = '';
     if (!item.ready) { view.appendChild(el('div', { cls: 'note warn', text: 'Bu bölüm henüz geliştirilmedi.' })); return; }
     if (item.admin && !isAdmin()) { view.appendChild(el('div', { cls: 'note warn', text: 'Bu bölüm yalnızca yönetici rolündeki kullanıcılar içindir.' })); return; }
-    const pages = { dashboard: dashboard, bilgisayarlar: computers, readerlar: readers, kullanicilar: users, kayitlar: auditLog, ayarlar: settings };
+    const pages = { dashboard: dashboard, bilgisayarlar: computers, readerlar: readers, yarislar: races, kullanicilar: users, kayitlar: auditLog, ayarlar: settings };
     pages[item.id]();
   }
 
@@ -262,8 +266,16 @@
           infoCard('Bağlı bilgisayar', d.connectedComputers === null || d.connectedComputers === undefined ? '—' : String(d.connectedComputers),
             (d.pairedComputers === null || d.pairedComputers === undefined ? '' : d.pairedComputers + ' eşleştirilmiş. ') + d.connectionNote, d.connectedComputers > 0 ? 'ok' : null),
           infoCard("Kayıtlı reader", inv ? String(inv.readersRegistered) : '—', inv ? inv.readersEnabled + ' etkin' : 'Veritabanı kullanılamıyor'),
-          infoCard("Bağlı reader", d.connectedReaders === null ? '—' : String(d.connectedReaders), d.connectionNote));
+          infoCard("Bağlı reader", d.connectedReaders === null || d.connectedReaders === undefined ? '—' : String(d.connectedReaders), d.connectionNote),
+          infoCard('Etkin yarış', d.activeRaces && d.activeRaces.length ? d.activeRaces.map(function (r) { return r.name; }).join(', ') : 'Yok',
+            d.activeRaces && d.activeRaces.length ? d.activeRaces.map(function (r) { return r.stateName; }).join(', ') : null));
         view.appendChild(cards);
+        if (d.readerStatus && d.readerStatus.length) {
+          view.appendChild(el('h2', { cls: 'section-title', text: "Reader'lar" }));
+          view.appendChild(table(['Reader', 'Bilgisayar', 'Durum', 'Ayrıntı'], d.readerStatus.map(function (r) {
+            return el('tr', null, td(r.name), td(r.computer), td(readerLight(r.status)), td(r.status.detail));
+          })));
+        }
         view.appendChild(el('div', { cls: 'muted', text: 'Son güncelleme: ' + fmtTime(d.time.utc) + ' — 15 saniyede bir yenilenir.' }));
       }).catch(function (err) { view.textContent = ''; view.appendChild(errorNote(err)); });
     }
@@ -339,7 +351,7 @@
         }
         // Revizyon 60: bağlı reader sayısı + adları (devre dışı olanlar soluk).
         const readersCell = c.readers.length === 0 ? '0' : el('span', null, el('strong', { text: c.readers.length + ': ' }), c.readers.map(function (r, i) {
-          return el('span', { cls: r.enabled ? null : 'muted', text: (i > 0 ? ', ' : '') + r.name + (r.enabled ? '' : ' (devre dışı)') });
+          return el('span', { cls: r.enabled ? null : 'muted' }, i > 0 ? ', ' : null, readerLight(r.status, r.name + (r.enabled ? '' : ' (devre dışı)')));
         }));
         return el('tr', { cls: c.enabled ? null : 'disabled' },
           td(el('span', null, c.name, c.enabled ? null : el('span', null, ' ', badge('Devre dışı')))),
@@ -427,7 +439,7 @@
         { type: 'node', node: codeBox },
         { type: 'node', node: left },
         { type: 'node', node: el('div', { cls: 'modal-actions' }, copyBtn) },
-        { type: 'info', text: 'YBT Client → Güvenli Cihaz Eşleştirme ekranına bu kodu girip "Eşleştir"e basın. Kod tek kullanımlıktır ve yalnızca ' + c.name + ' için geçerlidir.' }
+        { type: 'info', text: 'Saha bilgisayarında yetkili teknik personel YBT Client kurulum ekranına (Ctrl+Shift+K) bu kodu girip "Eşleştir"e basın. Kod tek kullanımlıktır ve yalnızca ' + c.name + ' için geçerlidir.' }
       ], null, { cancelText: 'Kapat' });
       tick();
     }
@@ -475,7 +487,8 @@
 
   // ------------------------------------------------------------------ Reader'lar
   function readers() {
-    view.appendChild(el('div', { cls: 'note', text: 'Bağlantı durumu, saat senkronizasyonu ve son bağlantı zamanı cihazlardan gelecek (henüz geliştirilmedi). Bu panel reader\'a komut göndermez ve reader ayarlarını değiştirmez.' }));
+    view.appendChild(el('div', { cls: 'note', text: 'Durum, reader\'ın bağlı olduğu YBT Client / YBT programından gelir: SİYAH bağlı değil; KIRMIZI bağlı, saati eşit değil ya da doğrulanmadı; YEŞİL bağlı ve saati doğrulandı. '
+      + 'Güncel bilgi yoksa son renk gösterilmez (siyah). Bu panel reader\'a komut göndermez.' }));
     const holder = el('div');
     let list = [], computersList = [], methods = [];
     const f = filterBar(draw, "+ Reader Ekle", function () { readerForm(null); });
@@ -502,10 +515,10 @@
           td(el('span', null, r.name, r.enabled ? null : el('span', null, ' ', badge('Devre dışı')))),
           td(shortUid(r.deviceUid)), td(r.ip, 'mono'), td(r.tcpPort === null ? '' : r.tcpPort, 'mono'), td(comp),
           td(r.connectionMethod === 'unset' ? el('span', { cls: 'muted', text: r.connectionMethodName }) : r.connectionMethodName),
-          td(stateBadge(r.stateName, r.state)), td(badge(r.clockSyncName, r.clockSync === 'verified' ? 'ok' : r.clockSync === 'out_of_tolerance' ? 'bad' : 'muted')),
+          td(readerLight(r.status)), td(r.status && r.status.driftMs !== null ? (r.status.driftMs > 0 ? '+' : '') + Math.round(r.status.driftMs) + ' ms ± ' + Math.round(r.status.uncertaintyMs || 0) : ''),
           td(fmtTime(r.lastSeenUtc)), td(r.description), actions);
       });
-      holder.appendChild(table(['Reader adı', 'Cihaz kimliği', 'IP adresi', 'TCP portu', 'Bağlı bilgisayar', 'Bağlantı yöntemi', 'Bağlantı durumu', 'Saat senk.', 'Son bağlantı', 'Açıklama', ''], rows,
+      holder.appendChild(table(['Reader adı', 'Cihaz kimliği', 'IP adresi', 'TCP portu', 'Bağlı bilgisayar', 'Bağlantı yöntemi', 'Durum', 'Saat farkı', 'Son bağlantı', 'Açıklama', ''], rows,
         'Gösterilecek reader yok.'));
       holder.appendChild(el('div', { cls: 'muted', text: list.length + ' kayıt (' + list.filter(function (r) { return r.enabled; }).length + ' etkin).' }));
     }
@@ -527,7 +540,7 @@
         { name: 'computer', label: 'Bağlı olduğu bilgisayar', type: 'select', value: r && r.computerId !== null ? r.computerId : '', options: compOptions },
         { name: 'method', label: 'Bağlantı yöntemi', type: 'select', value: r ? r.connectionMethod : 'unset',
           options: methods.map(function (m) { return { value: m.code, text: m.name }; }),
-          help: '"Saha bilgisayarı üzerinden" seçilirse bilgisayar zorunludur. Yöntemler yalnızca kayıttır; bu sürümde hiçbir bağlantı kurulmaz.' },
+          help: '"Saha bilgisayarı üzerinden" seçilirse bilgisayar zorunludur. Bilgisayara atanan etkin reader\'a o bilgisayardaki YBT Agent kendiliğinden bağlanır.' },
         { name: 'description', label: 'Açıklama', type: 'textarea', value: r ? r.description : '', maxlength: 500 },
         r ? { type: 'info', text: 'Cihaz kimliği: ' + r.deviceUid + ' (değiştirilemez).' } : { type: 'info', text: 'Benzersiz cihaz kimliği sunucu tarafından otomatik oluşturulur.' }
       ], function (v) {
@@ -543,6 +556,97 @@
     }
 
     load();
+    refreshTimer = setInterval(load, 10000);
+  }
+
+  // ------------------------------------------------------------------ Yarislar (Revizyon 71)
+  function races() {
+    view.appendChild(el('div', { cls: 'note', text: 'Yarışlar YBT programından aktarılır. Aktarılan yarış saha bilgisayarlarını ETKİLEMEZ: önce kontrol noktalarına bilgisayar atayın, sonra yarışı etkinleştirin. '
+      + 'Yarış sürerken görev, reader ve saat değiştirilemez.' }));
+    const holder = el('div');
+    view.appendChild(holder);
+    let list = [], pcs = [];
+
+    function roleName(role) { return role === 'start' ? 'Start' : role === 'finish' ? 'Finish' : 'Kontrol noktası'; }
+
+    function draw() {
+      holder.textContent = '';
+      if (list.length === 0) {
+        holder.appendChild(el('div', { cls: 'note', text: 'Henüz yarış aktarılmadı. YBT programında yarışı açıp Envanter ekranındaki "Yarışı Merkezi Sunucuya Aktar" düğmesini kullanın (yarış aktarma yetkili anahtar gerekir; Ayarlar bölümü).' }));
+        return;
+      }
+      list.forEach(function (r) { holder.appendChild(raceCard(r)); });
+    }
+
+    function raceCard(r) {
+      const buttons = el('div', { cls: 'race-buttons' });
+      function stateButton(text, target, warn, danger) {
+        buttons.appendChild(el('button', { cls: 'btn' + (danger ? ' danger' : ' primary'), type: 'button', text: text, onclick: function () { changeState(r, text, target, warn); } }));
+      }
+      if (isAdmin()) {
+        if (r.state === 'stored' || r.state === 'finished') stateButton('Etkinleştir', 'active', 'Atanmış bilgisayarlardaki YBT Client bu yarışı gösterecek.');
+        if (r.state === 'active') {
+          stateButton('Yarış Başladı', 'running', 'Yarış sürerken görev ve reader atamaları kilitlenir, reader saatleri değiştirilemez.');
+          stateButton('Etkinliği Kaldır', 'stored', 'Atanmış bilgisayarların görevi kaldırılır.', true);
+        }
+        if (r.state === 'running') stateButton('Yarışı Bitir', 'finished', 'Yarış tamamlandı olarak işaretlenir ve saha görevleri kaldırılır.', true);
+      }
+      const kind = r.state === 'active' ? 'info' : r.state === 'running' ? 'ok' : 'muted';
+      const locked = r.state === 'running';
+      const rows = r.points.map(function (p) {
+        const cell = el('td');
+        if (p.assignments.length === 0) cell.appendChild(el('span', { cls: 'muted', text: 'Bilgisayar atanmadı' }));
+        p.assignments.forEach(function (a) {
+          const line = el('div', { cls: 'assign-line' }, el('strong', { text: a.computerName || '?' }));
+          if (a.readers.length === 0) line.appendChild(el('span', { cls: 'muted', text: 'reader yok' }));
+          a.readers.forEach(function (x) { line.appendChild(readerLight(x.status, x.name)); });
+          if (isAdmin() && !locked) {
+            line.appendChild(el('button', { cls: 'btn small danger', type: 'button', text: 'Kaldır', onclick: function () { unassign(r, p, a); } }));
+          }
+          cell.appendChild(line);
+        });
+        return el('tr', null, td(p.name), td(roleName(p.role)), td(p.distances.join(', ')), cell,
+          el('td', { cls: 'actions' }, isAdmin() && !locked ? el('button', { cls: 'btn small primary', type: 'button', text: '+ Bilgisayar Ata', onclick: function () { assign(r, p); } }) : null));
+      });
+      return el('section', { cls: 'race' },
+        el('div', { cls: 'race-head' },
+          el('div', null, el('h2', { text: r.name }), el('div', { cls: 'muted', text: [r.date, r.organization].filter(Boolean).join(' · ') }),
+            el('div', { cls: 'muted', text: 'Mesafeler: ' + r.distances.map(function (d) { return d.name; }).join(', ') + ' · Aktarım: ' + fmtTime(r.uploadedUtc) })),
+          badge(r.stateName, kind), buttons),
+        table(['Kontrol noktası', 'Tür', 'Mesafe', 'Bilgisayar ve reader\'lar', ''], rows, 'Kontrol noktası yok.'));
+    }
+
+    function load() {
+      Promise.all([api('GET', '/api/v1/races'), api('GET', '/api/v1/computers')]).then(function (res) { list = res[0]; pcs = res[1]; draw(); })
+        .catch(function (err) { holder.textContent = ''; holder.appendChild(errorNote(err)); });
+    }
+
+    function changeState(r, title, target, warn) {
+      openForm(title + ': ' + r.name, [{ type: 'info', kind: 'warn', text: warn }], function () {
+        return api('POST', '/api/v1/races/' + r.id + '/state', { state: target, rowVersion: r.rowVersion }).then(function () { toast('Yarış durumu güncellendi.'); load(); });
+      }, { submitText: title });
+    }
+
+    function assign(r, p) {
+      const options = pcs.filter(function (c) { return c.enabled && !p.assignments.some(function (a) { return a.computerId === c.id; }); })
+        .map(function (c) { return { value: c.id, text: c.name + (c.readers.length ? ' — ' + c.readers.map(function (x) { return x.name; }).join(', ') : ' — reader yok') }; });
+      if (options.length === 0) { toast('Atanabilecek bilgisayar yok.', true); return; }
+      openForm(p.name + ' noktasına bilgisayar ata', [
+        { name: 'computer', label: 'Saha bilgisayarı', type: 'select', value: options[0].value, options: options },
+        { type: 'info', text: 'Reader\'lar, bilgisayara Reader\'lar ekranında yapılan atamadan gelir.' }
+      ], function (v) {
+        return api('POST', '/api/v1/races/' + r.id + '/assignments', { pointUid: p.uid, computerId: Number(v.computer) }).then(function () { toast('Bilgisayar atandı.'); load(); });
+      }, { submitText: 'Ata' });
+    }
+
+    function unassign(r, p, a) {
+      openForm('Atamayı kaldır', [{ type: 'info', kind: 'warn', text: a.computerName + ' → ' + p.name + ' ataması kaldırılacak.' }], function () {
+        return api('DELETE', '/api/v1/races/' + r.id + '/assignments/' + a.id).then(function () { toast('Atama kaldırıldı.'); load(); });
+      }, { submitText: 'Kaldır' });
+    }
+
+    load();
+    refreshTimer = setInterval(load, 10000);
   }
 
   // ------------------------------------------------------------------ Kullanicilar
@@ -626,8 +730,27 @@
     const keys = el('div');
     view.appendChild(el('div', { cls: 'note', text: 'Sunucu ayarları güvenlik nedeniyle buradan değiştirilmez (dinleme adresi, veritabanı ve parola dosyası sunucudaki /etc/ybt-server altında).' }));
     view.appendChild(info);
-    view.appendChild(el('h2', { cls: 'section-title', text: 'YBT entegrasyon anahtarları (hazırlık)' }));
-    view.appendChild(el('div', { cls: 'note', text: 'Windows YBT programı ileride yarış kurulum sihirbazında merkezi cihaz envanterini bu anahtarla okuyacak (yalnızca okuma: /api/v1/inventory/snapshot). Bu sürümde YBT programı henüz bağlanmaz; yerel envanter ve çevrimdışı çalışma aynen sürer.' }));
+    const clock = el('div');
+    view.appendChild(el('h2', { cls: 'section-title', text: 'Reader saat denetimi' }));
+    view.appendChild(clock);
+    function loadClock() {
+      api('GET', '/api/v1/settings/clock').then(function (c) {
+        clock.textContent = '';
+        clock.appendChild(el('div', { cls: 'toolbar' }, el('span', { text: 'Denetim aralığı ' + c.checkSeconds + ' sn · Tolerans ±' + c.toleranceMs + ' ms' }),
+          el('button', { cls: 'btn', type: 'button', text: 'Değiştir', onclick: function () {
+            openForm('Reader saat denetimi', [
+              { name: 'check', label: 'Denetim aralığı (10–600 sn)', type: 'number', value: c.checkSeconds, min: '10', max: '600' },
+              { name: 'tolerance', label: 'Tolerans (50–5000 ms)', type: 'number', value: c.toleranceMs, min: '50', max: '5000',
+                help: 'Saha bilgisayarlarındaki reader yalnızca fark + ölçüm belirsizliği bu sınırın içindeyse yeşil olur.' }
+            ], function (v) {
+              return api('PUT', '/api/v1/settings/clock', { checkSeconds: Number(v.check), toleranceMs: Number(v.tolerance) }).then(function () { toast('Kaydedildi.'); loadClock(); });
+            });
+          } })));
+      }).catch(function (err) { clock.textContent = ''; clock.appendChild(errorNote(err)); });
+    }
+    loadClock();
+    view.appendChild(el('h2', { cls: 'section-title', text: 'YBT entegrasyon anahtarları' }));
+    view.appendChild(el('div', { cls: 'note', text: 'Windows YBT programı merkezi envanteri ve reader durumlarını bu anahtarla okur. Yarış aktarma yetkisi verilen anahtar ayrıca yarış aktarabilir; yarışı etkinleştiremez ve bilgisayar atayamaz.' }));
     view.appendChild(el('div', { cls: 'toolbar' }, el('button', { cls: 'btn primary', type: 'button', text: '+ Anahtar Oluştur', onclick: createKey }), el('span', { cls: 'grow' })));
     view.appendChild(keys);
 
@@ -654,9 +777,10 @@
     function createKey() {
       openForm('Entegrasyon anahtarı oluştur', [
         { name: 'name', label: 'Anahtar adı (ör. "Ana makine YBT")', maxlength: 64 },
+        { name: 'scope', label: 'Yetki', type: 'select', value: '0', options: [{ value: '0', text: 'Yalnızca envanter ve durum okuma' }, { value: '1', text: 'Okuma + yarış aktarma (ana makine YBT)' }] },
         { type: 'info', text: 'Anahtar yalnızca bir kez gösterilir; sunucuda yalnızca özeti saklanır. Kaybolursa iptal edip yenisini oluşturun.' }
       ], function (v) {
-        return api('POST', '/api/v1/api-keys', { name: v.name }).then(function (res) {
+        return api('POST', '/api/v1/api-keys', { name: v.name, allowRaces: v.scope === '1' }).then(function (res) {
           loadKeys();
           openForm('Anahtar oluşturuldu', [
             { type: 'info', kind: 'warn', text: 'Bu anahtarı şimdi güvenli bir yere kaydedin. Pencere kapandıktan sonra yeniden gösterilemez.' },

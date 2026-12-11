@@ -17,6 +17,12 @@ if ($LASTEXITCODE -ne 0) { Write-YbtHata 'Veritabani yedegi alinamadi; guncellem
 
 $calisanImaj = (& docker inspect --format '{{.Image}}' $o.Server).Trim()
 $geriEtiket = "onceki-$($o.Proje)"
+& docker image inspect $calisanImaj 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    # Ayni surum diger ortam icin yeniden derlendiyse calisan imaj etiketsiz kalip silinmis olabilir: ayni surumun etiketli imaji kullanilir.
+    $calisanImaj = (& docker inspect --format '{{.Config.Image}}' $o.Server).Trim()
+    Write-YbtUyari "Calisan konteynerin imaji depoda yok; geri donus icin $calisanImaj kullanilacak."
+}
 & docker tag $calisanImaj "ybt-server:$geriEtiket"
 if ($LASTEXITCODE -ne 0) { Write-YbtHata 'Calisan imaj etiketlenemedi; guncelleme YAPILMADI.'; exit 1 }
 

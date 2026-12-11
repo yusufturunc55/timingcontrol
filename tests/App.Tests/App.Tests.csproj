@@ -13,4 +13,7 @@
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\Timing.App\Timing.App.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Using Include="Timing.Clock" />
+  </ItemGroup>
 </Project>

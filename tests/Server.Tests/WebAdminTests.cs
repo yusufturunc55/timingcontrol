@@ -127,7 +127,7 @@ public sealed partial class WebAdminTests : IDisposable
         }
         // Uygulanmış migration metni değiştirilirse sunucudaki checksum tutmaz: değişiklik YENİ sürümle yapılmalı. Bu liste bilinçli olarak sabittir.
         var pinned = Migrations.All.ToDictionary(m => m.Version, m => m.Checksum);
-        Assert.Equal(4, pinned.Count);
+        Assert.Equal(5, pinned.Count);
         Assert.Equal(Migrations.All[0].Checksum, new Migration(1, "x", Migrations.All[0].Sql.Replace("\n", "\r\n", StringComparison.Ordinal)).Checksum);
         Assert.Contains("CREATE TABLE IF NOT EXISTS ybt_schema_migrations", Migrations.CreateHistorySql);
     }
@@ -353,8 +353,8 @@ public sealed partial class WebAdminTests : IDisposable
         Assert.Equal(20, d.GetProperty("inventory").GetProperty("readersRegistered").GetInt32());
         // Revizyon 70: bağlı bilgisayar sayısı gerçek heartbeat kayıtlarından (hiç eşleşme yok → 0); reader fiziksel bağlantısı doğrulanmıyor → null.
         Assert.Equal(0, d.GetProperty("connectedComputers").GetInt32());
-        Assert.Equal(JsonValueKind.Null, d.GetProperty("connectedReaders").ValueKind);
-        Assert.Contains("doğrulanmıyor", d.GetProperty("connectionNote").GetString());
+        Assert.Equal(0, d.GetProperty("connectedReaders").GetInt32());   // Revizyon 71: yalnızca güncel bildirimden
+        Assert.Contains("siyah bağlı değil", d.GetProperty("connectionNote").GetString());
         // Veritabanı yapılandırılmadı (test): bağlı gösterilmez.
         Assert.Equal("NotConfigured", d.GetProperty("database").GetProperty("state").GetString());
         // Disk her işletim sisteminde gerçekten ölçülür; Linux dışı işlemci / RAM "ölçülemedi".
@@ -483,8 +483,8 @@ public sealed partial class WebAdminTests : IDisposable
         Assert.Equal("", r01.GetProperty("ip").GetString());
         Assert.Equal(JsonValueKind.Null, r01.GetProperty("tcpPort").ValueKind);
         Assert.Equal("unset", r01.GetProperty("connectionMethod").GetString());
-        Assert.Equal("Doğrulanmadı", r01.GetProperty("clockSyncName").GetString());
-        Assert.Equal("Bilinmiyor", r01.GetProperty("stateName").GetString());
+        Assert.Equal("black", r01.GetProperty("status").GetProperty("color").GetString());   // Revizyon 71: bildirim yok → siyah
+        Assert.False(r01.GetProperty("status").GetProperty("current").GetBoolean());
 
         var methods = await b.GetJson("/api/v1/readers/methods");
         Assert.Equal(["unset", "direct_ethernet", "field_computer", "sim_vpn"], methods.EnumerateArray().Select(m => m.GetProperty("code").GetString()));
@@ -638,10 +638,10 @@ public sealed partial class WebAdminTests : IDisposable
         var items = System.Text.RegularExpressions.Regex.Matches(js, @"\{ id: '(\w+)', label: ""?'?([^,]+?)'?""?, ready: (true|false)")
             .Select(m => (Id: m.Groups[1].Value, Label: m.Groups[2].Value.Trim('\'', '"'), Ready: m.Groups[3].Value == "true")).ToList();
         Assert.Equal(["Dashboard", "Bilgisayarlar", "Reader'lar", "Yarışlar", "Canlı Veriler", "Uzaktan Yönetim", "Kullanıcılar", "Log Kayıtları", "Ayarlar"], items.Select(i => i.Label));
-        Assert.Equal(["yarislar", "canli", "uzaktan"], items.Where(i => !i.Ready).Select(i => i.Id));
+        Assert.Equal(["canli", "uzaktan"], items.Where(i => !i.Ready).Select(i => i.Id));
         // Pasif bölümlerin sunucuda uç noktası yok (çalışıyormuş gibi görünmez).
         string endpoints = File.ReadAllText(Path.Combine(ServerDir, "Admin", "AdminEndpoints.cs"));
-        foreach (var path in new[] { "/races", "/live", "/remote", "/yarislar" }) Assert.DoesNotContain($"\"{path}", endpoints);
+        foreach (var path in new[] { "/live", "/remote", "/yarislar" }) Assert.DoesNotContain($"\"{path}", endpoints);
     }
 
     // ===================================================================== sunucu konsolu

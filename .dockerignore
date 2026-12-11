@@ -2,6 +2,7 @@
 # Parola dosyalari (%LOCALAPPDATA%\YBT\docker\...), yaris verileri, dist ve derleme ciktilari imaja / baglama GIRMEZ.
 *
 !Directory.Build.props
+!src/Timing.Clock/ReaderStatusStandard.cs
 !src/YBT.Server/
 !src/Timing.Desktop/Timing.Desktop.csproj
 !src/Timing.Desktop/Assets/ybt-simge-256.png

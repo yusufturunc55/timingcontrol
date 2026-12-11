@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Revizyon 71: YBT.exe ve YBT Agent'ın ORTAK reader durum standardı ve saat bileşeni (tek renk kuralı, tek getdate / setdate algoritması, tek NTP referansı).
+    Yarış motoru / SQLite / WPF bağımlılığı yoktur.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Timing.Reader\Timing.Reader.csproj" />
+  </ItemGroup>
+</Project>

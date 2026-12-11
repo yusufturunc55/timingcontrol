@@ -53,7 +53,7 @@ public static class PairingStore
     public static void Save(AgentPaths paths, PairingInfo info) => AtomicFile.WriteJson(File(paths), info);
 }
 
-/// <summary>Merkezin bildirdiği, bu bilgisayara atanmış reader (fiziksel bağlantısı DOĞRULANMADI).</summary>
+/// <summary>Merkezin bu bilgisayara atadığı reader (gerçek bağlantı durumu <see cref="Readers.ReaderCard"/>).</summary>
 public sealed record AssignedReader(string DeviceUid, string Name, string Ip, int? TcpPort, string ConnectionMethod, string Description, string ConnectionStateName);
 
 public sealed record PairingResponse(string ComputerUid, string ComputerName, string AgentId, string DeviceKey, int HeartbeatSeconds);
@@ -71,12 +71,17 @@ public enum CentralCallState
 
 public sealed record CentralCall<T>(CentralCallState State, T? Value, string Message, int? HttpStatus, long ElapsedMs);
 
-public sealed record HeartbeatReply(string? ComputerUid, string? ComputerName, bool? ComputerEnabled, int HeartbeatSeconds, long InventoryRevision, DateTime ServerUtc);
+public sealed record HeartbeatReply(string? ComputerUid, string? ComputerName, bool? ComputerEnabled, int HeartbeatSeconds, long InventoryRevision, DateTime ServerUtc,
+    string? RaceState = null, RaceTask? Task = null, int? ClockCheckSeconds = null, int? ClockToleranceMs = null);
+
+/// <summary>Revizyon 71: Web Admin'de ETKİNLEŞTİRİLEN yarışta bu bilgisayara atanan saha görevi.</summary>
+public sealed record RaceTask(string RaceUid, string RaceName, string? RaceDate, IReadOnlyList<string> Distances, IReadOnlyList<string> Points);
 
 public sealed record ReadersReply(string? ComputerUid, string? ComputerName, long InventoryRevision, IReadOnlyList<AssignedReader> Readers);
 
 /// <summary>Agent'ın kendini tanıttığı bilgiler (gizli değer yok).</summary>
-public sealed record DeviceHello(string AgentId, string MachineName, string AgentVersion, IReadOnlyList<string> LocalIps, string OsVersion);
+public sealed record DeviceHello(string AgentId, string MachineName, string AgentVersion, IReadOnlyList<string> LocalIps, string OsVersion,
+    IReadOnlyList<Readers.ReaderReport>? Readers = null);
 
 /// <summary>
 /// Revizyon 70: merkezi sunucunun cihaz uç noktaları (<c>/api/v1/device/pair|heartbeat|readers</c>). Adres kuralı <see cref="ServerAddressPolicy"/>

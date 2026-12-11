@@ -412,7 +412,7 @@ public sealed partial class EventRuntime
         {
             if (Readers.Any(r => r.Config.PointId == g.Point.Id && r.State == ConnectionState.Connected)) continue;
             results.Add(new SetupCheck("Reader", $"Ortak Start / Finish · {g.Point.Name}", "Ana Makine", false,
-                "Reader henüz bağlanmadı — ana ekrandaki \"Reader Ekle\" ile IP adresini girip bağlayın (kurulumu engellemez).", ReaderLightColor.Red));
+                "Reader henüz bağlanmadı — ana ekrandaki \"Reader Ekle\" ile IP adresini girip bağlayın (kurulumu engellemez).", ReaderLightColor.Black));
         }
         _log.Info($"Kurulum bağlantı testi: {results.Count(x => x.Kind == "Bilgisayar")} bilgisayar, {results.Count(x => x.Kind == "Reader")} reader; " +
                   $"doğrulanan {results.Count(x => x.Verified)}. " + string.Join("; ", results.Select(x => $"{x.Kind} {x.Name} ({x.Target}): {x.Message}")));

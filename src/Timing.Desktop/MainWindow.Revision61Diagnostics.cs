@@ -115,10 +115,10 @@ public partial class MainWindow
         // Revizyon 70: bilgisayar durumu heartbeat'ten (eşleştirilmemiş → "Henüz eşleştirilmemiş"; durum alınamazsa "Bilinmiyor"); reader hep "Bilinmiyor".
         await inv.RefreshDeviceStatusAsync();
         Pump();
-        Ok(inv.ComputerRows.All(c => c.StateText is "Bilinmiyor" or "Henüz eşleştirilmemiş") && inv.ReaderRows.All(r => r.StateText == "Bilinmiyor")
+        Ok(inv.ComputerRows.All(c => c.StateText is "Bilinmiyor" or "Henüz eşleştirilmemiş") && inv.ReaderRows.All(r => r.StateText == "Bağlı değil")
            && !inv.ComputerRows.Any(c => c.StateText.Contains("Online", StringComparison.OrdinalIgnoreCase) || c.EnabledText.Contains("Online", StringComparison.OrdinalIgnoreCase))
            && !inv.LightLabel.Contains("Online", StringComparison.OrdinalIgnoreCase) && !inv.LightLabel.Contains("çevrimiçi", StringComparison.OrdinalIgnoreCase),
-            "Eşleştirilmemiş bilgisayar çevrimiçi gösterilmedi (\"Henüz eşleştirilmemiş\" / \"Bilinmiyor\"); reader bağlantısı \"Bilinmiyor\".");
+            "Eşleştirilmemiş bilgisayar çevrimiçi gösterilmedi (\"Henüz eşleştirilmemiş\" / \"Bilinmiyor\"); reader siyah \"Bağlı değil\".");
         Ok(inv.RevisionText != "—" && inv.LastSyncText != "—" && inv.AutoText.Contains("15 sn", StringComparison.Ordinal) && inv.ServerText == url
            && inv.CountsText == $"{backend.ComputerCount}/{backend.ReaderCount}",
             $"Üst bölüm: sunucu {inv.ServerText}, bilgisayar/reader {inv.CountsText}, revizyon {inv.RevisionText}, son senk. {inv.LastSyncText}, otomatik \"{inv.AutoText}\".");

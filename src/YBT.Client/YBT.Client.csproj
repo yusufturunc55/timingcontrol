@@ -24,6 +24,7 @@
     <!-- Bildirim alanı simgesi için yalnızca NotifyIcon kullanılır; WinForms adları WPF ile karışmasın. -->
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
+    <Using Include="Timing.Clock" />
   </ItemGroup>
 
   <ItemGroup>

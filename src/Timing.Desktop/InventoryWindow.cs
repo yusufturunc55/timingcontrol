@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Timing.App;
+using Timing.Clock;
 using Timing.Storage;
 
 namespace Timing.Desktop;
@@ -62,7 +63,7 @@ public sealed class InventoryReaderRow
 /// ve kayıtlı sunucu adresinin son sağlam önbelleği. "Envanteri Yenile" sunucuya GERÇEK istek gönderir (aynı anda tek istek; arayüz donmaz);
 /// başarı / değişiklik yok (HTTP 304) / hata ayrı bildirilir. Içerik değişince (hangi yoldan olursa) <see cref="MainViewModel.CentralInventoryUpdated"/>
 /// ile liste yeniden kurulur. Işık sunucu / envanter güncelliğidir. Revizyon 70: bilgisayar bağlantı durumu YBT Agent heartbeat'inden
-/// (<see cref="CentralDeviceStatus"/>, 10 sn'de bir; alınamazsa "Bilinmiyor"); reader fiziksel bağlantısı henüz "Bilinmiyor"dur
+/// (<see cref="CentralDeviceStatus"/>, 10 sn'de bir; alınamazsa "Bilinmiyor"); reader rengi aynı durumdan (Revizyon 71: siyah / kırmızı / yeşil)
 /// (etkin kayıt çevrimiçi demek değildir). Açık yarış gerekmez; yarış verisine dokunmaz.
 /// </summary>
 public sealed class InventoryWindow : OpsWindow
@@ -77,6 +78,7 @@ public sealed class InventoryWindow : OpsWindow
     private readonly TextBox _search = new() { Width = 300, Tag = "inventory:search", VerticalContentAlignment = VerticalAlignment.Center };
     private readonly Button _refresh;
     private readonly Button _webAdmin;
+    private readonly Button _upload;
     private readonly TextBlock _server = Value();
     private readonly TextBlock _light = Value();
     private readonly Ellipse _lightDot = new() { Width = 10, Height = 10, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -105,6 +107,9 @@ public sealed class InventoryWindow : OpsWindow
         _refresh.Click += async (_, _) => await RefreshFromServerAsync();
         _webAdmin = ToolbarButton("", L("Web Admin'i Aç", "Open Web Admin"), OpenWebAdmin);
         _webAdmin.Tag = "inventory:webadmin";
+        _upload = ToolbarButton("\uE898", L("Yarışı Merkezi Sunucuya Aktar", "Upload race to central server"), () => { });
+        _upload.Tag = "inventory:upload-race";
+        _upload.Click += async (_, _) => await UploadRaceAsync();
 
         // ---- üst bölüm: sunucu, durum, sayılar, son senkronizasyon, revizyon, otomatik senkronizasyon + düğmeler
         var info = new WrapPanel();
@@ -124,6 +129,7 @@ public sealed class InventoryWindow : OpsWindow
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
         buttons.Children.Add(_refresh);
         buttons.Children.Add(_webAdmin);
+        buttons.Children.Add(_upload);
         var top = new StackPanel();
         top.Children.Add(info);
         top.Children.Add(buttons);
@@ -153,9 +159,9 @@ public sealed class InventoryWindow : OpsWindow
 
         SetLayout("", top, body);
         StatusText.Text = L("Salt okunur — bilgisayar ve reader ekleme / düzenleme / silme Web Admin'de yapılır. Bilgisayar bağlantı durumu YBT Agent heartbeat'inden "
-                            + "(10 sn'de bir yenilenir; 30 sn heartbeat yoksa Çevrimdışı). Reader fiziksel bağlantısı henüz doğrulanmıyor (Bilinmiyor). Yarış zamanlaması merkezi sunucudan bağımsızdır.",
+                            + "(10 sn'de bir yenilenir; 30 sn heartbeat yoksa Çevrimdışı). Reader rengi: siyah = bağlı değil, kırmızı = bağlı ama saati eşit değil / doğrulanmadı, yeşil = bağlı ve saati doğru. Yarış zamanlaması merkezi sunucudan bağımsızdır.",
             "Read-only — computers and readers are added / edited / deleted in Web Admin. Computer connection comes from YBT Agent heartbeats "
-            + "(refreshed every 10 s; Offline after 30 s without a heartbeat). Reader physical connection is not verified yet (Unknown). Race timing is independent of the central server.");
+            + "(refreshed every 10 s; Offline after 30 s without a heartbeat). Reader colour: black = not connected, red = connected but clock not verified, green = connected and clock verified. Race timing is independent of the central server.");
         StatusText.TextWrapping = TextWrapping.Wrap;
 
         Vm.CentralInventoryUpdated += OnInventoryUpdated;
@@ -327,8 +333,7 @@ public sealed class InventoryWindow : OpsWindow
         string? selectedPc = (_computerGrid.SelectedItem as InventoryComputerRow)?.Uid;
         string? selectedRd = (_readerGrid.SelectedItem as InventoryReaderRow)?.Uid;
         string unknown = L("Bilinmiyor", "Unknown");
-        string unknownTip = L("Reader'ın fiziksel bağlantısı henüz doğrulanmıyor. Etkin kayıt bağlı demek değildir.",
-            "Reader physical connection is not verified yet. An enabled record does not mean connected.");
+        var lights = _status is { Ok: true } rs ? rs.Readers : null;
         var links = _status is { Ok: true } st ? st.Links : null;
         string pcUnknownTip = _status is null ? L("Cihaz durumu henüz alınmadı.", "Device status not fetched yet.")
             : L("Cihaz durumu alınamadı: ", "Device status unavailable: ") + _status.Message;
@@ -366,13 +371,16 @@ public sealed class InventoryWindow : OpsWindow
                     ? names.TryGetValue(uid, out var pc) ? pc.Name + (pc.Enabled ? "" : L(" (devre dışı)", " (disabled)")) : L("? bilinmeyen bilgisayar", "? unknown computer")
                     : string.Equals(r.ConnectionMethod, "direct_ethernet", StringComparison.OrdinalIgnoreCase) ? L("Ana Makine (doğrudan Ethernet)", "Main PC (direct Ethernet)")
                     : L("— bağlı değil", "— not assigned");
+                // Revizyon 71: READER RENK STANDARDI — güncel bildirim yoksa SİYAH (eski renk gösterilmez).
+                var light = lights is not null && lights.TryGetValue(r.Uid, out var state) ? state.Light
+                    : new ReaderLight(ReaderLightColor.Black, ReaderStatusStandard.Name(ReaderLightColor.Black), L("Güncel durum alınamadı.", "Current status unavailable."));
                 _readers.Add(new InventoryReaderRow
                 {
                     No = ++n, Name = r.Name, ComputerName = computer, Ip = r.Ip.Length > 0 ? r.Ip : "—",
                     Port = r.TcpPort?.ToString(CultureInfo.InvariantCulture) ?? "—", PortValue = r.TcpPort ?? 0,
                     Description = r.Description, Enabled = r.Enabled,
-                    EnabledText = r.Enabled ? L("Etkin", "Enabled") : L("Devre dışı", "Disabled"), EnabledBrush = r.Enabled ? green : red,
-                    StateText = unknown, StateBrush = muted, StateTip = unknownTip, Uid = r.Uid, ComputerUid = r.ComputerUid ?? "",
+                    EnabledText = r.Enabled ? L("Etkin", "Enabled") : L("Devre dışı", "Disabled"), EnabledBrush = muted,   // kayıt durumu reader rengi değildir
+                    StateText = light.Text, StateBrush = OpsStatus.LightBrush(light.Color), StateTip = light.Detail, Uid = r.Uid, ComputerUid = r.ComputerUid ?? "",
                 });
             }
         }
@@ -460,6 +468,27 @@ public sealed class InventoryWindow : OpsWindow
         }
     }
 
+    /// <summary>Revizyon 71: açık yarışı merkezi sunucuya aktarır (etkinleştirmez; saha görevleri değişmez).</summary>
+    internal async Task UploadRaceAsync()
+    {
+        try
+        {
+            _upload.IsEnabled = false;
+            ShowResult(L("Yarış merkezi sunucuya aktarılıyor…", "Uploading the race…"), error: false);
+            var r = await Vm.UploadRaceToCentralAsync();
+            ShowResult(r.Message, error: !r.Ok);
+        }
+        catch (Exception ex)
+        {
+            Vm.Log.Error("Yarış merkezi sunucuya aktarılamadı", ex);
+            ShowResult(L("Yarış aktarılamadı: ", "Upload failed: ") + ex.Message, error: true);
+        }
+        finally
+        {
+            _upload.IsEnabled = true;
+        }
+    }
+
     private void ShowResult(string text, bool error)
     {
         _result.Text = text;
@@ -513,8 +542,8 @@ public sealed class InventoryWindow : OpsWindow
                 return;
             }
             var previous = _status;
-            _status = await CentralDeviceStatus.FetchAsync(Vm.CentralSync, url);
-            if (!_status.Ok && previous?.Ok != false) Vm.Log.Warn("Envanter: cihaz durumu alınamadı — " + _status.Message);
+            _status = await Vm.RefreshCentralStatusAsync();
+            if (_status is { Ok: false } && previous?.Ok != false) Vm.Log.Warn("Envanter: cihaz durumu alınamadı — " + _status.Message);
             if (IsLoaded) ReloadData();
         }
         catch (Exception ex)

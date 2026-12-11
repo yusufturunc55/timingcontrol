@@ -140,8 +140,8 @@ public partial class MainWindow
             var readerCards = FindAll<Border>(this).Where(b => b.Tag is string t && t.StartsWith("readercard:", StringComparison.Ordinal)).ToList();
             Ok(readerCards.Count == 2, $"Sonuç tablosunun üstünde fiziksel reader başına TEK kart ({readerCards.Count}); 3 mesafe ortak kullansa da kopya yok.");
             var light = rt.GetReaderLight(first.Reader);
-            Ok(light.Color == ReaderLightColor.Orange && readerCards.All(c => c.BorderBrush == OpsStatus.LightBrush(ReaderLightColor.Orange)),
-                $"Bağlı ama saat doğrulanmadı → turuncu (yeşil değil): {light.Detail}");
+            Ok(light.Color == ReaderLightColor.Red && readerCards.All(c => c.BorderBrush == OpsStatus.LightBrush(ReaderLightColor.Red)),
+                $"Bağlı ama saat doğrulanmadı → kırmızı (yeşil değil): {light.Detail}");
             SaveWindowImage(this, Path.Combine(outDir, "r54-01-reader-kartlari.png"));
 
             var menu = BuildReaderMenu(first.Reader);
@@ -155,9 +155,9 @@ public partial class MainWindow
                 "Zamanı Eşitle: saat ayarlama komutu doğrulanmadığından başarılı gösterilmedi, gösterge yeşile dönmedi.");
             ToggleReaderConnection(second.Reader.Config.Id);
             await WaitFor(() => !second.Reader.HasSession && second.Reader.State == Timing.Reader.ConnectionState.Disconnected, 5000);
-            Ok(second.Reader.State == Timing.Reader.ConnectionState.Disconnected && rt.GetReaderLight(second.Reader).Color == ReaderLightColor.Red
+            Ok(second.Reader.State == Timing.Reader.ConnectionState.Disconnected && rt.GetReaderLight(second.Reader).Color == ReaderLightColor.Black
                && (string)BuildReaderMenu(second.Reader).Items.OfType<MenuItem>().First().Header == "Bağlan",
-                "Bağlantıyı Kes → kırmızı, menüde \"Bağlan\".");
+                "Bağlantıyı Kes → siyah, menüde \"Bağlan\".");
             string? removed = await RemoveReaderAsync(second.Reader.Config.Id);
             RefreshReaderCards();
             Pump();

@@ -186,6 +186,50 @@ public static class Migrations
             CREATE UNIQUE INDEX ybt_device_credentials_computer_uq ON ybt_device_credentials (computer_id) WHERE revoked_utc IS NULL;
             CREATE UNIQUE INDEX ybt_device_credentials_agent_uq ON ybt_device_credentials (agent_id) WHERE revoked_utc IS NULL;
             """),
+
+        new(5, "Merkezi yarislar, gorev atamalari ve reader durumu", """
+            -- Yaris tanimi (mesafeler / kontrol noktalari) JSON metni; race_uid YBT'nin urettigi kalici kimliktir.
+            CREATE TABLE ybt_races (
+                id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                race_uid       text NOT NULL,
+                name           text NOT NULL,
+                race_date      text NOT NULL DEFAULT '',
+                organization   text NOT NULL DEFAULT '',
+                state          text NOT NULL DEFAULT 'stored' CHECK (state IN ('stored', 'active', 'running', 'finished')),
+                definition     text NOT NULL,
+                row_version    integer NOT NULL DEFAULT 1,
+                uploaded_utc   timestamptz NOT NULL,
+                uploaded_by    text NOT NULL,
+                activated_utc  timestamptz NULL,
+                started_utc    timestamptz NULL,
+                finished_utc   timestamptz NULL
+            );
+            CREATE UNIQUE INDEX ybt_races_uid_uq ON ybt_races (race_uid);
+
+            CREATE TABLE ybt_race_assignments (
+                id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                race_id      bigint NOT NULL REFERENCES ybt_races (id),
+                point_uid    text NOT NULL,
+                computer_id  bigint NOT NULL REFERENCES ybt_computers (id),
+                created_utc  timestamptz NOT NULL,
+                created_by   text NOT NULL
+            );
+            CREATE UNIQUE INDEX ybt_race_assignments_uq ON ybt_race_assignments (race_id, point_uid, computer_id);
+
+            -- Reader basina SON bildirilen durum (gecmis degil). computer_id NULL = YBT.exe (ana makineye dogrudan bagli reader).
+            CREATE TABLE ybt_reader_status (
+                reader_id       bigint PRIMARY KEY,
+                computer_id     bigint NULL,
+                reported_utc    timestamptz NOT NULL,
+                connected       boolean NOT NULL,
+                clock_verified  boolean NOT NULL,
+                offset_ms       double precision NULL,
+                drift_ms        double precision NULL,
+                uncertainty_ms  double precision NULL,
+                measured_utc    timestamptz NULL,
+                detail          text NOT NULL DEFAULT ''
+            );
+            """),
     ];
 
     public static int Latest => All[^1].Version;

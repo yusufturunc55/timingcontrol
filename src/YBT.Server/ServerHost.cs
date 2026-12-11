@@ -74,6 +74,7 @@ public static class ServerHost
         builder.Services.AddSingleton<ApiKeyService>();
         // Revizyon 70: güvenli cihaz eşleştirme / heartbeat (testler kendi ayarını verebilir).
         builder.Services.TryAddSingleton(DeviceOptions.From(builder.Configuration));
+        builder.Services.AddSingleton<RaceService>();
         builder.Services.AddSingleton<DeviceService>();
         // Revizyon 59: ASP.NET Core Data Protection YBT'de hiçbir veriyi korumaz (oturum = veritabanındaki belirteç özeti). Anahtarlar diske
         // (container'da kalıcı olmayan, şifresiz) yazılmasın diye bellekte tutulur.

@@ -3,7 +3,7 @@ using System.Net.Sockets;
 using System.Net;
 using Timing.Reader;
 
-namespace Timing.App;
+namespace Timing.Clock;
 
 /// <summary>
 /// Revizyon 63: reader saatinin <c>getdate</c> ile DOĞRUDAN ölçümü. Reader yanıtı saniye çözünürlüğündedir; her yanıt şunu kanıtlar: isteğin gönderildiği

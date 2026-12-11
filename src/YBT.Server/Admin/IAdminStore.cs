@@ -83,4 +83,19 @@ public interface IAdminStore
     Task<bool> RecordHeartbeatAsync(long credentialId, DateTime atUtc, DeviceReport report, CancellationToken ct);
     /// <summary>Bilgisayarın etkin kimlik bilgilerini ve kullanılmamış kodlarını iptal eder. İptal edilen kimlik bilgisi sayısı döner.</summary>
     Task<int> RevokePairingAsync(long computerId, DateTime atUtc, AuditEntry audit, CancellationToken ct);
+
+    // ---- merkezi yarışlar, reader durumu (Revizyon 71)
+    Task<IReadOnlyList<CentralRace>> ListRacesAsync(CancellationToken ct);
+    Task<CentralRace?> GetRaceAsync(long id, CancellationToken ct);
+    Task<CentralRace?> FindRaceAsync(string raceUid, CancellationToken ct);
+    /// <summary>Id 0 → ekler; değilse satır sürümü eşleşirse günceller (yoksa <see cref="StoreConflictException"/>).</summary>
+    Task<CentralRace> SaveRaceAsync(CentralRace race, AuditEntry audit, CancellationToken ct);
+    Task<IReadOnlyList<RaceAssignment>> ListRaceAssignmentsAsync(CancellationToken ct);
+    Task<RaceAssignment> AddRaceAssignmentAsync(RaceAssignment assignment, AuditEntry audit, CancellationToken ct);
+    Task RemoveRaceAssignmentAsync(long id, AuditEntry audit, CancellationToken ct);
+    Task<IReadOnlyList<ReaderStatusRecord>> ListReaderStatusAsync(CancellationToken ct);
+    /// <summary>Reader başına son bildirim (üzerine yazılır); bağlı reader'ın son görülmesini de yazar.</summary>
+    Task SaveReaderStatusAsync(IReadOnlyList<ReaderStatusRecord> list, CancellationToken ct);
+    Task<string?> GetMetaAsync(string key, CancellationToken ct);
+    Task SetMetaAsync(IReadOnlyList<(string Key, string Value)> values, AuditEntry audit, CancellationToken ct);
 }

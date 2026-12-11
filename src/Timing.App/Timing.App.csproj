@@ -9,4 +9,8 @@
     <ProjectReference Include="..\Timing.Racing\Timing.Racing.csproj" />
     <ProjectReference Include="..\Timing.Storage\Timing.Storage.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Using Include="Timing.Clock" />
+    <ProjectReference Include="..\Timing.Clock\Timing.Clock.csproj" />
+  </ItemGroup>
 </Project>

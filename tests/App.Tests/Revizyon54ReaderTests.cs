@@ -109,7 +109,7 @@ public class Revizyon54ReaderTests
         Assert.Equal(SetupStatus.Warning, readersStep.Status);
         Assert.Contains("Reader Ekle", readersStep.Detail);
         var checks = await rt.TestSetupConnectionsAsync(TimeSpan.FromSeconds(1));
-        Assert.Contains(checks, c => c.Name.StartsWith("Ortak Start / Finish", StringComparison.Ordinal) && !c.Verified && c.Light == ReaderLightColor.Red);
+        Assert.Contains(checks, c => c.Name.StartsWith("Ortak Start / Finish", StringComparison.Ordinal) && !c.Verified && c.Light == ReaderLightColor.Black);
         // Her mesafede Start (0 m) + Finish satırı, tek Start.
         Assert.All(races, r =>
         {
@@ -198,25 +198,25 @@ public class Revizyon54ReaderTests
     // ===================================================================== 3) durum ışığı
 
     [Fact]
-    public async Task Isik_kirmizi_turuncu_yesil_gecisleri_gercek_okumadan()
+    public async Task Isik_siyah_kirmizi_yesil_gecisleri_gercek_okumadan()
     {
         using var dir = new TempDir();
         await using var rt = NewRace(dir);
         SharedRaces(rt);
         await using var fake = new FakeReader();
         var reader = rt.AddDirectReader("127.0.0.1", fake.Port, rt.MainFinish!.Id, connect: false).Reader;
-        Assert.Equal(ReaderLightColor.Red, rt.GetReaderLight(reader).Color);                // bağlantı yok
+        Assert.Equal(ReaderLightColor.Black, rt.GetReaderLight(reader).Color);                // bağlantı yok
         try
         {
             rt.Connect(reader.Config.Id);
             await fake.AcceptAsync();
             await WaitUntil(() => reader.State == ConnectionState.Connected, "bağlandı");
-            // Bağlı ama saat ölçülmedi / referans yok → turuncu (bağlantı tek başına yeşil DEĞİL).
-            Assert.Equal(ReaderLightColor.Orange, rt.GetReaderLight(reader).Color);
+            // Bağlı ama saat ölçülmedi / referans yok → kırmızı (bağlantı tek başına yeşil DEĞİL).
+            Assert.Equal(ReaderLightColor.Red, rt.GetReaderLight(reader).Color);
 
             await fake.SendAsync("058000000101", 8, () => DateTime.Now);
             await WaitUntil(() => reader.TagReads >= 8, "okumalar işlendi");
-            Assert.Equal(ReaderLightColor.Orange, rt.GetReaderLight(reader).Color);            // referans saat yok (internet yok gibi)
+            Assert.Equal(ReaderLightColor.Red, rt.GetReaderLight(reader).Color);            // referans saat yok (internet yok gibi)
             Assert.Contains("referans", rt.GetReaderLight(reader).Detail, StringComparison.OrdinalIgnoreCase);
 
             rt.ReferenceClock = await Reference(TimeSpan.Zero);
@@ -226,18 +226,18 @@ public class Revizyon54ReaderTests
             Assert.True(clock.Verified);
             Assert.True(clock.Drift!.Value.Duration() < TimeSpan.FromMilliseconds(300));
 
-            // Bilgisayar saati referanstan 2 sn ileride → reader da 2 sn ileride: turuncu, neden yazılı.
+            // Bilgisayar saati referanstan 2 sn ileride → reader da 2 sn ileride: kırmızı, neden yazılı.
             rt.ReferenceClock = await Reference(TimeSpan.FromSeconds(2));
-            var orange = rt.GetReaderLight(reader);
-            Assert.Equal(ReaderLightColor.Orange, orange.Color);
-            Assert.Contains("aşıyor", orange.Detail);
+            var red = rt.GetReaderLight(reader);
+            Assert.Equal(ReaderLightColor.Red, red.Color);
+            Assert.Contains("aşıyor", red.Detail);
             // Tolerans ayardan büyütülünce yeşil.
             rt.ClockTolerance = TimeSpan.FromSeconds(3);
             Assert.Equal(ReaderLightColor.Green, rt.GetReaderLight(reader).Color);
 
             long raw = rt.Db.RawCount;
             await rt.DisconnectAsync(reader.Config.Id);
-            Assert.Equal(ReaderLightColor.Red, rt.GetReaderLight(reader).Color);
+            Assert.Equal(ReaderLightColor.Black, rt.GetReaderLight(reader).Color);
             Assert.Equal(raw, rt.Db.RawCount);                                                 // bağlantı kesilince okumalar korunur
         }
         finally

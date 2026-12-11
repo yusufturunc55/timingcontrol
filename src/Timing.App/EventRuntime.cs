@@ -580,7 +580,10 @@ public sealed partial class EventRuntime : IAsyncDisposable
         var session = new ReaderSession(() => CreateTransport(config), options);
         session.StatusChanged += status =>
         {
+            bool wasConnected = runtime.State == ConnectionState.Connected;
             runtime.State = status.State;
+            // Revizyon 71: kopma / yeniden bağlanmada eski saat ölçümüyle yeşil gösterilmez; saat yeniden doğrulanır.
+            if (wasConnected != (status.State == ConnectionState.Connected)) ForgetReaderClock(config.Id);
             runtime.Detail = status.RetryIn is TimeSpan wait
                 ? string.Create(CultureInfo.InvariantCulture, $"deneme {status.Attempt}, {wait.TotalSeconds:0.#} sn")
                 : status.Detail;

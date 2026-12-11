@@ -49,7 +49,7 @@ public sealed class AgentIpcTests
         Assert.Equal("SPOR-COM1", status.WindowsComputerName);
         Assert.Null(status.CentralComputerName);
         Assert.Equal("NotPaired", status.PairingState);
-        Assert.False(status.ReadersImplemented);
+        Assert.True(status.ReadersImplemented);
         Assert.False(status.TransferImplemented);
         Assert.True(status.Store!.Ready);
         Assert.Equal("", status.ServerUrl);

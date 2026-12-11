@@ -45,15 +45,15 @@ public sealed partial class EventRuntime
     public string ComputerDisplayName(ReaderConfig c) => IsMainMachineDevice(c) ? MainMachineName : c.ComputerName.Trim();
 
     /// <summary>
-    /// Revizyon 55: noktadaki cihazların ortak ışığı (sol panel nokta satırı). Noktada gerçek cihaz yoksa kırmızı (bağlantı yok); varsa en iyi ışık
+    /// Revizyon 55: noktadaki cihazların ortak ışığı (sol panel nokta satırı). Noktada gerçek cihaz yoksa siyah (bağlantı yok); varsa EN KÖTÜ ışık — yeşil yalnızca hepsi yeşilse (Revizyon 71)
     /// (<see cref="GetReaderLight"/> — ana ekran kartları, Reader Yönetimi ve Dashboard ile aynı kural). Kaldırılmış reader sayılmaz.
     /// </summary>
     public ReaderLight GetPointLight(int pointId)
     {
         var removed = RemovedReaderIds();
-        var devices = Readers.Where(r => r.Config.PointId == pointId && !removed.Contains(r.Config.Id)
+        var devices = Readers.Where(r => r.Config.PointId == pointId && !removed.Contains(r.Config.Id) && r.Config.Enabled
                                          && (DataClass == Timing.Protocol.DataClass.Sim || !IsFileReader(r.Config))).ToList();
-        if (devices.Count == 0) return new ReaderLight(ReaderLightColor.Red, "Reader yok", "Bu noktaya bağlı reader yok.");
-        return devices.Select(GetReaderLight).OrderByDescending(l => l.Color).First();
+        if (devices.Count == 0) return new ReaderLight(ReaderLightColor.Black, "Reader yok", "Bu noktaya bağlı reader yok.");
+        return devices.Select(GetReaderLight).OrderBy(l => l.Color).First();
     }
 }

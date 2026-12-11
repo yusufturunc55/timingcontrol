@@ -19,19 +19,22 @@ public enum RaceLinkState
 {
     /// <summary>Gerekli tüm reader'lar doğrulanmış bağlantıda (yeşil).</summary>
     Online,
-    /// <summary>Gerekli reader'lardan en az biri bağlı değil, bağlanıyor ya da yapılandırılmamış (kırmızı).</summary>
+    /// <summary>Gerekli reader'lardan en az biri bağlı değil, bağlanıyor ya da yapılandırılmamış (siyah).</summary>
     Offline,
-    /// <summary>Parkur noktalarına hiç reader atanmamış: bağlantı doğrulanamaz (kırmızı).</summary>
+    /// <summary>Parkur noktalarına hiç reader atanmamış: bağlantı doğrulanamaz (siyah).</summary>
     NoReaders,
-    /// <summary>Simülasyon yarışı: sanal reader'lar gerçek bağlantı gibi gösterilmez (gri).</summary>
+    /// <summary>Simülasyon yarışı: sanal reader'lar gerçek bağlantı gibi gösterilmez (kırmızı).</summary>
     Simulation,
-    /// <summary>Revizyon 55: hepsi bağlı ama en az birinin saati referansla doğrulanmadı / tolerans dışında (turuncu).</summary>
+    /// <summary>Revizyon 55: hepsi bağlı ama en az birinin saati referansla doğrulanmadı / tolerans dışında (kırmızı).</summary>
     ClockUnverified,
 }
 
 /// <summary>Mesafenin bağlantı durumu ve bağlı / gerekli reader sayıları.</summary>
 public sealed record RaceLinkStatus(RaceLinkState State, int Online, int Total)
 {
+    /// <summary>Revizyon 71: READER RENK STANDARDI rengi (en kötü reader).</summary>
+    public ReaderLightColor Light { get; init; }
+
     /// <summary>Gerekli reader'ların durumlarından mesafe durumunu çıkarır. Yalnızca doğrulanmış (Connected) bağlantı online sayılır.</summary>
     public static RaceLinkStatus Evaluate(IReadOnlyCollection<(Timing.Reader.ConnectionState State, bool Configured)> required, bool simulation)
     {
@@ -267,10 +270,16 @@ public sealed partial class EventRuntime
         var readers = Readers.Where(r => r.Config.Enabled && pointIds.Contains(r.Config.PointId) && (r.Config.RaceId == 0 || r.Config.RaceId == raceId)).ToList();
         var required = readers.Select(r => (r.State, Configured: !string.IsNullOrWhiteSpace(r.Config.Host) && r.Config.Port > 0)).ToList();
         var status = RaceLinkStatus.Evaluate(required, DataClass == Timing.Protocol.DataClass.Sim);
-        // Revizyon 55: bağlı olmak saatin doğru olduğu anlamına gelmez — ışık kuralı (GetReaderLight) yeşil değilse turuncu.
-        return status.State == RaceLinkState.Online && readers.Any(r => GetReaderLight(r).Color != ReaderLightColor.Green)
-            ? status with { State = RaceLinkState.ClockUnverified }
-            : status;
+        // Revizyon 71: READER RENK STANDARDI — durum ortak ışıktan (uzak saha bilgisayarının güncel bildirimi dahil); en kötü reader belirler.
+        var lights = readers.Select(r => GetReaderLight(r).Color).ToList();
+        var light = ReaderStatusStandard.Worst(lights);
+        status = status with { Light = light };
+        if (lights.Count == 0 || status.State == RaceLinkState.Simulation) return status;
+        return status with
+        {
+            Online = lights.Count(c => c != ReaderLightColor.Black),
+            State = light switch { ReaderLightColor.Green => RaceLinkState.Online, ReaderLightColor.Red => RaceLinkState.ClockUnverified, _ => RaceLinkState.Offline },
+        };
     }
 
     public static string KindLabel(PointKind kind) => kind switch { PointKind.Start => "Start", PointKind.Finish => "Finish", _ => "TP" };

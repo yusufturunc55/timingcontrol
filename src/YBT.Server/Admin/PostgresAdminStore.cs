@@ -11,7 +11,7 @@ namespace Ybt.Server.Admin;
 /// danışma kilidiyle tek işlemde uygulanır (<see cref="Migrations"/>; yalnızca ekler). Şema kullanılamıyorsa bütün işlemler
 /// <see cref="StoreUnavailableException"/> verir (Web Admin "veritabanı kullanılamıyor" der; sağlık uç noktaları çalışmaya devam eder).
 /// </summary>
-public sealed class PostgresAdminStore : IAdminStore, IAsyncDisposable
+public sealed partial class PostgresAdminStore : IAdminStore, IAsyncDisposable
 {
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromSeconds(15);
 

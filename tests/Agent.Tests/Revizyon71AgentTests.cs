@@ -1,0 +1,360 @@
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using App.Tests;
+using Timing.Clock;
+using Timing.Protocol;
+using Ybt.Agent.Core;
+using Ybt.Agent.Core.Ipc;
+using Ybt.Agent.Core.Pairing;
+using Ybt.Agent.Core.Readers;
+
+namespace Agent.Tests;
+
+/// <summary>
+/// Revizyon 71: Agent'ın reader yönetimi — sahte merkez (HttpMessageHandler), sahte reader veri portu ve sahte IPICO 9999 kontrol sunucusu (127.0.0.1).
+/// Gerçek donanım DEĞİLDİR; renk geçişleri, yarış güvenliği, atama ve ham okuma kaydı denetlenir.
+/// </summary>
+[Collection(ReaderClockTimingCollection.Name)]
+public sealed class Revizyon71AgentTests
+{
+    private const string Key = "ybtd_TESTANAHTARI0123456789abcdefghijklmnop";
+    private const string Uid = "c0ffee00-0000-4000-8000-000000000071";
+    private static readonly TimeSpan Turkey = TimeSpan.FromHours(3);
+
+    private sealed class Central : HttpMessageHandler
+    {
+        public string RaceState { get; set; } = "active";
+        public object? Task { get; set; } = new { raceUid = "yaris-1", raceName = "İSTANBUL MARATONU", raceDate = "2026-11-01", distances = new[] { "42K", "15K" }, points = new[] { "10K KONTROL NOKTASI" } };
+        public bool Offline { get; set; }
+        public bool Revoked { get; set; }
+        public long Revision { get; set; } = 1;
+        public int ToleranceMs { get; set; } = 500;
+        public List<(string Uid, string Name, string Ip, int Port)> Readers { get; set; } = [];
+        public JsonArray? LastReports { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (Offline) throw new HttpRequestException("ağ yok");
+            string body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
+            string path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/device/pair", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, new { computerUid = Uid, computerName = "SPOR-COM1", agentId = JsonNode.Parse(body)!["agentId"]!.GetValue<string>(), deviceKey = Key, heartbeatSeconds = 10 });
+            if (Revoked || request.Headers.Authorization?.Parameter != Key) return Json(HttpStatusCode.Unauthorized, new { error = "iptal" });
+            if (path.EndsWith("/device/heartbeat", StringComparison.Ordinal))
+            {
+                LastReports = JsonNode.Parse(body)!["readers"] as JsonArray;
+                return Json(HttpStatusCode.OK, new
+                {
+                    computerUid = Uid, computerName = "SPOR-COM1", computerEnabled = true, heartbeatSeconds = 10, inventoryRevision = Revision, serverUtc = DateTime.UtcNow,
+                    raceState = RaceState, task = Task, clockCheckSeconds = 30, clockToleranceMs = ToleranceMs,
+                });
+            }
+            return Json(HttpStatusCode.OK, new
+            {
+                computerUid = Uid, computerName = "SPOR-COM1", inventoryRevision = Revision,
+                readers = Readers.Select(r => new { deviceUid = r.Uid, name = r.Name, ip = r.Ip, tcpPort = r.Port, connectionMethod = "TCP", description = "", connectionStateName = "" }),
+            });
+        }
+
+        private static HttpResponseMessage Json(HttpStatusCode code, object value) =>
+            new(code) { Content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json") };
+    }
+
+    /// <summary>Sahte reader veri portu (yalnızca yazar; istemciden bayt gelirse kaydeder — Agent HİÇ yazmamalı).</summary>
+    internal sealed class DataPort : IDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly List<TcpClient> _clients = [];
+        private bool _stopped;
+
+        public DataPort(int port = 0)
+        {
+            _listener = new TcpListener(IPAddress.Loopback, port);
+            _listener.Start();
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        var c = await _listener.AcceptTcpClientAsync();
+                        lock (_clients) _clients.Add(c);
+                        Accepted++;
+                    }
+                }
+                catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
+                {
+                    // Sunucu kapatıldı.
+                }
+            });
+        }
+
+        public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+        public int Accepted { get; private set; }
+
+        public bool ReceivedAnything()
+        {
+            lock (_clients) return _clients.Any(c => c.Available > 0);
+        }
+
+        public void Send(string line)
+        {
+            lock (_clients)
+                foreach (var c in _clients) c.GetStream().Write(Encoding.ASCII.GetBytes(line + "\r\n"));
+        }
+
+        public void Dispose()
+        {
+            if (_stopped) return;
+            _stopped = true;
+            _listener.Stop();
+            lock (_clients) foreach (var c in _clients) c.Dispose();
+        }
+    }
+
+    internal sealed class Ntp : IReferenceTimeSource
+    {
+        public bool Fail { get; set; }
+
+        public Task<ReferenceSample> QueryAsync(string server, TimeSpan timeout, CancellationToken ct) =>
+            Fail ? Task.FromException<ReferenceSample>(new TimeoutException("yanıt yok")) : Task.FromResult(new ReferenceSample(server, DateTime.UtcNow, TimeSpan.Zero, TimeSpan.FromMilliseconds(10), 1));
+    }
+
+    private sealed class Rig : IAsyncDisposable
+    {
+        public TempRoot Root { get; } = new();
+        public Central Central { get; } = new();
+        public Ntp Ntp { get; } = new();
+        public AgentPipeClient Client { get; private set; } = null!;
+        public AgentRuntime Agent { get; private set; } = null!;
+
+        public async Task StartAsync(int controlPort, bool pair = true, TimeSpan? raceValid = null)
+        {
+            string pipe = "YBT.Agent.test." + Guid.NewGuid().ToString("N");
+            Agent = new AgentRuntime(new AgentOptions
+            {
+                Root = Root.Path, PipeName = pipe, ConsoleMode = true, Machine = new FakeMachine(), HealthTimeout = TimeSpan.FromSeconds(1), CentralHandler = Central,
+                HeartbeatInterval = TimeSpan.FromMilliseconds(150), RaceStateValidFor = raceValid ?? TimeSpan.FromSeconds(60),
+                Readers = new AgentReaderOptions
+                {
+                    ControlPort = controlPort, TimeSource = Ntp, LocalAddresses = () => [], ClockCheckInterval = TimeSpan.FromSeconds(1),
+                    ReconnectBackoff = [TimeSpan.FromMilliseconds(150)], ConnectTimeout = TimeSpan.FromSeconds(2),
+                },
+            });
+            Agent.Start();
+            Client = new AgentPipeClient(pipe);
+            if (!pair) return;
+            Assert.True((await Client.SendAsync(AgentOps.SetServer, new ServerArgs("http://127.0.0.1:8089", true))).Ok);
+            var r = await Client.SendAsync(AgentOps.Pair, new PairArgs("ABCD-EF23"));
+            Assert.True(r.Ok, r.Error);
+        }
+
+        public async Task<AgentStatus> Wait(Func<AgentStatus, bool> condition, int seconds = 20)
+        {
+            var until = DateTime.UtcNow.AddSeconds(seconds);
+            while (true)
+            {
+                var (s, error) = await Client.StatusAsync();
+                Assert.Null(error);
+                if (condition(s!)) return s!;
+                Assert.True(DateTime.UtcNow < until, "Beklenen durum oluşmadı: " + string.Join(" | ", s!.Readers.Select(c => $"{c.Name} {c.Color} {c.StatusText} {c.Detail}")));
+                await Task.Delay(60);
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (Agent is not null) await Agent.DisposeAsync();
+            Root.Dispose();
+        }
+    }
+
+    private static string Line(string chip) => IpicoLineBuilder.BuildTagLine(0, chip, 1, 1, new DateTime(2026, 11, 1, 9, 15, 30, 250));
+
+    [Fact]
+    public async Task Renk_gecisleri_siyah_kirmizi_yesil_kirmizi_siyah_ve_yeniden_dogrulama()
+    {
+        await using var control = new FakeIpicoControlServer(Turkey + TimeSpan.FromSeconds(7));
+        await using var rig = new Rig();
+        int port = TestPorts.ClosedPort();
+        rig.Central.Readers = [("r-1", "Reader 01", "127.0.0.1", port)];
+        await rig.StartAsync(control.Port);
+
+        // 1) Bağlı değilken SİYAH, düğme yok.
+        var s = await rig.Wait(x => x.Readers.Count == 1);
+        Assert.Equal("black", s.Readers[0].Color);
+        Assert.False(s.Readers[0].CanSync);
+
+        // 2) Bağlanınca KIRMIZI; saat farklı → düğme.
+        var data = new DataPort(port);
+        s = await rig.Wait(x => x.Readers[0].NeedsSync);
+        Assert.Equal("red", s.Readers[0].Color);
+        Assert.True(s.Readers[0].CanSync);
+        Assert.Contains("EŞİTLENMELİ", s.Readers[0].StatusText, StringComparison.Ordinal);
+        Assert.InRange(s.Readers[0].DriftMs!.Value, 6500, 7500);
+        Assert.Equal(7.0, (s.Readers[0].ReaderClock!.Value - s.Readers[0].NtpClock!.Value).TotalSeconds, 0.6);
+        Assert.DoesNotContain(control.Commands, c => c.StartsWith("setdate", StringComparison.Ordinal)); // ölçüm saati değiştirmez
+        Assert.True(rig.Central.LastReports!.Count == 1);
+
+        // 3) Eşitle → YEŞİL; uyarı / düğme kalkar; merkeze de yeşil bildirilir.
+        var r = await rig.Client.SendAsync(AgentOps.SyncReader, new SyncReaderArgs("r-1"));
+        Assert.True(r.Ok, r.Error);
+        s = await rig.Wait(x => x.Readers[0].Color == "green");
+        Assert.False(s.Readers[0].NeedsSync);
+        Assert.False(s.Readers[0].CanSync);
+        await rig.Wait(_ => rig.Central.LastReports![0]!["clockVerified"]!.GetValue<bool>());
+
+        // 4) Saat bozulunca yeniden KIRMIZI.
+        await control.ShiftAsync(TimeSpan.FromSeconds(3));
+        s = await rig.Wait(x => x.Readers[0].Color == "red");
+        Assert.True(s.Readers[0].NeedsSync);
+
+        // 5) Bağlantı kopunca SİYAH (eski saat gösterilmez).
+        data.Dispose();
+        s = await rig.Wait(x => x.Readers[0].Color == "black");
+        Assert.Null(s.Readers[0].ReaderClock);
+        Assert.False(s.Readers[0].CanSync);
+
+        // 6) Saat doğru olsa bile yeniden bağlanınca önce KIRMIZI, doğrulanınca YEŞİL.
+        await control.ShiftAsync(TimeSpan.FromSeconds(-3));
+        using var again = new DataPort(port);
+        bool sawRed = false;
+        rig.Agent.Log.Info("yeniden bağlanma bekleniyor");
+        await rig.Wait(x =>
+        {
+            sawRed |= x.Readers[0] is { Connected: true, Color: "red" };
+            return x.Readers[0].Color == "green";
+        });
+        Assert.True(sawRed, "yeniden bağlanan reader doğrulanmadan yeşil oldu");
+        Assert.False(again.ReceivedAnything()); // ham veri bağlantısına hiç yazılmaz
+    }
+
+    [Fact]
+    public async Task Yaris_surerken_ve_durum_belirsizken_saat_degistirilmez()
+    {
+        await using var control = new FakeIpicoControlServer(Turkey + TimeSpan.FromSeconds(5));
+        using var data = new DataPort();
+        await using var rig = new Rig();
+        rig.Central.RaceState = "running";
+        rig.Central.Readers = [("r-1", "Reader 01", "127.0.0.1", data.Port)];
+        await rig.StartAsync(control.Port, raceValid: TimeSpan.FromSeconds(2));
+
+        var s = await rig.Wait(x => x.Readers.Count == 1 && x.Readers[0].NeedsSync);
+        Assert.False(s.Readers[0].CanSync);
+        Assert.Contains("Yarış sürüyor", s.Readers[0].StatusText, StringComparison.Ordinal);
+        var r = await rig.Client.SendAsync(AgentOps.SyncReader, new SyncReaderArgs("r-1"));
+        Assert.False(r.Ok);
+        Assert.Contains("Yarış sürüyor", r.Error, StringComparison.Ordinal);
+
+        // Durum bilinmiyor (tanınmayan değer) → engelli.
+        rig.Central.RaceState = "baska";
+        await rig.Wait(x => x.RaceState == "baska");
+        Assert.False((await rig.Client.SendAsync(AgentOps.SyncReader, new SyncReaderArgs("r-1"))).Ok);
+
+        // Yarış yok → düğme açılır; merkez kesilip durum eskiyince yeniden engelli, reader bağlantısı SÜRER.
+        rig.Central.RaceState = "none";
+        rig.Central.Task = null;
+        await rig.Wait(x => x.Readers[0].CanSync);
+        rig.Central.Offline = true;
+        s = await rig.Wait(x => x.RaceState is null && !x.Readers[0].CanSync);
+        Assert.True(s.Readers[0].Connected);
+        Assert.Equal("red", s.Readers[0].Color);
+        r = await rig.Client.SendAsync(AgentOps.SyncReader, new SyncReaderArgs("r-1"));
+        Assert.False(r.Ok);
+        Assert.Contains("doğrulanamadı", r.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain(control.Commands, c => c.StartsWith("setdate", StringComparison.Ordinal));
+
+        // Atanmamış reader eşitlenemez.
+        Assert.False((await rig.Client.SendAsync(AgentOps.SyncReader, new SyncReaderArgs("baska-reader"))).Ok);
+    }
+
+    [Fact]
+    public async Task Guvenilir_referans_yokken_kirmizi_ve_saat_degismez()
+    {
+        await using var control = new FakeIpicoControlServer(Turkey);
+        using var data = new DataPort();
+        await using var rig = new Rig();
+        rig.Ntp.Fail = true;
+        rig.Central.Readers = [("r-1", "Reader 01", "127.0.0.1", data.Port)];
+        await rig.StartAsync(control.Port);
+        var s = await rig.Wait(x => x.Readers.Count == 1 && x.Readers[0].MeasuredUtc is not null);
+        Assert.Equal("red", s.Readers[0].Color);
+        Assert.Null(s.Readers[0].NtpClock); // bilgisayar saati NTP diye gösterilmez
+        Assert.Contains("DOĞRULANAMIYOR", s.Readers[0].StatusText, StringComparison.Ordinal);
+        Assert.False(s.Readers[0].CanSync);
+        var r = await rig.Client.SendAsync(AgentOps.SyncReader, new SyncReaderArgs("r-1"));
+        Assert.False(r.Ok);
+        Assert.DoesNotContain(control.Commands, c => c.StartsWith("setdate", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Gorev_coklu_reader_chip_kaydi_cevrimdisi_acilis_ve_atama_degisikligi()
+    {
+        await using var control = new FakeIpicoControlServer(Turkey);
+        using var a = new DataPort();
+        using var b = new DataPort();
+        await using var rig = new Rig();
+        rig.Central.Readers = [("r-1", "Reader 01", "127.0.0.1", a.Port), ("r-2", "Reader 02", "127.0.0.1", b.Port), ("r-3", "Reader 03", "", 10000)];
+        await rig.StartAsync(control.Port);
+        var s = await rig.Wait(x => x.Task is not null && x.Readers.Count == 3 && x.Readers.Take(2).All(c => c.Connected));
+        Assert.Equal("İSTANBUL MARATONU", s.Task!.RaceName);
+        Assert.Equal(["42K", "15K"], s.Task.Distances);
+        Assert.Equal(["10K KONTROL NOKTASI"], s.Task.Points);
+        Assert.Equal("black", s.Readers[2].Color);           // IP'si olmayan reader'a bağlanılmaz
+        Assert.Equal("active", s.RaceState);
+
+        a.Send(Line("058003700001"));
+        a.Send("bozuk satir");
+        b.Send(Line("058003700002"));
+        s = await rig.Wait(x => x.ChipCount == 2);
+        Assert.Equal(2, s.LastChips.Count);
+        Assert.Contains(s.LastChips, c => c.Chip == "058003700001" && c.ReaderKey == "r-1" && c.ReaderTime.StartsWith("2026-11-01 09:15:30.2", StringComparison.Ordinal));
+        Assert.False(s.TransferImplemented);
+
+        // Biri kopar, öteki etkilenmez.
+        a.Dispose();
+        s = await rig.Wait(x => !x.Readers[0].Connected);
+        Assert.True(s.Readers[1].Connected);
+
+        // Atama değişir (r-1 çıkar): değişmeyen r-2'nin bağlantısına dokunulmaz.
+        int accepted = b.Accepted;
+        rig.Central.Readers = [("r-2", "Reader 02", "127.0.0.1", b.Port)];
+        rig.Central.Revision = 2;
+        s = await rig.Wait(x => x.Readers.Count == 1);
+        Assert.Equal("Reader 02", s.Readers[0].Name);
+        Assert.Equal(accepted, b.Accepted);
+
+        // Merkez yokken yeniden başlayan Agent: son görev + reader'lar korunur, okuma sürer.
+        rig.Central.Offline = true;
+        await rig.Agent.DisposeAsync();
+        await rig.StartAsync(control.Port, pair: false);
+        s = await rig.Wait(x => x.Readers.Count == 1 && x.Readers[0].Connected);
+        Assert.Equal("İSTANBUL MARATONU", s.Task!.RaceName);
+        Assert.Null(s.RaceState);
+        b.Send(Line("058003700003"));
+        s = await rig.Wait(x => x.ChipCount == 3);
+        Assert.Equal("058003700003", s.LastChips[0].Chip);
+        Assert.Equal(3, s.LastChips[0].No);
+
+        // Eşleştirme merkezden kaldırılınca reader'lar bırakılır, görev silinir; ham okumalar DURUR.
+        rig.Central.Offline = false;
+        rig.Central.Revoked = true;
+        s = await rig.Wait(x => x.PairingState == "Revoked");
+        Assert.Empty(s.Readers);
+        Assert.Null(s.Task);
+        Assert.Equal(3, rig.Agent.Store.Reads("yaris-1", 10).Count);
+    }
+
+    [Fact]
+    public void Saha_kullanicisinin_tek_islemi_esitleme_yonetim_islemleri_korunur()
+    {
+        Assert.False(AgentOps.IsAdministrative(AgentOps.SyncReader));
+        Assert.True(AgentOps.IsAdministrative(AgentOps.Pair));
+        Assert.True(AgentOps.IsAdministrative(AgentOps.SetServer));
+        Assert.True(AgentOps.IsAdministrative(AgentOps.CompleteSetup));
+    }
+}

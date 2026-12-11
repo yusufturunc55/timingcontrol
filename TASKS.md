@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-07 · Güncel sürüm: 0.11.4
+Son güncelleme: 2026-12-11 · Güncel sürüm: 0.13.0
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -149,6 +149,16 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 71 — Client sadeleştirme, merkezi yarış yönetimi, reader renk standardı (sürüm 0.13.0)
+
+- ✅ Reader renk standardı (siyah / kırmızı / yeşil) tek kaynaktan bütün uygulamalarda
+- ✅ YBT Client tek saha ekranı; Agent reader'a kendiliğinden bağlanır, saatini denetler ve eşitler
+- ✅ Web Admin → Yarışlar: aktarım, etkinleştirme, bilgisayar ataması, yarış sürerken kilit
+- 🟡 Gerçek IPICO reader + saha bilgisayarı (SPOR-COM1) ile **doğrulanmadı** (sahte reader / Docker ile sınandı)
+- ⏳ Chip okumalarının sunucuya aktarımı — kullanıcı onayı bekliyor
+- ⏳ Web Admin'den uzaktan saat eşitleme (Uzaktan Yönetim) — kullanıcı onayı bekliyor
+- ⬜ Reader buzzer sesi — belgelenmiş / doğrulanmış komut yok
 
 ## Revizyon 70 — Güvenli cihaz eşleştirme ve canlı bağlantı takibi (sürüm 0.12.9)
 

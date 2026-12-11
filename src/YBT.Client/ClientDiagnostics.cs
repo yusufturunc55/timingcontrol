@@ -37,109 +37,29 @@ internal static class ClientDiagnostics
         int code = 1;
         AgentRuntime? agent = null;
         FakeHealthServer? server = null;
+        using var data = new FakeDataPort();
+        using var control = new FakeControlPort();
         try
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
-            agent = new AgentRuntime(new AgentOptions { Root = root, PipeName = App.Options.PipeName, ConsoleMode = true, HealthTimeout = TimeSpan.FromSeconds(3) });
+            agent = new AgentRuntime(new AgentOptions { Root = root, PipeName = App.Options.PipeName, ConsoleMode = true, HealthTimeout = TimeSpan.FromSeconds(3), HeartbeatInterval = TimeSpan.FromSeconds(1), Readers = ReaderOptions(control.Port) });
             agent.Start();
-            server = new FakeHealthServer();
+            server = new FakeHealthServer { DataPort = data.Port };
             var main = ((App)app).MainView!;
             main.Show();
             await App.Agent.RefreshAsync();
             await Settle();
 
-            // ---- Ana ekran: gerçek Agent değerleri, geliştirilmemiş alanlar işaretli
-            var v = main.Values;
+            // ---- Eşleştirilmemiş bilgisayar: YALNIZCA bekleme iletisi; menü / düğme yok
             var st = App.Agent.Status;
             Check(st is not null && App.Agent.Error is null, "Agent durumu IPC ile alındı");
-            Check(v["pc:agentid"].Text == st?.AgentId && Guid.TryParse(st?.AgentId, out _), "Agent ID ana ekranda gerçek değer: " + v["pc:agentid"].Text);
-            Check(v["pc:windows"].Text == Environment.MachineName, "Windows bilgisayar adı: " + v["pc:windows"].Text);
-            Check(v["pc:central"].Text.StartsWith("Eşleştirilmedi", StringComparison.Ordinal), "merkezi ad uydurulmadı: " + v["pc:central"].Text);
-            Check(v["pc:pairing"].Text.StartsWith("Eşleştirilmedi", StringComparison.Ordinal), "eşleştirme durumu: " + v["pc:pairing"].Text);
-            Check(v["pc:health"].Text.StartsWith("Sunucu adresi girilmedi", StringComparison.Ordinal), "sunucu yokken erişim: " + v["pc:health"].Text);
-            Check(v["pc:service"].Text.Contains("Konsol kipinde", StringComparison.Ordinal) && v["pc:service"].Text.Contains("IPC bağlı", StringComparison.Ordinal), "servis durumu: " + v["pc:service"].Text);
-            Check(v["pc:ip"].Text.Length > 0, "yerel IP: " + v["pc:ip"].Text.Replace(Environment.NewLine, " | ", StringComparison.Ordinal));
-            Check(v["pc:version"].Text.Contains(AgentVersion.Text, StringComparison.Ordinal), "sürüm: " + v["pc:version"].Text);
-            Check(v["pc:timesync"].Text.Contains("henüz denetlenmiyor", StringComparison.Ordinal), "zaman senkronu doğrulanmış gösterilmez: " + v["pc:timesync"].Text);
-            foreach (var key in new[] { "tr:total", "tr:acked", "tr:pending", "tr:last" })
-                Check(v[key].Text == UiKit.NotDeveloped, $"{key} = \"{UiKit.NotDeveloped}\" (sahte sayı yok)");
-            Check(v["tr:store"].Text.Contains("hazır", StringComparison.Ordinal), "yerel depolama gerçek: " + v["tr:store"].Text.Split(Environment.NewLine)[0]);
-            var notes = Find<TextBlock>(main).Where(t => t.Tag is "home:readers:note" or "home:chips:note").ToList();
-            Check(notes.Count == 2 && notes.All(t => t.Text.StartsWith(UiKit.NotDeveloped, StringComparison.Ordinal)), "READER'LAR / SON CHIP OKUMALARI boş, \"Henüz geliştirilmedi\" notlu");
-            Check(Find<DataGrid>(main).All(g => g.Items.Count == 0), "tablolarda sahte satır yok");
-            Check(!AllText(main).Any(t => t.Contains("Online", StringComparison.OrdinalIgnoreCase) || t.Contains("çevrimiçi", StringComparison.OrdinalIgnoreCase)), "\"Online / çevrimiçi\" gösterilmez");
-            Check(main.NavButtons.Keys.SequenceEqual(["home", "readers", "passes", "logs", "settings"]), "üst menü: Ana Ekran, Reader'lar, Geçişler, Log Kayıtları, Ayarlar");
-            Snap(main, Path.Combine(outDir, "ana-ekran.png"));
+            Check(main.Waiting.IsVisible && main.Waiting.Text == ClientMainWindow.WaitingText && !main.WorkVisible, "eşleştirilmemiş: yalnızca \"" + main.Waiting.Text + "\"");
+            Check(!Visible<Button>(main).Any(), "eşleştirilmemiş ekranda düğme yok");
+            foreach (var gone in new[] { "Bağlantıyı Sına", "Durumu Yenile", "Cihazı Eşleştir", "Ayarlar", "Log Kayıtları", "Geçişler", "Ana Ekran" })
+                Check(!ButtonTexts(main).Any(t => t.Contains(gone, StringComparison.OrdinalIgnoreCase)), $"\"{gone}\" düğmesi kaldırıldı");
+            Snap(main, Path.Combine(outDir, "eslestirilmemis.png"));
 
-            // ---- Ayarlar: geçersiz adres, kaydet, sına
-            Click(main.NavButtons["settings"]);
-            await Settle();
-            var url = Find<TextBox>(main).Single(t => Equals(t.Tag, "settings:url"));
-            var http = Find<CheckBox>(main).Single(c => Equals(c.Tag, "settings:http"));
-            var result = Find<TextBlock>(main).Single(t => Equals(t.Tag, "settings:result"));
-            url.Text = "http://ybt.ornek.com:8088";
-            http.IsChecked = true;
-            Click(ButtonByTag(main, "settings:save"));
-            await WaitFor(() => result.Text.Length > 0 && result.Text != "Sınanıyor…");
-            Check(result.Text.Contains("yerel ağ", StringComparison.OrdinalIgnoreCase) && App.Agent.Status?.ServerUrl == "", "internet adresinde HTTP reddedildi, ayar değişmedi: " + result.Text);
-            url.Text = server.Url;
-            http.IsChecked = false;
-            Click(ButtonByTag(main, "settings:save"));
-            await WaitFor(() => result.Text.Contains("HTTPS", StringComparison.Ordinal) || result.Text.Contains("https", StringComparison.Ordinal));
-            Check(App.Agent.Status?.ServerUrl == "", "geliştirme izni olmadan HTTP reddedildi: " + result.Text);
-            http.IsChecked = true;
-            result.Text = "";
-            Click(ButtonByTag(main, "settings:save"));
-            await WaitFor(() => result.Text.Length > 0);
-            await App.Agent.RefreshAsync();
-            Check(App.Agent.Status?.ServerUrl == server.Url, "sunucu adresi Agent'a kaydedildi (UAC'siz, konsol kipi sahibi): " + result.Text);
-            Check(File.ReadAllText(Path.Combine(root, "Config", "agent.json")).Contains(server.Url, StringComparison.Ordinal), "Agent yapılandırma dosyasına yazıldı");
-            result.Text = "";
-            Click(ButtonByTag(main, "settings:test"));
-            await WaitFor(() => result.Text.StartsWith("Sunucu hazır", StringComparison.Ordinal) || result.Text.Contains("Erişil", StringComparison.Ordinal), 15);
-            Check(result.Text.StartsWith("Sunucu hazır", StringComparison.Ordinal) && result.Text.Contains("YBT.Server 9.9.9", StringComparison.Ordinal), "Bağlantıyı Sına (gerçek HTTP): " + result.Text);
-            Snap(main, Path.Combine(outDir, "ayarlar.png"));
-
-            // ---- Ana ekran Bağlantıyı Sına + Durumu Yenile
-            Click(main.NavButtons["home"]);
-            await Settle();
-            Click(ButtonByTag(main, "client:test"));
-            await WaitFor(() => main.HomeResult!.Text.StartsWith("Sunucu hazır", StringComparison.Ordinal), 15);
-            await App.Agent.RefreshAsync();
-            await Settle();
-            Check(main.Values["pc:health"].Text.StartsWith("Erişilebilir", StringComparison.Ordinal), "ana ekran sunucu erişimi: " + main.Values["pc:health"].Text);
-            Click(ButtonByTag(main, "client:refresh"));
-            await WaitFor(() => main.HomeResult!.Text.StartsWith("Durum Agent'tan alındı", StringComparison.Ordinal));
-            Check(main.HomeResult!.Text.StartsWith("Durum Agent'tan alındı", StringComparison.Ordinal), "Durumu Yenile: " + main.HomeResult.Text);
-
-            // ---- Sunucu kapalı → erişilemez (Agent çalışmayı sürdürür)
-            server.Dispose();
-            server = null;
-            Click(ButtonByTag(main, "client:test"));
-            await WaitFor(() => main.HomeResult!.Text.StartsWith("Sunucuya ulaşılamadı", StringComparison.Ordinal), 15);
-            await App.Agent.RefreshAsync();
-            await Settle();
-            Check(main.Values["pc:health"].Text.StartsWith("Erişilemiyor", StringComparison.Ordinal) && App.Agent.Error is null, "sunucu kapalı → \"Erişilemiyor\", Agent bağlı: " + main.Values["pc:health"].Text);
-
-            // ---- Log Kayıtları
-            Click(main.NavButtons["logs"]);
-            await Settle();
-            var logBox = Find<TextBox>(main).Single(t => Equals(t.Tag, "logs:text"));
-            await WaitFor(() => logBox.Text.Length > 0);
-            Check(logBox.Text.Contains("YBT Agent başladı", StringComparison.Ordinal) && logBox.Text.Contains("AYAR DEĞİŞTİ", StringComparison.Ordinal), "Agent günlüğü IPC ile gösterildi");
-            Check(!logBox.Text.Contains("parola", StringComparison.OrdinalIgnoreCase), "günlükte parola yok");
-
-            // ---- Reader'lar / Geçişler: geliştirilmedi
-            foreach (var page in new[] { "readers", "passes" })
-            {
-                Click(main.NavButtons[page]);
-                await Settle();
-                Check(AllText(main).Any(t => t.Contains(UiKit.NotDeveloped, StringComparison.Ordinal)) && Find<DataGrid>(main).All(g => g.Items.Count == 0), $"{page} sayfası \"Henüz geliştirilmedi\", sahte kayıt yok");
-            }
-
-            // ---- İlk kurulum sihirbazı (4 adım)
-            Click(main.NavButtons["home"]);
-            server = new FakeHealthServer();
+            // ---- İlk kurulum sihirbazı (4 adım; teknik personel)
             main.OpenWizard();
             await Settle();
             var wiz = app.Windows.OfType<SetupWizardWindow>().Single();
@@ -147,7 +67,17 @@ internal static class ClientDiagnostics
             Snap(wiz, Path.Combine(outDir, "sihirbaz-1.png"));
             Click(wiz.NextButton);
             await WaitFor(() => wiz.Step == 1);
+            wiz.UrlBox.Text = "http://ybt.ornek.com:8088";
+            wiz.HttpBox.IsChecked = true;
+            Click(wiz.NextButton);
+            await WaitFor(() => wiz.Gate.Text.Length > 0);
+            Check(wiz.Step == 1 && wiz.Gate.Text.Contains("yerel ağ", StringComparison.OrdinalIgnoreCase) && App.Agent.Status?.ServerUrl == "", "internet adresinde HTTP reddedildi: " + wiz.Gate.Text);
             wiz.UrlBox.Text = server.Url;
+            wiz.HttpBox.IsChecked = false;
+            wiz.Gate.Text = "";
+            Click(wiz.NextButton);
+            await WaitFor(() => wiz.Gate.Text.Length > 0);
+            Check(wiz.Step == 1 && App.Agent.Status?.ServerUrl == "", "geliştirme izni olmadan HTTP reddedildi: " + wiz.Gate.Text);
             wiz.HttpBox.IsChecked = true;
             Click(ButtonByTag(wiz, "wizard:test"));
             await WaitFor(() => wiz.TestResult.Text.StartsWith("Sunucu hazır", StringComparison.Ordinal), 15);
@@ -185,28 +115,71 @@ internal static class ClientDiagnostics
             await WaitFor(() => !wiz.IsVisible, 15);
             await App.Agent.RefreshAsync();
             Check(App.Agent.Status?.SetupCompletedUtc is not null && !wiz.IsVisible, "Kurulumu Tamamla: Agent'a kaydedildi, sihirbaz kapandı");
-            await WaitFor(() => App.Agent.Status?.Heartbeat?.Online == true && App.Agent.Status.AssignedReaders is { Count: 1 }, 15);
+            await WaitFor(() => App.Agent.Status is { Task: not null, Readers.Count: 2 }, 20);
             main.Render();
-            Check(main.Values["pc:pairing"].Text.StartsWith("Eşleştirildi", StringComparison.Ordinal) && main.Values["pc:heartbeat"].Text.StartsWith("Çevrimiçi", StringComparison.Ordinal),
-                "Ana ekran: eşleştirildi + heartbeat çevrimiçi: " + main.Values["pc:heartbeat"].Text);
-            Check(AllText(main).Any(t => t.Contains("Bağlantı doğrulanmadı", StringComparison.Ordinal)) && !AllText(main).Any(t => t.Contains("Reader 01", StringComparison.Ordinal) && t.Contains("Bağlı", StringComparison.Ordinal)),
-                "Ana ekran: merkezden atanan reader listelendi, bağlı gösterilmedi");
 
-            // ---- Agent kapandı → Client sahte durum göstermez
-            string idBefore = App.Agent.Status!.AgentId;
+            // ---- Saha ekranı: görev merkezden, seçim yok
+            Check(main.WorkVisible && !main.Waiting.IsVisible, "eşleştirilince saha ekranı açıldı");
+            Check(main.Race.Text == FakeHealthServer.RaceName && main.Distances.Text == "42K / 15K" && main.Points.Text == "10K KONTROL NOKTASI" && main.Computer.Text == FakeHealthServer.ComputerName,
+                $"yarış görevi: {main.Race.Text} · {main.Distances.Text} · {main.Points.Text} · {main.Computer.Text}");
+            Check(main.Race.FontSize >= 30 && main.Points.FontSize >= 24, "yarış adı ve kontrol noktası büyük yazı");
+            Check(!Visible<ComboBox>(main).Any() && !Visible<TextBox>(main).Any(), "Client'ta seçim / giriş kutusu yok");
+            Check(main.Boxes["count:sent"].Text == "—" && main.Boxes["count:pending"].Text == "—" && main.Boxes["count:read"].Text == "0", "sayaçlar: okunan 0, aktarım geliştirilmediği için \"—\" (sahte sayı yok)");
+            var other = main.Views.Single(v => v.Name.Text == "Reader 02");
+            Check(IsBrush(other, "ReaderBlackBrush") && !other.Sync.IsVisible, "bağlanamayan reader SİYAH, düğme yok");
+
+            // ---- Bağlı, saat farklı → KIRMIZI + düğme
+            var view = main.Views.Single(v => v.Name.Text == "Reader 01");
+            await WaitFor(() => view.Sync.IsVisible, 20);
+            Check(IsBrush(view, "ReaderRedBrush") && view.Sync.IsVisible && view.Status.Text == "READER SAATİ EŞİTLENMELİ", "bağlı + saat farklı → KIRMIZI, \"" + view.Status.Text + "\" + ZAMANI EŞİTLE");
+            Check(Equals(view.ClockText.Foreground, Theme.Brush("ReaderRedBrush")) && view.ClockText.Text != "--:--:--" && view.NtpText.Text != "--:--:--", $"reader saati kırmızı {view.ClockText.Text}, NTP {view.NtpText.Text}");
+            data.Send(Timing.Protocol.IpicoLineBuilder.BuildTagLine(0, "058003700001", 1, 1, new DateTime(2026, 11, 1, 9, 15, 30, 250)));
+            await WaitFor(() => main.Boxes["count:read"].Text == "1", 10);
+            Check(main.Boxes["count:read"].Text == "1" && main.Table.Items.Count == 1 && main.Table.Items[0] is ChipRowView { Chip: "058003700001", Time: "09:15:30.250", No: 1 }, "chip okuması kendiliğinden tabloya geldi (orijinal reader zamanı)");
+            Snap(main, Path.Combine(outDir, "ana-ekran-kirmizi.png"));
+
+            // ---- Yarış sürerken eşitleme kapalı
+            server.RaceState = "running";
+            await WaitFor(() => !view.Sync.IsVisible, 15);
+            Check(!view.Sync.IsVisible && IsBrush(view, "ReaderRedBrush") && view.Status.Text.Contains("Yarış sürüyor", StringComparison.Ordinal), "yarış sürerken düğme yok, kırmızı uyarı sürer: " + view.Status.Text);
+            server.RaceState = "active";
+            await WaitFor(() => view.Sync.IsVisible, 15);
+
+            // ---- ZAMANI EŞİTLE → YEŞİL, uyarı ve düğme kalkar
+            Click(view.Sync);
+            await WaitFor(() => IsBrush(view, "ReaderGreenBrush"), 30);
+            Check(IsBrush(view, "ReaderGreenBrush") && !view.Sync.IsVisible && view.Status.Text == "ZAMAN EŞİT" && main.LastSyncError is null, "ZAMANI EŞİTLE: YEŞİL, düğme kalktı (" + view.Status.Text + ") " + main.LastSyncError);
+            Snap(main, Path.Combine(outDir, "ana-ekran-yesil.png"));
+            control.Shift(TimeSpan.FromSeconds(4));
+            await WaitFor(() => IsBrush(view, "ReaderRedBrush") && view.Sync.IsVisible, 20);
+            Check(IsBrush(view, "ReaderRedBrush") && view.Sync.IsVisible, "saat yeniden bozulunca KIRMIZI + düğme");
+
+            // ---- Merkez kapalı: reader bağlı kalır, kısa bilgi
+            server.Dispose();
+            server = null;
+            await WaitFor(() => main.Notice.IsVisible, 60);
+            Check(main.Notice.IsVisible && IsBrush(view, "ReaderRedBrush") && main.Race.Text == FakeHealthServer.RaceName, "merkez kesildi: reader bağlantısı ve görev korunuyor — " + main.Notice.Text);
+
+            // ---- Reader koptu → SİYAH
+            data.Dispose();
+            await WaitFor(() => IsBrush(view, "ReaderBlackBrush"), 15);
+            Check(IsBrush(view, "ReaderBlackBrush") && !view.Sync.IsVisible && view.ClockText.Text == "--:--:--" && Equals(view.Status.Foreground, Theme.Brush("TextBrush")), "reader koptu → SİYAH, düğme yok, yazı okunur");
+            Snap(main, Path.Combine(outDir, "ana-ekran-siyah.png"));
+
+            // ---- Agent kapandı → Client eski rengi göstermez
+            string idBefore = App.Agent.Status!.AgentId, urlBefore = App.Agent.Status.ServerUrl;
             await agent.DisposeAsync();
             agent = null;
             await App.Agent.RefreshAsync();
             await Settle();
-            Check(App.Agent.Error is not null && main.Values["pc:service"].Text.Contains("IPC bağlantısı yok", StringComparison.Ordinal), "Agent durunca: " + main.Values["pc:service"].Text);
-            Check(AllText(main).Any(t => t.Contains("SON ALINAN durumdur", StringComparison.Ordinal)), "eski durum açıkça \"güncel değil\" işaretli");
+            Check(App.Agent.Error is not null && main.Views.All(v => IsBrush(v, "ReaderBlackBrush")) && main.Notice.Text.Contains("ulaşılamıyor", StringComparison.Ordinal), "Agent durunca bütün reader'lar SİYAH: " + main.Notice.Text);
             Snap(main, Path.Combine(outDir, "agent-yok.png"));
 
             // ---- Agent yeniden başlatıldı → aynı kimlik, ayar korunur
-            agent = new AgentRuntime(new AgentOptions { Root = root, PipeName = App.Options.PipeName, ConsoleMode = true });
+            agent = new AgentRuntime(new AgentOptions { Root = root, PipeName = App.Options.PipeName, ConsoleMode = true, Readers = ReaderOptions(control.Port) });
             agent.Start();
             await App.Agent.RefreshAsync();
-            Check(App.Agent.Status?.AgentId == idBefore && App.Agent.Status.ServerUrl == server.Url && App.Agent.Status.SetupCompletedUtc is not null,
+            Check(App.Agent.Status?.AgentId == idBefore && App.Agent.Status.ServerUrl == urlBefore && App.Agent.Status.SetupCompletedUtc is not null,
                 "Agent yeniden başladı: aynı Agent ID, ayarlar korundu");
             code = _fail == 0 ? 0 : 1;
         }
@@ -225,6 +198,18 @@ internal static class ClientDiagnostics
     }
 
     // ------------------------------------------------------------------ yardımcılar
+
+    private static Ybt.Agent.Core.Readers.AgentReaderOptions ReaderOptions(int controlPort) => new()
+    {
+        ControlPort = controlPort, TimeSource = new FakeNtp(), LocalAddresses = () => [], ClockCheckInterval = TimeSpan.FromSeconds(1), ReconnectBackoff = [TimeSpan.FromMilliseconds(300)],
+    };
+
+    private static bool IsBrush(ReaderView v, string key) => Equals(v.Light.Fill, Theme.Brush(key));
+
+    private static IEnumerable<T> Visible<T>(DependencyObject root) where T : UIElement => Find<T>(root).Where(x => x.IsVisible);
+
+    private static IEnumerable<string> ButtonTexts(DependencyObject root) =>
+        Find<Button>(root).SelectMany(b => Texts(b).Append(b.Content as string ?? ""));
 
     private static async Task Settle()
     {
@@ -276,6 +261,126 @@ internal static class ClientDiagnostics
         enc.Save(fs);
     }
 
+    private sealed class FakeNtp : IReferenceTimeSource
+    {
+        public Task<ReferenceSample> QueryAsync(string server, TimeSpan timeout, CancellationToken ct) =>
+            Task.FromResult(new ReferenceSample(server, DateTime.UtcNow, TimeSpan.Zero, TimeSpan.FromMilliseconds(10), 1));
+    }
+
+    /// <summary>Sahte reader ham veri portu (127.0.0.1).</summary>
+    private sealed class FakeDataPort : IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly List<TcpClient> _clients = [];
+
+        public FakeDataPort()
+        {
+            _listener.Start();
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        var c = await _listener.AcceptTcpClientAsync();
+                        lock (_clients) _clients.Add(c);
+                    }
+                }
+                catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
+                {
+                    // Kapatıldı.
+                }
+            });
+        }
+
+        public int Port { get; }
+
+        public void Send(string line)
+        {
+            lock (_clients) foreach (var c in _clients) c.GetStream().Write(Encoding.ASCII.GetBytes(line + "\r\n"));
+        }
+
+        public void Dispose()
+        {
+            _listener.Stop();
+            lock (_clients) foreach (var c in _clients) c.Dispose();
+        }
+    }
+
+    /// <summary>Sahte IPICO 9999 kontrol portu (help / getdate / setdate; Türkiye saati + sapma). Gerçek cihaz değildir.</summary>
+    private sealed class FakeControlPort : IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly Lock _gate = new();
+        private TimeSpan _offset = TimeSpan.FromHours(3) + TimeSpan.FromSeconds(7);
+
+        public FakeControlPort()
+        {
+            _listener.Start();
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        var c = await _listener.AcceptTcpClientAsync();
+                        _ = Task.Run(() => ServeAsync(c));
+                    }
+                }
+                catch (Exception ex) when (ex is SocketException or ObjectDisposedException)
+                {
+                    // Kapatıldı.
+                }
+            });
+        }
+
+        public int Port { get; }
+
+        public void Shift(TimeSpan by)
+        {
+            lock (_gate) _offset += by;
+        }
+
+        private string Date()
+        {
+            DateTime t;
+            lock (_gate) t = DateTime.UtcNow + _offset;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            return "date." + t.ToString("ddd MMM d HH:mm:ss", inv) + " EET " + t.Year.ToString(inv);
+        }
+
+        private async Task ServeAsync(TcpClient c)
+        {
+            using (c)
+            {
+                try
+                {
+                    c.NoDelay = true;
+                    using var reader = new StreamReader(c.GetStream(), Encoding.ASCII);
+                    while (await reader.ReadLineAsync() is { } line)
+                    {
+                        line = line.Trim();
+                        if (line.StartsWith("setdate.", StringComparison.Ordinal))
+                        {
+                            var t = DateTime.ParseExact(line[8..], "yyMMddHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+                            lock (_gate) _offset = t - DateTime.UtcNow;
+                        }
+                        string reply = line == "help" ? "Function   Command\r\nSet Date   setdate.yymmddHH:MM:SS\r\nGet Date   getdate" : Date();
+                        await c.GetStream().WriteAsync(Encoding.ASCII.GetBytes(reply + "\r\n"));
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException or SocketException)
+                {
+                    // İstemci bağlantıyı kapattı.
+                }
+            }
+        }
+
+        public void Dispose() => _listener.Stop();
+    }
+
     /// <summary>127.0.0.1 üzerinde gerçek TCP ile /health/ready ve /health/live yanıtlayan küçük sunucu (yalnızca tanılama).</summary>
     private sealed class FakeHealthServer : IDisposable
     {
@@ -293,7 +398,10 @@ internal static class ClientDiagnostics
 
         /// <summary>Revizyon 70: tanılamanın geçerli tek kullanımlık kodu ve sahte cihaz anahtarı (yalnızca bu süreçte).</summary>
         public const string PairCode = "TANI-2345";
-        public const string ComputerName = "Tanılama Finish PC";
+        public const string ComputerName = "SPOR-COM1 (tanılama)";
+        public const string RaceName = "TANILAMA MARATONU";
+        public int DataPort { get; init; }
+        public volatile string RaceState = "active";
         private const string Key = "ybtd_tanilamaanahtari0000000000000000000000";
         private bool _used;
         public bool SawDeviceKey { get; private set; }
@@ -335,10 +443,15 @@ internal static class ClientDiagnostics
             SawDeviceKey = true;
             if (req.Contains(PairCode, StringComparison.Ordinal)) SawCodeOnHeartbeat = true;
             if (line.Contains("/api/v1/device/heartbeat", StringComparison.Ordinal))
-                return ("200 OK", System.Text.Json.JsonSerializer.Serialize(new { computerUid = "d1a90000-0000-4000-8000-000000000070", computerName = ComputerName, computerEnabled = true, heartbeatSeconds = 10, inventoryRevision = 3, serverUtc = DateTime.UtcNow }));
+                return ("200 OK", System.Text.Json.JsonSerializer.Serialize(new { computerUid = "d1a90000-0000-4000-8000-000000000070", computerName = ComputerName, computerEnabled = true, heartbeatSeconds = 10, inventoryRevision = 3, serverUtc = DateTime.UtcNow,
+                    raceState = RaceState, task = new { raceUid = "tanilama-yarisi", raceName = RaceName, raceDate = "2026-11-01", distances = new[] { "42K", "15K" }, points = new[] { "10K KONTROL NOKTASI" } }, clockCheckSeconds = 30, clockToleranceMs = 500 }));
             if (line.Contains("/api/v1/device/readers", StringComparison.Ordinal))
                 return ("200 OK", System.Text.Json.JsonSerializer.Serialize(new { computerUid = "d1a90000-0000-4000-8000-000000000070", computerName = ComputerName, inventoryRevision = 3,
-                    readers = new[] { new { deviceUid = "r-70", name = "Reader 01", ip = "192.0.2.70", tcpPort = 10000, connectionMethod = "TCP", description = "", connectionStateName = "Bağlantı doğrulanmadı" } } }));
+                    readers = new[]
+                    {
+                        new { deviceUid = "r-70", name = "Reader 01", ip = "127.0.0.1", tcpPort = DataPort, connectionMethod = "TCP", description = "", connectionStateName = "" },
+                        new { deviceUid = "r-71", name = "Reader 02", ip = "", tcpPort = 10000, connectionMethod = "TCP", description = "", connectionStateName = "" },
+                    } }));
             return ("404 Not Found", "{\"error\":\"yok\"}");
         }
 

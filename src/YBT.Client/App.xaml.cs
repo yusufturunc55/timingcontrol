@@ -18,7 +18,7 @@ public sealed record ClientOptions(string PipeName, string ServiceName, bool Wiz
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
         return new(Arg("--pipe") ?? AgentOps.DefaultPipeName, Arg("--service-name") ?? ServiceControl.DefaultName,
-            args.Contains("--wizard"), args.Contains("--tray"), Arg("--diag"), Arg("--service"),
+            args.Contains("--wizard") || args.Contains("--kurulum"), args.Contains("--tray"), Arg("--diag"), Arg("--service"),
             Arg("--set-server"), args.Contains("--allow-http"), args.Contains("--complete-setup"),
             args.Contains("--diag"), args.Contains("--setup-wizard"), Arg("--pair"));
     }
@@ -95,7 +95,7 @@ public partial class App : Application
             return;
         }
 
-        _tray = new TrayIcon(ShowMain, () => _ = Agent.RefreshAsync(), ExitClient);
+        _tray = new TrayIcon(ShowMain, ExitClient);
         MainView = new ClientMainWindow();
         MainView.Closing += (_, args) =>
         {
@@ -117,8 +117,8 @@ public partial class App : Application
         {
             await Agent.RefreshAsync();
             await AutoConnectAsync();
-            // İlk kurulum: Agent'ta sihirbaz tamamlanmamışsa (ya da --wizard) sihirbaz açılır. Agent'a ulaşılamıyorsa ana ekran hatayı gösterir.
-            if (Options.Wizard || (Agent.Status is { SetupCompletedUtc: null } && !Options.Tray))
+            // İlk kurulum: Agent'ta sihirbaz tamamlanmamışsa ve bilgisayar eşleştirilmemişse (ya da --kurulum / --wizard) sihirbaz açılır. Agent'a ulaşılamıyorsa ana ekran hatayı gösterir.
+            if (Options.Wizard || (Agent.Status is { SetupCompletedUtc: null, PairingState: not "Paired" } && !Options.Tray))
             {
                 ShowMain();
                 MainView?.OpenWizard();
@@ -132,7 +132,7 @@ public partial class App : Application
 
     /// <summary>
     /// Revizyon 67: açılışta kullanıcıya soru sormadan bağlantı. Agent servisi durmuşsa Client'ın KENDİ yetkisiyle bir kez başlatmayı dener
-    /// (yönetici izni penceresi AÇMAZ, yetki atlatılmaz; reddedilirse ana ekran durumu gösterir, Ayarlar'daki "Başlat" yönetici izni ister). Agent'a ulaşılınca
+    /// (yönetici izni penceresi AÇMAZ, yetki atlatılmaz; reddedilirse ana ekran "YBT Agent çalışmıyor" gösterir). Agent'a ulaşılınca
     /// kayıtlı merkezi sunucu adresi varsa hemen bir sağlık denetimi istenir (sonuç ana ekranda; başarısız olsa da Client açık kalır).
     /// </summary>
     internal static AutoConnectResult LastAutoConnect { get; private set; } = AutoConnectResult.NotTried;
@@ -159,7 +159,7 @@ public partial class App : Application
             catch (System.ComponentModel.Win32Exception ex)
             {
                 LastAutoConnect = ex.NativeErrorCode == 5 ? AutoConnectResult.StartNeedsAdmin : AutoConnectResult.StartFailed;
-                Log.Warn($"Agent servisi çalışmıyor; Client başlatamadı ({ex.NativeErrorCode}: {ex.Message}). Ayarlar → Agent servisi → Başlat yönetici izni ister.");
+                Log.Warn($"Agent servisi çalışmıyor; Client başlatamadı ({ex.NativeErrorCode}: {ex.Message}). Windows Hizmetler penceresinden (yönetici) başlatılabilir.");
                 await Agent.RefreshAsync();
                 return;
             }

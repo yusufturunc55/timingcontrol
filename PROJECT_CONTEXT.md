@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 71 (0.13.0): Client sadeleştirme, merkezi yarış yönetimi, reader renk standardı
+
+Reader durumu bütün uygulamalarda üç renk: siyah (bağlı değil), kırmızı (bağlı, saati doğrulanmadı), yeşil (bağlı, saati doğrulandı) — karar `src/Timing.Clock`. Yarış YBT.exe'den merkeze aktarılır; saha görevi yalnızca Web Admin'de yöneticinin etkinleştirip atamasıyla değişir. Agent reader'lara kendiliğinden bağlanır, okumaları yerelde tutar. Okumaların merkeze aktarımı yoktur.
+
 ### Revizyon 70 (0.12.9): Güvenli cihaz eşleştirme ve canlı bağlantı takibi
 
 - Web Admin bilgisayar başına tek kullanımlık 10 dk kod üretir; YBT Client (sihirbaz 3. adım / Cihazı Eşleştir) kodla eşleşir, Agent cihaz anahtarını DPAPI ile saklar, 10 sn'de bir heartbeat gönderir. Web Admin ve YBT.exe Envanter Çevrimiçi / Çevrimdışı (30 sn) / Henüz eşleştirilmemiş gösterir; atanmış reader'lar Client'ta "Bağlantı doğrulanmadı". Eşleştirmeyi Kaldır anahtarı iptal eder. Docker LAN testi `docker\YBT-YerelAg.ps1` (güvenlik duvarı kullanıcıda). SPOR-COM1'de doğrulanmadı.

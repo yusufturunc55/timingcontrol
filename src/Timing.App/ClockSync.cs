@@ -34,7 +34,7 @@ public sealed class ClockSyncTracker
     public static readonly TimeSpan Tolerance = TimeSpan.FromMilliseconds(500);
 
     /// <summary>Tahmin için gereken en az canlı okuma.</summary>
-    public const int MinSamples = 5;
+    public const int MinSamples = ReaderClockMath.MinSamples;
 
     private const int Window = 200;
     private readonly Lock _gate = new();

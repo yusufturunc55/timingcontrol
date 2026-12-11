@@ -64,7 +64,7 @@ public sealed class SessionAuthHandler(
                 [
                     new Claim(ClaimTypes.Name, "anahtar:" + key.Name),
                     new Claim(KindClaim, "anahtar"),
-                    new Claim(ScopeClaim, key.Scope),
+                    .. key.Scope.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(s => new Claim(ScopeClaim, s)),
                 ], SchemeName);
                 return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName));
             }
@@ -122,6 +122,7 @@ public sealed class SessionAuthHandler(
     public const string AdminPolicy = "Yonetici";
     public const string InventoryPolicy = "EnvanterOkuma";
     public const string DevicePolicy = "Cihaz";
+    public const string RaceUploadPolicy = "YarisAktarma";
 
     public static void AddPolicies(Microsoft.AspNetCore.Authorization.AuthorizationOptions o)
     {
@@ -131,6 +132,7 @@ public sealed class SessionAuthHandler(
         o.AddPolicy(InventoryPolicy, p => p.RequireAuthenticatedUser().RequireAssertion(c =>
             (c.User.HasClaim(KindClaim, "oturum") && c.User.HasClaim(MustChangeClaim, "0"))
             || (c.User.HasClaim(KindClaim, "anahtar") && c.User.HasClaim(ScopeClaim, ApiKeyService.InventoryReadScope))));
+        o.AddPolicy(RaceUploadPolicy, p => p.RequireAuthenticatedUser().RequireClaim(KindClaim, "anahtar").RequireClaim(ScopeClaim, ApiKeyService.RacesWriteScope));
         o.AddPolicy(DevicePolicy, p => p.RequireAuthenticatedUser().RequireClaim(KindClaim, "cihaz"));
     }
 

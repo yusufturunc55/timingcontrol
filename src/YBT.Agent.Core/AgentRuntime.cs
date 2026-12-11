@@ -32,6 +32,12 @@ public sealed record AgentOptions
 
     /// <summary>Revizyon 70: sunucu son heartbeat'ten bu süre sonra cihazı çevrimdışı sayar; Client'taki "bağlı" göstergesi aynı kuralı kullanır.</summary>
     public TimeSpan OnlineWindow { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>Revizyon 71: yarış durumu bu süreden eskiyse "belirlenemedi" sayılır (reader saati değiştirilmez).</summary>
+    public TimeSpan RaceStateValidFor { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>Revizyon 71: reader bağlantısı / saat denetimi seçenekleri (testler değiştirir).</summary>
+    public Readers.AgentReaderOptions Readers { get; init; } = new();
 }
 
 /// <summary>Aynı bilgisayarda (aynı boru adıyla) ikinci Agent örneği.</summary>
@@ -41,7 +47,8 @@ public sealed class AgentAlreadyRunningException(string message) : Exception(mes
 /// Revizyon 62: YBT Agent'ın çalışma zamanı — arka plan işlerinin TEK sahibi. Sorumluluklar (bu revizyon): tek örnek kilidi, veri
 /// klasörü, kalıcı kimlik, yapılandırma, yerel SQLite deposu, yerel IPC sunucusu, merkezi sunucu sağlık denetimi (düzenli + istek
 /// üzerine) ve Revizyon 70'ten beri güvenli cihaz eşleştirme + 10 sn'lik kimliği doğrulanmış heartbeat + atanmış reader listesi.
-/// Geliştirilmeyenler (reader TCP, chip toplama, aktarım) YOK ve durumda "geliştirilmedi" olarak bildirilir. Client kapansa da, internet kesilse de Agent çalışmayı sürdürür (Client'a bağımlı değildir).
+/// Revizyon 71: merkezden gelen yarış görevi, atanmış reader bağlantıları, ham chip kaydı ve saat denetimi
+/// (<see cref="Readers.AgentReaderManager"/>). Geliştirilmeyen (merkeze chip aktarımı) durumda açıkça bildirilir. Client kapansa da, internet kesilse de Agent çalışmayı sürdürür (Client'a bağımlı değildir).
 /// </summary>
 public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
 {
@@ -74,12 +81,21 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
     private readonly SemaphoreSlim _pairGate = new(1, 1);
     private string? _lastPairError;
 
+    // Revizyon 71: yarış görevi + reader'lar.
+    private readonly Readers.AgentReaderManager _manager;
+    private bool _managerStopped;
+    private RaceTask? _task;
+    private string? _raceState;
+    private DateTime? _raceStateUtc;
+
     public AgentRuntime(AgentOptions options)
     {
         _options = options;
         Paths = new AgentPaths(options.Root);
         Log = new AgentLog(Paths.Logs);
         Store = new LocalStore(Paths);
+        _manager = new Readers.AgentReaderManager(options.Readers, Store, Log, ClockChangeBlocker, CurrentRaceUid);
+        _manager.Changed += WakeHeartbeat;
     }
 
     public AgentPaths Paths { get; }
@@ -152,6 +168,8 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         {
             throw new AgentAlreadyRunningException($"IPC borusu \"{_options.PipeName}\" açılamadı (başka bir süreç aynı adı kullanıyor olabilir): {ex.Message}");
         }
+        _manager.Start();
+        ApplyReaders();
         _healthLoop = Task.Run(() => HealthLoopAsync(_cts.Token));
         _heartbeatLoop = Task.Run(() => HeartbeatLoopAsync(_cts.Token));
     }
@@ -159,6 +177,82 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
     // ===================================================================== Revizyon 70: eşleştirme ve heartbeat
 
     private DeviceKeyStore Keys => new(Paths);
+
+    private string TaskCacheFile => Path.Combine(Paths.Config, "gorev.json");
+
+    private sealed record TaskCache(DateTime Utc, string ComputerUid, RaceTask? Task);
+
+    private string CurrentRaceUid()
+    {
+        lock (_gate) return _task?.RaceUid ?? "";
+    }
+
+    private void WakeHeartbeat()
+    {
+        // Reader durumu değişti: merkez eski rengi göstermesin diye sıradaki heartbeat beklenmeden gönderilir (en çok bir bekleyen uyarı).
+        if (_heartbeatSignal.CurrentCount == 0) _heartbeatSignal.Release();
+    }
+
+    /// <summary>Reader saatini değiştirmeyi engelleyen neden. Yarış durumu güncel ve kesin değilse ENGELLENİR.</summary>
+    private string? ClockChangeBlocker()
+    {
+        lock (_gate)
+        {
+            if (PairingStateOf(_config) != PairingStateKind.Paired) return "Merkezi cihaz ataması bekleniyor.";
+            if (_raceState is null || _raceStateUtc is not { } t || DateTime.UtcNow - t > _options.RaceStateValidFor)
+                return "Yarış durumu merkezi sunucudan doğrulanamadı; yarış güvenliği nedeniyle zaman eşitleme kapalı.";
+            return _raceState switch
+            {
+                "none" or "active" => null,
+                "running" => "Yarış sürüyor; yarış güvenliği nedeniyle zaman eşitleme kapalı.",
+                _ => "Yarış durumu belirlenemedi; yarış güvenliği nedeniyle zaman eşitleme kapalı.",
+            };
+        }
+    }
+
+    /// <summary>Atanmış reader'ları (eşleştirme geçerliyse) bağlantı yöneticisine verir; eşleştirme yoksa hepsi kapatılır.</summary>
+    private void ApplyReaders()
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                IReadOnlyList<AssignedReader> list;
+                lock (_gate) list = PairingStateOf(_config) == PairingStateKind.Paired ? _readers ?? [] : [];
+                await _manager.ApplyAsync(list).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Reader atamaları uygulanamadı", ex);
+            }
+        });
+    }
+
+    /// <summary>_gate içinde: heartbeat yanıtındaki yarış görevi. Merkezin bildirmediği (eski sunucu) durumda görev değiştirilmez.</summary>
+    private void TakeTask(HeartbeatReply reply, DateTime now)
+    {
+        if (reply.RaceState is not { } state) return;
+        if (state != _raceState) Log.Info($"Merkezi yarış durumu: {state}" + (reply.Task is { } x ? $" ({x.RaceName})." : "."));
+        _raceState = state;
+        _raceStateUtc = now;
+        bool same = JsonSerializer.Serialize(reply.Task) == JsonSerializer.Serialize(_task);
+        _task = reply.Task;
+        if (reply.ClockCheckSeconds is { } check && reply.ClockToleranceMs is { } tol) _manager.SetClockSettings(check, tol);
+        if (!same) SaveTask(now);
+    }
+
+    private void SaveTask(DateTime now)
+    {
+        try
+        {
+            AtomicFile.WriteJson(TaskCacheFile, new TaskCache(now, _pairing?.ComputerUid ?? "", _task));
+            Log.Info(_task is { } t ? $"Yarış görevi alındı: {t.RaceName} — {string.Join(", ", t.Points)}." : "Bu bilgisayar için etkin yarış görevi yok.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("Yarış görevi önbelleği yazılamadı: " + ex.Message);
+        }
+    }
 
     private string ReadersCacheFile => Path.Combine(Paths.Config, "atanmis-readerlar.json");
 
@@ -203,6 +297,16 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             Log.Warn("Atanmış reader önbelleği okunamadı (sunucudan yeniden alınacak): " + ex.Message);
+        }
+        try
+        {
+            // Çevrimdışı açılış: son doğrulanmış görev gösterilir; yarış DURUMU eski sayılır (saat değiştirme kapalı kalır).
+            if (File.Exists(TaskCacheFile) && JsonSerializer.Deserialize<TaskCache>(File.ReadAllText(TaskCacheFile)) is { } task && task.ComputerUid == _pairing.ComputerUid)
+                _task = task.Task;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("Yarış görevi önbelleği okunamadı (sunucudan yeniden alınacak): " + ex.Message);
         }
     }
 
@@ -260,7 +364,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
 
     private async Task HeartbeatOnceAsync(AgentConfig config, string key, CancellationToken ct)
     {
-        var r = await CentralDeviceClient.HeartbeatAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, Hello(), _options.CentralTimeout, _options.CentralHandler, ct)
+        var r = await CentralDeviceClient.HeartbeatAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, Hello() with { Readers = _manager.Reports() }, _options.CentralTimeout, _options.CentralHandler, ct)
             .ConfigureAwait(false);
         var now = DateTime.UtcNow;
         int interval = (int)HeartbeatInterval().TotalSeconds;
@@ -280,6 +384,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
                         _pairing.ComputerName = name;
                         PairingStore.Save(Paths, _pairing);
                     }
+                    TakeTask(r.Value, now);
                     fetchReaders = r.Value.InventoryRevision != _readersRevision;
                     break;
                 case CentralCallState.Revoked:
@@ -314,14 +419,19 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         _readers = null;
         _readersUtc = null;
         _readersRevision = -1;
+        _task = null;
+        _raceState = null;
+        _raceStateUtc = null;
         try
         {
+            if (File.Exists(TaskCacheFile)) File.Delete(TaskCacheFile);
             if (File.Exists(ReadersCacheFile)) File.Delete(ReadersCacheFile);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Log.Warn("Atanmış reader önbelleği silinemedi: " + ex.Message);
         }
+        ApplyReaders();
         _heartbeat = new HeartbeatStatus(now, _heartbeat?.LastOkUtc, "Eşleştirme merkezi sunucuda kaldırıldı: " + reason, false, _heartbeat?.IntervalSeconds ?? 10);
         Log.Warn($"Merkezi sunucu bu cihazın eşleştirmesini kaldırdı ya da anahtarı reddetti ({reason}). Cihaz anahtarı silindi; yeni eşleştirme kodu gerekir.");
     }
@@ -355,6 +465,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
                 Log.Warn("Atanmış reader önbelleği yazılamadı: " + ex.Message);
             }
             Log.Info($"Atanmış reader listesi alındı: {_readers.Count} reader (envanter revizyonu {revision}).");
+            ApplyReaders();
         }
     }
 
@@ -413,6 +524,10 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
                 _readers = null;
                 _readersUtc = null;
                 _readersRevision = -1;
+                _task = null;
+                _raceState = null;
+                _raceStateUtc = null;
+                ApplyReaders();
             }
             Log.Info($"Cihaz eşleştirildi: merkezi bilgisayar {info.ComputerName} ({info.ComputerUid}), sunucu {info.ServerUrl} ({caller.User}). Cihaz anahtarı şifreli saklandı.");
             _heartbeatSignal.Release();
@@ -507,7 +622,15 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
                 }
                 Log.Info($"AYAR DEĞİŞTİ: merkezi sunucu adresi \"{before}\" → \"{check.Normalized}\" ({caller.User}).");
                 _healthSignal.Release();
+                ApplyReaders();
                 return AgentResponse.Success(BuildStatus());
+            }
+            case AgentOps.SyncReader:
+            {
+                var args = request.Args?.Deserialize<SyncReaderArgs>(IpcJson.Options);
+                if (string.IsNullOrWhiteSpace(args?.DeviceUid)) return AgentResponse.Fail("Reader belirtilmedi.");
+                var (ok, message) = await _manager.SyncAsync(args.DeviceUid, caller.User, ct).ConfigureAwait(false);
+                return ok ? AgentResponse.Success(new { message }) : AgentResponse.Fail(message);
             }
             case AgentOps.Pair:
                 return await PairAsync(request, caller, ct).ConfigureAwait(false);
@@ -540,8 +663,12 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         DateTime? readersUtc;
         string? pairingProblem;
         string? lastPairError;
+        RaceTask? task;
+        string? raceState;
         lock (_gate)
         {
+            task = _task;
+            raceState = _raceStateUtc is { } rt && DateTime.UtcNow - rt <= _options.RaceStateValidFor ? _raceState : null;
             lastPairError = _lastPairError;
             config = _config.Clone();
             health = _lastHealth;
@@ -563,6 +690,8 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         };
         var machine = _options.Machine;
         var id = _identity;
+        bool paired = pairing == PairingStateKind.Paired;
+        var (chipCount, lastChips) = ReadSummary(paired ? task?.RaceUid ?? "" : "");
         return new AgentStatus
         {
             AgentId = id?.Identity?.AgentId.ToString("D") ?? "",
@@ -596,9 +725,27 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
             Store = Store.Info(),
             ConfigProblem = _configProblem,
             SetupCompletedUtc = config.SetupCompletedUtc,
-            ReadersImplemented = false,
+            Task = paired ? task : null,
+            RaceState = paired ? raceState : null,
+            Readers = paired ? _manager.Cards() : [],
+            ChipCount = chipCount,
+            LastChips = lastChips,
+            ReadersImplemented = true,
             TransferImplemented = false,
         };
+    }
+
+    private (long, IReadOnlyList<ChipView>) ReadSummary(string raceUid)
+    {
+        try
+        {
+            return Store.Reads(raceUid, 60);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException ex)
+        {
+            Log.Warn("Chip okumaları okunamadı: " + ex.Message);
+            return (0, []);
+        }
     }
 
     public void Stop()
@@ -610,6 +757,11 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
             _pipe?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(6));
             _healthLoop?.Wait(TimeSpan.FromSeconds(6));
             _heartbeatLoop?.Wait(TimeSpan.FromSeconds(10));
+            if (!_managerStopped)
+            {
+                _managerStopped = true;
+                if (!_manager.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(10))) Log.Warn("Reader bağlantıları 10 sn içinde kapanmadı.");
+            }
         }
         catch (AggregateException ex)
         {

@@ -53,6 +53,10 @@ public sealed class AgentConnection(string pipeName, string serviceName)
 
     public Task<AgentResponse> CompleteSetupAsync() => Pipe.SendAsync(AgentOps.CompleteSetup);
 
+    /// <summary>Revizyon 71: atanmış reader'ın saatini eşitler (saha personelinin tek işlemi; güvenlik denetimi Agent'ta). Ölçüm + doğrulama sürebilir.</summary>
+    public Task<AgentResponse> SyncReaderAsync(string deviceUid) =>
+        new AgentPipeClient(Pipe.PipeName) { ResponseTimeout = TimeSpan.FromSeconds(60) }.SendAsync(AgentOps.SyncReader, new SyncReaderArgs(deviceUid));
+
     /// <summary>Revizyon 70: tek kullanımlık kodla eşleştirme (kod saklanmaz / günlüğe yazılmaz).</summary>
     public Task<AgentResponse> PairAsync(string code) => Pipe.SendAsync(AgentOps.Pair, new PairArgs(code));
 

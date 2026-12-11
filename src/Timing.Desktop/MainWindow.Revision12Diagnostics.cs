@@ -38,9 +38,9 @@ public partial class MainWindow
             "Panelin üstünde yalnızca Mesafe Yönetimi ikonu (Revizyon 14: genel Düzenle düğmesi yok); Ekle, Sil ve Mesafe / Grup düğmeleri yok.");
 
         var cards = Vm.Races.Where(c => c.IsRace).ToList();
-        var muted = (System.Windows.Media.Brush)Application.Current.Resources["MutedBrush"];
-        Ok(cards.All(c => ReferenceEquals(c.LinkBrush, muted) && c.LinkTip.StartsWith("Simülasyon", StringComparison.Ordinal)),
-            $"Bağlantı göstergesi simülasyonda gri, gerçek bağlantı gibi gösterilmiyor: \"{cards[0].LinkTip}\".");
+        var green = OpsStatus.LightBrush(ReaderLightColor.Green);
+        Ok(cards.All(c => !ReferenceEquals(c.LinkBrush, green) && c.LinkTip.StartsWith("Simülasyon", StringComparison.Ordinal)),
+            $"Bağlantı göstergesi simülasyonda yeşil DEĞİL (kırmızı / siyah), gerçek bağlantı gibi gösterilmiyor: \"{cards[0].LinkTip}\".");
         var started = cards.First(c => rt.Engine.Races.Single(r => r.Id == c.Id).GunTime is not null);
         var waitCard = cards.Single(c => c.Id == waiting.Id);
         Ok(waitCard.ClockText == "--:--:--" && System.Text.RegularExpressions.Regex.IsMatch(started.ClockText, @"^\d{2,}:\d{2}:\d{2}$"),

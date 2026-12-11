@@ -12,12 +12,15 @@ public sealed record PasswordResetRequest(string? Password);
 public sealed record ComputerRequest(string? Name, string? Address, string? Description, int RowVersion);
 public sealed record ReaderRequest(string? Name, string? Ip, int? TcpPort, long? ComputerId, string? ConnectionMethod, string? Description, int RowVersion);
 public sealed record EnabledRequest(bool Enabled, int RowVersion);
-public sealed record ApiKeyRequest(string? Name);
+public sealed record ApiKeyRequest(string? Name, bool AllowRaces = false);
+public sealed record RaceStateRequest(string? State, int RowVersion);
+public sealed record RaceAssignRequest(string? PointUid, long ComputerId);
+public sealed record ReaderStatusRequest(IReadOnlyList<ReaderStatusReport>? Readers);
 
 /// <summary>
 /// Revizyon 58: Web Admin uç noktaları (<c>/api/v1</c>). Okuma: oturum açmış her kullanıcı (parola değişimi bekleyen hariç); değiştirme: yalnızca
 /// Yönetici. Değiştiren her istek <see cref="CsrfHeader"/> üst bilgisi ister (başka siteden form gönderimi engellenir). Uygulanmayan menüler
-/// (Yarışlar, Canlı Veriler, Uzaktan Yönetim) için uç nokta YOKTUR.
+/// (Canlı Veriler, Uzaktan Yönetim) için uç nokta YOKTUR.
 /// </summary>
 public static class AdminEndpoints
 {
@@ -85,14 +88,16 @@ public static class AdminEndpoints
         }).RequireAuthorization(SessionAuthHandler.SessionPolicy);
 
         // ---- Dashboard
-        api.MapGet("/dashboard", async (DatabaseProbe probe, IAdminStore store, ServerClock clock, SystemMetrics metrics, DeviceService devices, CancellationToken ct) =>
+        api.MapGet("/dashboard", async (DatabaseProbe probe, IAdminStore store, ServerClock clock, SystemMetrics metrics, DeviceService devices, RaceService races, CancellationToken ct) =>
         {
             var db = await probe.CheckAsync(ct).ConfigureAwait(false);
             var schema = await store.EnsureSchemaAsync(ct).ConfigureAwait(false);
             var sync = await clock.GetSyncAsync(ct).ConfigureAwait(false);
             var cpu = await metrics.CpuAsync(ct).ConfigureAwait(false);
             object? inventory = null;
-            int? connectedComputers = null, pairedComputers = null;
+            int? connectedComputers = null, pairedComputers = null, connectedReaders = null;
+            object? activeRaces = null;
+            List<object> readerStatus = [];
             if (schema.Usable)
             {
                 var computers = await store.ListComputersAsync(ct).ConfigureAwait(false);
@@ -101,6 +106,13 @@ public static class AdminEndpoints
                 connectedComputers = links.Values.Count(l => l.Connection == DeviceConnection.Online);
                 pairedComputers = links.Values.Count(l => l.Connection != DeviceConnection.Unpaired);
                 var readers = await store.ListReadersAsync(ct).ConfigureAwait(false);
+                var status = (await store.ListReaderStatusAsync(ct).ConfigureAwait(false)).ToDictionary(s => s.ReaderId);
+                connectedReaders = readers.Count(r => races.ColorOf(r, status.GetValueOrDefault(r.Id)) != Timing.Clock.ReaderLightColor.Black);
+                readerStatus = [.. readers.Where(r => (r.Enabled && r.ComputerId is not null) || status.ContainsKey(r.Id)).Select(r => (object)new
+                {
+                    name = r.Name, computer = computers.FirstOrDefault(c => c.Id == r.ComputerId)?.Name, status = races.StatusDto(r, status.GetValueOrDefault(r.Id)),
+                })];
+                activeRaces = (await store.ListRacesAsync(ct).ConfigureAwait(false)).Where(r => r.IsLive).Select(r => new { name = r.Name, stateName = RaceService.Name(r.State) }).ToList();
                 inventory = new
                 {
                     computersRegistered = computers.Count,
@@ -128,20 +140,23 @@ public static class AdminEndpoints
                 schema,
                 time = new { utc = ServerClock.UtcNow, ntpSynchronized = sync.Synchronized, detail = sync.Detail },
                 inventory,
-                // Revizyon 70: bağlı bilgisayar sayısı gerçek heartbeat kayıtlarından. Reader'ların fiziksel bağlantısı henüz doğrulanmıyor: null.
+                // Bağlı bilgisayar / reader sayısı yalnızca gerçek, güncel heartbeat bildirimlerinden (Revizyon 70 / 71).
                 connectedComputers,
                 pairedComputers,
-                connectedReaders = (int?)null,
-                connectionNote = "Bağlı bilgisayar = son 30 sn içinde heartbeat gönderen eşleştirilmiş YBT Agent. Reader fiziksel bağlantısı henüz doğrulanmıyor.",
+                connectedReaders,
+                readerStatus,
+                activeRaces,
+                connectionNote = "Bağlı = son 30 sn içinde bildirilen durum. Reader rengi: siyah bağlı değil; kırmızı bağlı, saati eşit değil ya da doğrulanmadı; yeşil bağlı ve saati doğrulandı.",
             });
         }).RequireAuthorization(SessionAuthHandler.ReadPolicy);
 
         // ---- bilgisayarlar
-        api.MapGet("/computers", async (InventoryService inv, DeviceService devices, CancellationToken ct) =>
+        api.MapGet("/computers", async (InventoryService inv, DeviceService devices, RaceService races, CancellationToken ct) =>
         {
             var views = await inv.ListComputersAsync(ct).ConfigureAwait(false);
             var links = await devices.LinksAsync(views.Select(v => v.Computer), ct).ConfigureAwait(false);
-            return Results.Ok(views.Select(v => ComputerDto(v, links.GetValueOrDefault(v.Computer.Id))));
+            var status = await races.StatusViewAsync(ct).ConfigureAwait(false);
+            return Results.Ok(views.Select(v => ComputerDto(v, links.GetValueOrDefault(v.Computer.Id), status)));
         }).RequireAuthorization(SessionAuthHandler.ReadPolicy);
 
         api.MapPost("/computers", async (ComputerRequest req, HttpContext http, InventoryService inv, CancellationToken ct) =>
@@ -215,8 +230,11 @@ public static class AdminEndpoints
             return Results.Ok(new { ok = true });
         }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
 
-        api.MapGet("/readers", async (InventoryService inv, CancellationToken ct) =>
-            Results.Ok((await inv.ListReadersAsync(ct).ConfigureAwait(false)).Select(ReaderDto))).RequireAuthorization(SessionAuthHandler.ReadPolicy);
+        api.MapGet("/readers", async (InventoryService inv, RaceService races, CancellationToken ct) =>
+        {
+            var status = await races.StatusViewAsync(ct).ConfigureAwait(false);
+            return Results.Ok((await inv.ListReadersAsync(ct).ConfigureAwait(false)).Select(v => ReaderDto(v, status.GetValueOrDefault(v.Reader.Id))));
+        }).RequireAuthorization(SessionAuthHandler.ReadPolicy);
 
         api.MapGet("/readers/methods", () => Results.Ok(Enum.GetValues<ConnectionMethod>().Select(m => new
         {
@@ -260,8 +278,10 @@ public static class AdminEndpoints
         }).RequireAuthorization(SessionAuthHandler.InventoryPolicy);
 
         // Revizyon 70: canlı bilgisayar durumu (YBT.exe Envanter ekranı) — oturum ya da inventory:read anahtarı. Anlık görüntüden ayrı: ETag yok.
-        api.MapGet("/inventory/status", async (IAdminStore store, DeviceService devices, TimeProvider time, CancellationToken ct) =>
+        api.MapGet("/inventory/status", async (IAdminStore store, DeviceService devices, RaceService races, TimeProvider time, CancellationToken ct) =>
         {
+            var status = (await store.ListReaderStatusAsync(ct).ConfigureAwait(false)).ToDictionary(s => s.ReaderId);
+            var readers = await store.ListReadersAsync(ct).ConfigureAwait(false);
             var computers = await store.ListComputersAsync(ct).ConfigureAwait(false);
             var links = await devices.LinksAsync(computers, ct).ConfigureAwait(false);
             return Results.Ok(new
@@ -269,8 +289,80 @@ public static class AdminEndpoints
                 serverUtc = time.GetUtcNow().UtcDateTime,
                 onlineWindowSeconds = (int)devices.Options.OnlineWindow.TotalSeconds,
                 computers = computers.Select(c => new { deviceUid = c.DeviceUid, name = c.Name, link = LinkDto(links.GetValueOrDefault(c.Id)) }),
+                // Revizyon 71: reader'ların güncel durumu (YBT.exe aynı rengi gösterir).
+                readers = readers.Select(r => new { deviceUid = r.DeviceUid, name = r.Name, status = races.StatusDto(r, status.GetValueOrDefault(r.Id)) }),
             });
         }).RequireAuthorization(SessionAuthHandler.InventoryPolicy);
+
+        // ---- Revizyon 71: yarışlar
+        api.MapGet("/races", async (IAdminStore store, RaceService races, CancellationToken ct) =>
+        {
+            var computers = (await store.ListComputersAsync(ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
+            var readers = await store.ListReadersAsync(ct).ConfigureAwait(false);
+            var status = await races.StatusViewAsync(ct).ConfigureAwait(false);
+            var assignments = await store.ListRaceAssignmentsAsync(ct).ConfigureAwait(false);
+            return Results.Ok((await store.ListRacesAsync(ct).ConfigureAwait(false)).Select(r => new
+            {
+                id = r.Id, raceUid = r.RaceUid, name = r.Name, date = r.RaceDate, organization = r.Organization, state = RaceService.Code(r.State), stateName = RaceService.Name(r.State),
+                rowVersion = r.RowVersion, uploadedUtc = r.UploadedUtc, uploadedBy = r.UploadedBy, activatedUtc = r.ActivatedUtc, startedUtc = r.StartedUtc, finishedUtc = r.FinishedUtc,
+                distances = r.Definition.Distances,
+                points = r.Definition.Points.Select(p => new
+                {
+                    uid = p.Uid, name = p.Name, role = p.Role,
+                    distances = r.Definition.Distances.Where(d => d.Points.Any(x => x.Uid == p.Uid)).Select(d => d.Name),
+                    assignments = assignments.Where(a => a.RaceId == r.Id && a.PointUid == p.Uid).Select(a => new
+                    {
+                        id = a.Id, computerId = a.ComputerId, computerName = computers.GetValueOrDefault(a.ComputerId)?.Name,
+                        readers = readers.Where(x => x.ComputerId == a.ComputerId && x.Enabled).Select(x => new { id = x.Id, name = x.Name, ip = x.Ip, status = status.GetValueOrDefault(x.Id) }),
+                    }),
+                }),
+            }));
+        }).RequireAuthorization(SessionAuthHandler.ReadPolicy);
+
+        api.MapPut("/races/{uid}", async (string uid, RaceUpload req, HttpContext http, RaceService races, CancellationToken ct) =>
+        {
+            var r = await races.UploadAsync(uid, req, SessionAuthHandler.ActorOf(http).UserName, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false);
+            return Results.Ok(new { id = r.Id, raceUid = r.RaceUid, state = RaceService.Code(r.State) });
+        }).RequireAuthorization(SessionAuthHandler.RaceUploadPolicy);
+
+        api.MapPost("/races/{uid:guid}/started", async (Guid uid, HttpContext http, RaceService races, CancellationToken ct) =>
+            Results.Ok(new { changed = await races.MarkStartedAsync(uid.ToString(), SessionAuthHandler.ActorOf(http).UserName, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false) }))
+            .RequireAuthorization(SessionAuthHandler.RaceUploadPolicy);
+
+        api.MapPost("/readers/status", async (ReaderStatusRequest req, RaceService races, CancellationToken ct) =>
+            Results.Ok(new { saved = await races.ReportFromMainAsync(req.Readers, ct).ConfigureAwait(false) })).RequireAuthorization(SessionAuthHandler.RaceUploadPolicy);
+
+        api.MapPost("/races/{id:long}/state", async (long id, RaceStateRequest req, HttpContext http, RaceService races, CancellationToken ct) =>
+        {
+            var target = req.State switch
+            {
+                "stored" => RaceState.Stored,
+                "active" => RaceState.Active,
+                "running" => RaceState.Running,
+                "finished" => RaceState.Finished,
+                _ => throw new AdminValidationException("Yarış durumu geçersiz."),
+            };
+            var r = await races.SetStateAsync(SessionAuthHandler.ActorOf(http), id, target, req.RowVersion, ct).ConfigureAwait(false);
+            return Results.Ok(new { id = r.Id, state = RaceService.Code(r.State), rowVersion = r.RowVersion });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapPost("/races/{id:long}/assignments", async (long id, RaceAssignRequest req, HttpContext http, RaceService races, CancellationToken ct) =>
+        {
+            var a = await races.AssignAsync(SessionAuthHandler.ActorOf(http), id, req.PointUid, req.ComputerId, ct).ConfigureAwait(false);
+            return Results.Ok(new { id = a.Id });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapDelete("/races/{id:long}/assignments/{assignmentId:long}", async (long id, long assignmentId, HttpContext http, RaceService races, CancellationToken ct) =>
+        {
+            await races.UnassignAsync(SessionAuthHandler.ActorOf(http), id, assignmentId, ct).ConfigureAwait(false);
+            return Results.Ok(new { ok = true });
+        }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
+
+        api.MapGet("/settings/clock", async (RaceService races, CancellationToken ct) => Results.Ok(await races.ClockSettingsAsync(ct).ConfigureAwait(false)))
+            .RequireAuthorization(SessionAuthHandler.ReadPolicy);
+
+        api.MapPut("/settings/clock", async (ClockSettings req, HttpContext http, RaceService races, CancellationToken ct) =>
+            Results.Ok(await races.SaveClockSettingsAsync(SessionAuthHandler.ActorOf(http), req, ct).ConfigureAwait(false))).RequireAuthorization(SessionAuthHandler.AdminPolicy);
 
         // ---- kullanıcılar
         api.MapGet("/users", async (IAdminStore store, TimeProvider time, CancellationToken ct) =>
@@ -313,7 +405,7 @@ public static class AdminEndpoints
 
         api.MapPost("/api-keys", async (ApiKeyRequest req, HttpContext http, ApiKeyService keys, CancellationToken ct) =>
         {
-            var created = await keys.CreateAsync(SessionAuthHandler.ActorOf(http), req.Name, ct).ConfigureAwait(false);
+            var created = await keys.CreateAsync(SessionAuthHandler.ActorOf(http), req.Name, ct, req.AllowRaces).ConfigureAwait(false);
             return Results.Ok(new { key = KeyDto(created.Key), secret = created.Secret });
         }).RequireAuthorization(SessionAuthHandler.AdminPolicy);
 
@@ -453,7 +545,7 @@ public static class AdminEndpoints
         };
     }
 
-    private static object ComputerDto(ComputerView v, DeviceLink? link) => new
+    private static object ComputerDto(ComputerView v, DeviceLink? link, IReadOnlyDictionary<long, object>? status = null) => new
     {
         id = v.Computer.Id,
         name = v.Computer.Name,
@@ -465,11 +557,11 @@ public static class AdminEndpoints
         stateName = StateName(v.Computer.State),
         lastSeenUtc = v.Computer.LastSeenUtc,
         rowVersion = v.Computer.RowVersion,
-        readers = v.Readers.Select(r => new { id = r.Id, name = r.Name, enabled = r.Enabled }),
+        readers = v.Readers.Select(r => new { id = r.Id, name = r.Name, enabled = r.Enabled, status = status?.GetValueOrDefault(r.Id) }),
         link = LinkDto(link),
     };
 
-    private static object ReaderDto(ReaderView v) => new
+    private static object ReaderDto(ReaderView v, object? status) => new
     {
         id = v.Reader.Id,
         name = v.Reader.Name,
@@ -481,15 +573,8 @@ public static class AdminEndpoints
         computerEnabled = v.Computer?.Enabled,
         connectionMethod = AdminCodes.Code(v.Reader.Method),
         connectionMethodName = AdminCodes.MethodName(v.Reader.Method),
-        state = AdminCodes.Code(v.Reader.State),
-        stateName = StateName(v.Reader.State),
-        clockSync = AdminCodes.Code(v.Reader.ClockSync),
-        clockSyncName = v.Reader.ClockSync switch
-        {
-            ClockSyncState.Verified => "Doğrulandı",
-            ClockSyncState.OutOfTolerance => "Sınır dışı",
-            _ => "Doğrulanmadı",
-        },
+        // Revizyon 71: READER RENK STANDARDI (renk, bağlantı, saat) — tek karar yeri RaceService / ReaderStatusStandard.
+        status,
         lastSeenUtc = v.Reader.LastSeenUtc,
         description = v.Reader.Description,
         enabled = v.Reader.Enabled,

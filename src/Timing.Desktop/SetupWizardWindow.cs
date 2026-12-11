@@ -938,9 +938,11 @@ public sealed class SetupWizardWindow : ToolWindow
             summary.Text = "Ana Makine (Ethernet ile doğrudan reader)" + (readersHere.Count > 0
                 ? " · " + string.Join(", ", readersHere.Select(r => r.Config.Name + ReaderState(r, sim)))
                 : " · reader henüz eklenmedi");
-            bool anyConnected = readersHere.Any(r => r.State == ConnectionState.Connected);
-            status.Text = anyConnected ? "● Bağlı" : "● Kurulum için gerekmez — reader'ı ana ekrandaki \"Reader Ekle\" ile bağlayın.";
-            status.Foreground = Theme.Brush(anyConnected ? "GreenBrush" : "MutedBrush");
+            // Revizyon 71: READER RENK STANDARDI (siyah / kırmızı / yeşil).
+            var worst = readersHere.Select(r => _rt.GetReaderLight(r)).OrderBy(l => l.Color).FirstOrDefault();
+            bool connectedHere = worst is { Color: not ReaderLightColor.Black };
+            status.Text = connectedHere ? "● " + worst!.Text : "● Kurulum için gerekmez — reader'ı ana ekrandaki \"Reader Ekle\" ile bağlayın.";
+            status.Foreground = connectedHere ? OpsStatus.LightBrush(worst!.Color) : Theme.Brush("MutedBrush");
             var info = new TextBlock
             {
                 Text = "Bilgisayar: Ana Makine\nReader: ana ekrandan bağlanır", Foreground = Theme.Brush("MutedBrush"), TextWrapping = TextWrapping.Wrap,
@@ -1174,18 +1176,14 @@ public sealed class SetupWizardWindow : ToolWindow
         DockPanel.SetDock(actions, Dock.Right);
         line.Children.Add(actions);
         var cfg = r.Config;
-        string state = r.State switch
-        {
-            ConnectionState.Connected => sim ? "Bağlı (simülasyon)" : "Bağlı",
-            ConnectionState.Disconnected => "Bağlı değil",
-            _ => "Bağlanıyor…",
-        };
+        var light = _rt.GetReaderLight(r);
+        string state = light.Text;
         string test = _readerChecks.TryGetValue(cfg.Name, out var check) ? " · Test: " + check.Message : "";
         line.Children.Add(new TextBlock
         {
             Text = $"• {cfg.Name} — {(sim ? "simülatör" : EventRuntime.HasNoAddress(cfg) ? "IP tanımlanmadı" : $"{cfg.Host}:{cfg.Port}")}{(cfg.Enabled ? "" : " · devre dışı")} · {state}{test}",
             TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
-            Foreground = Theme.Brush(r.State == ConnectionState.Connected && !sim ? "GreenBrush" : check is { Verified: false } ? "AmberBrush" : "TextBrush"),
+            Foreground = OpsStatus.TextBrush(OpsStatus.LightBrush(light.Color)),
         });
         return line;
     }

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net.Sockets;
 
-namespace Timing.App;
+namespace Timing.Clock;
 
 /// <summary>
 /// Revizyon 54: referans zaman ölçümü. <see cref="PcOffset"/> = bu bilgisayarın saati − referans saat (UTC düzleminde; + = bilgisayar ileride).

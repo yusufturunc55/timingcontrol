@@ -8,7 +8,7 @@ namespace Server.Tests;
 /// benzersiz ad, satır sürümüyle iyimser eşzamanlılık, değişiklik + işlem kaydı birlikte, envanter revizyonu, başlangıçta 20 bilgisayar + 20 reader
 /// (adresler boş). Gerçek SQL davranışı yalnızca <c>YBT_SERVER_TEST_DB</c> tanımlıyken PostgreSQL'e karşı denetlenir.
 /// </summary>
-public sealed class MemoryAdminStore : IAdminStore
+public sealed partial class MemoryAdminStore : IAdminStore
 {
     private readonly object _lock = new();
     private readonly List<AdminUser> _users = [];

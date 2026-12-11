@@ -144,3 +144,17 @@ td.actions .btn { margin-left: 4px; }
 .pair-code { font-size: 34px; font-weight: 700; letter-spacing: 4px; text-align: center; padding: 14px; margin: 8px 0; border: 1px dashed var(--line);
   border-radius: 8px; background: var(--panel-2); user-select: all; }
 .pair-code.expired { text-decoration: line-through; color: var(--muted); }
+
+/* Revizyon 71: READER RENK STANDARDI (yalnızca siyah / kırmızı / yeşil) */
+.reader-light { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.reader-light i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #000000; border: 1px solid #c9d1da; flex: 0 0 12px; }
+.reader-light.red i { background: #e5383b; border-color: #e5383b; }
+.reader-light.green i { background: #2eaf5b; border-color: #2eaf5b; }
+
+/* Revizyon 71: yarışlar */
+.race { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 18px; }
+.race-head { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+.race-head > div:first-child { flex: 1; min-width: 240px; }
+.race-head h2 { margin: 0 0 4px; font-size: 18px; }
+.race-buttons { display: flex; gap: 8px; }
+.assign-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 2px 0; }

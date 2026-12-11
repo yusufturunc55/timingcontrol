@@ -205,7 +205,7 @@ public sealed class DistanceEditorWindow : FormDialog
 
         var footer = new StackPanel();
         // Saat senkronizasyonu Reader Yönetimi'ndedir; burada yalnızca doğrulanmamış reader varsa kısa uyarı görünür.
-        _clock = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 6, 0, 0), Foreground = Theme.Brush("AmberBrush"), Visibility = Visibility.Collapsed };
+        _clock = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 6, 0, 0), Foreground = Theme.Brush("ReaderRedBrush"), Visibility = Visibility.Collapsed };
         footer.Children.Add(_clock);
         _message = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
         footer.Children.Add(_message);

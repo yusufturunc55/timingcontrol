@@ -70,7 +70,7 @@ public sealed class ReaderManagerRow(ReaderGroup group) : ObservableObject
             ReaderIp = sim ? (Loc.Instance.Language == "en" ? "virtual" : "sanal") : (EventRuntime.KnownHost(c) ?? "—") + (more > 0 ? $" +{more}" : "");
             Port = sim ? "—" : EventRuntime.KnownPort(c)?.ToString(CultureInfo.InvariantCulture) ?? "—";
             (PcStatus, PcBrush, PcTip) = OpsStatus.Computer(c, sim, main);
-            var state = g.Physical.OrderByDescending(x => rt.GetReaderLight(x).Color).ThenBy(x => x.State switch { ConnectionState.Connected => 0, ConnectionState.Connecting or ConnectionState.Reconnecting => 1, _ => 2 }).First();
+            var state = g.Physical.OrderBy(x => rt.GetReaderLight(x).Color).ThenBy(x => x.State switch { ConnectionState.Connected => 0, ConnectionState.Connecting or ConnectionState.Reconnecting => 1, _ => 2 }).First();
             (ReaderStatus, ReaderBrush, ReaderTip) = OpsStatus.Reader(state, rt);
         }
         else
@@ -83,7 +83,7 @@ public sealed class ReaderManagerRow(ReaderGroup group) : ObservableObject
                 : (ReaderGroupText.L("Bilinmiyor", "Unknown"), Theme.Brush("MutedBrush"),
                    ReaderGroupText.L("Veri ham veri dosyasından geldi; bilgisayar adı / IP kaynakta yok (doğrulanmadı).",
                                      "Data came from a raw data file; computer name / IP is not in the source (not verified)."));
-            (ReaderStatus, ReaderBrush, ReaderTip) = (ReaderGroupText.L("Dosya kaynağı", "File source"), Theme.Brush("MutedBrush"),
+            (ReaderStatus, ReaderBrush, ReaderTip) = (ReaderGroupText.L("Dosya kaynağı", "File source"), OpsStatus.LightBrush(ReaderLightColor.Black),
                 ReaderGroupText.L("Bu satırın verisi ham veri dosyalarından geldi; bağlanılacak cihaz yok, Online gösterilmez.",
                                   "This row's data came from raw data files; there is no device to connect to, never shown Online."));
         }
@@ -196,12 +196,12 @@ public sealed class ReaderManagerWindow : OpsWindow
         var legend = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (text, brush) in new[]
                  {
-                     // Revizyon 54: ortak renk sistemi (ana ekran kartları, sağ panel, Dashboard, kurulum ile aynı).
-                     (L("Bağlı · saat doğru", "Connected · clock OK"), "GreenBrush"), (L("Bağlı · saat doğrulanmadı / uyumsuz", "Connected · clock not verified"), "AmberBrush"),
-                     (L("Bağlantı yok", "Not connected"), "RedBrush"), (L("Dosya kaynağı", "File source"), "MutedBrush"),
+                     // Revizyon 71: READER RENK STANDARDI (bütün ekranlarda aynı üç renk).
+                     (L("Bağlı · saat doğru", "Connected · clock OK"), "ReaderGreenBrush"), (L("Bağlı · saat eşit değil / doğrulanmadı", "Connected · clock not verified"), "ReaderRedBrush"),
+                     (L("Bağlı değil", "Not connected"), "ReaderBlackBrush"),
                  })
         {
-            legend.Children.Add(new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = Theme.Brush(brush), Margin = new Thickness(12, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+            legend.Children.Add(new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = Theme.Brush(brush), Stroke = brush == "ReaderBlackBrush" ? Theme.Brush("ReaderOutlineBrush") : null, Margin = new Thickness(12, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
             legend.Children.Add(new TextBlock { Text = text, Foreground = Theme.Brush("MutedBrush"), VerticalAlignment = VerticalAlignment.Center });
         }
         SetLayout("", toolbar, _grid, legend);

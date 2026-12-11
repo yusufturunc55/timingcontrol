@@ -53,21 +53,10 @@ public static class ClientCommands
         {
             null => new(false, "Windows izni verilmedi; eşleştirme yapılmadı."),
             0 => new(true, Paired()),
-            _ => new(false, App.Agent.Status?.LastPairingError ?? $"Eşleştirilemedi (kod {exit}). Ayrıntı: Log Kayıtları."),
+            _ => new(false, App.Agent.Status?.LastPairingError ?? $"Eşleştirilemedi (kod {exit}). Ayrıntı: YBT Agent günlüğü."),
         };
 
         static string Paired() => $"Eşleştirildi: merkezi bilgisayar \"{App.Agent.Status?.CentralComputerName}\".";
-    }
-
-    public static async Task<Outcome> ServiceAsync(string action)
-    {
-        var code = await Task.Run(() => Elevation.RunElevated($"--service {action} --service-name \"{App.Options.ServiceName}\"", wait: true));
-        return code switch
-        {
-            null => new(false, "Windows izni verilmedi; işlem yapılmadı."),
-            0 => new(true, "Servis işlemi tamamlandı."),
-            _ => new(false, $"Servis işlemi başarısız (kod {code}). Ayrıntı: Client günlüğü."),
-        };
     }
 
     /// <summary>Yalnızca Agent yetki nedeniyle reddettiyse ve Client yükseltilmemişse Windows izni istenir.</summary>
@@ -77,7 +66,7 @@ public static class ClientCommands
     {
         null => new(false, "Windows izni verilmedi; ayar değiştirilmedi."),
         0 => new(true, ok),
-        _ => new(false, $"Agent ayarı kabul etmedi (kod {code}). Ayrıntı: Log Kayıtları."),
+        _ => new(false, $"Agent ayarı kabul etmedi (kod {code}). Ayrıntı: YBT Agent günlüğü."),
     };
 
     /// <summary>Yardımcı kip (yükseltilmiş süreçte): Agent'a isteği gönderir, sonucu günlüğe yazar, çıkış kodu döner.</summary>

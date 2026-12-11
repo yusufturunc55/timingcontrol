@@ -1,5 +1,14 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-11 — Sürüm 0.13.0: Revizyon 71 — Client sadeleştirme, merkezi yarış yönetimi ve evrensel reader renk standardı
+
+- **Reader renk standardı (siyah / kırmızı / yeşil):** tek karar yeri `Timing.Clock.ReaderStatusStandard` (YBT.exe, Agent, Client, YBT.Server). Siyah = bağlı değil / güncel bilgi yok; kırmızı = bağlı ama saati eşit değil ya da doğrulanmadı; yeşil = bağlı ve saati doğrulanmış. Reader durumunda turuncu / sarı / gri kalmadı; eski (30 sn'den yaşlı) bildirimle eski yeşil gösterilmez.
+- **YBT Client:** tek saha ekranı — yarış adı, mesafeler, kontrol noktası, bilgisayar adı, reader kartları (reader / NTP saati), OKUNAN CHİP / AKTARILAN / BEKLEYEN kutuları, son okumalar tablosu. Menü, Ayarlar, Bağlantıyı Sına, Durumu Yenile, Cihazı Eşleştir kaldırıldı. Tek işlem: ZAMANI EŞİTLE (yalnızca gerektiğinde ve yarış güvenliği izin verdiğinde). Eşleştirilmemişse yalnızca "Merkezi cihaz ataması bekleniyor"; yetkili kurulum Ctrl+Shift+K.
+- **YBT Agent:** merkezden atanan reader'lara kendiliğinden bağlanır, okumaları yerel veritabanına yazar, saatlerini 30 sn'de bir denetler (yalnızca getdate), durumu heartbeat ile bildirir; sunucu kesilse de son doğrulanmış görev / atamalarla sürer. Yarış sürerken ya da yarış durumu güvenilir bilinmiyorken reader saati DEĞİŞTİRİLMEZ. Saat algoritması YBT.exe ile ortak (`Timing.Clock`).
+- **Web Admin → Yarışlar:** YBT.exe'den aktarılan yarışlar, yönetici etkinleştirmesi, kontrol noktası ↔ bilgisayar ataması, yarış sürerken kilit. Son aktarılan yarış tek başına hiçbir saha görevini değiştirmez. Reader durumu Dashboard / Reader'lar / Bilgisayarlar / Yarışlar'da aynı renkle. Saat denetim aralığı ve tolerans merkezden ayarlanır. Geçiş 5 (yalnızca ekleme).
+- **YBT.exe:** Envanter → "Yarışı Merkezi Sunucuya Aktar" (races:write yetkili anahtar); saha reader'larının rengi merkezden (10 sn); ana makineye bağlı reader'lar sunucudan bağımsız.
+- **Henüz yok (açıkça):** chip okumalarının sunucuya aktarımı (kutularda "—"), Web Admin'den uzaktan saat eşitleme, reader buzzer sesi (belgelenmiş komut yok).
+
 ## 2026-12-09 — Sürüm 0.12.9: Revizyon 70 — YBT Client güvenli cihaz eşleştirme ve canlı bağlantı takibi
 
 - **Web Admin:** her bilgisayar satırında **Eşleştir** → yalnızca o bilgisayar kaydına bağlı, tek kullanımlık, 10 dk geçerli kod (`XXXX-XXXX`, kopyalanabilir; sunucuda yalnızca PBKDF2 özeti). Hatalı deneme sınırı (IP başına 15 dk'da 5, toplam 30 → 429). **Eşleştirmeyi Kaldır** cihaz anahtarını iptal eder (Agent bir sonraki heartbeat'te 401 alır, anahtarı siler). Durum rozetleri: yeşil Çevrimiçi / kırmızı Çevrimdışı (30 sn heartbeat yok) / gri Henüz eşleştirilmemiş; eşleşen cihazın gerçek makine adı, yerel IP'leri, Agent sürümü, son bağlantı zamanı. Dashboard "bağlı bilgisayar" sayısı yalnızca gerçek heartbeat'ten. Geçiş 4 (yalnızca ekleme).

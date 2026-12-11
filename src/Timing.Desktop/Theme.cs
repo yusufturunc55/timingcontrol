@@ -33,6 +33,11 @@ public static class Theme
         ("PassHeadBrush", "#1C3550", "#D6EAFF"),      // Revizyon 57: nokta başlığı kutucuğu (açık mavi)
         ("PassHeadTextBrush", "#A9D3FF", "#123A66"),  // Revizyon 57: nokta başlığı yazısı
         ("PassBoxBrush", "#00000000", "#FFFFFF"),     // Revizyon 57: derece kutucuğu (koyu temada beyaz yazı, açık temada beyaz zemin)
+        // Revizyon 71: READER RENK STANDARDI (siyah / kırmızı / yeşil) — iki temada ve renk körlüğü seçeneğinde AYNI; ortak kaynak ReaderStatusStandard.
+        ("ReaderBlackBrush", ReaderStatusStandard.BlackHex, ReaderStatusStandard.BlackHex),
+        ("ReaderRedBrush", ReaderStatusStandard.RedHex, ReaderStatusStandard.RedHex),
+        ("ReaderGreenBrush", ReaderStatusStandard.GreenHex, ReaderStatusStandard.GreenHex),
+        ("ReaderOutlineBrush", ReaderStatusStandard.OutlineHex, "#5B6370"),  // siyah ışık koyu zeminde kaybolmasın diye ince açık çerçeve
     ];
 
     public static bool IsLight { get; private set; }

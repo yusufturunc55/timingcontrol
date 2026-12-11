@@ -20,6 +20,9 @@ public static class AgentOps
     /// <summary>Revizyon 70: tek kullanımlık kodla merkezi sunucuya güvenli eşleştirme (yönetim işlemi).</summary>
     public const string Pair = "pair";
 
+    /// <summary>Revizyon 71: saha personelinin TEK işlemi — atanmış reader'ın saatini eşitler (yarış güvenliğini Agent denetler).</summary>
+    public const string SyncReader = "sync-reader";
+
     public static bool IsAdministrative(string op) => op is SetServer or CompleteSetup or Pair;
 
     /// <summary>Yönetim işlemi yetkisiz çağırandan geldiğinde Agent'ın yanıtı (Client bu metne göre Windows izni ister).</summary>
@@ -48,7 +51,7 @@ public static class IpcJson
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 }
 
-/// <summary>Agent'ın gerçek durumu. Geliştirilmemiş alanlar (reader, aktarım) <see cref="ReadersImplemented"/> / <see cref="TransferImplemented"/> false.</summary>
+/// <summary>Agent'ın gerçek durumu. Geliştirilmemiş alan (merkeze chip aktarımı): <see cref="TransferImplemented"/> false.</summary>
 public sealed record AgentStatus
 {
     public string AgentId { get; init; } = "";
@@ -105,12 +108,30 @@ public sealed record AgentStatus
     public LocalStoreInfo? Store { get; init; }
     public string? ConfigProblem { get; init; }
     public DateTime? SetupCompletedUtc { get; init; }
+
+    /// <summary>Revizyon 71: etkin yarış görevi (merkezden alınan son doğrulanmış; yoksa null).</summary>
+    public Pairing.RaceTask? Task { get; init; }
+
+    /// <summary>Merkezin bildirdiği yarış durumu: none / active / running; güncel bildirim yoksa null.</summary>
+    public string? RaceState { get; init; }
+
+    /// <summary>Reader kartları (renk: black / red / green).</summary>
+    public IReadOnlyList<Readers.ReaderCard> Readers { get; init; } = [];
+
+    /// <summary>Etkin yarışta yerelde kayıtlı chip okuması sayısı.</summary>
+    public long ChipCount { get; init; }
+
+    public IReadOnlyList<ChipView> LastChips { get; init; } = [];
+
     public bool ReadersImplemented { get; init; }
     public bool TransferImplemented { get; init; }
 }
 
 /// <summary>Revizyon 70: <see cref="AgentOps.Pair"/> bağımsız değişkeni (kod; günlüğe yazılmaz).</summary>
 public sealed record PairArgs(string Code);
+
+/// <summary>Revizyon 71: <see cref="AgentOps.SyncReader"/> bağımsız değişkeni.</summary>
+public sealed record SyncReaderArgs(string DeviceUid);
 
 /// <summary><see cref="AgentOps.SetServer"/> / <see cref="AgentOps.TestServer"/> bağımsız değişkenleri.</summary>
 public sealed record ServerArgs(string Url, bool AllowDevelopmentHttp);

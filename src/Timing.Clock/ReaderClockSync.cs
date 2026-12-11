@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Timing.Reader;
 
-namespace Timing.App;
+namespace Timing.Clock;
 
 /// <summary>
 /// Revizyon 65: reader saatinin <c>getdate</c> ile hızlı ve kesin sınırlı ölçümü. Sınırlar yalnızca GERÇEK yanıtlardan hesaplanır

@@ -139,7 +139,7 @@ public class Revizyon55GosterimTests
     }
 
     [Fact]
-    public async Task Mesafe_ve_nokta_isigi_ortak_kural_bagli_ama_saat_dogrulanmamis_turuncu()
+    public async Task Mesafe_ve_nokta_isigi_ortak_kural_bagli_ama_saat_dogrulanmamis_kirmizi()
     {
         using var dir = new TempDir();
         await using var rt = NewRace(dir);
@@ -147,7 +147,7 @@ public class Revizyon55GosterimTests
         int main = rt.MainFinish!.Id;
         var tp = rt.SavePoint(new TimingPoint(0, "KM5", PointKind.Checkpoint, 2, 0));
         rt.SaveCourse(race.Id, [new CourseEditItem(tp.Id, tp.Name, PointKind.Checkpoint, 5000), new CourseEditItem(main, "Finish", PointKind.Finish, 10000)]);
-        Assert.Equal(ReaderLightColor.Red, rt.GetPointLight(tp.Id).Color);        // cihaz yok = bağlantı yok
+        Assert.Equal(ReaderLightColor.Black, rt.GetPointLight(tp.Id).Color);        // cihaz yok = bağlantı yok
         Assert.Equal(RaceLinkState.NoReaders, rt.GetRaceLinkStatus(race.Id).State);
 
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -161,13 +161,13 @@ public class Revizyon55GosterimTests
             while (reader.State != ConnectionState.Connected && DateTime.UtcNow < until) await Task.Delay(25);
             Assert.Equal(ConnectionState.Connected, reader.State);
 
-            // Bağlı ama referans saat yok → yeşil DEĞİL: nokta turuncu, mesafe "saat doğrulanmadı".
-            Assert.Equal(ReaderLightColor.Orange, rt.GetPointLight(main).Color);
+            // Bağlı ama referans saat yok → yeşil DEĞİL: nokta kırmızı, mesafe "saat doğrulanmadı".
+            Assert.Equal(ReaderLightColor.Red, rt.GetPointLight(main).Color);
             Assert.Equal(rt.GetReaderLight(reader).Color, rt.GetPointLight(main).Color);
             Assert.Equal(RaceLinkState.ClockUnverified, rt.GetRaceLinkStatus(race.Id).State);
 
             await rt.DisconnectAsync(reader.Config.Id);
-            Assert.Equal(ReaderLightColor.Red, rt.GetPointLight(main).Color);
+            Assert.Equal(ReaderLightColor.Black, rt.GetPointLight(main).Color);
             Assert.Equal(RaceLinkState.Offline, rt.GetRaceLinkStatus(race.Id).State);
         }
         finally

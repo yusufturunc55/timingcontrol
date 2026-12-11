@@ -175,7 +175,7 @@ public sealed class ReaderDashboardWindow : OpsWindow
         V("point", Vm.PointName(c.PointId));
         V("race", OpsStatus.RaceName(rt, c.RaceId));
         var (rs, rb, rtip) = OpsStatus.Reader(r, rt);
-        V("rstate", rs, rb);
+        V("rstate", rs, OpsStatus.TextBrush(rb));
         _values["rstate"].ToolTip = rtip;
         var (ps, pb, ptip) = OpsStatus.Computer(c, sim, main);
         V("pcstate", ps, pb);
@@ -189,7 +189,7 @@ public sealed class ReaderDashboardWindow : OpsWindow
         V("errors", r.ErrorCount.ToString(CultureInfo.InvariantCulture) + (r.LastError is { } le ? $" — {le}" : ""), Theme.Brush(r.ErrorCount > 0 ? "AmberBrush" : "TextBrush"));
         // Revizyon 54: reader saati canlı okumalardan ölçülür (saat sorgu komutu gönderilmez) ve referans saatle (NTP) karşılaştırılır.
         var clock = rt.GetReaderClock(r);
-        V("clock", EventRuntime.ClockText(clock) + " — " + clock.Reason, Theme.Brush(clock.Verified ? "GreenBrush" : "AmberBrush"));
+        V("clock", EventRuntime.ClockText(clock) + " — " + clock.Reason, OpsStatus.TextBrush(rb));
         V("mats", L("Doğrulanmadı — alıcı/mat durumu için doğrulanmış bir protokol kaydı yok.",
                     "Not verified — there is no verified protocol record for receiver/mat status."), Theme.Brush("MutedBrush"));
         _values["clock"].FontFamily = _values["mats"].FontFamily = new FontFamily("Segoe UI");
@@ -336,7 +336,9 @@ public sealed class AllReadersDashboardWindow : OpsWindow
             point.Text = Vm.PointName(c.PointId) + " · " + OpsStatus.RaceName(rt, c.RaceId);
             var (rs, rb, rtip) = OpsStatus.Reader(r, rt);
             readerText.Text = rs;
-            readerText.Foreground = readerDot.Fill = rb;
+            readerDot.Fill = rb;
+            readerDot.Stroke = ReferenceEquals(rb, OpsStatus.LightBrush(ReaderLightColor.Black)) ? Theme.Brush("ReaderOutlineBrush") : rb;
+            readerText.Foreground = OpsStatus.TextBrush(rb);
             readerText.ToolTip = rtip;
             bool mainPc = rt.IsMainMachineReader(c);
             var (ps, pb, ptip) = OpsStatus.Computer(c, sim, mainPc);

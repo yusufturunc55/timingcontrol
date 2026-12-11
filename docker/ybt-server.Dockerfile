@@ -10,6 +10,7 @@ COPY src/Timing.Desktop/Timing.Desktop.csproj src/Timing.Desktop/
 COPY src/Timing.Desktop/Assets/ybt-simge-256.png src/Timing.Desktop/Assets/YBT.ico src/Timing.Desktop/Assets/
 COPY src/YBT.Server/YBT.Server.csproj src/YBT.Server/
 RUN dotnet restore src/YBT.Server/YBT.Server.csproj -r linux-x64
+COPY src/Timing.Clock/ReaderStatusStandard.cs src/Timing.Clock/
 COPY src/YBT.Server/ src/YBT.Server/
 RUN dotnet publish src/YBT.Server/YBT.Server.csproj -c Release -r linux-x64 --self-contained false --no-restore -o /out \
  && rm -rf /out/deploy

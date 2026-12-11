@@ -367,7 +367,7 @@ public sealed class RaceCard : ObservableObject
     public System.Windows.Visibility RaceOnlyVisibility => IsRace ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
 
     private Brush _linkBrush = Brushes.Gray;
-    /// <summary>Bağlantı göstergesi rengi: yeşil (tüm gerekli reader'lar online), kırmızı (biri bile değil), gri (simülasyon).</summary>
+    /// <summary>Bağlantı göstergesi rengi: READER RENK STANDARDI (yeşil / kırmızı / siyah).</summary>
     public Brush LinkBrush { get => _linkBrush; set => Set(ref _linkBrush, value); }
 
     private string _linkTip = "";

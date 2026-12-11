@@ -1,8 +1,11 @@
 # Saha Bilgisayarı Kurulumu — YBT Client ve YBT Agent (Revizyon 62, 0.12.0)
 
 Bu belge YBT Client ve YBT Agent servisinin bir saha (yarış noktası) bilgisayarına nasıl kurulacağını, servisin nasıl yönetileceğini ve
-geliştirme ortamında yerel ağ testinin nasıl yapılacağını anlatır. **Bu revizyonda reader bağlantısı, chip toplama, veri aktarımı ve cihaz
-eşleştirme YOKTUR** — ekranlarda "Henüz geliştirilmedi" olarak görünür.
+geliştirme ortamında yerel ağ testinin nasıl yapılacağını anlatır.
+
+> **Revizyon 71 (0.13.0):** Client tek ekrandır; menü, Ayarlar ve "Cihazı Eşleştir" kaldırıldı. Saha personelinin tek işlemi, gerektiğinde
+> görünen **ZAMANI EŞİTLE** düğmesidir. Yarış, kontrol noktası, bilgisayar ve reader ataması Web Admin'den yapılır ve Client'a kendiliğinden
+> gelir. Aşağıda "Ayarlar → …" geçen eski adımlar artık geçerli değildir (bkz. bölüm 8b).
 
 ## 1. Teslim dosyaları
 
@@ -73,9 +76,9 @@ Verileri de silmek gerekiyorsa (yalnızca bilgisayar yarış dışına çıkarı
 
 | İşlem | Yol |
 |---|---|
-| Durum | YBT Client ana ekranı "Agent servis durumu" (Çalışıyor / Durduruldu / Başlatılıyor / Hata) ya da `Get-Service YBTAgent` |
-| Başlat / Durdur / Yeniden Başlat | YBT Client → Ayarlar → YBT AGENT SERVİSİ (Windows izni ister) ya da yönetici PowerShell'de aşağıdaki komut |
-| Günlük | YBT Client → Log Kayıtları, ya da `C:\ProgramData\YBT\Agent\Logs\agent-YYYYMMDD.log` |
+| Durum | `Get-Service YBTAgent` |
+| Başlat / Durdur / Yeniden Başlat | Yönetici PowerShell'de aşağıdaki komut |
+| Günlük | `C:\ProgramData\YBT\Agent\Logs\agent-YYYYMMDD.log` |
 
 ```powershell
 Restart-Service YBTAgent
@@ -108,15 +111,25 @@ Restart-Service YBTAgent
 
 1. **Web Admin → Bilgisayarlar** → ilgili bilgisayar satırında **Eşleştir** → ekrandaki `XXXX-XXXX` kodu kopyalanır.
    Kod tek kullanımlıktır, 10 dakika geçerlidir ve YALNIZCA o bilgisayar kaydı için geçerlidir.
-2. Saha bilgisayarında **YBT Client** → ilk kurulum sihirbazında "Güvenli cihaz eşleştirme" adımı (ya da ana ekranda **Cihazı Eşleştir**)
+2. Saha bilgisayarında **YBT Client** → ilk kurulum sihirbazında "Güvenli cihaz eşleştirme" adımı (sonradan yetkili personel: **Ctrl+Shift+K**)
    → kod girilir → **Eşleştir** → Windows yönetici onayı (UAC).
 3. Başarıda Client "Eşleştirildi" ve merkezi bilgisayar adını gösterir; Web Admin'de satır yeşil **Çevrimiçi** olur (heartbeat 10 sn).
    Saha bilgisayarı kapanırsa / ağ koparsa 30 sn sonra kırmızı **Çevrimdışı**; geri gelince kod istemeden yeniden Çevrimiçi.
 4. Bilgisayarın IP'si değişse de eşleştirme bozulmaz (kimlik IP'ye bağlı değil). Yeniden başlatma ve Client güncellemesi kod istemez.
 5. **Eşleştirmeyi Kaldır** (Web Admin) cihaz anahtarını iptal eder; Client "Eşleştirme kaldırıldı" gösterir, yeniden eşleştirmek için yeni kod gerekir.
-6. Merkezden atanan reader'lar Client'ta "MERKEZDEN ATANAN READER'LAR" panelinde görünür; reader'a henüz bağlanılmaz → "Bağlantı doğrulanmadı".
-   Reader ekleme / atama yalnızca Web Admin'de.
+6. Merkezden atanan reader'lar Client'ta kart olarak görünür; Agent kendiliğinden bağlanır ve saatlerini denetler (Revizyon 71). Reader ekleme / atama yalnızca Web Admin'de.
 7. Hatalı kod denemeleri sınırlıdır (çok sayıda hatalı denemeden sonra 15 dk beklenir). Kod ve cihaz anahtarı günlüğe yazılmaz.
+
+## 8b. Saha ekranı ve merkezi yarış (Revizyon 71)
+
+1. Ana makinede YBT.exe → **Envanter** → **Yarışı Merkezi Sunucuya Aktar**. Bunun için Web Admin → Ayarlar'da "Okuma + yarış aktarma" yetkili
+   bir anahtar oluşturulup YBT.exe → Ayarlar → Merkezi Sunucu'ya girilir. Aktarım tek başına hiçbir saha bilgisayarını etkilemez.
+2. **Web Admin → Yarışlar:** kontrol noktalarına bilgisayar atanır, yarış **etkinleştirilir**. Client birkaç saniyede yarış adını, mesafeleri ve
+   kontrol noktasını gösterir. Yarış sürerken görev / atama değiştirilemez.
+3. Reader renkleri (bütün YBT ekranlarında aynı): **SİYAH** bağlı değil · **KIRMIZI** bağlı ama saati eşit değil / doğrulanmadı · **YEŞİL** bağlı ve
+   saati doğrulanmış. Kırmızıda **ZAMANI EŞİTLE** görünür; yarış sürerken ya da yarış durumu bilinmiyorken görünmez.
+4. Sunucu kesilirse Client son doğrulanmış görevle çalışmayı, okumaları bu bilgisayara kaydetmeyi sürdürür.
+5. AKTARILAN / BEKLEYEN kutularında "—" yazar: okumaların sunucuya aktarımı henüz geliştirilmedi.
 
 ## 8a. Geliştirme: Docker sunucusuyla yerel ağ testi (internete açmadan)
 

@@ -35,6 +35,7 @@ public sealed partial class MainViewModel
     {
         rt.ClockTolerance = TimeSpan.FromMilliseconds(Settings.ClockToleranceMs);
         rt.ReferenceZone = ReferenceZoneFromSettings();
+        rt.AuditReaderClocks();   // Revizyon 71: bağlı reader saatleri 30 sn'de bir kendiliğinden denetlenir (yalnızca getdate)
         if (ReferenceOverride is { } fixedClock)
         {
             rt.ReferenceClock = fixedClock;

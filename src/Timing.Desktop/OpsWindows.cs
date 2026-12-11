@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Windows;
@@ -191,6 +192,27 @@ public static class OpsWindows
 /// Reader ve saha bilgisayarı durumları. İki durum birbirinden bağımsızdır.
 /// Doğrulanmamış hiçbir bağlantı "Online" gösterilmez.
 /// </summary>
+/// <summary>Revizyon 71: siyah reader ışığının yazısı koyu zeminde okunsun (gösterge siyah, yazı metin renginde).</summary>
+public sealed class ReaderText : System.Windows.Data.IValueConverter
+{
+    public static ReaderText Instance { get; } = new();
+
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is Brush b ? OpsStatus.TextBrush(b) : value;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Revizyon 71: siyah reader ışığına ince açık çerçeve (diğer renklerde çerçeve dolgu ile aynı).</summary>
+public sealed class ReaderOutline : System.Windows.Data.IValueConverter
+{
+    public static ReaderOutline Instance { get; } = new();
+
+    public object? Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is Brush b && ReferenceEquals(b, Theme.Brush("ReaderBlackBrush")) ? Theme.Brush("ReaderOutlineBrush") : value;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 internal static class OpsStatus
 {
     private static HashSet<string>? _localIps;
@@ -198,8 +220,8 @@ internal static class OpsStatus
     private static bool En => Loc.Instance.Language == "en";
 
     /// <summary>
-    /// Revizyon 54: reader durumu ortak ışıktan (<see cref="EventRuntime.GetReaderLight"/>) — yeşil: bağlı + referans saat doğrulandı + fark tolerans
-    /// içinde; turuncu: bağlı, saat uyumsuz ya da doğrulanmadı; kırmızı: bağlantı yok / ulaşılamıyor. "Online" yalnızca yeşilde yazılır.
+    /// Revizyon 71: reader durumu YALNIZCA ortak ışıktan (<see cref="EventRuntime.GetReaderLight"/>, READER RENK STANDARDI) — siyah: bağlı değil;
+    /// kırmızı: bağlı, saat eşit değil ya da doğrulanmadı; yeşil: bağlı ve saat doğrulandı. "Online" yalnızca yeşilde yazılır.
     /// </summary>
     public static (string Text, Brush Brush, string Tip) Reader(ReaderRuntime r, EventRuntime rt)
     {
@@ -207,19 +229,23 @@ internal static class OpsStatus
         string text = light.Color switch
         {
             ReaderLightColor.Green => "Online",
-            ReaderLightColor.Orange => rt.DataClass == DataClass.Sim ? (En ? "Connected (virtual)" : "Bağlı (sanal)") : (En ? "Connected · clock?" : "Bağlı · saat ?"),
-            _ => r.State is ConnectionState.Connecting or ConnectionState.Reconnecting ? (En ? "Connecting" : "Bağlanıyor") : light.Text == "IP yok" ? (En ? "No IP" : "IP yok") : "Offline",
+            ReaderLightColor.Red => rt.DataClass == DataClass.Sim ? (En ? "Connected (virtual)" : "Bağlı (sanal)") : (En ? "Connected · clock?" : "Bağlı · saat ?"),
+            _ => r.State is ConnectionState.Connecting or ConnectionState.Reconnecting ? (En ? "Connecting" : "Bağlanıyor") : light.Text == "IP yok" ? (En ? "No IP" : "IP yok")
+                 : EventRuntime.IsFileReader(r.Config) ? ReaderGroupText.L("Dosya kaynağı", "File source") : "Offline",
         };
         return (text, LightBrush(light.Color), light.Detail);
     }
 
-    /// <summary>Revizyon 54: ortak ışık renkleri (bütün ekranlarda aynı).</summary>
+    /// <summary>Ortak ışık renkleri (bütün ekranlarda aynı; gösterge / nokta dolgusu).</summary>
     public static Brush LightBrush(ReaderLightColor color) => Theme.Brush(color switch
     {
-        ReaderLightColor.Green => "GreenBrush",
-        ReaderLightColor.Orange => "AmberBrush",
-        _ => "RedBrush",
+        ReaderLightColor.Green => "ReaderGreenBrush",
+        ReaderLightColor.Red => "ReaderRedBrush",
+        _ => "ReaderBlackBrush",
     });
+
+    /// <summary>Durum YAZISI rengi: siyah durumda yazı normal metin renginde (koyu zeminde okunur), gösterge siyah kalır.</summary>
+    public static Brush TextBrush(Brush light) => ReferenceEquals(light, Theme.Brush("ReaderBlackBrush")) ? Theme.Brush("TextBrush") : light;
 
     /// <summary>
     /// Saha bilgisayarı durumu. Timing Agent henüz olmadığı için uzak bilgisayar DOĞRULANAMAZ; yalnızca bilgisayar
@@ -484,9 +510,10 @@ public abstract class OpsWindow : Window
         dot.SetValue(HeightProperty, 9.0);
         dot.SetValue(MarginProperty, new Thickness(2, 0, 7, 0));
         dot.SetBinding(Shape.FillProperty, new Binding(brushPath));
+        dot.SetBinding(Shape.StrokeProperty, new Binding(brushPath) { Converter = ReaderOutline.Instance });
         var text = new FrameworkElementFactory(typeof(TextBlock));
         text.SetBinding(TextBlock.TextProperty, new Binding(textPath));
-        text.SetBinding(TextBlock.ForegroundProperty, new Binding(brushPath));
+        text.SetBinding(TextBlock.ForegroundProperty, new Binding(brushPath) { Converter = ReaderText.Instance });
         panel.AppendChild(dot);
         panel.AppendChild(text);
         return new DataGridTemplateColumn { Header = header, CellTemplate = new DataTemplate { VisualTree = panel }, Width = width, SortMemberPath = textPath };

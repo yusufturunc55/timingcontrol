@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-09 · Sürüm 0.12.9
+Son güncelleme: 2026-12-11 · Sürüm 0.13.0
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **959 / 959 geçti** (son: T-076 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **15 / 15 geçti** (T-076) |
+| Otomatik testler | **1107 / 1107 geçti** (son: T-087 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **17 / 17 geçti** + YBT Client 39 / 39 (T-087) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,16 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-087 — Revizyon 71: Client sadeleştirme, merkezi yarış, reader renk standardı, sürüm 0.13.0 (2026-12-11)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261211-123453\rapor.txt`): otomatik testler 1107/1107, arayüz tanılamaları 17 grup 0 hata, YBT Client `--diag` 39/39, Defender taramasında tehdit yok. İlk deneme paketlemede düştü: kapı Git Bash'ten başlatılınca Windows `tar` yerine GNU `tar` çalışmıştı (PowerShell'den başlatılınca geçti).
+- **Gerçek Docker (ybt-test)** `tools\docker-testleri.ps1 -GeriYuklemeTesti`: 93 geçti, 0 hata. `Revizyon71DockerTests`: yalnız okuma anahtarı yarış aktaramaz (403); aktarım görevi değiştirmez; etkinleştirme + atama → Agent görevi alır; etkin yarışa yeniden aktarım 409; reader siyah → kırmızı → eşitle → yeşil (merkezde aynı renk); yarış sürerken eşitleme ve atama kaldırma reddi; kopunca iki tarafta siyah.
+- Docker'da bulunan ve düzeltilen hatalar: (1) eski şemalı yedek yeni şemaya geri yüklenemiyordu (yabancı anahtar) → `docker\geri-yukle.sh`, tek işlem; (2) çalışan imaj etiketsiz kalıp silindiyse güncelleme duruyordu → aynı sürümün etiketli imajı; (3) `docker-testleri.ps1` Türkçe çıktı eşleşmesi.
+- Client tanılamasında bulunan ve düzeltilen hata: sihirbazda geçersiz sunucu adresi uyarısız geçilebiliyordu.
+- Docker güncelleme: ybt-dev 0.12.9 → 0.13.0, önce yedek; kullanıcı 1, bilgisayar 20, reader 20, işlem kaydı 9 korundu; geçiş 5.
+- Web Admin Yarışlar ekranı tarayıcıda YALNIZCA örnek (sahte) veriyle çizdirilerek görüldü; gerçek oturumla görsel olarak denenmedi.
+- YAPILMADI / DOĞRULANMADI: gerçek IPICO reader; SPOR-COM1; gerçek Windows kurulumu (yönetici + kullanıcı onayı gerekir); Smart App Control açık bilgisayar. Chip aktarımı ve uzaktan saat eşitleme geliştirilmedi.
 
 ## T-086 — Revizyon 70: güvenli cihaz eşleştirme ve canlı bağlantı takibi, sürüm 0.12.9 (2026-12-09)
 

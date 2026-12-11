@@ -132,7 +132,7 @@
                                 <!-- Başlık: bağlantı göstergesi, ad, aç/kapat oku -->
                                 <DockPanel>
                                     <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Margin="0,0,7,0" VerticalAlignment="Center"
-                                             Fill="{Binding LinkBrush}" ToolTip="{Binding LinkTip}" Visibility="{Binding RaceOnlyVisibility}"/>
+                                             Fill="{Binding LinkBrush}" Stroke="{Binding LinkBrush, Converter={x:Static l:ReaderOutline.Instance}}" ToolTip="{Binding LinkTip}" Visibility="{Binding RaceOnlyVisibility}"/>
                                     <!-- Revizyon 14: kart başına düzenleme ikonu (yalnızca mesafe kartları; Tüm Sporcular'da yok) -->
                                     <Button DockPanel.Dock="Right" Style="{StaticResource CardIconButton}" Content="&#xE70F;" Click="RaceEdit_Click" Margin="4,0,0,0"
                                             Foreground="{StaticResource AccentBrush}" Visibility="{Binding RaceOnlyVisibility}" ToolTip="{l:T Course.Edit}"/>
@@ -151,7 +151,9 @@
                                             <Border BorderBrush="{StaticResource GridLineBrush}" BorderThickness="1" CornerRadius="2" Padding="6,2" Margin="0,2,0,0"
                                                     ToolTip="{Binding Tip}">
                                                 <DockPanel>
-                                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" Foreground="{Binding IconBrush}" FontFamily="{StaticResource IconFont}"
+                                                    <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,6,0" VerticalAlignment="Center" Fill="{Binding IconBrush}"
+                                                             Stroke="{Binding IconBrush, Converter={x:Static l:ReaderOutline.Instance}}"/>
+                                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Icon}" Foreground="{Binding IconBrush, Converter={x:Static l:ReaderText.Instance}}" FontFamily="{StaticResource IconFont}"
                                                                FontSize="11" Width="18" VerticalAlignment="Center"/>
                                                     <TextBlock DockPanel.Dock="Right" Text="{Binding PassesText}" FontFamily="Consolas" FontSize="12" FontWeight="Bold"
                                                                VerticalAlignment="Center" Margin="6,0,0,0"/>
@@ -370,10 +372,10 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <DockPanel>
-                                <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Fill="{Binding StateBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Fill="{Binding StateBrush}" Stroke="{Binding StateBrush, Converter={x:Static l:ReaderOutline.Instance}}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                 <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Visibility="{Binding ActionVisibility}" Style="{StaticResource MiniButton}" Click="ReaderAction_Click" MinWidth="56" VerticalAlignment="Center"/>
                                 <StackPanel>
-                                    <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" FontSize="12.5"/><Run Text="   "/><Run Text="{Binding StateText, Mode=OneWay}" Foreground="{Binding StateBrush}" FontSize="10" FontWeight="Bold"/></TextBlock>
+                                    <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" FontSize="12.5"/><Run Text="   "/><Run Text="{Binding StateText, Mode=OneWay}" Foreground="{Binding StateBrush, Converter={x:Static l:ReaderText.Instance}}" FontSize="10" FontWeight="Bold"/></TextBlock>
                                     <TextBlock Style="{StaticResource Small}" FontSize="11" TextTrimming="CharacterEllipsis"><Run Text="{Binding Sub, Mode=OneWay}"/><Run Text="  ·  "/><Run Text="{Binding Stats, Mode=OneWay}"/></TextBlock>
                                 </StackPanel>
                             </DockPanel>

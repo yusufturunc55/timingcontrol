@@ -12,6 +12,8 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- Revizyon 71: sahte IPICO 9999 sunucusu (App.Tests ile tek kaynak). -->
+    <Compile Include="..\App.Tests\FakeIpicoControlServer.cs" Link="FakeIpicoControlServer.cs" />
     <ProjectReference Include="..\..\src\YBT.Agent.Core\YBT.Agent.Core.csproj" />
     <!-- Gerçek süreç testleri için YBT.Agent.exe önce derlenir (derleme çıktısı başvurulmaz). -->
     <ProjectReference Include="..\..\src\YBT.Agent\YBT.Agent.csproj" ReferenceOutputAssembly="false" />

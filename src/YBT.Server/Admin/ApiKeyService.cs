@@ -11,22 +11,25 @@ public sealed record CreatedApiKey(ApiKey Key, string Secret);
 public sealed class ApiKeyService(IAdminStore store, TimeProvider time)
 {
     public const string InventoryReadScope = "inventory:read";
+
+    /// <summary>Revizyon 71: YBT.exe'nin yarış aktarması / kendi reader durumunu bildirmesi. Etkinleştirme ve atama YALNIZCA Web Admin'de.</summary>
+    public const string RacesWriteScope = "races:write";
     public const string KeyPrefix = "ybt_";
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
     public Task<IReadOnlyList<ApiKey>> ListAsync(CancellationToken ct) => store.ListApiKeysAsync(ct);
 
-    public async Task<CreatedApiKey> CreateAsync(Actor actor, string? name, CancellationToken ct)
+    public async Task<CreatedApiKey> CreateAsync(Actor actor, string? name, CancellationToken ct, bool allowRaces = false)
     {
         AuthService.RequireAdmin(actor);
         string n = AuthService.Clean(name, 64, "Anahtar adı");
         if (n.Length == 0) throw new AdminValidationException("Anahtar adı boş olamaz (ör. \"Ana makine YBT\").");
         string secret = KeyPrefix + Tokens.New();
         var now = Now;
-        var key = new ApiKey(0, n, secret[..12], Tokens.Sha256(secret), InventoryReadScope, now, actor.UserName, null, null);
+        var key = new ApiKey(0, n, secret[..12], Tokens.Sha256(secret), allowRaces ? InventoryReadScope + " " + RacesWriteScope : InventoryReadScope, now, actor.UserName, null, null);
         var created = await store.CreateApiKeyAsync(key, new AuditEntry(0, now, actor.UserName, "anahtar-olusturuldu", n,
-            $"Kapsam: {InventoryReadScope}; önek {key.Prefix}…", actor.ClientIp, true), ct).ConfigureAwait(false);
+            $"Kapsam: {key.Scope}; önek {key.Prefix}…", actor.ClientIp, true), ct).ConfigureAwait(false);
         return new CreatedApiKey(created, secret);
     }
 
@@ -43,7 +46,7 @@ public sealed class ApiKeyService(IAdminStore store, TimeProvider time)
     {
         if (string.IsNullOrEmpty(secret) || !secret.StartsWith(KeyPrefix, StringComparison.Ordinal) || secret.Length > 128) return null;
         var key = await store.FindApiKeyAsync(Tokens.Sha256(secret), ct).ConfigureAwait(false);
-        if (key is null || key.RevokedUtc is not null || key.Scope != scope) return null;
+        if (key is null || key.RevokedUtc is not null || !key.Scope.Split(' ').Contains(scope, StringComparer.Ordinal)) return null;
         var now = Now;
         if (key.LastUsedUtc is null || now - key.LastUsedUtc.Value >= TimeSpan.FromMinutes(1)) await store.TouchApiKeyAsync(key.Id, now, ct).ConfigureAwait(false);
         return key;

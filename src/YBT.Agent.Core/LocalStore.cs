@@ -5,10 +5,15 @@ namespace Ybt.Agent.Core;
 /// <summary>Yerel deponun gerçek durumu (uydurma sayı yok).</summary>
 public sealed record LocalStoreInfo(bool Ready, string Path, int SchemaVersion, long FileBytes, long? FreeDiskBytes, string Message);
 
+/// <summary>Revizyon 71: depoya yazılacak ham satır (chip boş = chip kaydı değil / sağlaması hatalı).</summary>
+public sealed record ChipRow(string ReaderKey, string RawLine, string Chip, string ReaderTime, DateTime ReceivedUtc, string RaceUid);
+
+/// <summary>Revizyon 71: Client tablosundaki bir okuma. Zaman reader'ın ürettiği orijinal zamandır.</summary>
+public sealed record ChipView(long No, string Chip, string ReaderTime, string ReaderKey);
+
 /// <summary>
-/// Revizyon 62: Agent'ın yerel SQLite deposu (<c>Data\agent.db</c>, WAL) — İLERİDE ham chip okumalarının saklanması için TEMEL ALTYAPI.
-/// Bu revizyonda chip TOPLANMAZ ve sunucuya AKTARILMAZ: tablolar oluşturulur, hiçbir kayıt yazılmaz. Kurallar (sonraki revizyonlar için
-/// bağlayıcı): ham okuma yalnızca EKLENİR, silinmez / değiştirilmez; aktarım durumu ayrı tabloda tutulur. Güncelleme / yeniden kurulum
+/// Revizyon 62 / 71: Agent'ın yerel SQLite deposu (<c>Data\agent.db</c>, WAL). Atanmış reader'lardan gelen ham satırlar burada saklanır
+/// (sunucuya AKTARIM henüz geliştirilmedi; <c>transfer_state</c> boştur). Kurallar (bağlayıcı): ham okuma yalnızca EKLENİR, silinmez / değiştirilmez; aktarım durumu ayrı tabloda tutulur. Güncelleme / yeniden kurulum
 /// veritabanını silmez; şema yalnızca ekleme ile ilerler.
 /// </summary>
 public sealed class LocalStore(AgentPaths paths)
@@ -40,6 +45,12 @@ public sealed class LocalStore(AgentPaths paths)
                 reader_time TEXT NOT NULL,
                 received_utc TEXT NOT NULL
             );
+            -- Revizyon 71: okumanın alındığı sıradaki etkin yarış görevi (boş = görev yok). Ham okuma tablosuna dokunulmaz.
+            CREATE TABLE IF NOT EXISTS chip_read_race (
+                read_id INTEGER PRIMARY KEY REFERENCES chip_reads(id),
+                race_uid TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_chip_read_race ON chip_read_race(race_uid, read_id);
             -- Sunucuya aktarım durumu (R6x): ham okuma tablosundan ayrı; onay geldiğinde burada işaretlenir.
             CREATE TABLE IF NOT EXISTS transfer_state (
                 read_id INTEGER PRIMARY KEY REFERENCES chip_reads(id),
@@ -71,11 +82,75 @@ public sealed class LocalStore(AgentPaths paths)
             long size = new FileInfo(paths.Database).Length;
             bool ready = schema == SchemaVersion;
             return new(ready, paths.Database, schema, size, FreeBytes(),
-                ready ? "Yerel veritabanı hazır (chip toplama henüz geliştirilmedi)." : $"Bilinmeyen şema sürümü: {schema}.");
+                ready ? "Yerel veritabanı hazır." : $"Bilinmeyen şema sürümü: {schema}.");
         }
         catch (SqliteException ex)
         {
             return new(false, paths.Database, 0, 0, FreeBytes(), "Yerel veritabanı açılamadı: " + ex.Message);
+        }
+    }
+
+    // Revizyon 71: ham okuma kaydı + Client özeti. Sayaç yarış başına bellekte tutulur; ilk istekte dosyadan sayılır.
+    private readonly Lock _readsGate = new();
+    private readonly Dictionary<string, long> _counts = new(StringComparer.Ordinal);
+
+    /// <summary>Ham satırları tek işlemde ekler (yalnızca INSERT).</summary>
+    public void AppendReads(IReadOnlyList<ChipRow> rows)
+    {
+        if (rows.Count == 0) return;
+        lock (_readsGate)
+        {
+            using var c = new SqliteConnection(ConnectionString);
+            c.Open();
+            using var tx = c.BeginTransaction();
+            using var cmd = c.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO chip_reads(reader_key, raw_line, chip, reader_time, received_utc) VALUES ($k, $r, $c, $t, $u);
+                INSERT INTO chip_read_race(read_id, race_uid) VALUES (last_insert_rowid(), $race);
+                """;
+            foreach (var name in new[] { "$k", "$r", "$c", "$t", "$u", "$race" }) cmd.Parameters.AddWithValue(name, "");
+            foreach (var row in rows)
+            {
+                cmd.Parameters["$k"].Value = row.ReaderKey;
+                cmd.Parameters["$r"].Value = row.RawLine;
+                cmd.Parameters["$c"].Value = row.Chip;
+                cmd.Parameters["$t"].Value = row.ReaderTime;
+                cmd.Parameters["$u"].Value = row.ReceivedUtc.ToString("O");
+                cmd.Parameters["$race"].Value = row.RaceUid;
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+            foreach (var g in rows.Where(r => r.Chip.Length > 0).GroupBy(r => r.RaceUid))
+                if (_counts.TryGetValue(g.Key, out long n)) _counts[g.Key] = n + g.Count();
+        }
+    }
+
+    /// <summary>Etkin yarıştaki chip okuması sayısı ve son okumalar (en yeni önce).</summary>
+    public (long Count, IReadOnlyList<ChipView> Last) Reads(string raceUid, int max)
+    {
+        lock (_readsGate)
+        {
+            using var c = new SqliteConnection(ConnectionString);
+            c.Open();
+            if (!_counts.TryGetValue(raceUid, out long count))
+            {
+                using var total = c.CreateCommand();
+                total.CommandText = "SELECT COUNT(*) FROM chip_read_race x JOIN chip_reads r ON r.id = x.read_id WHERE x.race_uid = $race AND r.chip <> '';";
+                total.Parameters.AddWithValue("$race", raceUid);
+                _counts[raceUid] = count = Convert.ToInt64(total.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+            }
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = """
+                SELECT r.chip, r.reader_time, r.reader_key FROM chip_read_race x JOIN chip_reads r ON r.id = x.read_id
+                WHERE x.race_uid = $race AND r.chip <> '' ORDER BY x.read_id DESC LIMIT $max;
+                """;
+            cmd.Parameters.AddWithValue("$race", raceUid);
+            cmd.Parameters.AddWithValue("$max", max);
+            var list = new List<ChipView>();
+            using var rd = cmd.ExecuteReader();
+            while (rd.Read()) list.Add(new ChipView(count - list.Count, rd.GetString(0), rd.GetString(1), rd.GetString(2)));
+            return (count, list);
         }
     }
 

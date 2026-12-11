@@ -281,5 +281,9 @@ public sealed partial class WebAdminTests
         }
         string restore = File.ReadAllText(Path.Combine(DockerDir, "YBT-GeriYukle.ps1"));
         Assert.Contains("GelistirmeVerisiniDegistir", restore);   // geliştirme verisine geri yükleme açık onay ister
+        // Revizyon 71: eski şemalı yedek yeni şemaya yüklenebilir — tek işlem, yalnızca public.ybt_ tabloları.
+        string sh = File.ReadAllText(Path.Combine(DockerDir, "geri-yukle.sh"));
+        Assert.Contains("--single-transaction -v ON_ERROR_STOP=1", sh);
+        Assert.Contains("= 'ybt_'", sh);
     }
 }

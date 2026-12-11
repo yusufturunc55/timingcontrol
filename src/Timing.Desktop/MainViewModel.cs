@@ -535,6 +535,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void Attach(EventRuntime runtime, string path)
     {
         Runtime = runtime;
+        if (runtime.DataClass == DataClass.Real) runtime.RemoteReaderStatus = RemoteReaderLight;   // Revizyon 71
         runtime.ResultsChanged += changed =>
         {
             foreach (var r in changed) _resultQueue.Enqueue(r);
@@ -711,6 +712,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void Tick()
     {
         CentralSyncTick();
+        CentralStatusTick();   // Revizyon 71
         var runtime = Runtime;
         if (runtime is null)
         {
@@ -809,7 +811,7 @@ public sealed partial class MainViewModel : ObservableObject
             string reader = names.Count > 0 ? string.Join(", ", names) : (En ? "Not assigned" : "Atanmadı");
             string tip = $"{name} · {kind} · {km}" + (e.SharedMat ? (En ? $" (same place as {e.Point.Name})" : $" ({e.Point.Name} ile aynı yer)") : "") + $"\nReader: {reader}"
                          + (course.IsDefault ? (En ? "\nCourse not edited yet: all event points shown." : "\nParkur henüz düzenlenmedi: yarışın tüm noktaları gösteriliyor.") : "");
-            // Segoe MDL2: Start = oynat, TP = konum, Finish = bayrak. Revizyon 55: simge rengi noktanın cihaz ışığı (ortak kural: yeşil / turuncu / kırmızı).
+            // Segoe MDL2: Start = oynat, TP = konum, Finish = bayrak. Revizyon 55: simge rengi noktanın cihaz ışığı (READER RENK STANDARDI: siyah / kırmızı / yeşil).
             string icon = e.Role switch { PointKind.Start => "", PointKind.Finish => "", _ => "" };
             var light = rt.GetPointLight(e.Point.Id);
             var brush = OpsStatus.LightBrush(light.Color);
@@ -834,19 +836,20 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Revizyon 12: bağlantı göstergesi. Yeşil = gerekli tüm reader'lar doğrulanmış bağlantıda; kırmızı = biri bile değil
-    /// ya da hiç reader atanmamış; gri = simülasyon (sanal bağlantılar gerçek gibi gösterilmez).
+    /// Revizyon 12 / 71: bağlantı göstergesi (READER RENK STANDARDI). Yeşil = gerekli tüm reader'lar bağlı ve saati doğrulanmış; kırmızı = hepsi bağlı ama
+    /// saat eşit değil / doğrulanmadı (simülasyon dahil); siyah = biri bile bağlı değil ya da hiç reader atanmamış.
     /// </summary>
     private void RefreshLink(RaceCard card, EventRuntime rt)
     {
         var s = rt.GetRaceLinkStatus(card.Id);
-        (card.LinkBrush, card.LinkTip) = s.State switch
+        card.LinkBrush = OpsStatus.LightBrush(s.Light);
+        card.LinkTip = s.State switch
         {
-            RaceLinkState.Online => (_ok, En ? $"All required readers online ({s.Online}/{s.Total})" : $"Gerekli tüm reader'lar online ({s.Online}/{s.Total})"),
-            RaceLinkState.Offline => (Theme.Brush("RedBrush"), En ? $"A reader is offline or not verified ({s.Online}/{s.Total} online)" : $"Reader offline ya da doğrulanmamış ({s.Online}/{s.Total} online)"),
-            RaceLinkState.ClockUnverified => (Theme.Brush("AmberBrush"), En ? $"All readers connected, but a reader clock is not verified against the reference ({s.Online}/{s.Total})" : $"Reader'lar bağlı ama bir reader'ın saati referansla doğrulanmadı ({s.Online}/{s.Total})"),
-            RaceLinkState.NoReaders => (Theme.Brush("RedBrush"), En ? "No reader assigned to the course points" : "Parkur noktalarına reader atanmadı"),
-            _ => (Muted, En ? $"Simulation: virtual readers, not a real connection ({s.Online}/{s.Total})" : $"Simülasyon: sanal reader'lar, gerçek bağlantı değil ({s.Online}/{s.Total})"),
+            RaceLinkState.Online => En ? $"All required readers online ({s.Online}/{s.Total})" : $"Gerekli tüm reader'lar online ({s.Online}/{s.Total})",
+            RaceLinkState.Offline => En ? $"A reader is offline or not verified ({s.Online}/{s.Total} online)" : $"Reader offline ya da doğrulanmamış ({s.Online}/{s.Total} online)",
+            RaceLinkState.ClockUnverified => En ? $"All readers connected, but a reader clock is not verified against the reference ({s.Online}/{s.Total})" : $"Reader'lar bağlı ama bir reader'ın saati referansla doğrulanmadı ({s.Online}/{s.Total})",
+            RaceLinkState.NoReaders => En ? "No reader assigned to the course points" : "Parkur noktalarına reader atanmadı",
+            _ => En ? $"Simulation: virtual readers, not a real connection ({s.Online}/{s.Total})" : $"Simülasyon: sanal reader'lar, gerçek bağlantı değil ({s.Online}/{s.Total})",
         };
     }
 
@@ -925,7 +928,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 // Revizyon 25: yalnızca ham veri dosyası kaynakları — bağlanılacak cihaz yok; IP / port / bilgisayar kaynakta yok ("—").
                 row.Sub = $"{PointName(g.Members[0].Config.PointId)} · {(En ? $"{sources} file source(s) · IP / port —" : $"{sources} dosya kaynağı · IP / port —")}";
-                (row.StateText, row.StateBrush) = ("OFFLINE", Muted);
+                (row.StateText, row.StateBrush) = ("OFFLINE", OpsStatus.LightBrush(ReaderLightColor.Black));
                 var s = runtime.GetGroupStats(g);
                 row.Stats = $"{(En ? "stored" : "kayıtlı")} {s.DistinctReads:N0} · {ReaderGroupText.LastRead(s.LastReaderTime, runtime.Now)}";
                 row.ActionVisibility = Visibility.Collapsed;
@@ -934,15 +937,14 @@ public sealed partial class MainViewModel : ObservableObject
             string endpoint = sim ? (En ? "simulated" : "sanal") : $"{EventRuntime.KnownHost(r.Config) ?? "—"}:{EventRuntime.KnownPort(r.Config)?.ToString(CultureInfo.InvariantCulture) ?? "—"}";
             string extra = sources > 1 ? (En ? $" · {sources} sources" : $" · {sources} kaynak") : "";
             row.Sub = $"{PointName(r.Config.PointId)} · {endpoint}{extra}";
-            // Revizyon 54: ortak durum ışığı (yeşil = bağlı + referans saat doğrulandı + fark tolerans içinde; turuncu = bağlı, saat doğrulanmadı;
-            // kırmızı = bağlantı yok). Grupta en iyi durumdaki fiziksel reader gösterilir.
-            var best = g.Physical.Select(x => runtime.GetReaderLight(x)).OrderByDescending(l => l.Color).First();
-            (row.StateText, row.StateBrush) = (best.Color switch
+            // Revizyon 71: READER RENK STANDARDI. Grupta EN KÖTÜ durumdaki fiziksel reader gösterilir (biri bağlı değilken yeşil görünmez).
+            var worst = g.Physical.Select(x => runtime.GetReaderLight(x)).OrderBy(l => l.Color).First();
+            (row.StateText, row.StateBrush) = (worst.Color switch
             {
                 ReaderLightColor.Green => "ONLINE",
-                ReaderLightColor.Orange => En ? "CLOCK?" : "SAAT ?",
+                ReaderLightColor.Red => En ? "CLOCK?" : "SAAT ?",
                 _ => r.State is ConnectionState.Connecting or ConnectionState.Reconnecting ? Loc.T("Conn.Connecting") : "OFFLINE",
-            }, OpsStatus.LightBrush(best.Color));
+            }, OpsStatus.LightBrush(worst.Color));
             long lines = g.Physical.Sum(x => x.Lines);
             if (sources == 1 && (lines > 0 || r.TagReads == 0))
             {
@@ -1017,7 +1019,7 @@ public sealed partial class MainViewModel : ObservableObject
         BarResults = engine.FinishedCount.ToString("N0");
         int connected = runtime.ConnectedCount, total = runtime.Readers.Count;
         SysReaders = $"{connected} / {total}";
-        SysReadersBrush = total == 0 ? Muted : connected == total ? _ok : connected == 0 ? Muted : Amber;
+        SysReadersBrush = OpsStatus.TextBrush(OpsStatus.LightBrush(ReaderStatusStandard.Worst(runtime.Readers.Where(x => !EventRuntime.IsFileReader(x.Config)).Select(x => runtime.GetReaderLight(x).Color))));
         SysQueue = runtime.PendingLines.ToString("N0");
         BarLastRecord = runtime.LastRecordUtc is DateTime t ? TimeFormat.ShowClock(ToDisplayZone(t), withFraction: false) : "—";
         BarDb = Loc.T(runtime.DatabaseOk ? "Bar.DbOk" : "Bar.DbError");

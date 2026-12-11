@@ -3,12 +3,12 @@ using Forms = System.Windows.Forms;
 
 namespace Ybt.Client;
 
-/// <summary>Revizyon 62: Windows bildirim alanı simgesi (YBT simgesi). Menü: YBT Client'ı Aç, Durumu Yenile, Çıkış.</summary>
+/// <summary>Revizyon 62: Windows bildirim alanı simgesi (YBT simgesi). Menü: YBT Client'ı Aç, Çıkış.</summary>
 public sealed class TrayIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
 
-    public TrayIcon(Action open, Action refresh, Action exit)
+    public TrayIcon(Action open, Action exit)
     {
         var stream = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/YBT.ico"))!.Stream;
         _icon = new Forms.NotifyIcon
@@ -19,7 +19,6 @@ public sealed class TrayIcon : IDisposable
             ContextMenuStrip = new Forms.ContextMenuStrip(),
         };
         _icon.ContextMenuStrip.Items.Add("YBT Client'ı Aç", null, (_, _) => open());
-        _icon.ContextMenuStrip.Items.Add("Durumu Yenile", null, (_, _) => refresh());
         _icon.ContextMenuStrip.Items.Add(new Forms.ToolStripSeparator());
         _icon.ContextMenuStrip.Items.Add("Çıkış (Agent servisi çalışmaya devam eder)", null, (_, _) => exit());
         _icon.DoubleClick += (_, _) => open();

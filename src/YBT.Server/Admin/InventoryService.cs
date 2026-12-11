@@ -90,6 +90,7 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
         AuthService.RequireAdmin(actor);
         var old = await store.GetComputerAsync(id, ct).ConfigureAwait(false) ?? throw new StoreNotFoundException("Bilgisayar bulunamadı.");
         if (old.Enabled == enabled) return old;
+        await RaceService.EnsureNotRunningAsync(store, [id], ct).ConfigureAwait(false);
         int assigned = (await store.ListReadersAsync(ct).ConfigureAwait(false)).Count(r => r.ComputerId == id && r.Enabled);
         var now = Now;
         string detail = enabled ? "Etkinleştirildi." : assigned > 0 ? $"Devre dışı bırakıldı; {assigned} etkin reader bağını korur." : "Devre dışı bırakıldı.";
@@ -106,6 +107,8 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
         AuthService.RequireAdmin(actor);
         var old = await store.GetComputerAsync(id, ct).ConfigureAwait(false) ?? throw new StoreNotFoundException("Bilgisayar bulunamadı.");
         if (old.LastSeenUtc is not null) throw new AdminValidationException("Bu bilgisayar sunucuya bağlanmış; geçmişi korunmak için silinemez. Devre dışı bırakın.");
+        if ((await store.ListRaceAssignmentsAsync(ct).ConfigureAwait(false)).Any(a => a.ComputerId == id))
+            throw new AdminValidationException("Bu bilgisayar bir yarışta kontrol noktasına atanmış. Önce Yarışlar ekranından atamayı kaldırın.");
         var assigned = (await store.ListReadersAsync(ct).ConfigureAwait(false)).Where(r => r.ComputerId == id).Select(r => r.Name).ToList();
         if (assigned.Count > 0)
         {
@@ -134,6 +137,7 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
     {
         AuthService.RequireAdmin(actor);
         var v = await ValidateReaderAsync(input, null, enabled: true, ct).ConfigureAwait(false);
+        await RaceService.EnsureNotRunningAsync(store, [input.ComputerId], ct).ConfigureAwait(false);
         var now = Now;
         var r = new Reader(0, v.Name, NewDeviceUid(), v.Ip, input.TcpPort, input.ComputerId, input.Method, DeviceState.Unknown, ClockSyncState.Unknown, null,
             v.Description, true, 1, now, now);
@@ -148,6 +152,8 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
         var v = await ValidateReaderAsync(input, old, old.Enabled, ct).ConfigureAwait(false);
         var computers = (await store.ListComputersAsync(ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
         string oldComputer = old.ComputerId is { } oc && computers.TryGetValue(oc, out var o) ? o.Name : "";
+        if (old.ComputerId != input.ComputerId || old.Ip != v.Ip || old.TcpPort != input.TcpPort || old.Method != input.Method)
+            await RaceService.EnsureNotRunningAsync(store, [old.ComputerId, input.ComputerId], ct).ConfigureAwait(false);
         var changes = Changes(("Ad", old.Name, v.Name), ("IP", old.Ip, v.Ip), ("Port", Show(old.TcpPort), Show(input.TcpPort)), ("Bilgisayar", oldComputer, v.ComputerName),
             ("Yöntem", AdminCodes.MethodName(old.Method), AdminCodes.MethodName(input.Method)), ("Açıklama", old.Description, v.Description));
         if (changes.Length == 0 && old.RowVersion == rowVersion) return old;
@@ -164,6 +170,7 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
         AuthService.RequireAdmin(actor);
         var old = await store.GetReaderAsync(id, ct).ConfigureAwait(false) ?? throw new StoreNotFoundException("Reader bulunamadı.");
         if (old.Enabled == enabled) return old;
+        await RaceService.EnsureNotRunningAsync(store, [old.ComputerId], ct).ConfigureAwait(false);
         if (enabled)
         {
             // Etkinleştirilen reader'ın adresi başka etkin reader'la çakışmamalı.

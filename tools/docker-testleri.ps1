@@ -194,7 +194,7 @@ function Invoke-R60Asama([string]$asama) {
     $env:YBT_R60_PHASE = $asama; $env:YBT_R60_URL = "http://127.0.0.1:$($o.Port)"; $env:YBT_R60_KEY_FILE = $r60Key; $env:YBT_R60_DIR = $r60Dir; $env:YBT_R60_TAG = $r60
     $env:DOTNET_ROOT = Split-Path $dotnet -Parent
     $cikti = & $dotnet test (Join-Path $repo 'tests\App.Tests\App.Tests.csproj') -c Debug --filter 'FullyQualifiedName~Revizyon60DockerTests' 2>&1
-    $ok = ($LASTEXITCODE -eq 0) -and (($cikti -join ' ') -match 'Ba.ar.l.!|Passed!')
+    $ok = ($LASTEXITCODE -eq 0) -and (($cikti -join ' ') -match 'Ba\S{1,3}ar\S{1,3}l\S{1,3}!|Passed!')
     Remove-Item Env:YBT_R60_PHASE, Env:YBT_R60_URL, Env:YBT_R60_KEY_FILE, Env:YBT_R60_DIR, Env:YBT_R60_TAG -ErrorAction SilentlyContinue
     if (-not $ok) { $cikti | Select-Object -Last 15 | ForEach-Object { Write-Host "      $_" -ForegroundColor Red } }
     return $ok
@@ -258,12 +258,23 @@ else {
     if ($SureDolumuTesti) { $env:YBT_R70_SURE_DOLUMU = '1' }
     $env:DOTNET_ROOT = Split-Path $dotnet -Parent
     $cikti70 = & $dotnet test (Join-Path $repo 'tests\Agent.Tests\Agent.Tests.csproj') -c Debug --filter 'FullyQualifiedName~Revizyon70DockerTests' 2>&1
-    $ok70 = ($LASTEXITCODE -eq 0) -and (($cikti70 -join ' ') -match 'Ba.ar.l.!|Passed!')
+    $ok70 = ($LASTEXITCODE -eq 0) -and (($cikti70 -join ' ') -match 'Ba\S{1,3}ar\S{1,3}l\S{1,3}!|Passed!')
     Remove-Item Env:YBT_R70_URL, Env:YBT_R70_ADMIN_USER, Env:YBT_R70_ADMIN_PASS_FILE, Env:YBT_R70_SURE_DOLUMU -ErrorAction SilentlyContinue
     if (-not $ok70) { $cikti70 | Select-Object -Last 25 | ForEach-Object { Write-Host "      $_" -ForegroundColor Red } }
     $kapsam = 'gecersiz kod, eslestirme, heartbeat cevrimici, kullanilmis kod, atanmis reader, kopma 30 sn -> cevrimdisi, yeniden baglanma, kaldirma, baska kayit kodu'
     if ($SureDolumuTesti) { $kapsam += ', suresi dolmus kod' }
     Write-Sonuc $ok70 'R70: gercek Agent <-> Docker cihaz eslestirme ve heartbeat' $kapsam
+}
+
+# ---- 5e) Revizyon 71: yaris aktarma -> etkinlestirme -> atama -> Agent gorevi, reader rengi (sahte reader, 127.0.0.1), yaris guvenligi.
+if (-not (Test-Path $dotnet)) { Write-Sonuc $false 'R71: yaris / reader Docker testi denenemedi (.NET SDK yok)' $dotnet }
+else {
+    $env:YBT_R71_URL = "http://127.0.0.1:$($o.Port)"; $env:YBT_R71_ADMIN_USER = $adminAd; $env:YBT_R71_ADMIN_PASS_FILE = $parolaDosyasi
+    $cikti71 = & $dotnet test (Join-Path $repo 'tests\Agent.Tests\Agent.Tests.csproj') -c Debug --filter 'FullyQualifiedName~Revizyon71DockerTests' 2>&1
+    $ok71 = ($LASTEXITCODE -eq 0) -and (($cikti71 -join ' ') -match 'Ba\S{1,3}ar\S{1,3}l\S{1,3}!|Passed!')
+    Remove-Item Env:YBT_R71_URL, Env:YBT_R71_ADMIN_USER, Env:YBT_R71_ADMIN_PASS_FILE -ErrorAction SilentlyContinue
+    if (-not $ok71) { $cikti71 | Select-Object -Last 25 | ForEach-Object { Write-Host "      $_" -ForegroundColor Red } }
+    Write-Sonuc $ok71 'R71: yaris aktarma, etkinlestirme, atama, Agent gorevi, reader rengi, yaris guvenligi' 'gercek Docker; reader SAHTE (gercek donanim degil)'
 }
 
 # ---- 6) Cikis

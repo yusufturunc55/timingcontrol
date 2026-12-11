@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Timing.Clock;
 
 namespace Timing.App;
 
@@ -22,7 +23,14 @@ public sealed record CentralDeviceLink(
     DateTime? LastHeartbeatUtc);
 
 /// <summary>Durum isteğinin sonucu. <see cref="Ok"/> false ise <see cref="Links"/> boştur — eski durum ÇEVRİMİÇİ gösterilmez.</summary>
-public sealed record CentralDeviceStatusResult(bool Ok, string Message, IReadOnlyDictionary<string, CentralDeviceLink> Links, DateTime CheckedUtc);
+public sealed record CentralDeviceStatusResult(bool Ok, string Message, IReadOnlyDictionary<string, CentralDeviceLink> Links, DateTime CheckedUtc)
+{
+    /// <summary>Revizyon 71: merkezi reader kimliği → bildirilen durum (READER RENK STANDARDI). Eski sunucuda / hatada boş.</summary>
+    public IReadOnlyDictionary<string, CentralReaderState> Readers { get; init; } = new Dictionary<string, CentralReaderState>(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>Revizyon 71: <paramref name="Current"/> false ise bildirim eski / yoktur; ışık siyahtır.</summary>
+public sealed record CentralReaderState(string ReaderUid, bool Current, ReaderLight Light);
 
 /// <summary>
 /// Revizyon 70: <c>GET /api/v1/inventory/status</c> — merkezi bilgisayarların canlı bağlantı durumu (salt okunur, aynı <c>inventory:read</c>
@@ -83,7 +91,18 @@ public static class CentralDeviceStatus
                     ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : null;
                 links[uid] = new(uid, connection, Str(l, "machineName"), Str(l, "localIps"), Str(l, "agentVersion"), last);
             }
-            return new(true, $"Cihaz durumu alındı ({links.Values.Count(x => x.Connection == CentralDeviceConnection.Online)} çevrimiçi).", links, now);
+            var readers = new Dictionary<string, CentralReaderState>(StringComparer.OrdinalIgnoreCase);
+            if (doc.RootElement.TryGetProperty("readers", out var list) && list.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var r in list.EnumerateArray())
+                {
+                    if (Str(r, "deviceUid") is not { } uid || !r.TryGetProperty("status", out var s) || s.ValueKind != JsonValueKind.Object) continue;
+                    bool current = s.TryGetProperty("current", out var cur) && cur.ValueKind == JsonValueKind.True;
+                    var color = current ? ReaderStatusStandard.Parse(Str(s, "color")) : ReaderLightColor.Black;
+                    readers[uid] = new(uid, current, new(color, ReaderStatusStandard.Name(color), Str(s, "detail") ?? ""));
+                }
+            }
+            return new(true, $"Cihaz durumu alındı ({links.Values.Count(x => x.Connection == CentralDeviceConnection.Online)} çevrimiçi).", links, now) { Readers = readers };
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {

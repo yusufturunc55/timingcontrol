@@ -92,7 +92,8 @@ public partial class MainWindow
                 var light = rt.GetReaderLight(r);
                 var brush = OpsStatus.LightBrush(light.Color);
                 v.Light.Fill = brush;
-                v.Card.BorderBrush = brush;
+                v.Light.Stroke = light.Color == ReaderLightColor.Black ? Theme.Brush("ReaderOutlineBrush") : brush;
+                v.Card.BorderBrush = light.Color == ReaderLightColor.Black ? Theme.Brush("BorderBrush") : brush;
                 v.Name.Text = r.Config.Name;
                 v.Point.Text = CardPointText(rt, r);
                 string ip = rt.DataClass == DataClass.Sim ? (En ? "virtual" : "sanal") : EventRuntime.KnownHost(r.Config) ?? (En ? "no IP" : "IP yok");
@@ -115,7 +116,7 @@ public partial class MainWindow
     private Border BuildReaderCard(ReaderRuntime r)
     {
         int id = r.Config.Id;
-        var light = new Ellipse { Width = 10, Height = 10, Fill = Theme.Brush("RedBrush"), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+        var light = new Ellipse { Width = 11, Height = 11, Fill = Theme.Brush("ReaderBlackBrush"), Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center };
         var name = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Foreground = Theme.Brush("TextBrush") };
         var top = new DockPanel();
         DockPanel.SetDock(light, Dock.Left);
@@ -416,6 +417,8 @@ public partial class MainWindow
         void Render()
         {
             var now = DateTime.UtcNow;
+            // Revizyon 71: READER RENK STANDARDI — reader saati ana ekrandaki ışıkla aynı renkte (siyah durum koyu zeminde açık yazı).
+            readerCard.Time.Foreground = OpsStatus.TextBrush(OpsStatus.LightBrush(rt.GetReaderLight(reader).Color));
             if (rt.ReferenceClock?.Current is { } r)
             {
                 var ntp = now - r.PcOffset + rt.ReferenceZone.GetUtcOffset(now);

@@ -3,7 +3,7 @@
   <!--
     Revizyon 62: YBT Agent (Windows servisi) ve YBT Client ortak çekirdeği — yollar, cihaz kimliği, yapılandırma, sunucu adresi kuralı,
     sağlık denetimi, yerel SQLite deposu, yerel IPC (named pipe), Windows servis yönetimi, klasör izinleri, cihaz anahtarı saklama.
-    Timing.* projelerine BAŞVURMAZ: saha bilgisayarı bileşenleri yarış motorundan / YBT.exe'den bağımsızdır.
+    Yarış motoruna (Timing.App / Racing / Storage) BAŞVURMAZ; yalnızca ortak reader bağlantısı ve saat bileşenini kullanır (Timing.Clock → Reader → Protocol, Revizyon 71): saha bileşenleri yarış motorundan / YBT.exe'den bağımsızdır.
     Sürüm tek kaynaktan: src\Timing.Desktop\Timing.Desktop.csproj (YbtClientVersion.targets).
   -->
   <PropertyGroup>
@@ -24,4 +24,8 @@
   </ItemGroup>
 
   <Import Project="..\YbtClientVersion.targets" />
+  <ItemGroup>
+    <Using Include="Timing.Clock" />
+    <ProjectReference Include="..\Timing.Clock\Timing.Clock.csproj" />
+  </ItemGroup>
 </Project>

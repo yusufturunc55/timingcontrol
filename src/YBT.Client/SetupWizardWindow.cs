@@ -203,8 +203,8 @@ public sealed class SetupWizardWindow : Window
         if (s is { ServerUrl.Length: 0 }) p.Children.Add(Note("UYARI: Önce Adım 2'de merkezi sunucu adresini kaydedin."));
         p.Children.Add(Note("Kod yalnızca Web Admin'de seçilen bilgisayar kaydı için geçerlidir ve bir kez kullanılabilir. Başarılı eşleştirmede Agent cihaza özel " +
                             "bir anahtar alır ve bu bilgisayarda şifreli saklar (Windows DPAPI); yönetici parolası kullanılmaz / saklanmaz. Eşleştirme bilgisayar " +
-                            "yeniden başlatılınca ve Client güncellenince korunur; IP adresi değişse de bozulmaz. Bu adımı atlayıp daha sonra ana ekrandaki " +
-                            "\"Cihazı Eşleştir\" düğmesiyle de eşleştirebilirsiniz."));
+                            "yeniden başlatılınca ve Client güncellenince korunur; IP adresi değişse de bozulmaz. Bu adım atlanırsa ana ekranda yalnızca " +
+                            "\"Merkezi cihaz ataması bekleniyor\" görünür; bu pencere teknik personelce Ctrl+Shift+K ile yeniden açılır."));
         return p;
     }
 
@@ -271,6 +271,12 @@ public sealed class SetupWizardWindow : Window
                 string url = _url.Text.Trim();
                 bool http = _http.IsChecked == true;
                 string saved = App.Agent.Status?.ServerUrl ?? "";
+                // Geçersiz adres sessizce geçilmez (Normalized boş olunca kayıtlı boş adresle "aynı" sayılıyordu).
+                if (url.Length > 0 && ServerAddressPolicy.Check(url, http) is { Valid: false } bad)
+                {
+                    _gate.Text = bad.Problem!;
+                    return;
+                }
                 if (url.Length > 0 && !string.Equals(ServerAddressPolicy.Check(url, http).Normalized, saved, StringComparison.Ordinal))
                 {
                     var o = await ClientCommands.SetServerAsync(url, http);
