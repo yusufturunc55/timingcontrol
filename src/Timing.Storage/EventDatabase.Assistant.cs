@@ -140,6 +140,7 @@ public sealed partial class EventDatabase
                     added++;
                 }
             }
+            if (added > 0) InsertUndo(tx, new UndoRecord(UndoKinds.Passes, $"{command}: {summary}", "", op));
             tx.Commit();
             return (op, added, skipped);
         }
@@ -186,6 +187,9 @@ public sealed partial class EventDatabase
     /// İşlemi geri alır (tek veritabanı işlemi): işlemin etkin tahminleri "geri alındı" olur. Gerçek veriyle değiştirilmiş tahminler
     /// geçmişte "gerçek veri" olarak kalır; ham okumalar ve gerçek geçişler hiç etkilenmez. Geri alınan tahmin sayısını döndürür.
     /// </summary>
+    /// <summary>Revizyon 74: Manuel Derece Ekle işlemiyle yenilenen tahminin durum notu (geri almada bu notla bulunur).</summary>
+    public static string RenewedNote(long operationId) => $"İşlem #{operationId} ile yenilendi";
+
     public int UndoAssistantOperation(long operationId, string userName)
     {
         lock (_gate)
@@ -203,6 +207,12 @@ public sealed partial class EventDatabase
             {
                 cmd.Transaction = tx;
                 n = cmd.ExecuteNonQuery();
+            }
+            // Revizyon 74: bu işlemle yenilenen eski tahminler yeniden etkin olur (yalnızca o tahminlerin durumu; değerleri hiç değişmedi).
+            using (var cmd = Cmd("UPDATE estimated_passes SET status=0, status_utc_ticks=NULL, status_note='' WHERE status=1 AND status_note=$a;", RenewedNote(operationId)))
+            {
+                cmd.Transaction = tx;
+                cmd.ExecuteNonQuery();
             }
             // Revizyon 34: işlemin manuel geçişleri / düzeltmeleri iptal edilir (kayıt ve işlem bilgisi silinmez).
             using (var cmd = Cmd("UPDATE manual_times SET deleted=1 WHERE deleted=0 AND id IN (SELECT manual_id FROM manual_time_info WHERE operation_id=$a);", operationId))

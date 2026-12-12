@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-11 · Güncel sürüm: 0.13.2
+Son güncelleme: 2026-12-13 · Güncel sürüm: 0.13.3
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -149,6 +149,16 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 74 — Sporcu bilgileri, Manuel Derece Ekle ve Geri Al (sürüm 0.13.3)
+
+- ✅ Ülke aranabilir liste (StartList ülkeleri), Cinsiyet / Yaş Kategorisi / Mesafe açılır liste, E-posta / Telefon / Şehir / İlçe, Ek Bilgiler (testli + `--r74`)
+- ✅ StartList sütun tanıma (belirsizde tahmin yok, baştaki 0 korunur), eski yarış şema 15 → 16 yükseltmesi (testli)
+- ✅ Manuel Derece Ekle: START / FINISH → metre oranlı tahmini ara geçişler, gerçek chip korunur, elle düzeltme, gece yarısı, tek işlem / Vazgeç (testli + `--r74`)
+- ✅ Geri Al düğmesi + Ctrl+Z, kalıcı geçmiş, toplu işlem tek geri alma, çakışmada ret (testli + `--r74`)
+- ✅ Ortak ComboBox şablonu düzenlenebilir kip (yazılabilir kutular boş görünüyordu — kök neden düzeltildi)
+- 🟡 Gerçek yarış verisi / gerçek kullanıcı faresiyle elle deneme yapılmadı (olaylar programdan üretildi)
+- ⬜ StartList içe aktarmanın geri alınması kapsam dışı (raporlandı)
 
 ## Revizyon 72 — YBT Client "Cihazı Eşleştir" düğmesi (sürüm 0.13.1)
 

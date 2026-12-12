@@ -2,7 +2,7 @@
 
 IPICO Sports Elite RFID timing reader'ları için şirket içi geliştirilen bağımsız yarış zamanlama yazılımı.
 
-**Durum (2026-12-11): Sürüm 0.13.2 — Revizyon 73: "Yarışı Sunucuya Gönder" ve otomatik saha görevi dağıtımı. Revizyon 72 (0.13.1): YBT Client "Cihazı Eşleştir" düğmesi. Revizyon 71 (0.13.0): reader renk standardı (siyah / kırmızı / yeşil) bütün ekranlarda; YBT Client tek saha ekranı; Web Admin → Yarışlar ile merkezi yarış etkinleştirme ve bilgisayar ataması. Reader okumalarının merkeze aktarımı henüz yok.**
+**Durum (2026-12-13): Sürüm 0.13.3 — Revizyon 74: sporcu bilgileri (ülke listesi, e-posta / telefon / şehir / ilçe, ek bilgiler), Manuel Derece Ekle (metre oranlı tahmini ara geçişler) ve kalıcı Geri Al (Ctrl+Z). Revizyon 73 (0.13.2): "Yarışı Sunucuya Gönder" ve otomatik saha görevi dağıtımı. Revizyon 72 (0.13.1): YBT Client "Cihazı Eşleştir" düğmesi. Revizyon 71 (0.13.0): reader renk standardı (siyah / kırmızı / yeşil) bütün ekranlarda; YBT Client tek saha ekranı; Web Admin → Yarışlar ile merkezi yarış etkinleştirme ve bilgisayar ataması. Reader okumalarının merkeze aktarımı henüz yok.**
 
 ![Ana ekran](docs/ekran-sonuclar.png)
 

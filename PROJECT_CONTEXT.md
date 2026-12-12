@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 74 (0.13.3): Sporcu bilgileri, Manuel Derece Ekle, Geri Al
+
+Sporcu kaydında e-posta, telefon, şehir, ilçe ve StartList ek sütunları (kişisel veri; çıktılara / sunucuya gitmez). Ülke yalnızca yarışın StartList değerlerinden aranabilir listeden. Manuel Derece Ekle START / FINISH'ten eksik ara noktaları metre oranıyla tahmin eder (tahmin sonuca girmez). Geri Al geçmişi yarış veritabanında (`undo_history`), yalnızca ilgili işlemi tersine çevirir. Şema 16.
+
 ### Revizyon 73 (0.13.2): Yarışı Sunucuya Gönder
 
 YBT.exe yarış yapılandırmasını (kişisel sporcu verisi olmadan) `races:publish` anahtarıyla gönderir; sunucu ön kontrolden geçen yarışı etkinleştirip her bilgisayara yalnızca kendi görevini heartbeat yanıtıyla verir; Agent diske kaydedince onaylar. Yerel zamanlama sunucudan bağımsızdır. Ayrıntı CHANGELOG / CLAUDE.md.

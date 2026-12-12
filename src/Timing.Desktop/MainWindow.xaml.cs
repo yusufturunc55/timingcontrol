@@ -323,7 +323,9 @@ public partial class MainWindow : Window
         {
             string what = status?.ToString().ToUpperInvariant() ?? (En ? "automatic" : "otomatik");
             if (targets.Count > 1 && !FormDialog.Confirm(this, En ? $"Set status of {targets.Count} athletes to {what}?" : $"{targets.Count} sporcunun durumu {what} yapılsın mı?")) return;
-            foreach (var t in targets) rt.SaveAthlete(t.A with { StatusOverride = status });
+            // Revizyon 74: toplu durum değişikliği tek işlem ve tek geri alma kaydı.
+        if (targets.Count == 1) rt.SaveAthlete(targets[0].A with { StatusOverride = status });
+        else rt.SaveAthletesBulk([.. targets.Select(t => t.A with { StatusOverride = status })], $"Toplu durum: {what}");
         });
         Status(En ? "Mark DNS" : "DNS olarak işaretle", AthleteStatus.Dns);
         Status(En ? "Mark DNF" : "DNF olarak işaretle", AthleteStatus.Dnf);
@@ -636,6 +638,12 @@ public partial class MainWindow : Window
         else if (e.Key == Key.T && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
         {
             ShowSimulationTestModule(); // Test modülü: simülasyon yarışı
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && !IsTextEditing(Keyboard.FocusedElement))
+        {
+            // Revizyon 74: metin kutusundaki Ctrl+Z kutunun kendi geri almasıdır (buraya gelmez / atlanır); yalnızca kutu dışında yarış işlemi geri alınır.
+            UndoLastAction();
             e.Handled = true;
         }
         else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)

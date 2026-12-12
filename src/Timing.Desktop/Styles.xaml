@@ -188,6 +188,39 @@
             </Setter>
         </Style>
 
+        <!-- Revizyon 74: yazılabilir (IsEditable) açılır kutu şablonu. Ortak şablonda metin kutusu yoktu → yazılabilir kutular boş görünüyor,
+             içine yazılamıyordu. Ayrı şablon: seçimli (normal) kutuların görsel ağacı değişmez. -->
+        <ControlTemplate x:Key="EditableComboBoxTemplate" TargetType="ComboBox">
+            <Grid>
+                <ToggleButton IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False" ClickMode="Press">
+                    <ToggleButton.Template>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="Bd" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="4">
+                                <TextBlock Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ToggleButton.Template>
+                </ToggleButton>
+                <TextBox x:Name="PART_EditableTextBox" Style="{x:Null}" Margin="5,1,24,1" Padding="0" Background="Transparent" BorderThickness="0"
+                         Foreground="{StaticResource TextBrush}" CaretBrush="{StaticResource TextBrush}" SelectionBrush="{StaticResource AccentBrush}"
+                         FontSize="{TemplateBinding FontSize}" VerticalContentAlignment="Center" IsReadOnly="{TemplateBinding IsReadOnly}" Focusable="True"/>
+                <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
+                    <Border Background="{StaticResource Panel2Brush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                            MinWidth="{TemplateBinding ActualWidth}" MaxHeight="320">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter/>
+                        </ScrollViewer>
+                    </Border>
+                </Popup>
+            </Grid>
+        </ControlTemplate>
+
         <Style TargetType="ComboBox">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
             <Setter Property="FontSize" Value="13"/>
@@ -230,6 +263,11 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsEditable" Value="True">
+                    <Setter Property="Template" Value="{StaticResource EditableComboBoxTemplate}"/>
+                </Trigger>
+            </Style.Triggers>
         </Style>
 
         <!-- Tablo: kompakt -->

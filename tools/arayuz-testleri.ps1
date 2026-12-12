@@ -32,7 +32,8 @@ $hizli = @(
     @{ n = 'r33'; demo = $true;  d = 'Canli Spiker ekrani' },
     @{ n = 'r24'; demo = $true;  d = 'sonuc siralama acilir kutusu' },
     @{ n = 'r27'; demo = $true;  d = 'sonuc tablosu Sira sutunu, sporcu arama / suzgec' },
-    @{ n = 'r57'; demo = $true;  d = 'NOKTALAR VE GECIS SURELERI: nokta basliklari, hizali kutucuklar, mesafe gruplari, sabit baslik' }
+    @{ n = 'r57'; demo = $true;  d = 'NOKTALAR VE GECIS SURELERI: nokta basliklari, hizali kutucuklar, mesafe gruplari, sabit baslik' },
+    @{ n = 'r74'; demo = $true;  d = 'Sporcu duzenleme: ulke listesi, e-posta / telefon / sehir / ilce, Manuel Derece Ekle, Geri Al / Ctrl+Z' }
 )
 $ek = @(
     @{ n = 'r26'; demo = $true }, @{ n = 'r32'; demo = $true }, @{ n = 'r36'; demo = $true }, @{ n = 'r38'; demo = $true }, @{ n = 'r39'; demo = $true },

@@ -7,8 +7,8 @@ Son güncelleme: 2026-12-11 · Sürüm 0.13.2
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1118 / 1118 geçti** (son: T-089 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **18 / 18 geçti** + YBT Client 43 / 43 (T-089) |
+| Otomatik testler | **1132 / 1132 geçti** (son: T-090 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **19 / 19 geçti** + YBT Client 43 / 43 (T-090) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,14 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-090 — Revizyon 74: Sporcu bilgileri, Manuel Derece Ekle, Geri Al, sürüm 0.13.3 (2026-12-13)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261213-023228\rapor.txt`): 1132 otomatik test (yeni `Revizyon74SporcuGeriAlTests` 14), 19 WPF tanılaması 0 hata (`--r74` 29 denetim), YBT Client `--diag` 43/43, Defender taramasında tehdit yok.
+- **`Revizyon74SporcuGeriAlTests`:** StartList e-posta / telefon / şehir / ilçe + ek sütunlar, baştaki 0 ve uluslararası kod, sütun adı varyantları, belirsiz sütunda tahmin yok, eksik bilgi boş, sütunu olmayan güncellemede mevcut değer korunur, ülke listesi StartList'ten; şema 15 → 16 veri kaybısız; sporcu düzenleme + geri alma + yeniden açılışta geçmiş; toplu düzenleme tek geri alma, sonradan değişen kayıtta ret; metre oranlı ara derece, gece yarısı, kesirli saniye; Manuel Derece Ekle tek işlem, gerçek chip korunur, Gun / Mat, resmi start değişmez, Vazgeç / neden zorunlu; gerçek chip gelince tahmin geçmişe, canlı veri sonrası geri alma ham okumaya dokunmaz; e-posta / telefon CSV / Excel / sonuç tablosu / Contestants.txt'de yok.
+- **`--r74` (gerçek WPF, simülasyon yarışı, canlı okumalar sürerken):** Geri Al düğmesi (pasif / ipucu / tıklama), ülke listesi ve arama süzgeci, yazılabilir kutular değeri gösteriyor, iletişim alanları kaydı, Manuel Derece Ekle (noktalar yapılandırmadan, sütunlar, START / FINISH, 8 tahmini ara geçiş turuncu, elle düzeltme → Manuel, neden zorunlu, Kaydet / Vazgeç), tek Geri Al ile hepsi geri, ham okuma sayısı azalmadı.
+- **Kapıda bulunan / düzeltilen:** (1) ortak ComboBox şablonunda yazılabilir metin kutusu yoktu (yazılabilir kutular boş, yazılamıyor — R34 "Kaynak" kutusu dahil) → ayrı şablon; ilk düzeltme denemesi metin kutusunu bütün açılır kutulara koyduğu için r41 tanılamasını bozdu, ayrı şablonla giderildi; (2) ülke arama süzgeci liste kapanınca temizleniyordu; (3) R65 saat testi ağır yükte ret nedenini yanlış yazıyordu (ölçüm yine reddediliyordu) → ret yolunda bekleme en az 100 ms; (4) r47 bir kez (ana pencere Kapat düğmesi isabeti 2) başarısız, tek başına 3/3 ve sonraki kapıda geçti — kök neden bulunamadı, değişiklik yapılmadı.
+- **Doğrulanmadı:** gerçek kullanıcı faresi / klavyesiyle elle kullanım (olaylar programdan üretildi; gerçek Ctrl+Z tuşu taklit edilemedi, aynı işleyici çağrıldı); gerçek yarış verisinde Manuel Derece Ekle; StartList içe aktarma geri alınamaz (kapsam dışı). Sunucu kodu değişmediği için Docker testleri çalıştırılmadı.
 
 ## T-089 — Revizyon 73: Yarışı Sunucuya Gönder, sürüm 0.13.2 (2026-12-11)
 

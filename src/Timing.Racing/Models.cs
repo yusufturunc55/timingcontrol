@@ -90,8 +90,17 @@ public sealed record Athlete(
     string AgeCategory,
     AthleteStatus? StatusOverride,
     string BirthDate = "",
-    int GroupId = RaceGroup.None)
+    int GroupId = RaceGroup.None,
+    string Email = "",
+    string Phone = "",
+    string City = "",
+    string Town = "",
+    string Extra = "")
 {
+    // Revizyon 74: e-posta / telefon / şehir / ilçe yalnızca sporcu yönetimi içindir (kişisel veri): sonuç, canlı sonuç, Excel / PDF /
+    // CSV, merkezi sunucu ve saha Client'ına GÖNDERİLMEZ. Telefon metin olarak saklanır (baştaki 0 ve +90 korunur).
+    // Extra: başlangıç listesinde eşleştirilmemiş ek sütunlar (JSON nesnesi, <see cref="AthleteExtras"/>); boş = yok.
+
     // RaceId = parkur mesafesi (Course Distance), GroupId = yarış grubu (Race Group), AgeCategory = yaş kategorisi.
     // Üçü birbirinden bağımsızdır; biri diğerinden çıkarılmaz.
 

@@ -53,6 +53,9 @@
                     <Button Style="{StaticResource ToolButton}" Tag="&#xE7C3;" Content="{l:T Menu.NewEvent}" Click="NewEvent_Click"/>
                     <Button Style="{StaticResource ToolButton}" Tag="&#xE8E5;" Content="{l:T Menu.OpenEvent}" Click="OpenEvent_Click"/>
                     <Button Style="{StaticResource ToolButton}" Tag="&#xE72C;" Content="{l:T Menu.Refresh}" Click="Refresh_Click"/>
+                    <!-- Revizyon 74: turuncu geri dönüş oku; ipucu geri alınacak işlemi söyler (pasifken de görünür). -->
+                    <Button x:Name="UndoButton" Style="{StaticResource ToolButton}" Tag="&#xE7A7;" Content="{l:T Menu.Undo}" Click="Undo_Click"
+                            IsEnabled="{Binding CanUndo}" ToolTip="{Binding UndoTip}" ToolTipService.ShowOnDisabled="True"/>
                     <Border Width="1" Background="{StaticResource BorderBrush}" Margin="6,8,8,8"/>
                     <Button x:Name="DataButton" Style="{StaticResource ToolButton}" Tag="&#xE8B7;" Content="{l:T Menu.Data}" Click="Data_Click"/>
                     <Button Style="{StaticResource ToolButton}" Tag="&#xE70F;" Content="{l:T Menu.ManualTimes}" Click="ManualTimes_Click"/>

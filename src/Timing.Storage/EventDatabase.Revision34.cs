@@ -52,10 +52,12 @@ public sealed partial class EventDatabase
     /// Manuel geçişleri TEK veritabanı işlemiyle yazar (hata olursa hiçbiri yazılmaz) ve işlem kaydı oluşturur (geri alınabilir).
     /// Dönüş: işlem no ve eklenen manuel geçiş numaraları (girişle aynı sırada).
     /// </summary>
+    /// <param name="estimates">Revizyon 74: aynı işlemde yazılan tahmini ara geçişler (Manuel Derece Ekle). Motora verilmez.</param>
+    /// <param name="supersede">Revizyon 74: bu işlemle yenilenen etkin tahminler ("yenilendi"; işlem geri alınınca yeniden etkin olur).</param>
     public (long OperationId, IReadOnlyList<int> ManualIds) AddManualEntries(string userName, string command, string kind, string summary,
-        IReadOnlyList<NewManualEntry> items)
+        IReadOnlyList<NewManualEntry> items, IReadOnlyList<NewEstimate>? estimates = null, IReadOnlyCollection<long>? supersede = null)
     {
-        if (items.Count == 0) throw new ArgumentException("Kaydedilecek manuel geçiş yok.");
+        if (items.Count == 0 && estimates is not { Count: > 0 }) throw new ArgumentException("Kaydedilecek manuel geçiş yok.");
         lock (_gate)
         {
             using var tx = _c.BeginTransaction();
@@ -97,6 +99,39 @@ public sealed partial class EventDatabase
                 info.Parameters["$n"].Value = e.Warnings;
                 info.ExecuteNonQuery();
             }
+            if (supersede is { Count: > 0 })
+            {
+                using var sup = Cmd("UPDATE estimated_passes SET status=1, status_utc_ticks=$b, status_note=$c WHERE id=$a AND status=0;", 0L, now, RenewedNote(op));
+                sup.Transaction = tx;
+                foreach (long id in supersede)
+                {
+                    sup.Parameters["$a"].Value = id;
+                    sup.ExecuteNonQuery();
+                }
+            }
+            if (estimates is { Count: > 0 })
+            {
+                using var ins = Cmd("""
+                    INSERT INTO estimated_passes (operation_id, athlete_id, race_id, point_id, time_ticks, method, prev_point_id, prev_ticks,
+                      next_point_id, next_ticks, reason, created_utc_ticks, created_by) VALUES ($a,$b,$c,$d,$e,$f,$g,$h,$i,$j,$k,$l,$m);
+                    """, op, 0, 0, 0, 0L, "", 0, 0L, 0, 0L, "", now, userName);
+                ins.Transaction = tx;
+                foreach (var e in estimates)
+                {
+                    ins.Parameters["$b"].Value = e.AthleteId;
+                    ins.Parameters["$c"].Value = e.RaceId;
+                    ins.Parameters["$d"].Value = e.PointId;
+                    ins.Parameters["$e"].Value = e.Time.Ticks;
+                    ins.Parameters["$f"].Value = e.Method;
+                    ins.Parameters["$g"].Value = e.PrevPointId;
+                    ins.Parameters["$h"].Value = e.PrevTime.Ticks;
+                    ins.Parameters["$i"].Value = e.NextPointId;
+                    ins.Parameters["$j"].Value = e.NextTime.Ticks;
+                    ins.Parameters["$k"].Value = e.Reason;
+                    ins.ExecuteNonQuery();
+                }
+            }
+            InsertUndo(tx, new UndoRecord(UndoKinds.Passes, $"{command}: {summary}", "", op));
             tx.Commit();
             return (op, ids);
         }

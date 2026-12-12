@@ -83,7 +83,7 @@ public sealed record TagListFile(int Id, string FileName, string SourcePath, lon
 public sealed partial class EventDatabase : IDisposable
 {
     public const string Extension = ".tcc";
-    public const int SchemaVersion = 15;
+    public const int SchemaVersion = 16;
 
     /// <summary>Revizyon 21: yarış önceki sürümün tek dosyalık yarışından klasör yapısına geçirildiyse kaynak dosyanın tam yolu.</summary>
     public const string MigratedFromKey = "migrated_from";
@@ -129,7 +129,9 @@ public sealed partial class EventDatabase : IDisposable
         db.Exec(Revision34Schema);
         db.Exec(StartWindowColumn);
         db.Exec(Revision41Schema);
-        db.Exec("INSERT INTO meta(key,value) VALUES ('schema_version','15'), ('name',$a), ('data_class',$b), ('created_utc',$c), ('event_id',$d);",
+        db.Exec(Revision74AthleteColumns);
+        db.Exec(Revision74Schema);
+        db.Exec("INSERT INTO meta(key,value) VALUES ('schema_version','16'), ('name',$a), ('data_class',$b), ('created_utc',$c), ('event_id',$d);",
             name, ClassName(dataClass), DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture), Guid.NewGuid().ToString("D"));
         db.LoadMeta();
         return db;
@@ -270,6 +272,13 @@ public sealed partial class EventDatabase : IDisposable
         {
             // Revizyon 41: kurulum sihirbazı — bilgisayarlar ve mesafe kurulum bilgisi (planlanan start, ödül dayanağı). Yalnızca tablo eklenir.
             Exec("BEGIN; " + Revision41Schema + " UPDATE meta SET value='15' WHERE key='schema_version'; COMMIT;");
+        }
+        if (version < 16)
+        {
+            // Revizyon 74: sporcu e-posta / telefon / şehir / ilçe / ek sütunlar ve kalıcı geri alma geçmişi. Yalnızca sütun ve tablo eklenir;
+            // mevcut sporcu kayıtları değişmez (yeni alanlar boş).
+            string add = HasColumn("athletes", "email") ? "" : Revision74AthleteColumns;
+            Exec("BEGIN; " + add + Revision74Schema + " UPDATE meta SET value='16' WHERE key='schema_version'; COMMIT;");
         }
     }
 
@@ -858,13 +867,14 @@ public sealed partial class EventDatabase : IDisposable
         var list = new List<Athlete>();
         lock (_gate)
         {
-            using var cmd = Cmd("SELECT id,bib,chip_id,first_name,last_name,race_id,country,club,gender,age_category,status_override,birth,group_id FROM athletes ORDER BY id;");
+            using var cmd = Cmd("SELECT id,bib,chip_id,first_name,last_name,race_id,country,club,gender,age_category,status_override,birth,group_id,email,phone,city,town,extra_json FROM athletes ORDER BY id;");
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
                 list.Add(new Athlete(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5),
                     r.GetString(6), r.GetString(7), r.GetString(8), r.GetString(9),
-                    r.IsDBNull(10) ? null : (AthleteStatus)r.GetInt32(10), r.GetString(11), r.GetInt32(12)));
+                    r.IsDBNull(10) ? null : (AthleteStatus)r.GetInt32(10), r.GetString(11), r.GetInt32(12),
+                    r.GetString(13), r.GetString(14), r.GetString(15), r.GetString(16), r.GetString(17)));
             }
         }
         return list;
@@ -872,7 +882,9 @@ public sealed partial class EventDatabase : IDisposable
 
     /// <summary>Sporcuları tek işlemde kaydeder. Id'si 0 olanlara yeni numara verilir; kaydedilmiş halleri döner.</summary>
     /// <param name="deleteFirst">Aynı işlemde önce silinecek sporcu kayıtları (ör. birleştirilen Tag List kayıtları).</param>
-    public List<Athlete> SaveAthletes(IReadOnlyList<Athlete> athletes, IReadOnlyList<int>? deleteFirst = null)
+    /// <param name="undo">Revizyon 74: aynı işlemde yazılan geri alma kaydı (yükü kaydedilen Id'lerle <paramref name="undoPayload"/> üretir).</param>
+    public List<Athlete> SaveAthletes(IReadOnlyList<Athlete> athletes, IReadOnlyList<int>? deleteFirst = null, UndoRecord? undo = null,
+        Func<IReadOnlyList<Athlete>, string>? undoPayload = null)
     {
         var saved = new List<Athlete>(athletes.Count);
         lock (_gate)
@@ -893,14 +905,16 @@ public sealed partial class EventDatabase : IDisposable
                 cmd.Parameters.Clear();
             }
             cmd.CommandText = """
-                INSERT INTO athletes(id,bib,chip_id,first_name,last_name,race_id,country,club,gender,age_category,status_override,birth,group_id)
-                VALUES ($id,$bib,$chip,$fn,$ln,$race,$country,$club,$gender,$age,$st,$birth,$grp)
+                INSERT INTO athletes(id,bib,chip_id,first_name,last_name,race_id,country,club,gender,age_category,status_override,birth,group_id,email,phone,city,town,extra_json)
+                VALUES ($id,$bib,$chip,$fn,$ln,$race,$country,$club,$gender,$age,$st,$birth,$grp,$email,$phone,$city,$town,$extra)
                 ON CONFLICT(id) DO UPDATE SET bib=excluded.bib, chip_id=excluded.chip_id, first_name=excluded.first_name,
                   last_name=excluded.last_name, race_id=excluded.race_id, country=excluded.country, club=excluded.club,
                   gender=excluded.gender, age_category=excluded.age_category, status_override=excluded.status_override, birth=excluded.birth,
-                  group_id=excluded.group_id;
+                  group_id=excluded.group_id, email=excluded.email, phone=excluded.phone, city=excluded.city, town=excluded.town,
+                  extra_json=excluded.extra_json;
                 """;
-            var p = new[] { "$id", "$bib", "$chip", "$fn", "$ln", "$race", "$country", "$club", "$gender", "$age", "$st", "$birth", "$grp" }
+            var p = new[] { "$id", "$bib", "$chip", "$fn", "$ln", "$race", "$country", "$club", "$gender", "$age", "$st", "$birth", "$grp",
+                    "$email", "$phone", "$city", "$town", "$extra" }
                 .Select(n => cmd.Parameters.Add(n, SqliteType.Text)).ToArray();
             foreach (var input in athletes)
             {
@@ -919,9 +933,15 @@ public sealed partial class EventDatabase : IDisposable
                 p[10].Value = a.StatusOverride is null ? DBNull.Value : (int)a.StatusOverride;
                 p[11].Value = a.BirthDate;
                 p[12].Value = a.GroupId;
+                p[13].Value = a.Email;
+                p[14].Value = a.Phone;   // metin: baştaki 0 / +90 korunur
+                p[15].Value = a.City;
+                p[16].Value = a.Town;
+                p[17].Value = a.Extra;
                 cmd.ExecuteNonQuery();
                 saved.Add(a);
             }
+            if (undo is not null) InsertUndo(tx, undo with { Payload = undoPayload?.Invoke(saved) ?? undo.Payload });
             tx.Commit();
         }
         return saved;
@@ -1302,7 +1322,8 @@ public sealed partial class EventDatabase : IDisposable
     }
 
     /// <summary>Sporcu kayıtlarını ve verilen kayıtların silinmesini TEK işlemde uygular (eşleştirme onayı).</summary>
-    public List<Athlete> ApplyAthleteChanges(IReadOnlyList<Athlete> save, IReadOnlyList<int> delete) => SaveAthletes(save, delete);
+    public List<Athlete> ApplyAthleteChanges(IReadOnlyList<Athlete> save, IReadOnlyList<int> delete, UndoRecord? undo = null,
+        Func<IReadOnlyList<Athlete>, string>? undoPayload = null) => SaveAthletes(save, delete, undo, undoPayload);
 
     // ---------------- manuel zamanlar ----------------
     public ManualTime AddManualTime(string bib, int pointId, DateTime time, string note)

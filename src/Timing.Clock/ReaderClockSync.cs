@@ -46,7 +46,9 @@ public sealed class ReaderClockProbeSession(IpicoControlClient client)
         if (ReaderClockInterval.Bounds(_samples) is not { } b)
         {
             // Tutarsız yanıt: arkadan gelen asıl yanıt / başka bağlantının yanıtı var mı (nedeni doğru yazmak için kısa süre beklenir).
-            await Task.Delay(MinRoundTrip * 2 + TimeSpan.FromMilliseconds(10), ct).ConfigureAwait(false);
+            // Revizyon 74: yük altında arkadan gelen yanıt bu süreden geç düşebiliyordu (neden yanlış yazılıyordu) → en az 100 ms; yalnızca ret yolunda.
+            var wait = MinRoundTrip * 2 + TimeSpan.FromMilliseconds(10);
+            await Task.Delay(wait < TimeSpan.FromMilliseconds(100) ? TimeSpan.FromMilliseconds(100) : wait, ct).ConfigureAwait(false);
             client.DrainAvailable();
             throw new InvalidDataException(client.UnsolicitedReplies != _unsolicitedAtStart ? ForeignRepliesMessage
                 : "Reader saat yanıtları tutarsız (zaman geri gitti ya da yanıt gecikti); ölçüm reddedildi.");

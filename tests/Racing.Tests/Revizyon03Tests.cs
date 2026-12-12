@@ -248,7 +248,7 @@ public class AthleteSheetTests
     {
         var r = AthleteSheet.Parse(Csv(Header + "0042;Ayşe;Yılmaz;K;1990;K30-34;10K;TUR;Koşu Kulübü;058000000042\n"), true, Cols);
         var a = Assert.Single(r.Rows);
-        Assert.Equal(new SheetAthlete(2, "0042", "Ayşe", "Yılmaz", "K", "1990", "K30-34", "10K", "TUR", "Koşu Kulübü", "058000000042"), a);
+        Assert.Equal(new SheetAthlete(2, "0042", "Ayşe", "Yılmaz", "K", "1990", "K30-34", "10K", "TUR", "Koşu Kulübü", "058000000042", Extra: ""), a);   // Revizyon 74: başlık var, eşleştirilmemiş sütun yok → ek bilgi boş
         Assert.Empty(r.Issues);
     }
 

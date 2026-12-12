@@ -995,13 +995,16 @@ public sealed partial class EventRuntime : IAsyncDisposable
             {
                 lock (_applyGate)
                 {
-                    Db.ApplyAthleteChanges(change, []);
+                    var byId = Engine.Athletes.ToDictionary(a => a.Id);
+                    Db.ApplyAthleteChanges(change, [], AthleteUndo($"Toplu yarış grubu ataması: {change.Count} sporcu → {(group is null ? "grup kaldırıldı" : group.Name)}"),
+                        s => AthleteUndoPayload([.. s.Select(a => ((Athlete?)byId[a.Id], (Athlete?)a))]));
                     progress?.Report(80);
                     Engine.SetGroups([.. change.Select(a => a.Id)], groupId);
                 }
             }
             _log.Info($"Toplu yarış grubu ataması: {change.Count} sporcu → {(group is null ? "grup kaldırıldı" : "\"" + group.Name + "\"")}. Parkur mesafesi, göğüs no, chip ve ham kayıtlar değişmedi.");
             StructureChanged?.Invoke();
+            UndoChanged?.Invoke();
         }
         progress?.Report(100);
         return change.Count;
@@ -1052,7 +1055,9 @@ public sealed partial class EventRuntime : IAsyncDisposable
         {
             lock (_applyGate)
             {
-                Db.ApplyAthleteChanges(change, []);
+                var byId = Engine.Athletes.ToDictionary(a => a.Id);
+                Db.ApplyAthleteChanges(change, [], AthleteUndo($"Toplu mesafe ataması: {change.Count} sporcu → {(race is null ? "mesafe kaldırıldı" : race.Name)}"),
+                    s => AthleteUndoPayload([.. s.Select(a => ((Athlete?)byId[a.Id], (Athlete?)a))]));
                 progress?.Report(20);
                 if (change.Count <= 200)
                 {
@@ -1068,6 +1073,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
         _log.Info($"Toplu mesafe ataması: {change.Count} sporcu → {(race is null ? "mesafe kaldırıldı (atanmamış)" : "\"" + race.Name + "\"")}. Göğüs no, chip ve ham kayıtlar değişmedi.");
         RecalculateNow();
         StructureChanged?.Invoke();
+        UndoChanged?.Invoke();
         progress?.Report(100);
         return change.Count;
     }
@@ -1150,7 +1156,8 @@ public sealed partial class EventRuntime : IAsyncDisposable
         return true;
     }
 
-    public Athlete SaveAthlete(Athlete athlete)
+    /// <param name="undoDescription">Revizyon 74: geri alma geçmişindeki açıklama (null = varsayılan "Sporcu bilgisi değişti …").</param>
+    public Athlete SaveAthlete(Athlete athlete, string? undoDescription = null)
     {
         EnsureWritable();
         if (athlete.Bib.Trim().Length == 0) throw new ArgumentException("Göğüs numarası boş olamaz.");
@@ -1165,21 +1172,27 @@ public sealed partial class EventRuntime : IAsyncDisposable
         }
 
         Athlete saved;
+        var before = athlete.Id == 0 ? null : Engine.Athletes.FirstOrDefault(a => a.Id == athlete.Id);
         lock (_applyGate)
         {
-            saved = Db.SaveAthletes([athlete])[0];
+            saved = Db.SaveAthletes([athlete], undo: AthleteUndo(undoDescription ?? DescribeAthleteChange(before, athlete)),
+                undoPayload: s => AthleteUndoPayload([(before, s[0])]))[0];
             ReapplyAthlete(saved);
         }
         RecalculateNow();
         StructureChanged?.Invoke();
+        UndoChanged?.Invoke();
         return saved;
     }
 
     public void DeleteAthlete(int athleteId)
     {
         EnsureWritable();
-        Db.DeleteAthlete(athleteId);
+        var before = Engine.Athletes.FirstOrDefault(a => a.Id == athleteId);
+        if (before is null) Db.DeleteAthlete(athleteId);
+        else Db.DeleteAthlete(athleteId, AthleteUndo($"Sporcu silindi: {before.Bib} {before.DisplayName}") with { Payload = AthleteUndoPayload([(before, null)]) });
         Engine.RemoveAthlete(athleteId);
+        UndoChanged?.Invoke();
         RecalculateNow();
         StructureChanged?.Invoke();
     }
@@ -1566,16 +1579,20 @@ public sealed partial class EventRuntime : IAsyncDisposable
 
             if (p.ExistingId != 0 && byId.TryGetValue(p.ExistingId, out var current))
             {
+                // Revizyon 74: StartList'te sütunu olmayan iletişim / konum / ek bilgi mevcut kayıttan korunur (elle girilen değer silinmez).
                 save.Add(current with
                 {
                     Bib = s.Bib, ChipId = p.ChipId, FirstName = s.FirstName, LastName = s.LastName, RaceId = raceId, Country = s.Country,
                     Club = s.Club, Gender = s.Gender, AgeCategory = s.AgeCategory, BirthDate = s.Birth, GroupId = groupId,
+                    Email = s.Email ?? current.Email, Phone = s.Phone ?? current.Phone, City = s.City ?? current.City, Town = s.Town ?? current.Town,
+                    Extra = s.Extra ?? current.Extra,
                 });
                 updated++;
             }
             else
             {
-                save.Add(new Athlete(0, s.Bib, p.ChipId, s.FirstName, s.LastName, raceId, s.Country, s.Club, s.Gender, s.AgeCategory, null, s.Birth, groupId));
+                save.Add(new Athlete(0, s.Bib, p.ChipId, s.FirstName, s.LastName, raceId, s.Country, s.Club, s.Gender, s.AgeCategory, null, s.Birth, groupId,
+                    s.Email ?? "", s.Phone ?? "", s.City ?? "", s.Town ?? "", s.Extra ?? ""));
                 added++;
             }
             if (p.MergedChipOnlyId != 0) delete.Add(p.MergedChipOnlyId);

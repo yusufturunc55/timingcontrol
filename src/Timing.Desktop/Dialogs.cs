@@ -132,6 +132,26 @@ public class FormDialog : Window
         return element;
     }
 
+    /// <summary>
+    /// Revizyon 74: pencereyi yeniden boyutlandırılabilir yapar; içerik kaydırılabilir, Tamam / Vazgeç her zaman görünür. Yükseklik ekrana sığar.
+    /// </summary>
+    public void MakeResizable(double minWidth, double minHeight = 360)
+    {
+        if (Content is not StackPanel root) return;
+        ResizeMode = ResizeMode.CanResize;
+        MinWidth = minWidth;
+        MinHeight = minHeight;
+        MaxHeight = SystemParameters.WorkArea.Height;
+        root.Children.Clear();
+        var dock = new DockPanel();
+        DockPanel.SetDock(_buttons, Dock.Bottom);
+        DockPanel.SetDock(_error, Dock.Bottom);
+        dock.Children.Add(_buttons);
+        dock.Children.Add(_error);
+        dock.Children.Add(new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        Content = dock;
+    }
+
     public Button AddExtraButton(string text, Action onClick)
     {
         var button = new Button { Content = text, MinWidth = 92, Margin = new Thickness(0, 0, 8, 0) };

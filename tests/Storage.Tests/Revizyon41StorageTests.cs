@@ -22,8 +22,8 @@ public class Revizyon41StorageTests
     {
         using var dir = new TempDir();
         using var db = EventDatabase.Create(dir.File("YBT.db"), "S15", DataClass.Real);
-        Assert.Equal("15", db.GetSetting("schema_version"));
-        Assert.Equal(15, EventDatabase.SchemaVersion);
+        Assert.Equal(EventDatabase.SchemaVersion.ToString(), db.GetSetting("schema_version"));   // Revizyon 74: şema 16 (sporcu iletişim alanları + geri alma geçmişi)
+        Assert.True(EventDatabase.SchemaVersion >= 15);
         var c = db.SaveComputer(new ComputerRecord(0, "  ANA-PC ", "SN", "10.0.0.1", 0, 3));
         Assert.True(c.Id > 0);
         Assert.Equal("ANA-PC", c.Name);

@@ -17,11 +17,20 @@ public enum AthleteField
     Country,
     Club,
     ChipId,
+    // Revizyon 74: kişisel iletişim ve konum alanları (yalnızca sporcu yönetimi; sonuçlara yazılmaz).
+    Email,
+    Phone,
+    City,
+    Town,
 }
 
 /// <summary>Excel sporcu listesinin bir satırı. Tüm alanlar dosyadaki metin olarak tutulur (baştaki sıfırlar korunur).</summary>
+/// <param name="Email">Revizyon 74: e-posta; null = dosyada bu sütun eşleştirilmedi (mevcut kayıttaki değer korunur), "" = sütun var, hücre boş.</param>
+/// <param name="Phone">Telefon METİN olarak (baştaki 0, +90 korunur); null = sütun yok.</param>
+/// <param name="Extra">Eşleştirilmemiş ek sütunlar (<see cref="AthleteExtras"/> biçimi); null = başlık satırı yok (ek sütun bilinmiyor).</param>
 public sealed record SheetAthlete(int LineNo, string Bib, string FirstName, string LastName, string Gender, string Birth,
-    string AgeCategory, string Distance, string Country, string Club, string ChipId, string Group = "")
+    string AgeCategory, string Distance, string Country, string Club, string ChipId, string Group = "",
+    string? Email = null, string? Phone = null, string? City = null, string? Town = null, string? Extra = null)
 {
     public string FullName => (FirstName + " " + LastName).Trim();
 }
@@ -59,6 +68,10 @@ public static class AthleteSheet
         [AthleteField.Country] = "Ülke",
         [AthleteField.Club] = "Kulüp",
         [AthleteField.ChipId] = "Chip ID (varsa)",
+        [AthleteField.Email] = "E-posta",
+        [AthleteField.Phone] = "Telefon",
+        [AthleteField.City] = "Şehir",
+        [AthleteField.Town] = "İlçe",
     };
 
     private static readonly Dictionary<AthleteField, string[]> Aliases = new()
@@ -74,7 +87,17 @@ public static class AthleteSheet
         [AthleteField.Country] = ["ulke", "uyruk", "country", "nationality", "nat"],
         [AthleteField.Club] = ["kulup", "takim", "club", "team"],
         [AthleteField.ChipId] = ["chip", "chipid", "chipno", "tag", "tagid", "rfid", "transponder"],
+        [AthleteField.Email] = ["email", "eposta", "mail", "emailadresi", "epostaadresi", "mailadresi", "emailaddress"],
+        [AthleteField.Phone] = ["phone", "mobile", "gsm", "telefon", "ceptelefonu", "cep", "tel", "telefonno", "telefonnumarasi", "phonenumber", "mobilephone", "mobileno", "gsmno"],
+        [AthleteField.City] = ["sehir", "il", "city"],
+        [AthleteField.Town] = ["ilce", "town", "district"],
     };
+
+    /// <summary>
+    /// Revizyon 74: bu alanlarda birden çok sütun aynı alana uyuyorsa (ör. "Telefon" ve "Cep Telefonu") öneri YAPILMAZ — hangisinin
+    /// kullanılacağı tahmin edilmez, kullanıcı seçer. (Önceki alanların öneri davranışı değişmedi.)
+    /// </summary>
+    private static readonly HashSet<AthleteField> NoGuessWhenAmbiguous = [AthleteField.Email, AthleteField.Phone, AthleteField.City, AthleteField.Town];
 
     private static readonly HashSet<string> KnownGenders = ["E", "K", "M", "F", "ERKEK", "KADIN", "BAY", "BAYAN", "MALE", "FEMALE", "MAN", "WOMAN"];
 
@@ -84,19 +107,27 @@ public static class AthleteSheet
     public static Dictionary<AthleteField, int> SuggestColumns(IReadOnlyList<string> header)
     {
         var result = new Dictionary<AthleteField, int>();
+        var ambiguous = new HashSet<AthleteField>();
         for (int i = 0; i < header.Count; i++)
         {
             string key = NormalizeHeader(header[i]);
             if (key.Length == 0) continue;
             foreach (var (field, names) in Aliases)
             {
-                if (!result.ContainsKey(field) && names.Contains(key))
+                if (!names.Contains(key)) continue;
+                if (!result.ContainsKey(field))
                 {
                     result[field] = i;
                     break;
                 }
+                if (NoGuessWhenAmbiguous.Contains(field))
+                {
+                    ambiguous.Add(field);
+                    break;
+                }
             }
         }
+        foreach (var f in ambiguous) result.Remove(f);
         return result;
     }
 
@@ -122,6 +153,12 @@ public static class AthleteSheet
         var rows = new List<SheetAthlete>();
         var issues = new List<SheetIssue>();
         int blank = 0, seen = 0, total = data.Rows.Count;
+        // Revizyon 74: eşleştirilmemiş, başlığı olan sütunlar "Ek Bilgiler" olarak saklanır (anahtar = dosyadaki başlık). Başlık yoksa bilinmez.
+        var mapped = columns.Values.Where(c => c >= 0).ToHashSet();
+        var header = hasHeader ? data.FirstNonBlank : null;
+        var extraCols = header is null ? [] : Enumerable.Range(0, data.ColumnCount)
+            .Where(i => !mapped.Contains(i) && header.Cell(i).Length > 0).Select(i => (Index: i, Key: header.Cell(i))).ToList();
+        string? Opt(TabularRow row, AthleteField f) => columns.TryGetValue(f, out int c) && c >= 0 ? row.Cell(c) : null;
         var percent = new PercentReporter(progress);
         foreach (var row in data.DataRows(hasHeader))
         {
@@ -140,11 +177,17 @@ public static class AthleteSheet
 
             var a = new SheetAthlete(row.LineNo, Get(AthleteField.Bib), Get(AthleteField.FirstName), Get(AthleteField.LastName),
                 Get(AthleteField.Gender), Get(AthleteField.Birth), Get(AthleteField.AgeCategory), Get(AthleteField.Distance),
-                Get(AthleteField.Country), Get(AthleteField.Club), Get(AthleteField.ChipId), Get(AthleteField.RaceGroup));
+                Get(AthleteField.Country), Get(AthleteField.Club), Get(AthleteField.ChipId), Get(AthleteField.RaceGroup),
+                Opt(row, AthleteField.Email), Opt(row, AthleteField.Phone), Opt(row, AthleteField.City), Opt(row, AthleteField.Town),
+                header is null ? null : AthleteExtras.Format(extraCols.Select(x => new KeyValuePair<string, string>(x.Key, row.Cell(x.Index)))));
             rows.Add(a);
             foreach (var (isError, message) in Check(a))
             {
                 issues.Add(new SheetIssue(a.LineNo, a.Bib, isError, message));
+            }
+            if (Numeric(AthleteField.Phone))
+            {
+                issues.Add(new SheetIssue(a.LineNo, a.Bib, false, "telefon Excel'de SAYI olarak saklanmış; baştaki 0 dosyada zaten kaybolmuş olabilir (hücreyi Metin biçiminde kaydedin)"));
             }
             if (Numeric(AthleteField.Bib) || Numeric(AthleteField.ChipId))
             {
