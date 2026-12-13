@@ -268,6 +268,9 @@ public sealed partial class EventRuntime : IAsyncDisposable
         db.SetSetting(CooldownKey, ((int)options.CrossingGap.TotalSeconds).ToString(CultureInfo.InvariantCulture));
         // Revizyon 29: yeni yarış (eski program aktarımı dahil) güncel kurallarla işlenir; ilk açılışta gereksiz yeniden işleme / yedek yapılmaz.
         db.SetSetting(ProcessingVersionKey, ProcessingVersion.ToString(CultureInfo.InvariantCulture));
+        // Revizyon 77: yeni yarış (eski program aktarımı dahil) e-posta / telefonu içe aktarmada alır; açılış tamamlaması gerekmez (sonradan elle
+        // silinen alan yeniden doldurulmaz).
+        db.SetSetting(ContactsR77Key, "1");
         // Revizyon 36: yeni yarış genel ayardaki Start Geçiş Penceresini alır (sonradan genel ayar değişse de bu yarış etkilenmez).
         db.SetSetting(StartWindowKey, ((int)options.StartWindow.TotalSeconds).ToString(CultureInfo.InvariantCulture));
         try
@@ -362,6 +365,14 @@ public sealed partial class EventRuntime : IAsyncDisposable
             catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or InvalidDataException or Microsoft.Data.Sqlite.SqliteException)
             {
                 log.Error($"Yarış yeni kurallarla yeniden işlenemedi; ham okumalar değişmedi, yedek Backup klasöründe, bir sonraki açılışta yeniden denenecek: {path}", ex);
+            }
+            try
+            {
+                runtime.BackfillContactsIfNeeded(); // Revizyon 77: eksik e-posta / telefon yarış klasöründeki StartList / eski sporcu dosyasından (bir kez, önce yedek)
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or InvalidDataException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                log.Error($"E-posta / telefon tamamlanamadı; sporcu kayıtları değişmedi, bir sonraki açılışta yeniden denenecek: {path}", ex);
             }
             log.Info($"Yarış açıldı: \"{db.Name}\" [{ClassLabel(db.DataClass)}], {runtime.Engine.AthleteCount} sporcu, {db.RawCount} ham kayıt, {sw.ElapsedMilliseconds} ms.");
             if (options.FolderServices) runtime.StartFolderServices();
@@ -1584,7 +1595,9 @@ public sealed partial class EventRuntime : IAsyncDisposable
                 {
                     Bib = s.Bib, ChipId = p.ChipId, FirstName = s.FirstName, LastName = s.LastName, RaceId = raceId, Country = s.Country,
                     Club = s.Club, Gender = s.Gender, AgeCategory = s.AgeCategory, BirthDate = s.Birth, GroupId = groupId,
-                    Email = s.Email ?? current.Email, Phone = s.Phone ?? current.Phone, City = s.City ?? current.City, Town = s.Town ?? current.Town,
+                    // Revizyon 77: StartList'te boş hücre dolu e-posta / telefonu SİLMEZ (elle girilen değer korunur).
+                    Email = string.IsNullOrWhiteSpace(s.Email) ? current.Email : s.Email.Trim(),
+                    Phone = string.IsNullOrWhiteSpace(s.Phone) ? current.Phone : s.Phone.Trim(), City = s.City ?? current.City, Town = s.Town ?? current.Town,
                     Extra = s.Extra ?? current.Extra,
                 });
                 updated++;

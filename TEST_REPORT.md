@@ -7,8 +7,8 @@ Son güncelleme: 2026-12-11 · Sürüm 0.13.2
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1155 / 1155 geçti** (son: T-091 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **20 / 20 geçti** + YBT Client 43 / 43 (T-091) |
+| Otomatik testler | **1219 / 1219 geçti** (son: T-093 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **20 / 20 geçti** + YBT Client 43 / 43 (T-093) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -191,6 +191,15 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
 
+## T-093 — Revizyon 77: StartList e-posta / telefon aktarım hatası, sürüm 0.13.6 (2026-12-13)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261213-140338\rapor.txt`), ilk denemede: 1219 otomatik test (statik 10, birim 485, entegrasyon 47, regresyon 544, veri güvenliği 133), 20 WPF tanılaması 0 hata (`--r74` sporcu penceresinde e-posta / telefon düzenleme ve kayıt dahil), YBT Client `--diag`, Defender taramasında tehdit yok.
+- **Kök neden:** eski program yarışı dönüştürülürken `Contestants.txt` Email / Phone alanları (8 / 9) okunmuyordu. Yeni StartList aktarım zinciri (öneri → model → veritabanı → pencere → yeniden açılış) testle doğrulandı.
+- **`Revizyon77IletisimTamamlamaTests` (39):** istenen bütün sütun adları (Email, E-mail, Mail, E-posta, Phone, Mobile, GSM, Telephone, Telefon, Cep Telefonu; büyük / küçük harf, Türkçe karakter, boşluk); gerçek StartList başlığında Phone bulunur, e-posta yok; e-posta / telefon biçimi; eski dosya alanları; plan yalnızca boş alanı doldurur, elle girileni korur, ad uyuşmazlığı / adsız / tekrarlanan / bulunamayan göğüs no ve biçimsiz değer yazılmaz; telefon metin (+90 / baştaki 0), StartList yeniden yüklemede boş hücre dolu değeri silmez, yeniden açılışta korunur; açılışta bir kez tamamlama, önce güvenlik yedeği, kaynak dosya değişmez, derece / sıralama / sporcu alanları aynı, günlükte telefon yok, ikinci açılışta yeniden çalışmaz; Import'taki StartList kopyasından tamamlama, belirsiz başlıklı dosya kullanılmaz; yeni yarışta çalışmaz.
+- **`Revizyon77GercekYarisTests` (gerçek yarışların GEÇİCİ KOPYASI, 10 klasör):** telefonu olan sporcu sayısı — Istanbul marathon 2025ww 0 → 17.547 (kaynakta 17.551; 4 değer telefon biçiminde değil), Istanbul marathon 2025 0 → 17.547, Istanbul Marathon 2024 0 → 15.671 (38 biçimsiz), istanbul marathon 2026 0 → 21.054 (33 biçimsiz), 2026 AVRUPA ETABI 0 → 6.302 (7 biçimsiz), 2026 IK ASYA ETABI 0 → 4.698. Ad uyuşmazlığı / bulunamayan / tekrarlanan göğüs no 0. E-posta: kaynak dosyalarda Email alanında e-posta yok (ülke adı yazılmış) → 0 tamamlandı. YBT ile kurulan test yarışlarında (TEST, sadasd, avrasya, asdsad) kaynakta iletişim bilgisi yok → değişiklik yok. Her yarışta derece, sıralama, chip, kategori, mesafe, grup ve ham okuma sayısı aynı; yeniden açılışta bilgiler korunuyor.
+- **Gerçek StartList karşılaştırması** (`Marathon_2025_Startlist.xlsx`, 20.200 satır, telefonlu 17.560, e-posta sütunu YOK): tamamlanan telefonların 17.441'i StartList'teki aynı göğüs numarasıyla birebir aynı; 101'i aynı kişide farklı numara (masaüstündeki StartList yarışın kurulduğu listeden sonra değiştirilmiş — yarışın kendi kaynağı korunur, üzerine yazılmaz), 2'si StartList'te başka kişi, 3'ü StartList'te telefonsuz; 16 sporcunun telefonu yalnızca masaüstündeki StartList'te var.
+- **Doğrulanmadı:** kullanıcının açık yarışında programdan elle deneme (yalnızca kopyada); e-posta tamamlaması gerçek veride sınanamadı (kaynakta e-posta yok). Sunucu kodu değişmediği için Docker testleri çalıştırılmadı.
+
 ## T-092 — Revizyon 76: Standart manuel derece giriş bileşeni, sürüm 0.13.5 (2026-12-13)
 
 - **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261213-034525\rapor.txt`), ilk denemede: 1170 otomatik test (statik 10, birim 485, entegrasyon 47, regresyon 505, veri güvenliği 123), 20 WPF tanılaması 0 hata (yeni `--r76` 18 denetim, `--r75` yerine; `--r74` 32, `--r34` 18, `--r49` 30, `--r42` / `--r41` / `--r43` / `--r50` En Kısa Geçerli Derece kutularıyla), YBT Client `--diag` 43/43, Defender taramasında tehdit yok.
@@ -240,7 +249,8 @@ Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hı
 
 ## T-086 — Revizyon 70: güvenli cihaz eşleştirme ve canlı bağlantı takibi, sürüm 0.12.9 (2026-12-09)
 
-- **Kalite kapısı 9/9 GEÇTİ** (2026-12-10, rapor `%LOCALAPPDATA%\YBT\kalite-kapisi61210-133651apor.txt`): Client `--diag` 47/47, veri güvenliği 123/123; `dist\YBT-0.12.9.exe`, `dist\YBT-Client-Setup-0.12.9.exe`, teslim `C:\YBT-Client-Deploy`. Önceki üç deneme düştü: 1) kaynakta sabit sürüm metni; 2) ve 3) Revizyon 65 saat testleri (farklı testler, ölçüm ~33 ms aralık dışı ya da "yanıtlar tutarsız"). Düzeltmelerden sonra 3 tekrar + kapı geçti; hatanın kesin nedeni KANITLANMADI, yeniden görülebilir. Kapıdan sonra yalnızca kod yorumları ve belgeler değişti.
+- **Kalite kapısı 9/9 GEÇTİ** (2026-12-10, rapor `%LOCALAPPDATA%\YBT\kalite-kapisi61210-133651
+apor.txt`): Client `--diag` 47/47, veri güvenliği 123/123; `dist\YBT-0.12.9.exe`, `dist\YBT-Client-Setup-0.12.9.exe`, teslim `C:\YBT-Client-Deploy`. Önceki üç deneme düştü: 1) kaynakta sabit sürüm metni; 2) ve 3) Revizyon 65 saat testleri (farklı testler, ölçüm ~33 ms aralık dışı ya da "yanıtlar tutarsız"). Düzeltmelerden sonra 3 tekrar + kapı geçti; hatanın kesin nedeni KANITLANMADI, yeniden görülebilir. Kapıdan sonra yalnızca kod yorumları ve belgeler değişti.
 - Server.Tests 79/79 (`Revizyon70Tests`: kod biçimi / tek kullanım / süre / bilgisayara özgülük, deneme sınırı 429, anahtar özeti, heartbeat → çevrimiçi / 30 sn → çevrimdışı, IP değişimi, kaldırma → 401, inventory:read anahtarı cihaz kimliği değil, HTTP yalnızca açık geliştirme + özel IP, işlem kaydında gizli değer yok, Docker yerel ağ katmanı dar kapsamlı / YAML ayrıştırılabilir / güvenlik duvarını değiştirmez).
 - Agent.Tests R70 + IPC 15/15 (`Revizyon70EslestirmeTests`, sahte merkez): eşleştirme, şifreli anahtar, heartbeat, reader'lar, yeniden başlatma / IP değişiminde kalıcılık, geçersiz kod, iptal → anahtar silinir → yeniden eşleştirme, sunucu değişimi, yönetici işlemi.
 - App.Tests `Revizyon70CihazDurumuTests` geçti; `--r61` 0 HATA (yeni sütunlar). YBT Client `--diag` 47/47 (geçersiz / geçerli kod, Bearer heartbeat, Geri / İleri, ana ekran Eşleştirildi / Çevrimiçi / reader doğrulanmadı).

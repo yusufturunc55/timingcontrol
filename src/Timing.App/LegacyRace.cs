@@ -23,9 +23,11 @@ public sealed record LegacyDistance(string Name, string Status, string MinTime, 
 /// <summary>
 /// Revizyon 20-B: Contestants.txt satırı — "Firstname;Middlename;Lastname;Bibnumber;Lapcorrection;Affiliation;Category;Distance;Email;Phone;ExtraInfo;State".
 /// ExtraInfo "Anahtar#Değer^Anahtar#Değer" biçimindedir (ör. "Gender#Male^City#…").
+/// Revizyon 77: Email / Phone alanları dosyada yazıldığı gibi (metin) tutulur; eski program operatörün eşleştirmesine göre bu alanlara başka
+/// bilgi (ör. ülke adı) yazmış olabilir — kullanılmadan önce <see cref="ContactBackfill.IsEmail"/> / <see cref="ContactBackfill.IsPhone"/> ile denetlenir.
 /// </summary>
 public sealed record LegacyContestant(string FirstName, string MiddleName, string LastName, string Bib, string LapCorrection, string Affiliation,
-    string Category, string Distance, string ExtraInfo, string State, int LineNo)
+    string Category, string Distance, string ExtraInfo, string State, int LineNo, string Email = "", string Phone = "")
 {
     public string Extra(string key)
     {
@@ -118,7 +120,7 @@ public static class LegacyFormats
                 if (bad++ < 5) problems.Add($"Contestants.txt {no}. satır: göğüs numarası yok, aktarılmadı: \"{Short(t)}\"");
                 continue;
             }
-            list.Add(new LegacyContestant(F(0), F(1), F(2), F(3), F(4), F(5), F(6), F(7), F(10), F(11), no));
+            list.Add(new LegacyContestant(F(0), F(1), F(2), F(3), F(4), F(5), F(6), F(7), F(10), F(11), no, F(8), F(9)));
         }
         if (bad > 5) problems.Add($"Contestants.txt: toplam {bad} satırda göğüs numarası yok.");
         return list;

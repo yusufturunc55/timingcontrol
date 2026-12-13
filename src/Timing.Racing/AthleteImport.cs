@@ -88,7 +88,7 @@ public static class AthleteSheet
         [AthleteField.Club] = ["kulup", "takim", "club", "team"],
         [AthleteField.ChipId] = ["chip", "chipid", "chipno", "tag", "tagid", "rfid", "transponder"],
         [AthleteField.Email] = ["email", "eposta", "mail", "emailadresi", "epostaadresi", "mailadresi", "emailaddress"],
-        [AthleteField.Phone] = ["phone", "mobile", "gsm", "telefon", "ceptelefonu", "cep", "tel", "telefonno", "telefonnumarasi", "phonenumber", "mobilephone", "mobileno", "gsmno"],
+        [AthleteField.Phone] = ["phone", "mobile", "gsm", "telephone", "telefon", "ceptelefonu", "cep", "tel", "telefonno", "telefonnumarasi", "phonenumber", "mobilephone", "mobileno", "gsmno"],
         [AthleteField.City] = ["sehir", "il", "city"],
         [AthleteField.Town] = ["ilce", "town", "district"],
     };

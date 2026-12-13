@@ -425,6 +425,26 @@ public sealed class RaceEngine(TimeSpan crossingGap)
     }
 
     /// <summary>
+    /// Revizyon 77: yalnızca e-posta / telefon alanlarını değiştirir (geçişler, mesafe, grup, chip ve sonuç hesabı DEĞİŞMEZ). Sonuç satırı
+    /// güncel sporcu bilgisini taşısın diye sporcu yeniden hesaplanmak üzere işaretlenir. Değişen sporcu sayısını döner.
+    /// </summary>
+    public int SetContacts(IReadOnlyList<(int AthleteId, string Email, string Phone)> contacts)
+    {
+        lock (_gate)
+        {
+            int changed = 0;
+            foreach (var (id, email, phone) in contacts)
+            {
+                if (!_byId.TryGetValue(id, out var s) || (s.A.Email == email && s.A.Phone == phone)) continue;
+                s.A = s.A with { Email = email, Phone = phone };
+                MarkDirty(s);
+                changed++;
+            }
+            return changed;
+        }
+    }
+
+    /// <summary>
     /// Sporcuların yarış grubunu değiştirir. Değişen sporcu sayısını döner. Revizyon 49 (denetim bulgusu): grubun kendi resmi startı varsa
     /// (Revizyon 21, <see cref="OfficialStartOf"/>) Gun Time ve start penceresi değişir; resmi startı değişen sporcu yeniden hesaplanır. Önceden
     /// "grup sonucu etkilemez" varsayımıyla hesap yapılmıyor, sonuç ancak yeni okuma gelince / yeniden açılınca düzeliyordu.

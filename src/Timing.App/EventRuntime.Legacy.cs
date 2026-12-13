@@ -300,7 +300,10 @@ public sealed partial class EventRuntime
                 var s = status[a.Bib];
                 int groupId = c.Extra("Group") is { Length: > 0 } gn ? FindOrCreateGroup(groupKeys, gn).Id : a.GroupId;
                 string birth = c.Extra("Birth") is { Length: > 0 } b ? b : a.BirthDate;
-                var x = a with { StatusOverride = s ?? a.StatusOverride, GroupId = groupId, BirthDate = birth };
+                // Revizyon 77: Email / Phone alanları yalnızca biçimi doğruysa (eski program bu alanlara başka bilgi yazmış olabilir); boş alan doldurulur.
+                string email = a.Email.Length == 0 && ContactBackfill.IsEmail(c.Email) ? c.Email.Trim() : a.Email;
+                string phone = a.Phone.Length == 0 && ContactBackfill.IsPhone(c.Phone) ? c.Phone.Trim() : a.Phone;
+                var x = a with { StatusOverride = s ?? a.StatusOverride, GroupId = groupId, BirthDate = birth, Email = email, Phone = phone };
                 if (x == a) continue;
                 if (x.StatusOverride != a.StatusOverride) statusChanged++;
                 changed.Add(x);

@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 77 (0.13.6): StartList e-posta / telefon aktarım hatası
+
+Eski program yarışlarında sporcu dosyasının Email / Phone alanları okunmuyordu. Mevcut yarışlarda eksik e-posta / telefon açılışta bir kez yarış klasöründeki kaynaklardan (Import'taki StartList kopyaları, eski programın özgün sporcu dosyası) göğüs no + ad doğrulamasıyla tamamlanır; yalnızca boş alan, önce yedek, biçimsiz değer yazılmaz. Derece / sıralama / chip değişmez.
+
 ### Revizyon 76 (0.13.5): Standart manuel derece giriş bileşeni
 
 Manuel derece girilen bütün ekranlarda ortak WPF bileşeni `DegreeBoxes`: Saat / Dakika / Saniye kutuları (salise ve mutlak saat istenmez, varsayılan 0, saat 24'ü aşabilir, harf / eksi engelli, TAB). Manuel derecenin kesirli saniyesi 0; chip okumalarının ve hesaplanan ara geçişlerin hassasiyeti korunur. Kalıcı kural CLAUDE.md'de.

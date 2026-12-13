@@ -150,6 +150,15 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 77 — StartList e-posta ve telefon aktarım hatası (sürüm 0.13.6)
+
+- ✅ Kök neden: eski yarış dönüştürmede sporcu dosyasının Email / Phone alanları okunmuyordu (düzeltildi, testli)
+- ✅ Mevcut yarışlarda açılışta bir kez tamamlama (göğüs no + ad doğrulaması, yalnızca boş alan, önce yedek) (testli + gerçek yarış kopyası)
+- ✅ Telefon metin; StartList yeniden yüklemede boş hücre dolu değeri silmez; "Telephone" sütun adı (testli)
+- ✅ Gerçek yarış kopyası (Istanbul marathon 2025ww): 17.547 telefon tamamlandı, derece / sıralama / chip / kategori değişmedi, yeniden açılışta korundu
+- 🟡 Gerçek StartList'te e-posta sütunu yok → e-posta tamamlanamadı (uydurulmadı)
+- 🟡 Kullanıcının açık yarışında programdan elle deneme yapılmadı (yalnızca kopyada)
+
 ## Revizyon 76 — Standart manuel derece giriş bileşeni (sürüm 0.13.5)
 
 - ✅ Ortak `DegreeBoxes` (Saat / Dakika / Saniye, salise yok, varsayılan 0, saat 0–999, harf / eksi engeli, TAB, HH:mm:ss) (`--r76`)
