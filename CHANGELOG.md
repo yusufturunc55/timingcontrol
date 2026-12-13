@@ -1,5 +1,17 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-13 — Sürüm 0.13.4: Revizyon 75 — Evrensel manuel derece giriş standardı
+
+- **Kural:** operatörden manuel yarış derecesi istenen her yerde günün saati yerine **yarış başlangıcından geçen süre** girilir: `SS:dd:ss` ya da `SS:dd:ss.fff` (milisaniye isteğe bağlı; saat 0–99, dakika / saniye 0–59). Örnek: `02:50:03`. İki parçalı "50:03" belirsiz olduğu için reddedilir. Ortak ayrıştırma / gösterim `Timing.Racing.RaceDegree` (tek kaynak).
+- **Referans:** varsayılan **Gun Time** (resmi yarış ya da grup startı); Mat Time yalnızca açıkça seçilince (sporcunun start matı geçişinden) — iki referans karıştırılmaz, ekranda yazılır. Mutlak geçiş zamanı arka planda resmi start + derece olarak hesaplanır (gece yarısı aşılır). **Resmi start bilinmiyorsa hesap yapılmaz, sahte saat oluşturulmaz** (giriş reddedilir).
+- **Manuel Derece Girişi:** "Geçiş saati" giriş kutusu kaldırıldı; satırda tek kutu "Derece (Gun Time / Mat Time)", geçiş saati salt okunur (gerçek reader okuması özgün biçimde). **Düzelt** penceresinde mutlak saat seçeneği kaldırıldı; varsayılan Gun derecesi, mevcut derece önceden dolu.
+- **Manuel Derece Ekle:** START derecesi varsayılan **00:00:00** (geç start alan sporcu için değiştirilir), FINISH ve ara satırlar derece; tablo "DERECE (GUN TIME)" düzenlenebilir + "GEÇİŞ SAATİ (SALT OKUNUR)"; START / FINISH girilince eksik ara dereceler metre oranıyla hesaplanır (Revizyon 74 kuralı). Kayıt Gun derecesi biçimiyle ve operatörün gördüğü derece metniyle saklanır.
+- **Toplu Derece Hesaplama arıza aralığı** ve **YBT Asistan kesinti aralığı** ("01:20:00-01:40:00") resmi starttan geçen süre; saat biçimi aralık sayılmaz.
+- **Sporcu penceresi** geçiş tablosuna "Derece (Gun Time)" sütunu (salt okunur).
+- İşlem özeti / Geri Al metinlerinde manuel geçiş derece olarak yazılır. Bütün manuel derece işlemleri mevcut Geri Al altyapısıyla (aynı işlem kaydı).
+- **Dışında kalanlar (değişmedi):** reader saatleri, NTP, resmi Gun Start girişi, Start Geçiş Penceresi / Min / Max Lap süre ayarları, ham chip okumaları ve biçimleri. Önceki sürümlerde "mutlak saat" olarak kaydedilmiş manuel girişler aynen okunur (`ManualInputMode.Clock` yalnızca eski kayıt ve iç API için).
+- Testler: `Revizyon75DereceGirisTests` (23), tanılama `--r75`; mevcut testlerde iki parçalı derece metinleri üç parçalı yapıldı.
+
 ## 2026-12-13 — Sürüm 0.13.3: Revizyon 74 — Sporcu bilgileri, Manuel Derece Ekle ve Geri Al
 
 - **Sporcu düzenleme penceresi** (mevcut pencere korunarak büyütüldü, yeniden boyutlandırılabilir): **Ülke** aranabilir / süzülebilir açılır liste — yalnızca bu yarışın StartList'indeki ülke değerleri (sabit dünya listesi yok, biçim dönüştürülmez), alfabetik, kod ya da ad yazarak aranır; StartList değişince liste kendiliğinden güncellenir. **Cinsiyet**, **Yaş Kategorisi** (seçili mesafenin mevcut kategorileri, mesafe değişince yenilenir), **Mesafe**, **Durum** açılır liste. Yeni alanlar **E-posta**, **Telefon** (metin — baştaki 0 ve uluslararası kod korunur), **Şehir**, **İlçe**; eşleştirilmemiş StartList sütunları **Ek Bilgiler** tablosunda (alan / değer). Geçiş tablosu korundu; tahmini geçişler turuncu "~".

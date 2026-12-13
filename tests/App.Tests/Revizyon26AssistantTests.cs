@@ -131,10 +131,10 @@ public class Revizyon26AssistantTests(ITestOutputHelper output)
         Assert.Equal(AssistantIntent.EstimateMissing, I("cp2 eksik geçişlerini tahmin et"));
         Assert.Equal(AssistantIntent.Unknown, I("bugün hava nasıl olacak"));
 
-        var p = AssistantParser.Parse("10K yarışındaki CP2 eksik geçişlerini tahmin et 09:20-09:40", points, races);
+        var p = AssistantParser.Parse("10K yarışındaki CP2 eksik geçişlerini tahmin et 01:20:00-01:40:00", points, races);
         Assert.Equal(s.K10.Id, p.Race?.Id);
         Assert.Equal(2, p.Points.Count);   // iki mesafenin aynı adlı CP2 noktası (ayrı noktalar)
-        Assert.Equal((new TimeSpan(9, 20, 0), new TimeSpan(9, 40, 0)), p.Window);
+        Assert.Equal((new TimeSpan(1, 20, 0), new TimeSpan(1, 40, 0)), p.Window);   // Revizyon 75: yarış derecesi
         Assert.Equal("125", AssistantParser.Parse("125 numaralı sporcu", points, races).Bib);
         Assert.Equal(15, AssistantParser.Parse("son 15 dakikada finish", points, races).Minutes);
 

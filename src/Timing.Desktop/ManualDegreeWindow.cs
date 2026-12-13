@@ -15,7 +15,7 @@ namespace Timing.Desktop;
 /// <summary>Manuel Derece Ekle tablosunun satırı.</summary>
 public sealed class DegreeItem : INotifyPropertyChanged
 {
-    private string _time = "", _elapsed = "", _source = "", _note = "";
+    private string _time = "", _clock = "", _source = "", _note = "";
     private bool _estimated, _manual, _invalid;
 
     public int Index { get; init; }
@@ -24,8 +24,10 @@ public sealed class DegreeItem : INotifyPropertyChanged
     /// <summary>Gerçek chip / kayıtlı manuel / düzeltilmiş satır ya da START / FINISH satırı (üstteki kutulardan) — tabloda değiştirilmez.</summary>
     public bool Locked { get; init; }
 
+    /// <summary>Revizyon 75: yarış derecesi (resmi starttan geçen süre, SS:dd:ss[.fff]) — düzenlenebilir sütun.</summary>
     public string Time { get => _time; set => Set(ref _time, value); }
-    public string Elapsed { get => _elapsed; set => Set(ref _elapsed, value); }
+    /// <summary>Geçiş saati (salt okunur): gerçek reader okumasında özgün saat, manuel / tahminide dereceden hesaplanan.</summary>
+    public string Clock { get => _clock; set => Set(ref _clock, value); }
     public string Source { get => _source; set => Set(ref _source, value); }
     public string Note { get => _note; set => Set(ref _note, value); }
     public bool Estimated { get => _estimated; set => Set(ref _estimated, value); }
@@ -44,6 +46,8 @@ public sealed class DegreeItem : INotifyPropertyChanged
 
 /// <summary>
 /// Revizyon 74: Manuel Derece Ekle — sporcunun mesafesindeki START, bütün ara noktalar ve FINISH (yarış yapılandırmasından; sabit nokta yok).
+/// Revizyon 75: bütün girişler YARIŞ DERECESİ (resmi yarış / grup startından = Gun Time referansı, SS:dd:ss[.fff]); START varsayılanı 00:00:00.
+/// Mutlak geçiş zamanı arka planda resmi starttan hesaplanır; resmi start bilinmiyorsa giriş kapalıdır (sahte saat yok).
 /// START ve FINISH girilince eksik ara noktalar metre oranıyla hesaplanır ("Tahmini", turuncu); gerçek chip geçişleri korunur ve dayanak olur.
 /// Hesaplanan ara zaman elle değiştirilebilir ("Manuel"). Kaydet = tek atomik işlem (tek Geri Al); Vazgeç = hiçbir şey yazılmaz.
 /// </summary>
@@ -66,6 +70,8 @@ public sealed class ManualDegreeWindow : Window
     private readonly bool _startFixed, _finishFixed;
     private DegreePlan? _plan;
     private bool _refreshing;
+    /// <summary>Derece referansı: resmi yarış / grup startı (Gun Time). Null = bilinmiyor → giriş kapalı.</summary>
+    private readonly DateTime? _official;
 
     public ManualDegreeWindow(Window owner, EventRuntime rt, string bib)
     {
@@ -91,12 +97,12 @@ public sealed class ManualDegreeWindow : Window
         var finishRow = rows.LastOrDefault(r => r.Role == PointKind.Finish);
         _startFixed = startRow is { CanEnter: false };
         _finishFixed = finishRow is { CanEnter: false };
-        // Mevcut geçiş (gerçek / manuel) kutuda gösterilir ve değiştirilmez; parkurda Start yoksa START resmi starttan önerilir (yalnızca hesap dayanağı).
-        _start.Text = startRow is { CanEnter: false } ? ManualDegreePlanner.Text(startRow.Time)
-            : startRow is null ? ManualDegreePlanner.Text(_sheet.OfficialStart) : "";
-        _finish.Text = finishRow is { CanEnter: false } ? ManualDegreePlanner.Text(finishRow.Time) : "";
-        _start.IsReadOnly = _startFixed;
-        _finish.IsReadOnly = _finishFixed;
+        _official = _sheet.OfficialStart;
+        // Mevcut geçiş (gerçek / manuel) derecesiyle gösterilir ve değiştirilmez; START varsayılanı 00:00:00 (geç start alan sporcu için değiştirilir).
+        _start.Text = startRow is { CanEnter: false } ? RaceDegree.Text(RaceDegree.FromAbsolute(_official, startRow.Time)) : _official is null ? "" : "00:00:00";
+        _finish.Text = finishRow is { CanEnter: false } ? RaceDegree.Text(RaceDegree.FromAbsolute(_official, finishRow.Time)) : "";
+        _start.IsReadOnly = _startFixed || _official is null;
+        _finish.IsReadOnly = _finishFixed || _official is null;
         foreach (string s in new[] { "Kamera kaydı", "Hakem / görevli kaydı", "Yedek reader", "Fotofiniş", "Diğer doğrulanabilir kaynak" }) _source.Items.Add(s);
 
         foreach (var r in rows)
@@ -113,19 +119,21 @@ public sealed class ManualDegreeWindow : Window
         var info = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
         var race = _sheet.Race;
         info.Inlines.Add(new System.Windows.Documents.Run($"#{_sheet.Athlete.Bib}  {_sheet.Athlete.DisplayName}") { FontSize = 16, FontWeight = FontWeights.SemiBold });
-        info.Inlines.Add(new System.Windows.Documents.Run($"     Mesafe: {race.Name} ({MetreInput.Display(race.DistanceM)})     Resmi start (Gun): {Show(_sheet.OfficialStart)}")
+        info.Inlines.Add(new System.Windows.Documents.Run($"     Mesafe: {race.Name} ({MetreInput.Display(race.DistanceM)})     Derece referansı: Gun Time — resmi start {Show(_official)}")
         { Foreground = Theme.Brush("MutedBrush") });
 
         var times = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-        times.Children.Add(Caption("START"));
+        times.Children.Add(Caption("START derecesi"));
         times.Children.Add(_start);
-        times.Children.Add(Caption("FINISH"));
+        times.Children.Add(Caption("FINISH derecesi"));
         times.Children.Add(_finish);
-        times.Children.Add(Caption("Toplam süre"));
+        times.Children.Add(Caption("Toplam süre (START → FINISH)"));
         times.Children.Add(_total);
         var hint = new TextBlock
         {
-            Text = "Biçim: gg.aa.yyyy SS:dd:ss.fff ya da yalnızca SS:dd:ss(.fff) — gün START'tan alınır, gece yarısını aşan saat ertesi güne geçer." +
+            Text = (_official is null
+                       ? "Resmi start (yarış / grup) bilinmiyor: derece mutlak zamana çevrilemez, giriş kapalı. Önce resmi starti girin."
+                       : $"Yarış derecesi = resmi starttan geçen süre (Gun Time): {RaceDegree.FormatHint}. Günün saati GİRİLMEZ; mutlak geçiş zamanı resmi starttan hesaplanır.") +
                    (startRow is null ? "  Parkurda Start noktası yok: START yalnızca ara hesap dayanağıdır (0 m), kaydedilmez." : "") +
                    (_startFixed ? "  START'ta mevcut geçiş var (değiştirilmez)." : "") + (_finishFixed ? "  FINISH'te mevcut geçiş var (değiştirilmez)." : ""),
             Style = (Style)Application.Current.Resources["Small"], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
@@ -202,12 +210,13 @@ public sealed class ManualDegreeWindow : Window
         _grid.ItemsSource = _items;
         _grid.Columns.Add(new DataGridTextColumn { Header = "KONTROL NOKTASI", Binding = new Binding(nameof(DegreeItem.Point)), IsReadOnly = true, Width = 190 });
         _grid.Columns.Add(new DataGridTextColumn { Header = "MESAFE", Binding = new Binding(nameof(DegreeItem.Metres)), IsReadOnly = true, Width = 110 });
+        // Revizyon 75: düzenlenen değer yarış derecesi (Gun Time); geçiş saati salt okunur (reader saati / dereceden hesaplanan).
         _grid.Columns.Add(new DataGridTextColumn
         {
-            Header = "GEÇİŞ TARİHİ VE SAATİ", Width = 220, FontFamily = new FontFamily("Consolas"),
+            Header = "DERECE (GUN TIME)", Width = 170, FontFamily = new FontFamily("Consolas"), IsReadOnly = _official is null,
             Binding = new Binding(nameof(DegreeItem.Time)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus },
         });
-        _grid.Columns.Add(new DataGridTextColumn { Header = "BAŞLANGIÇTAN İTİBAREN", Binding = new Binding(nameof(DegreeItem.Elapsed)), IsReadOnly = true, Width = 160, FontFamily = new FontFamily("Consolas") });
+        _grid.Columns.Add(new DataGridTextColumn { Header = "GEÇİŞ SAATİ (SALT OKUNUR)", Binding = new Binding(nameof(DegreeItem.Clock)), IsReadOnly = true, Width = 210, FontFamily = new FontFamily("Consolas") });
         _grid.Columns.Add(new DataGridTextColumn { Header = "KAYNAK", Binding = new Binding(nameof(DegreeItem.Source)), IsReadOnly = true, Width = 120 });
         _grid.Columns.Add(new DataGridTextColumn { Header = "NOT", Binding = new Binding(nameof(DegreeItem.Note)), IsReadOnly = true, Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         GridLook.Apply(_grid);
@@ -235,18 +244,18 @@ public sealed class ManualDegreeWindow : Window
         };
     }
 
-    /// <summary>Ara satıra elle zaman girilir (boş = hesaplanan değere dön). Tanılama da bunu çağırır.</summary>
+    /// <summary>Ara satıra elle yarış derecesi girilir (boş = hesaplanan değere dön). Tanılama da bunu çağırır.</summary>
     internal void EditRow(DegreeItem item, string text)
     {
-        if (item.Locked) return;
+        if (item.Locked || _official is null) return;
         text = (text ?? "").Trim();
-        string current = _plan?.Rows[item.Index] is { Source: DegreeSource.Estimated } er ? ManualDegreePlanner.Text(er.Time) : "";
+        string current = _plan?.Rows[item.Index] is { Source: DegreeSource.Estimated } er ? DegreeText(er.Time) : "";
         _badEdits.Remove(item.Index);
         if (text.Length == 0 || (text == current && !_edits.ContainsKey(item.Index)))
         {
             _edits.Remove(item.Index);
         }
-        else if (ManualDegreePlanner.TryParse(text, Reference() ?? _sheet.OfficialStart ?? _rt.Now, out var t))
+        else if (ParseDegree(text) is DateTime t)
         {
             _edits[item.Index] = t;
         }
@@ -258,10 +267,11 @@ public sealed class ManualDegreeWindow : Window
         Recalculate();
     }
 
-    private DateTime? Reference() => _plan?.Start ?? ParseBox(_start, (_sheet.OfficialStart ?? _rt.Now).AddHours(-1));
+    /// <summary>Derece → mutlak zaman (resmi start + derece). Referans yoksa / geçersizse null — saat uydurulmaz.</summary>
+    private DateTime? ParseDegree(string text) =>
+        RaceDegree.TryParse(text, out var degree) ? RaceDegree.ToAbsolute(_official, degree) : null;
 
-    private static DateTime? ParseBox(TextBox box, DateTime notBefore) =>
-        ManualDegreePlanner.TryParse(box.Text, notBefore, out var t) ? t : null;
+    private string DegreeText(DateTime? time) => RaceDegree.Text(RaceDegree.FromAbsolute(_official, time));
 
     private void Recalculate()
     {
@@ -271,31 +281,35 @@ public sealed class ManualDegreeWindow : Window
         {
             var problems = new List<string>();
             DateTime? start = null, finish = null;
-            if (!_startFixed && _start.Text.Trim().Length > 0)
+            if (_official is null) problems.Add("Resmi start (yarış / grup) bilinmiyor: derece girilemez ve mutlak zaman hesaplanmaz.");
+            else
             {
-                start = ParseBox(_start, (_sheet.OfficialStart ?? _rt.Now).AddHours(-1));
-                if (start is null) problems.Add("START geçersiz (ör. 13.12.2026 09:00:00.000 ya da 09:00:00).");
-            }
-            if (!_finishFixed && _finish.Text.Trim().Length > 0)
-            {
-                var basis = start ?? (_startFixed ? _sheet.Rows.First(r => r.Role == PointKind.Start).Time : null) ?? _sheet.OfficialStart ?? _rt.Now;
-                finish = ParseBox(_finish, basis);
-                if (finish is null) problems.Add("FINISH geçersiz.");
+                if (!_startFixed && _start.Text.Trim().Length > 0)
+                {
+                    start = ParseDegree(_start.Text);
+                    if (start is null) problems.Add($"START derecesi geçersiz ({RaceDegree.FormatHint}).");
+                }
+                if (!_finishFixed && _finish.Text.Trim().Length > 0)
+                {
+                    finish = ParseDegree(_finish.Text);
+                    if (finish is null) problems.Add($"FINISH derecesi geçersiz ({RaceDegree.FormatHint}).");
+                }
             }
             _plan = _rt.PlanManualDegree(_sheet, start, finish, _edits);
             foreach (var row in _plan.Rows)
             {
                 var item = _items[row.Index];
-                item.Time = row.Time is null && _badEdits.Contains(row.Index) ? item.Time : ManualDegreePlanner.Text(row.Time);
-                item.Elapsed = row.Elapsed is TimeSpan el ? (el < TimeSpan.Zero ? "-" : "") + TimeFormat.Duration(el.Duration()) : "";
+                item.Time = row.Time is null && _badEdits.Contains(row.Index) ? item.Time : DegreeText(row.Time);
+                // Gerçek reader okuması kendi saat biçiminde; manuel / tahmini satırda dereceden hesaplanan saat (salt okunur).
+                item.Clock = ManualDegreePlanner.Text(row.Time);
                 item.Source = row.Source == DegreeSource.Missing ? (_badEdits.Contains(row.Index) ? "Geçersiz" : "Eksik") : row.SourceText;
                 item.Estimated = row.Source == DegreeSource.Estimated;
                 item.Manual = row.Source == DegreeSource.Manual;
                 item.Invalid = _badEdits.Contains(row.Index) || _plan.Issues.Any(i => i.SlotIndex == row.Index && i.Level == IssueLevel.Error);
                 item.Note = string.Join(" ", new[] { row.Note }.Concat(_plan.Issues.Where(i => i.SlotIndex == row.Index).Select(i => i.Message)).Where(s => s.Length > 0));
             }
-            foreach (int bad in _badEdits) problems.Add($"{_items[bad].Point}: geçersiz zaman.");
-            _total.Text = _plan.Total is TimeSpan tt ? TimeFormat.Duration(tt) : "—";
+            foreach (int bad in _badEdits) problems.Add($"{_items[bad].Point}: geçersiz derece ({RaceDegree.FormatHint}).");
+            _total.Text = _plan.Total is TimeSpan tt ? RaceDegree.Text(tt) : "—";
             var general = _plan.Issues.Where(i => i.SlotIndex < 0).Select(i => i.Message);
             ShowMessages([.. problems, .. general], _plan.HasErrors || problems.Count > 0 ? "RedBrush" : _plan.HasWarnings ? "AmberBrush" : "MutedBrush");
             _accept.Visibility = _plan.HasWarnings ? Visibility.Visible : Visibility.Collapsed;
@@ -319,10 +333,15 @@ public sealed class ManualDegreeWindow : Window
         Recalculate();
         if (_badEdits.Count > 0)
         {
-            ShowMessages(["Geçersiz zamanları düzeltin; hiçbir şey kaydedilmedi."], "RedBrush");
+            ShowMessages(["Geçersiz dereceleri düzeltin; hiçbir şey kaydedilmedi."], "RedBrush");
             return null;
         }
-        DateTime? start = _startFixed || _start.Text.Trim().Length == 0 ? null : ParseBox(_start, (_sheet.OfficialStart ?? _rt.Now).AddHours(-1));
+        if (_official is null)
+        {
+            ShowMessages(["Resmi start bilinmiyor: derece mutlak zamana çevrilemez, hiçbir şey kaydedilmedi."], "RedBrush");
+            return null;
+        }
+        DateTime? start = _startFixed || _start.Text.Trim().Length == 0 ? null : ParseDegree(_start.Text);
         DateTime? finish = _finishFixed || _finish.Text.Trim().Length == 0 ? null : _plan?.Finish;
         try
         {

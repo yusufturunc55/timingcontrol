@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-13 · Güncel sürüm: 0.13.3
+Son güncelleme: 2026-12-13 · Güncel sürüm: 0.13.4
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -149,6 +149,15 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 75 — Evrensel manuel derece giriş standardı (sürüm 0.13.4)
+
+- ✅ Ortak derece biçimi `SS:dd:ss[.fff]` (`RaceDegree`), iki parçalı belirsiz giriş reddi (testli)
+- ✅ Manuel Derece Girişi + Düzelt: yalnızca derece, varsayılan Gun Time, Mat ayrı (testli + `--r75`, `--r34`)
+- ✅ Manuel Derece Ekle: START 00:00:00 varsayılan, derece girişi, Gun derecesi olarak kayıt, resmi start yoksa red (testli + `--r74`)
+- ✅ Toplu Derece arıza aralığı ve Asistan kesinti aralığı resmi starttan derece (testli + `--r75`)
+- ✅ Sporcu penceresinde Gun derecesi sütunu; işlem özeti / Geri Al metinlerinde derece
+- 🟡 Gerçek yarış verisi ve gerçek kullanıcı faresiyle elle deneme yapılmadı
 
 ## Revizyon 74 — Sporcu bilgileri, Manuel Derece Ekle ve Geri Al (sürüm 0.13.3)
 

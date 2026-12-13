@@ -373,7 +373,7 @@ public class Revizyon34ManuelDereceTests(ITestOutputHelper output)
 
         // Ana Finish'e (bu mesafenin parkurunda değil) giriş reddedilir.
         Assert.Contains(rt.CheckManualInputs(sheet, [new ManualInput(rt.MainFinish!.Id, ManualInputMode.Clock, "09:28:30")]).Issues, i => i.Code == "slot");
-        var ok = rt.SaveManualPasses(new ManualSaveRequest("5010", [new ManualInput(s.FinishB.Id, ManualInputMode.GunDegree, "28:30")], "Kâğıt finiş listesi",
+        var ok = rt.SaveManualPasses(new ManualSaveRequest("5010", [new ManualInput(s.FinishB.Id, ManualInputMode.GunDegree, "0:28:30")], "Kâğıt finiş listesi",
             "Finish B reader'ı kapandı", true));
         Assert.True(ok.Saved, ok.Message);
         var r = Res(s, "5010");

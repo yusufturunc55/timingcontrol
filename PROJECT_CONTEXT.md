@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 75 (0.13.4): Evrensel manuel derece giriş standardı
+
+Operatör manuel yarış derecesini günün saati olarak değil, resmi yarış / grup startından geçen süre olarak girer (`SS:dd:ss[.fff]`, `Timing.Racing.RaceDegree`). Varsayılan referans Gun Time, Mat Time ayrı seçilir. Mutlak geçiş zamanı resmi start + derece; resmi start yoksa giriş reddedilir. Kapsam: Manuel Derece Girişi, Düzelt, Manuel Derece Ekle (START varsayılanı 00:00:00), Toplu Derece arıza aralığı, Asistan kesinti aralığı, Sporcu penceresi derece sütunu. Reader / NTP saatleri, resmi Gun Start ve süre ayarları kapsam dışı. Kalıcı kural CLAUDE.md'de.
+
 ### Revizyon 74 (0.13.3): Sporcu bilgileri, Manuel Derece Ekle, Geri Al
 
 Sporcu kaydında e-posta, telefon, şehir, ilçe ve StartList ek sütunları (kişisel veri; çıktılara / sunucuya gitmez). Ülke yalnızca yarışın StartList değerlerinden aranabilir listeden. Manuel Derece Ekle START / FINISH'ten eksik ara noktaları metre oranıyla tahmin eder (tahmin sonuca girmez). Geri Al geçmişi yarış veritabanında (`undo_history`), yalnızca ilgili işlemi tersine çevirir. Şema 16.

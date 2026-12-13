@@ -112,6 +112,10 @@ public sealed partial class EventRuntime
         return new ManualSheet(a, race, result, gun, chipStart, genderRank, rows, ResultsFinal, race.Layout);
     }
 
+    /// <summary>Revizyon 75: işlem özeti / geri alma metninde derece (Gun Time) gösterilir; resmi start yoksa reader saati biçimi.</summary>
+    private static string DegreeSummary(ManualSheet sheet, DateTime time) =>
+        sheet.OfficialStart is DateTime g ? "Gun " + RaceDegree.Text(time - g) : TimeFormat.Clock(time);
+
     /// <summary>Ekran girdilerini ayrıştırır ve doğrular (hiçbir şey yazmaz). Ayrıştırılamayan metin "Geçersiz saat" hatasıdır.</summary>
     public (List<ManualPassEntry> Entries, List<ManualPassIssue> Issues, List<(ManualInput Input, DateTime? Reference)> Parsed) CheckManualInputs(
         ManualSheet sheet, IReadOnlyList<ManualInput> inputs, bool correction = false)
@@ -232,7 +236,7 @@ public sealed partial class EventRuntime
         }
         string kind = correction ? "correction" : "manual";
         string summary = $"{sheet.Athlete.Bib} {sheet.Athlete.DisplayName}: " +
-                         string.Join(", ", items.Select(i => $"{sheet.Rows.First(r => r.Point.Id == i.PointId).Point.Name} {TimeFormat.Clock(i.Time)}"));
+                         string.Join(", ", items.Select(i => $"{sheet.Rows.First(r => r.Point.Id == i.PointId).Point.Name} {DegreeSummary(sheet, i.Time)}"));
         var (op, _) = Db.AddManualEntries(CurrentUser, correction ? "Manuel derece düzeltme" : "Manuel derece girişi", kind, summary, items);
         lock (_applyGate)
         {

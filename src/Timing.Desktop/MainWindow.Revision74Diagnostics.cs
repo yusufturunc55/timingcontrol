@@ -118,28 +118,35 @@ public partial class MainWindow
         Pump();
         var sheet = rt.GetManualSheet(bib, out _)!;
         Ok(w.Items.Count == sheet.Rows.Count && w.Items.Count >= 2, $"Pencere mesafenin bütün noktalarını yarış yapılandırmasından listeledi ({w.Items.Count}): {string.Join(" · ", w.Items.Select(i => i.Point + " " + i.Metres))}");
-        Ok(w.Grid.Columns.Select(c => c.Header?.ToString()).Take(5).SequenceEqual(["KONTROL NOKTASI", "MESAFE", "GEÇİŞ TARİHİ VE SAATİ", "BAŞLANGIÇTAN İTİBAREN", "KAYNAK"]),
-            "Tablo sütunları: Kontrol noktası, Mesafe, Geçiş tarihi ve saati, Başlangıçtan itibaren geçen süre, Kaynak.");
-        // Pencere milisaniyeyle yazar: karşılaştırma için milisaniye altı kesilir.
-        DateTime basis = gun ?? rt.Now;
-        DateTime start = new DateTime(basis.Ticks - basis.Ticks % TimeSpan.TicksPerMillisecond).AddSeconds(12), finish = start.AddMinutes(48).AddMilliseconds(250);
-        w.StartBox.Text = ManualDegreePlanner.Text(start);
-        w.FinishBox.Text = finish.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture);   // yalnızca saat → gün START'tan
+        // Revizyon 75: girişler yarış derecesi (Gun Time referansı); START varsayılanı 00:00:00.
+        Ok(w.Grid.Columns.Select(c => c.Header?.ToString()).Take(5).SequenceEqual(["KONTROL NOKTASI", "MESAFE", "DERECE (GUN TIME)", "GEÇİŞ SAATİ (SALT OKUNUR)", "KAYNAK"]),
+            "Tablo sütunları: Kontrol noktası, Mesafe, Derece (Gun Time), Geçiş saati (salt okunur), Kaynak.");
+        Ok(w.StartBox.Text == "00:00:00", $"START derecesi varsayılanı 00:00:00 (\"{w.StartBox.Text}\").");
+        // Geç start: START derecesi 00:00:12; FINISH 00:48:12.250 (milisaniyeli). Mutlak zaman = resmi start + derece.
+        DateTime start = gun!.Value.AddSeconds(12), finish = gun.Value + new TimeSpan(0, 0, 48, 12, 250);
+        w.StartBox.Text = "00:00:12";
+        w.FinishBox.Text = "00:48:12.250";
         Pump();
         var plan = w.Plan!;
         int estimated = plan.Rows.Count(r => r.Source == DegreeSource.Estimated);
-        Ok(plan.Finish == finish && plan.Total == finish - start && w.TotalText.Text == TimeFormat.Duration(finish - start),
-            $"START / FINISH girildi; toplam süre {w.TotalText.Text} (kesirli saniye ve tarih korunur).");
+        Ok(plan.Start == start && plan.Finish == finish && plan.Total == finish - start && w.TotalText.Text == "00:48:00.250",
+            $"START / FINISH derecesi girildi → mutlak zaman resmi starttan hesaplandı; toplam süre {w.TotalText.Text}.");
         Ok(estimated == plan.Rows.Count(r => r.Role == PointKind.Checkpoint && r.Metres > 0) && w.Items.Where(i => i.Estimated).All(i => i.Source == "Tahmini"),
             $"Eksik ara noktalar metre oranıyla hesaplandı ({estimated} tahmini, turuncu): " + string.Join(" · ", plan.Rows.Select(r => $"{r.Name} {ManualDegreePlanner.Text(r.Time)} {r.SourceText}")));
         var firstEst = w.Items.FirstOrDefault(i => i.Estimated);
         if (firstEst is not null)
         {
-            var est = plan.Rows[firstEst.Index].Time!.Value.AddSeconds(7);
-            var at = new DateTime(est.Ticks - est.Ticks % TimeSpan.TicksPerMillisecond);
-            w.EditRow(firstEst, ManualDegreePlanner.Text(at));
+            var deg = plan.Rows[firstEst.Index].Time!.Value - gun.Value + TimeSpan.FromSeconds(7);
+            deg = new TimeSpan(deg.Ticks - deg.Ticks % TimeSpan.TicksPerMillisecond);
+            w.EditRow(firstEst, RaceDegree.Text(deg));
             Pump();
-            Ok(w.Plan!.Rows[firstEst.Index] is { Source: DegreeSource.Manual } er && er.Time == at, $"Hesaplanan ara zaman elle değiştirildi → \"Manuel\" ({firstEst.Point}).");
+            Ok(w.Plan!.Rows[firstEst.Index] is { Source: DegreeSource.Manual } er && er.Time == gun.Value + deg && firstEst.Time == RaceDegree.Text(deg),
+                $"Hesaplanan ara derece elle değiştirildi ({RaceDegree.Text(deg)}) → \"Manuel\" ({firstEst.Point}).");
+            w.EditRow(firstEst, "50:03");
+            Pump();
+            Ok(w.Messages.Text.Contains("geçersiz derece", StringComparison.Ordinal), "İki parçalı belirsiz derece (\"50:03\") reddedildi: " + w.Messages.Text.Split('\n')[0]);
+            w.EditRow(firstEst, RaceDegree.Text(deg));
+            Pump();
         }
         SaveWindowImage(w, Path.Combine(outDir, "r74-02-manuel-derece.png"));
         var noReason = w.Save();
@@ -153,6 +160,9 @@ public partial class MainWindow
         Ok(result is { Saved: true } && !w.IsVisible && res?.GunTime == finish - gun!.Value && rt.Engine.GetOfficialStart(athlete.Id) == gun,
             $"Kaydet: tek işlem (#{result?.OperationId}); Gun Time {TimeFormat.Duration(res?.GunTime)}, resmi start değişmedi. {result?.Message}");
         Ok(rt.Db.GetEstimates(activeOnly: true).Count(e => e.AthleteId == athlete.Id) == estimatedFinal, $"{estimatedFinal} tahmini geçişler ayrı (estimated_passes) kaydedildi; motora verilmedi.");
+        var stored = rt.Db.GetManualEntries().Where(m => m.Bib == bib && !m.Cancelled).ToList();
+        Ok(stored.Count > 0 && stored.All(m => m.InputMode == (int)ManualInputMode.GunDegree) && stored.Any(m => m.InputText == "00:48:12.250"),
+            "Manuel girişler Gun derecesi olarak saklandı: " + string.Join(", ", stored.Select(m => m.InputText)));
 
         // ---- 4) Vazgeç: hiçbir şey yazılmaz
         int undoCount = rt.Db.GetUndoHistory().Count;

@@ -7,8 +7,8 @@ Son güncelleme: 2026-12-11 · Sürüm 0.13.2
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1132 / 1132 geçti** (son: T-090 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **19 / 19 geçti** + YBT Client 43 / 43 (T-090) |
+| Otomatik testler | **1155 / 1155 geçti** (son: T-091 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **20 / 20 geçti** + YBT Client 43 / 43 (T-091) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,14 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-091 — Revizyon 75: Evrensel manuel derece giriş standardı, sürüm 0.13.4 (2026-12-13)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261213-030413\rapor.txt`), ilk denemede: 1155 otomatik test (statik 10, birim 485, entegrasyon 47, regresyon 490, veri güvenliği 123), 20 WPF tanılaması 0 hata (yeni `--r75` 12 denetim; `--r34` 18, `--r49` 30, `--r74` 32 yeni girişle), YBT Client `--diag` 43/43, Defender taramasında tehdit yok.
+- **`Revizyon75DereceGirisTests` (23):** `SS:dd:ss` / `.fff` / virgül / 0–99 saat kabul; boş, iki parçalı ("50:03", "11:50"), negatif, aralık dışı, 4 ondalık red; metin ve mutlak çeviri (gece yarısı, referans yoksa null); Gun derecesi gece yarısını aşar, Gun derecesi olarak saklanır, yeniden açılışta geri alınır, ham okuma değişmez; Mat referansı start matından ayrı; grup startında derece grubun startından; resmi start yoksa hiçbir şey yazılmaz; Manuel Derece Ekle (START 00:00:12 geç start, FINISH milisaniyeli) Gun derecesi metniyle saklanır, resmi start değişmez, tek geri alma; Asistan kesinti aralığı derece, saat biçimi aralık sayılmaz.
+- **`--r75` (gerçek WPF, simülasyon yarışı):** Manuel Derece Girişi'nde başlık "Derece (Gun Time)", satır başına tek kutu, "50:03" reddi, "11:50:03" resmi starttan 11 sa 50 dk, geçerli derece kaydı (Gun derecesi), Mat başlığı ayrı, Geri Al; Toplu Derece arıza aralığında "09:40" reddi, "00:10:00–00:25:30.5" resmi starttan mutlak zamana; ham okuma azalmadı.
+- **Değişen mevcut testler:** R34 / R26 testlerinde iki parçalı derece metinleri ("28:30", "39:18") ve asistan aralığı ("09:20-09:40") yeni standarda göre yazıldı (iki parçalı giriş artık bilinçli olarak reddediliyor).
+- **Doğrulanmadı:** gerçek kullanıcı faresi / klavyesiyle elle kullanım, gerçek yarış verisinde manuel derece girişi; Düzelt penceresi (modal) yalnızca derleme ve servis testleriyle (arayüzden tıklanarak sınanmadı). Toplu derece ve asistan kesinti aralığı mesafenin resmi startını kullanır — grup startı farklı sporcularda aralık mesafe startına göredir (bilinen sınır). Sunucu kodu değişmediği için Docker testleri çalıştırılmadı.
 
 ## T-090 — Revizyon 74: Sporcu bilgileri, Manuel Derece Ekle, Geri Al, sürüm 0.13.3 (2026-12-13)
 

@@ -203,7 +203,7 @@ public partial class MainWindow
         var bibA = rt.Engine.Athletes.First(a => a.Bib.Length > 0 && a.RaceId > 0).Bib;
         me.LoadBib(bibA);
         var sheetA = me.SheetForDiagnostics;
-        if (sheetA?.Rows.FirstOrDefault(r => r.Time is null) is { } open) me.TypeForDiagnostics(open.Point.Id, "23:59:00", null);
+        if (sheetA?.Rows.FirstOrDefault(r => r.Time is null) is { } open) me.TypeForDiagnostics(open.Point.Id, "23:59:00");
         be.SetProtectionOffForDiagnostics("Tanılama yetkilisi");
         be.SetFormForDiagnostics("Tanılama nedeni");
         be.RunPreview();

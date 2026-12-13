@@ -112,7 +112,8 @@ public partial class MainWindow
             var early = d.AddElement(new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Foreground = (Brush)FindResource("AmberBrush") });
             d.AddElement(new TextBlock { Text = Loc.T("Athlete.Crossings"), Style = (Style)FindResource("SectionTitle"), Margin = new Thickness(0, 14, 0, 6) });
             crossingsGrid = FormDialog.MakeGrid(Array.Empty<object>(),
-                (Loc.T("Athlete.Point"), "Point", 130, false), (Loc.T("Athlete.FirstSeen"), "First", 175, true), (Loc.T("Athlete.LastSeen"), "Last", 175, true),
+                (Loc.T("Athlete.Point"), "Point", 130, false), (En ? "Time (Gun)" : "Derece (Gun Time)", "Degree", 120, true),
+                (Loc.T("Athlete.FirstSeen"), "First", 175, true), (Loc.T("Athlete.LastSeen"), "Last", 175, true),
                 (Loc.T("Athlete.Reads"), "Reads", 62, true), (Loc.T("Athlete.Source"), "Source", double.NaN, false));
             crossingsGrid.Tag = "athlete:crossings";
             crossingsGrid.MaxHeight = 240;
@@ -136,11 +137,14 @@ public partial class MainWindow
                           : $"⚠ Starttan sonra En Kısa Geçerli Derece ({DurationInput.Text(ar.MinLapSeconds)}) dolmadan {r.EarlyFinishReads} finish geçişi — finiş sayılmadı, ham okuma silinmedi.")
                     : "";
                 early.Visibility = early.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                // Revizyon 75: derece = resmi starttan geçen süre (Gun Time referansı); resmi start yoksa "—" (saat uydurulmaz). Reader saati özgün biçimde.
+                var gun = rt.Engine.GetOfficialStart(current.Id);
+                string Degree(DateTime t) => RaceDegree.FromAbsolute(gun, t) is TimeSpan dg ? RaceDegree.Text(dg) : "—";
                 var rows = rt.Engine.GetCrossings(current.Id).Select(c => new CrossingRow(Vm.PointName(c.PointId), TimeFormat.DateClock(c.First), TimeFormat.DateClock(c.Last),
-                    c.Reads.ToString(System.Globalization.CultureInfo.InvariantCulture), Loc.T(c.Manual ? "Athlete.Manual" : "Athlete.Chip"), false, c.First)).ToList();
+                    c.Reads.ToString(System.Globalization.CultureInfo.InvariantCulture), Loc.T(c.Manual ? "Athlete.Manual" : "Athlete.Chip"), false, c.First, Degree(c.First))).ToList();
                 foreach (var e in rt.Db.GetEstimates(activeOnly: true).Where(e => e.AthleteId == current.Id))
                 {
-                    rows.Add(new CrossingRow(Vm.PointName(e.PointId), "~ " + TimeFormat.DateClock(e.Time), "", "—", En ? "Estimated (~)" : "Tahmini (~)", true, e.Time));
+                    rows.Add(new CrossingRow(Vm.PointName(e.PointId), "~ " + TimeFormat.DateClock(e.Time), "", "—", En ? "Estimated (~)" : "Tahmini (~)", true, e.Time, "~" + Degree(e.Time)));
                 }
                 crossingsGrid.ItemsSource = rows.OrderBy(x => x.Sort).ToList();
             }
@@ -199,7 +203,7 @@ public partial class MainWindow
     }
 
     /// <summary>Geçiş tablosu satırı (Estimated = tahmini, turuncu gösterilir).</summary>
-    internal sealed record CrossingRow(string Point, string First, string Last, string Reads, string Source, bool Estimated, DateTime Sort);
+    internal sealed record CrossingRow(string Point, string First, string Last, string Reads, string Source, bool Estimated, DateTime Sort, string Degree = "");
 
     internal static bool LooksLikeEmail(string s)
     {

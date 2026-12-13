@@ -18,7 +18,10 @@ public enum PassSource
 /// <summary>Manuel girişin yazıldığı biçim. Mutlak saat ile derece birbirine karıştırılmaz.</summary>
 public enum ManualInputMode
 {
-    /// <summary>Mutlak geçiş saati (HH:mm:ss[.ff]).</summary>
+    /// <summary>
+    /// Mutlak geçiş saati (HH:mm:ss[.ff]). Revizyon 75: operatör arayüzünde KULLANILMAZ (evrensel derece standardı); yalnızca önceki
+    /// kayıtların okunması ve iç / test API'si için korunur.
+    /// </summary>
     Clock = 0,
     /// <summary>Resmi starta (Gun) göre geçiş derecesi.</summary>
     GunDegree = 1,
@@ -229,35 +232,16 @@ public static class ManualTimeInput
         if (reference is not DateTime r)
         {
             error = mode == ManualInputMode.MatDegree
-                ? "Mat derecesi için sporcunun start matı geçişi yok; mutlak saat ya da Gun derecesi girin."
-                : "Gun derecesi için resmi start yok.";
+                ? "Mat derecesi için sporcunun start matı geçişi yok; Gun derecesi girin."
+                : "Gun derecesi için resmi start (yarış / grup) yok; derece mutlak saate çevrilemez.";
             return false;
         }
-        if (!TryParseDegree(text, out var span))
-        {
-            error = $"Geçersiz derece: \"{text}\" (ör. 0:39:18 ya da 39:18.25).";
-            return false;
-        }
+        // Revizyon 75: evrensel derece standardı (SS:dd:ss[.fff]; iki parçalı belirsiz giriş reddedilir).
+        if (!RaceDegree.TryParse(text, out var span, out error)) return false;
         time = r + span;
         return true;
     }
 
-    /// <summary>"[H:]mm:ss[.ff]" → süre (negatif kabul edilmez).</summary>
-    public static bool TryParseDegree(string text, out TimeSpan span)
-    {
-        span = default;
-        string[] parts = text.Trim().Replace(',', '.').Split(':');
-        if (parts.Length is not (2 or 3)) return false;
-        int h = 0, m;
-        int idx = 0;
-        if (parts.Length == 3)
-        {
-            if (!int.TryParse(parts[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out h) || h > 99) return false;
-            idx = 1;
-        }
-        if (!int.TryParse(parts[idx], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out m) || m > 59) return false;
-        if (!double.TryParse(parts[idx + 1], System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out double s) || s >= 60) return false;
-        span = new TimeSpan(h, m, 0) + TimeSpan.FromMilliseconds(Math.Round(s * 1000));
-        return true;
-    }
+    /// <summary>Revizyon 75: <see cref="RaceDegree.TryParse(string?, out TimeSpan)"/> ile aynı (SS:dd:ss[.fff]).</summary>
+    public static bool TryParseDegree(string text, out TimeSpan span) => RaceDegree.TryParse(text, out span);
 }

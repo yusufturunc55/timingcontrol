@@ -22,8 +22,9 @@ public sealed class BatchEstimateWindow : OpsWindow
     private readonly ComboBox _point = new() { Width = 170 };
     private readonly TextBox _bibFrom = new() { Width = 70, ToolTip = "Boş = mesafedeki tüm sporcular" };
     private readonly TextBox _bibTo = new() { Width = 70, ToolTip = "Boş = mesafedeki tüm sporcular" };
-    private readonly TextBox _faultFrom = new() { Width = 80, ToolTip = "Arıza başlangıcı (SS:dd[:ss]); boş = sınır yok" };
-    private readonly TextBox _faultTo = new() { Width = 80, ToolTip = "Arıza bitişi (SS:dd[:ss]); boş = sınır yok" };
+    // Revizyon 75: arıza aralığı YARIŞ DERECESİ (mesafenin resmi startından geçen süre, SS:dd:ss[.fff]); günün saati değil.
+    private readonly TextBox _faultFrom = new() { Width = 96, Tag = "batch:fault-from", ToolTip = "Arıza başlangıcı — resmi starttan geçen süre (SS:dd:ss[.fff]); boş = sınır yok" };
+    private readonly TextBox _faultTo = new() { Width = 96, Tag = "batch:fault-to", ToolTip = "Arıza bitişi — resmi starttan geçen süre (SS:dd:ss[.fff]); boş = sınır yok" };
     private readonly TextBox _reason = new() { MinWidth = 280 };
     private readonly CheckBox _protection = new() { Content = "Ödül koruması (önerilir)", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 4) };
     private readonly WrapPanel _counters = new() { Margin = new Thickness(0, 4, 0, 6) };
@@ -76,7 +77,7 @@ public sealed class BatchEstimateWindow : OpsWindow
         row1.Children.Add(_bibFrom);
         row1.Children.Add(Label("–"));
         row1.Children.Add(_bibTo);
-        row1.Children.Add(Label("Arıza başlangıç / bitiş (isteğe bağlı)"));
+        row1.Children.Add(Label("Arıza aralığı — yarış derecesi, resmi starttan (isteğe bağlı)"));
         row1.Children.Add(_faultFrom);
         row1.Children.Add(Label("–"));
         row1.Children.Add(_faultTo);
@@ -267,18 +268,24 @@ public sealed class BatchEstimateWindow : OpsWindow
         ScheduleAnalysis();
     }
 
-    private bool TryTime(TextBox box, DateTime day, out DateTime? value, out string error)
+    /// <summary>Revizyon 75: arıza aralığı derecesi → mutlak zaman (resmi start + derece). Resmi start yoksa hata — saat uydurulmaz.</summary>
+    private static bool TryTime(TextBox box, DateTime? gun, out DateTime? value, out string error)
     {
         value = null;
         error = "";
         string text = box.Text.Trim();
         if (text.Length == 0) return true;
-        if (!TimeFormat.TryParseClock(text, day, out var t))
+        if (!RaceDegree.TryParse(text, out var degree, out error))
         {
-            error = $"Geçersiz arıza saati: \"{text}\" (ör. 09:40 ya da 09:40:30).";
+            error = "Arıza aralığı: " + error;
             return false;
         }
-        value = t;
+        if (gun is not DateTime g)
+        {
+            error = "Mesafenin resmi startı bilinmiyor: arıza aralığı (yarış derecesi) mutlak zamana çevrilemez.";
+            return false;
+        }
+        value = g + degree;
         return true;
     }
 
@@ -298,8 +305,7 @@ public sealed class BatchEstimateWindow : OpsWindow
             return null;
         }
         var race = rt.Engine.Races.First(r => r.Id == RaceId);
-        var day = (race.GunTime ?? rt.Now).Date;
-        if (!TryTime(_faultFrom, day, out var from, out error) || !TryTime(_faultTo, day, out var to, out error)) return null;
+        if (!TryTime(_faultFrom, race.GunTime, out var from, out error) || !TryTime(_faultTo, race.GunTime, out var to, out error)) return null;
         return new BatchRequest(RaceId, PointId, _bibFrom.Text, _bibTo.Text, from, to, _reason.Text, _protection.IsChecked == true, _protectionOffBy);
     }
 

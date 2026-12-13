@@ -358,9 +358,11 @@ public sealed partial class YbtAssistant(EventRuntime rt)
                     if (!times.Skip(idx + 1).Any(t => t is not null)) continue;
                     var slots = rt.RealSlotsOf(a, layout, metres);
                     (DateTime, DateTime)? w = null;
-                    if (window is { } win && slots.FirstOrDefault(s => s.Real is not null).Real is { } any)
+                    if (window is { } win)
                     {
-                        w = (any.Date + win.From, any.Date + win.To);
+                        // Revizyon 75: kesinti aralığı resmi starttan geçen süre; resmi start bilinmiyorsa aralık hesaplanmaz → tahmin yok.
+                        if (rt.Engine.GetOfficialStart(a.Id) is not DateTime gun) continue;
+                        w = (gun + win.From, gun + win.To);
                     }
                     list.Add(new EstimateCandidate(a, race, p, PassInterpolator.Estimate(slots, idx, unreliable, w), slots));
                 }
@@ -389,8 +391,10 @@ public sealed partial class YbtAssistant(EventRuntime rt)
             foreach (var race in RacesWithPoint(p).Where(r => cmd.Race is null || r.Id == cmd.Race.Id))
             {
                 if (rt.Engine.GetCourseSlots(race.Id).FirstOrDefault(x => x.Point.Id == p.Id) is not { Role: PointKind.Checkpoint }) continue;
-                var day = (race.GunTime ?? rt.Now).Date;
-                list.Add(new BatchRequest(race.Id, p.Id, "", "", cmd.Window is { } w ? day + w.From : null, cmd.Window is { } w2 ? day + w2.To : null,
+                // Revizyon 75: kesinti aralığı = mesafenin resmi startından geçen süre; resmi start yoksa aralıklı istek oluşturulmaz.
+                if (cmd.Window is not null && race.GunTime is null) return ([], $"{race.Name}: resmi start bilinmiyor; kesinti aralığı (yarış derecesi) mutlak zamana çevrilemez.");
+                var gun = race.GunTime ?? default;
+                list.Add(new BatchRequest(race.Id, p.Id, "", "", cmd.Window is { } w ? gun + w.From : null, cmd.Window is { } w2 ? gun + w2.To : null,
                     $"YBT Asistan komutu: \"{cmd.Text}\"", AwardProtection: true, Command: cmd.Text));
             }
         }
@@ -420,7 +424,7 @@ public sealed partial class YbtAssistant(EventRuntime rt)
         sb.AppendLine($"Yetersiz veri nedeniyle hesaplanamayan: {previews.Sum(p => p.Insufficient):N0}");
         sb.AppendLine($"Oluşturulacak tahmini geçiş: {computable:N0} (ayrı kayıt; ham okuma, Gun / Mat Time ve sayaçlar değişmez)");
         sb.AppendLine($"Yöntem: {PassInterpolator.Method} — sporcunun kendi parkur metreleri ve gerçek geçiş zamanları");
-        if (cmd.Window is { } w) sb.AppendLine($"Kesinti aralığı: {w.From:hh\\:mm}–{w.To:hh\\:mm} (dışında kalan tahmin üretilmez)");
+        if (cmd.Window is { } w) sb.AppendLine($"Kesinti aralığı (resmi starttan yarış derecesi): {RaceDegree.Text(w.From)}–{RaceDegree.Text(w.To)} (dışında kalan tahmin üretilmez)");
         foreach (var p in previews.Where(p => p.Blocker is not null)) sb.AppendLine($"{p.RaceName} / {p.PointName}: {p.Blocker}");
         foreach (var g in previews.SelectMany(p => p.Rows).Where(r => r.State == BatchRowState.Insufficient).GroupBy(r => r.Note)
                      .OrderByDescending(g => g.Count()).Take(8))

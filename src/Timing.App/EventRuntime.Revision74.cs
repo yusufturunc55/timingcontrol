@@ -255,6 +255,8 @@ public sealed partial class EventRuntime
         if (sheet is null) return Fail(error);
         string reason = (req.Reason ?? "").Trim(), approvedBy = (req.ApprovedBy ?? "").Trim(), source = (req.Source ?? "").Trim();
         if (reason.Length == 0) return Fail("İşlem nedeni zorunludur.");
+        // Revizyon 75: girişler yarış derecesidir (Gun Time); resmi start bilinmiyorsa mutlak zaman hesaplanmaz, sahte saat oluşturulmaz.
+        if (sheet.OfficialStart is not DateTime official) return Fail("Resmi start (yarış / grup) bilinmiyor: derece mutlak zamana çevrilemez. Önce resmi starti girin.");
         if (sheet.ResultsFinal && approvedBy.Length == 0)
         {
             return Fail("Sonuçlar kesinleştirilmiş: resmi sonuç değişikliği için yetkili onayı (onaylayan yetkilinin adı) zorunludur.");
@@ -274,8 +276,8 @@ public sealed partial class EventRuntime
         }
         string warnings = string.Join(" | ", plan.Issues.Where(i => i.Level == IssueLevel.Warning).Select(i => i.Message));
         var a = sheet.Athlete;
-        var manualItems = newManual.Select(r => new NewManualEntry(a.Bib, a.Id, r.PointId, r.Time!.Value, ManualEntryKind.Entry, (int)ManualInputMode.Clock,
-            ManualDegreePlanner.Text(r.Time), null, source, reason, approvedBy, null, warnings)).ToList();
+        var manualItems = newManual.Select(r => new NewManualEntry(a.Bib, a.Id, r.PointId, r.Time!.Value, ManualEntryKind.Entry, (int)ManualInputMode.GunDegree,
+            RaceDegree.Text(r.Time!.Value - official), null, source, reason, approvedBy, null, warnings)).ToList();
         var rows = plan.Rows;
         var estimates = newEstimates.Select(r =>
         {
@@ -288,7 +290,7 @@ public sealed partial class EventRuntime
         var renewedPoints = newManual.Concat(newEstimates).Select(r => r.PointId).ToHashSet();
         var supersede = Db.GetEstimates(activeOnly: true).Where(e => e.AthleteId == a.Id && renewedPoints.Contains(e.PointId)).Select(e => e.Id).ToList();
         string summary = $"{a.Bib} {a.DisplayName}: " +
-                         string.Join(", ", newManual.Select(r => $"{r.Name} {TimeFormat.Clock(r.Time!.Value)}")) +
+                         string.Join(", ", newManual.Select(r => $"{r.Name} {RaceDegree.Text(r.Time!.Value - official)}")) +
                          (newEstimates.Count > 0 ? $"{(newManual.Count > 0 ? "; " : "")}{newEstimates.Count} tahmini ara geçiş" : "");
         var (op, _) = Db.AddManualEntries(CurrentUser, "Manuel Derece Ekle", "manual", summary, manualItems, estimates, supersede);
         lock (_applyGate)

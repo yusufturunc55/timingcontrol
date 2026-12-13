@@ -110,13 +110,9 @@ public static class AssistantParser
         if (mm.Success) minutes = int.Parse(mm.Groups[1].Value, CultureInfo.InvariantCulture);
 
         (TimeSpan, TimeSpan)? window = null;
-        var wm = Regex.Match(n, @"(\d{1,2})[:.](\d{2})\s*(?:-|–|ile|ila|ve)\s*(\d{1,2})[:.](\d{2})");
-        if (wm.Success)
-        {
-            var a = new TimeSpan(int.Parse(wm.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(wm.Groups[2].Value, CultureInfo.InvariantCulture), 0);
-            var b = new TimeSpan(int.Parse(wm.Groups[3].Value, CultureInfo.InvariantCulture), int.Parse(wm.Groups[4].Value, CultureInfo.InvariantCulture), 0);
-            if (b > a) window = (a, b);
-        }
+        // Revizyon 75: kesinti aralığı YARIŞ DERECESİ (resmi starttan geçen süre, SS:dd:ss[.fff]); günün saati değil.
+        var wm = Regex.Match(n, @"(\d{1,2}:\d{2}:\d{2}(?:[.,]\d{1,3})?)\s*(?:-|–|ile|ila|ve)\s*(\d{1,2}:\d{2}:\d{2}(?:[.,]\d{1,3})?)");
+        if (wm.Success && RaceDegree.TryParse(wm.Groups[1].Value, out var a) && RaceDegree.TryParse(wm.Groups[2].Value, out var b) && b > a) window = (a, b);
 
         // Nokta komutlarında nokta yoksa, mesafe olarak alınmamış "gevşek" ad nokta da olabilir (ör. "10K noktası").
         var intent = Classify(n, found.Count > 0, bib is not null, minutes is not null);

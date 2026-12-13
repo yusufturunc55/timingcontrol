@@ -60,12 +60,9 @@ public partial class MainWindow
         var prev = slots.Take(idx).LastOrDefault(s => s.Real is not null);
         var next = slots.Skip(idx + 1).FirstOrDefault(s => s.Real is not null);
         var gun = engine.GetOfficialStart(athlete.Id)!.Value;
-        // Hatalı: önceki noktadan erken → kaydedilmez. Revizyon 49: tanılama duvar saatine bağlıydı — simülasyon (400 kat hız) gece yarısını
-        // geçince saat kutusuna yazılan "00:44" yarış gününe yerleşip "starttan önce" kuralına takılıyordu (saat girişi tasarım gereği yarış günüdür,
-        // gün tahmin edilmez). Gün değiştiyse aynı değer Gun derecesiyle girilir; aynı gündeyse saat kutusu yolu sınanır.
+        // Hatalı: önceki noktadan erken → kaydedilmez. Revizyon 75: yalnızca yarış derecesi (Gun Time) girilir; saat kutusu yok.
         var early = prev.Real!.Value.AddSeconds(-30);
-        bool sameDay = early.Date == gun.Date;
-        mw.TypeForDiagnostics(cp.Id, sameDay ? TimeFormat.Clock(early) : "", sameDay ? "" : TimeFormat.Duration(early - gun));
+        mw.TypeForDiagnostics(cp.Id, RaceDegree.Text(early - gun));
         mw.SetFormForDiagnostics("Tanılama", "Tanılama: reader kesintisi", false);
         var bad = mw.Save();
         Ok(bad is null && rt.Db.GetManualEntries().Count == 0 && mw.NotesForDiagnostics[idx].Contains("erken", StringComparison.Ordinal),
@@ -74,10 +71,10 @@ public partial class MainWindow
         // Geçerli: Gun derecesiyle, önceki ile sonraki gerçek geçişin ortası.
         var mid = prev.Real!.Value + (next.Real!.Value - prev.Real.Value) / 2;
         mw.SetDegreeModeForDiagnostics(ManualInputMode.GunDegree);
-        mw.TypeForDiagnostics(cp.Id, "", TimeFormat.Duration(mid - gun));
+        mw.TypeForDiagnostics(cp.Id, RaceDegree.Text(mid - gun));
         var saved = mw.Save();
         Ok(saved is { Saved: true } && engine.GetResult(athlete.Id)!.CourseManual is { } cm && cm[idx],
-            $"Gun derecesi {TimeFormat.Duration(mid - gun)} kaydedildi: {saved?.Message}");
+            $"Gun derecesi {RaceDegree.Text(mid - gun)} kaydedildi: {saved?.Message}");
         await WaitFor(() => Vm.Rows.First(r => r.A.Id == athlete.Id).Passes[idx].Manual, 10000);
         var cell = Vm.Rows.First(r => r.A.Id == athlete.Id).Passes[idx];
         Ok(cell.Manual && ReferenceEquals(cell.Brush, Theme.Brush("InfoBrush")) && cell.Tip.Contains("Tanılama: reader kesintisi", StringComparison.Ordinal),

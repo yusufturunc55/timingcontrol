@@ -73,9 +73,9 @@ public class Revizyon34ValidatorTests
         Assert.Equal(day.Add(new TimeSpan(0, 9, 39, 18, 250)), t);
         Assert.True(ManualTimeInput.TryParse("0:39:18", ManualInputMode.GunDegree, day, Gun, out t, out _));
         Assert.Equal(Gun.AddMinutes(39).AddSeconds(18), t);
-        Assert.True(ManualTimeInput.TryParse("39:18", ManualInputMode.MatDegree, day, Gun.AddSeconds(12), out t, out _));
+        Assert.True(ManualTimeInput.TryParse("0:39:18", ManualInputMode.MatDegree, day, Gun.AddSeconds(12), out t, out _));
         Assert.Equal(Gun.AddMinutes(39).AddSeconds(30), t);
-        Assert.False(ManualTimeInput.TryParse("39:18", ManualInputMode.MatDegree, day, null, out _, out string err));   // start matı yok
+        Assert.False(ManualTimeInput.TryParse("0:39:18", ManualInputMode.MatDegree, day, null, out _, out string err));   // start matı yok
         Assert.Contains("Mat", err);
         Assert.False(ManualTimeInput.TryParse("25:61:00", ManualInputMode.Clock, day, null, out _, out _));
         Assert.False(ManualTimeInput.TryParse("-0:10:00", ManualInputMode.GunDegree, day, Gun, out _, out _));
