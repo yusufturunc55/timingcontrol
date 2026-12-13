@@ -180,8 +180,11 @@ public sealed class AthleteRow(Athlete athlete, AthleteResult result, string rac
     {
         if (m is null) return $"{slot.Name} — MANUEL GEÇİŞ (reader ölçümü değil)\nZaman: {time:HH:mm:ss.ff}";
         bool correction = m.Kind == ManualEntryKind.Correction;
-        string mode = m.InputMode switch { 1 => "Gun derecesi", 2 => "Mat derecesi", _ => "mutlak geçiş saati" };
-        return $"{slot.Name} — {(correction ? "YETKİLİ DÜZELTME (ham reader kaydı değişmedi)" : "MANUEL GEÇİŞ (reader ölçümü değil)")}\n" +
+        bool recalculated = m.InputMode == (int)ManualInputMode.Recalculated;   // Revizyon 78: otomatik yeniden hesaplanan derece
+        string mode = m.InputMode switch { 1 => "Gun derecesi", 2 => "Mat derecesi", 3 => "otomatik hesaplanan derece", _ => "mutlak geçiş saati" };
+        string title = recalculated ? "OTOMATİK YENİDEN HESAPLANAN DERECE (tahmini; gerçek ölçüm değil — ham reader kaydı değişmedi)"
+            : correction ? "YETKİLİ DÜZELTME (ham reader kaydı değişmedi)" : "MANUEL GEÇİŞ (reader ölçümü değil)";
+        return $"{slot.Name} — {title}\n" +
                $"Zaman: {m.Time:HH:mm:ss.ff}" + (m.InputText.Length > 0 ? $"  (girilen {mode}: {m.InputText})" : "") + "\n" +
                (correction && m.ReplacedTime is DateTime old ? $"Düzeltilen ölçüm: {old:HH:mm:ss.ff}\n" : "") +
                $"Veri kaynağı: {(m.Source.Length > 0 ? m.Source : "—")}\nİşlem nedeni: {(m.Reason.Length > 0 ? m.Reason : m.Note)}\n" +

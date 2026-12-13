@@ -150,6 +150,16 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 78 — Tüm manuel derecelerin düzenlenebilmesi ve otomatik yeniden hesaplama (sürüm 0.13.7)
+
+- ✅ Manuel Derece Ekle: START, bütün ara noktalar, FINISH (chip / manuel / düzeltilmiş / tahmini) Saat : Dakika : Saniye kutularıyla düzenlenebilir, mevcut derece önceden dolu; değişmeyen chip milisaniyesi korunur (testli + `--r78`)
+- ✅ FINISH / START değişince bütün ara dereceler etap oranıyla (kullanıcının formülü); eski dağılım yoksa mesafeye orantılı (testli + `--r78`)
+- ✅ Elle değiştirilen ara nokta Manuel ve sabit referans; diğerleri referanslar arasında; sıra ve En Kısa Geçerli Derece denetimi (testli + `--r78`)
+- ✅ Sütunlar Kontrol Noktası / Mesafe / Mevcut / Yeni / Fark / Kaynak; otomatik turuncu, Manuel işaretli (`--r78`)
+- ✅ Kaydet tek atomik işlem (ayrı düzeltme kayıtları, ham chip değişmez), Gun / Mat / klasman / kategori güncellenir, tek Geri Al, Vazgeç yazmaz (testli + `--r78`)
+- ✅ Kaydet / Vazgeç en küçük pencere boyutunda görünür (`--r78`)
+- 🟡 Gerçek fare / klavyeyle ve gerçek yarış verisiyle elle deneme yapılmadı (olaylar programdan üretildi; simülasyon yarışı)
+
 ## Revizyon 77 — StartList e-posta ve telefon aktarım hatası (sürüm 0.13.6)
 
 - ✅ Kök neden: eski yarış dönüştürmede sporcu dosyasının Email / Phone alanları okunmuyordu (düzeltildi, testli)

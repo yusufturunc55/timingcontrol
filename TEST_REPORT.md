@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-11 · Sürüm 0.13.2
+Son güncelleme: 2026-12-13 · Sürüm 0.13.7
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1219 / 1219 geçti** (son: T-093 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **20 / 20 geçti** + YBT Client 43 / 43 (T-093) |
+| Otomatik testler | **1227 / 1227 geçti** (son: T-094 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **21 / 21 geçti** + YBT Client 43 / 43 (T-094) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-094 — Revizyon 78: Tüm manuel derecelerin düzenlenebilmesi ve otomatik yeniden hesaplama, sürüm 0.13.7 (2026-12-13)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261213-155419\rapor.txt`), ilk denemede: 1227 otomatik test (statik 10, birim 485, entegrasyon 47, regresyon 552, veri güvenliği 133), 21 WPF tanılaması 0 hata (yeni `--r78` 20 denetim; `--r74` 32, `--r76` 18, `--r34` 18, `--r49` 30), YBT Client `--diag` 43/43, Defender taramasında tehdit yok.
+- **`Revizyon78DereceDuzenlemeTests` (8):** bütün satırlar (chip dahil) düzenlenebilir, değişmeyen chip milisaniyesi korunur, aynı tam saniye değişiklik sayılmaz, değişiklik yoksa kayıt reddedilir; FINISH değişince ara dereceler kullanıcının formülüyle (etap oranları korunur); yalnızca START ve START + FINISH birlikte, resmi start değişmez; elle değiştirilen ara nokta sabit referans (FINISH sonradan değişse de), ters sıradaki iki elle değer hata, En Kısa Geçerli Derece denetimi; eski dağılım yokken chip korunur, zamansız noktalar metreyle; kayıt yetkili onayısız reddedilir, onayla tek işlem (3 düzeltme, 2'si otomatik), ham okuma sayısı aynı, Gun / Mat / genel / kategori sırası güncellenir, motor gerçek chip geçişini korur, yeniden açılışta kalıcı, Geri Al hepsini döndürür; kayıtlı manuel sporcuda START değişince tahminler yenilenir, geri almada eski tahminler geri gelir; çok turlu mesafede gerçek satırlar kilitli.
+- **`--r78` (gerçek WPF, simülasyon yarışı, 10 noktalı maraton sporcusu):** altı sütun; 10 / 10 satırda Saat / Dakika / Saniye kutuları mevcut dereceyle dolu; en küçük pencere boyutunda (760×480) Kaydet / Vazgeç tamamen görünür; FINISH −00:01:30 → 8 ara derece formülle (turuncu, Tahmini (otomatik)), Fark sütunu; tablodaki kutudan 5K değişti → Manuel, sonraki noktalar 5K ile FINISH arasında; yetkili onayı olmadan red, onayla tek işlem (2 manuel + 7 otomatik), Gun Time güncellendi, gerçek chip geçişi motorda duruyor; yeniden açılışta kaynaklar ayrı; Vazgeç yazmadı; tek Geri Al gerçek chip değerlerine (milisaniyesiyle) döndürdü; ham okuma azalmadı.
+- **Doğrulanmadı:** gerçek kullanıcı faresi / klavyesiyle elle kullanım (olaylar programdan üretildi); gerçek yarış verisinde (yalnızca simülasyon ve sentetik test yarışı); farklı ekran çözünürlükleri yalnızca en küçük pencere boyutu ve bu bilgisayarın çalışma alanıyla sınandı. Sunucu kodu değişmediği için Docker testleri çalıştırılmadı.
 
 ## T-093 — Revizyon 77: StartList e-posta / telefon aktarım hatası, sürüm 0.13.6 (2026-12-13)
 

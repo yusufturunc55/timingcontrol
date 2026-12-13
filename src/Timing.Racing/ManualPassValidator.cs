@@ -27,6 +27,11 @@ public enum ManualInputMode
     GunDegree = 1,
     /// <summary>Sporcunun start matı geçişine (Mat) göre geçiş derecesi.</summary>
     MatDegree = 2,
+    /// <summary>
+    /// Revizyon 78: Manuel Derece Ekle'nin START / FINISH ya da elle değiştirilen ara derece sonrasında OTOMATİK yeniden hesapladığı derece (yalnızca
+    /// kayıt bilgisi; operatör girmedi). Gerçek ölçüm / rekor kanıtı değildir. Ekrandan giriş biçimi olarak seçilmez.
+    /// </summary>
+    Recalculated = 3,
 }
 
 /// <summary>Doğrulama için sporcunun kendi parkurundaki bir nokta.</summary>

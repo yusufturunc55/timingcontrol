@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 78 (0.13.7): Tüm manuel derecelerin düzenlenebilmesi
+
+Manuel Derece Ekle'de START, ara noktalar ve FINISH'in hepsi (chip dahil) Saat : Dakika : Saniye ile değiştirilebilir. START / FINISH ya da elle değiştirilen ara nokta sabit referanstır; aradaki dereceler eski etap oranları korunarak yeniden hesaplanır (turuncu), eski dağılım yoksa mesafeye orantılı. Mevcut ölçümün yerine geçen değer ayrı yetkili düzeltme kaydıdır (ham chip okuması değişmez; otomatik olanlar `ManualInputMode.Recalculated`); tek atomik işlem, tek Geri Al. Çok turlu mesafe ve ortak halının START / FINISH ölçümü kilitli kalır.
+
 ### Revizyon 77 (0.13.6): StartList e-posta / telefon aktarım hatası
 
 Eski program yarışlarında sporcu dosyasının Email / Phone alanları okunmuyordu. Mevcut yarışlarda eksik e-posta / telefon açılışta bir kez yarış klasöründeki kaynaklardan (Import'taki StartList kopyaları, eski programın özgün sporcu dosyası) göğüs no + ad doğrulamasıyla tamamlanır; yalnızca boş alan, önce yedek, biçimsiz değer yazılmaz. Derece / sıralama / chip değişmez.

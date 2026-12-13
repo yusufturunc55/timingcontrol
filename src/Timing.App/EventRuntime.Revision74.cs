@@ -244,9 +244,15 @@ public sealed partial class EventRuntime
         ManualDegreePlanner.Plan(sheet, start, finish, edits, Engine.StartWindowOf(sheet.Race.Id));
 
     /// <summary>
-    /// Manuel Derece Ekle: START / FINISH ve elle girilen ara zamanlar "Manuel", hesaplanan ara zamanlar "Tahmini" olarak TEK veritabanı işleminde
-    /// (tek işlem kaydı, tek geri alma) yazılır. Ham chip okumaları değişmez; tahminler motora VERİLMEZ (Gun / Mat / sıralama yalnızca gerçek ve
-    /// manuel geçişlerden). Resmi start değişmez. Hata varsa hiçbir şey yazılmaz.
+    /// Manuel Derece Ekle (Revizyon 74; Revizyon 78: bütün satırlar düzenlenebilir). Değişen bütün dereceler TEK veritabanı işleminde (tek işlem
+    /// kaydı, tek Geri Al) yazılır:
+    /// <list type="bullet">
+    /// <item>Operatörün girdiği derece "Manuel": eksik noktada yeni manuel geçiş; sonuçta zamanı olan (chip / manuel / düzeltilmiş) noktada yetkili
+    /// düzeltme kaydı (ham chip okuması silinmez / değişmez; sonuç düzeltilmiş zamanı kullanır).</item>
+    /// <item>Otomatik yeniden hesaplanan derece: sonuçta zamanı olan noktada düzeltme kaydı (giriş biçimi <see cref="ManualInputMode.Recalculated"/>;
+    /// motor onu manuel sayar, gerçek ölçüm / kanıt değildir); zamanı olmayan noktada tahmini ara geçiş (motora VERİLMEZ).</item>
+    /// </list>
+    /// Mevcut ölçüm değişiyorsa yetkili onayı zorunlu. Resmi start değişmez. Hata varsa hiçbir şey yazılmaz.
     /// </summary>
     public ManualSaveResult SaveManualDegree(ManualDegreeRequest req)
     {
@@ -274,46 +280,66 @@ public sealed partial class EventRuntime
         {
             return new ManualSaveResult(false, 0, plan.Issues, "Uyarılar var: değerleri kontrol edin; yine de kaydetmek için uyarıları ayrıca onaylayın.");
         }
-        var newManual = plan.NewManual.ToList();
-        var newEstimates = plan.NewEstimates.ToList();
-        if (newManual.Count == 0 && newEstimates.Count == 0) return Fail("Kaydedilecek yeni zaman yok: START / FINISH girin ya da eksik ara zamanı yazın.");
+        var changes = plan.Changes.ToList();
+        if (changes.Count == 0) return Fail("Kaydedilecek değişiklik yok: yeni derece girin (START, FINISH ya da bir ara nokta).");
+        bool Corrects(DegreeRow r) => ManualDegreePlanner.HasResultTime(sheet.Rows[r.Index]);
+        var corrections = changes.Where(Corrects).ToList();
+        var newEstimates = changes.Where(r => r.Source == DegreeSource.Estimated && !Corrects(r)).ToList();
+        if (corrections.Count > 0 && approvedBy.Length == 0)
+        {
+            return Fail($"Mevcut ölçüm değişiyor ({string.Join(", ", corrections.Select(r => r.Name).Distinct())}): ham kayıt korunur, sonuç düzeltilmiş " +
+                        "dereceyi kullanır — yetkili onayı (onaylayan yetkilinin adı) zorunludur.");
+        }
         if (sheet.ResultsFinal && newEstimates.Count > 0)
         {
             return Fail("Sonuçlar kesinleştirilmiş: tahmini ara geçiş eklenemez (yalnızca manuel geçiş, yetkili onayıyla).");
         }
         string warnings = string.Join(" | ", plan.Issues.Where(i => i.Level == IssueLevel.Warning).Select(i => i.Message));
         var a = sheet.Athlete;
-        var manualItems = newManual.Select(r => new NewManualEntry(a.Bib, a.Id, r.PointId, r.Time!.Value, ManualEntryKind.Entry, (int)ManualInputMode.GunDegree,
-            RaceDegree.Text(r.Time!.Value - official), null, source, reason, approvedBy, null, warnings)).ToList();
-        var rows = plan.Rows;
-        var estimates = newEstimates.Select(r =>
+        var manualItems = changes.Where(r => r.Source == DegreeSource.Manual || Corrects(r)).Select(r =>
         {
-            var p = r.PrevAnchor >= 0 ? rows[r.PrevAnchor] : null;
-            var n = rows[r.NextAnchor];
-            return new NewEstimate(a.Id, sheet.Race.Id, r.PointId, r.Time!.Value, "Manuel Derece Ekle — metre oranı",
-                p?.PointId ?? 0, p?.Time ?? plan.Start!.Value, n.PointId, n.Time!.Value, reason);
+            bool auto = r.Source == DegreeSource.Estimated;
+            bool correction = Corrects(r);
+            return new NewManualEntry(a.Bib, a.Id, r.PointId, r.Time!.Value, correction ? ManualEntryKind.Correction : ManualEntryKind.Entry,
+                (int)(auto ? ManualInputMode.Recalculated : ManualInputMode.GunDegree), RaceDegree.Text(r.Time!.Value - official), official,
+                auto ? "Otomatik yeniden hesaplama (Manuel Derece Ekle)" : source, reason, approvedBy, correction ? r.Current : null, warnings);
         }).ToList();
+        var rows = plan.Rows;
+        DateTime AnchorTime(int index, bool previous) => index >= 0 && rows[index].Time is DateTime t ? t : previous ? plan.Start ?? official : plan.Finish ?? official;
+        int AnchorPoint(int index) => index >= 0 ? rows[index].PointId : 0;
+        var estimates = newEstimates.Select(r => new NewEstimate(a.Id, sheet.Race.Id, r.PointId, r.Time!.Value,
+            r.Current is null ? "Manuel Derece Ekle — metre oranı" : "Manuel Derece Ekle — etap oranı korunarak yeniden hesaplandı",
+            AnchorPoint(r.PrevAnchor), AnchorTime(r.PrevAnchor, true), AnchorPoint(r.NextAnchor), AnchorTime(r.NextAnchor, false), reason)).ToList();
         // Yenilenen noktalardaki eski etkin tahminler "yenilendi" olur; bu işlem geri alınınca yeniden etkin olur.
-        var renewedPoints = newManual.Concat(newEstimates).Select(r => r.PointId).ToHashSet();
+        var renewedPoints = changes.Select(r => r.PointId).ToHashSet();
         var supersede = Db.GetEstimates(activeOnly: true).Where(e => e.AthleteId == a.Id && renewedPoints.Contains(e.PointId)).Select(e => e.Id).ToList();
+        int manualCount = changes.Count(r => r.Source == DegreeSource.Manual);
+        int autoCorrections = corrections.Count(r => r.Source == DegreeSource.Estimated);
         string summary = $"{a.Bib} {a.DisplayName}: " +
-                         string.Join(", ", newManual.Select(r => $"{r.Name} {RaceDegree.Text(r.Time!.Value - official)}")) +
-                         (newEstimates.Count > 0 ? $"{(newManual.Count > 0 ? "; " : "")}{newEstimates.Count} tahmini ara geçiş" : "");
+                         string.Join(", ", changes.Where(r => r.Source == DegreeSource.Manual).Select(r => $"{r.Name} {RaceDegree.Text(r.Time!.Value - official)}")) +
+                         (autoCorrections > 0 ? $"{(manualCount > 0 ? "; " : "")}{autoCorrections} otomatik yeniden hesaplanan derece" : "") +
+                         (estimates.Count > 0 ? $"{(manualCount + autoCorrections > 0 ? "; " : "")}{estimates.Count} tahmini ara geçiş" : "");
         var (op, _) = Db.AddManualEntries(CurrentUser, "Manuel Derece Ekle", "manual", summary, manualItems, estimates, supersede);
         lock (_applyGate)
         {
-            foreach (var m in manualItems) Engine.ApplyManual(m.Bib, m.PointId, m.Time);
+            foreach (var m in manualItems)
+            {
+                if (m.Kind == ManualEntryKind.Correction) Engine.SetOverride(m.AthleteId, m.PointId, m.Time);
+                else Engine.ApplyManual(m.Bib, m.PointId, m.Time);
+            }
         }
         _log.Info($"MANUEL DERECE EKLE işlem #{op}: {summary}. Kaynak: {(source.Length == 0 ? "—" : source)}. Neden: {reason}. Kaydeden: {CurrentUser}" +
                   (approvedBy.Length > 0 ? $", onaylayan yetkili: {approvedBy}" : "") + (warnings.Length > 0 ? $". Onaylanan uyarılar: {warnings}" : "") +
-                  $". {estimates.Count} tahmini ara geçiş (motora verilmez). Ham reader kayıtları ve resmi start değişmedi.");
+                  $". {manualCount} manuel, {corrections.Count} düzeltme kaydı ({autoCorrections} otomatik), {estimates.Count} tahmini ara geçiş (motora verilmez). " +
+                  "Ham reader kayıtları ve resmi start değişmedi.");
         RecalculateNow();
         Assistant.CheckRealData();
         Assistant.NotifyEstimatesChanged();
         ManualPassesChanged?.Invoke();
         UndoChanged?.Invoke();
         return new ManualSaveResult(true, op, plan.Issues,
-            $"İşlem #{op} kaydedildi: {manualItems.Count} manuel geçiş, {estimates.Count} tahmini ara geçiş. Sonuçlar güncellendi.");
+            $"İşlem #{op} kaydedildi: {manualCount} manuel derece, {autoCorrections} otomatik yeniden hesaplanan derece, {estimates.Count} tahmini ara geçiş. " +
+            "Sonuçlar güncellendi.");
 
         static ManualSaveResult Fail(string message) => new(false, 0, [new ManualPassIssue(-1, IssueLevel.Error, "request", message)], message);
     }

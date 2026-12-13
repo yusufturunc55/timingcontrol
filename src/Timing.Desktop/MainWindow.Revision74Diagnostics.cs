@@ -119,8 +119,9 @@ public partial class MainWindow
         var sheet = rt.GetManualSheet(bib, out _)!;
         Ok(w.Items.Count == sheet.Rows.Count && w.Items.Count >= 2, $"Pencere mesafenin bütün noktalarını yarış yapılandırmasından listeledi ({w.Items.Count}): {string.Join(" · ", w.Items.Select(i => i.Point + " " + i.Metres))}");
         // Revizyon 75 / 76: girişler yarış derecesi (Gun Time referansı) — Saat / Dakika / Saniye kutuları; START varsayılanı 0 : 0 : 0.
-        Ok(w.Grid.Columns.Select(c => c.Header?.ToString()).Take(5).SequenceEqual(["KONTROL NOKTASI", "MESAFE", "DERECE (GUN TIME) — SAAT : DAKİKA : SANİYE", "GEÇİŞ SAATİ (SALT OKUNUR)", "KAYNAK"]),
-            "Tablo sütunları: Kontrol noktası, Mesafe, Derece (Gun Time — Saat : Dakika : Saniye), Geçiş saati (salt okunur), Kaynak.");
+        // Revizyon 78: Kontrol Noktası, Mesafe, Mevcut Derece, Yeni Derece (Saat : Dakika : Saniye), Fark, Kaynak.
+        Ok(w.Grid.Columns.Select(c => c.Header?.ToString()).SequenceEqual(["KONTROL NOKTASI", "MESAFE", "MEVCUT DERECE", "YENİ DERECE (SAAT : DAKİKA : SANİYE)", "FARK", "KAYNAK"]),
+            "Tablo sütunları: Kontrol Noktası, Mesafe, Mevcut Derece, Yeni Derece (Saat : Dakika : Saniye), Fark, Kaynak.");
         Ok(w.StartBox.Parts == ("00", "00", "00"), $"START derecesi varsayılanı 00:00:00 ({w.StartBox.Parts}).");
         // Geç start: START derecesi 0:0:12; FINISH 0:48:12. Mutlak zaman = resmi start + derece (kesirli saniye 0).
         DateTime start = gun!.Value.AddSeconds(12), finish = gun.Value + new TimeSpan(0, 0, 48, 12);
@@ -131,7 +132,7 @@ public partial class MainWindow
         int estimated = plan.Rows.Count(r => r.Source == DegreeSource.Estimated);
         Ok(plan.Start == start && plan.Finish == finish && plan.Total == finish - start && w.TotalText.Text == "00:48:00",
             $"START / FINISH derecesi girildi → mutlak zaman resmi starttan hesaplandı; toplam süre {w.TotalText.Text}.");
-        Ok(estimated == plan.Rows.Count(r => r.Role == PointKind.Checkpoint && r.Metres > 0) && w.Items.Where(i => i.Estimated).All(i => i.Source == "Tahmini"),
+        Ok(estimated == plan.Rows.Count(r => r.Role == PointKind.Checkpoint && r.Metres > 0) && w.Items.Where(i => i.Estimated).All(i => i.Source == "Tahmini (otomatik)"),
             $"Eksik ara noktalar metre oranıyla hesaplandı ({estimated} tahmini, turuncu): " + string.Join(" · ", plan.Rows.Select(r => $"{r.Name} {ManualDegreePlanner.Text(r.Time)} {r.SourceText}")));
         var firstEst = w.Items.FirstOrDefault(i => i.Estimated);
         if (firstEst is not null)

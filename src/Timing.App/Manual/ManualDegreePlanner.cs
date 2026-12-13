@@ -3,36 +3,53 @@ using Timing.Racing;
 
 namespace Timing.App.Manual;
 
-/// <summary>Revizyon 74: Manuel Derece Ekle tablosundaki zamanın kaynağı.</summary>
+/// <summary>Revizyon 74 / 78: Manuel Derece Ekle tablosundaki zamanın kaynağı.</summary>
 public enum DegreeSource
 {
-    /// <summary>Gerçek reader okuması (ham chip). Değiştirilmez.</summary>
+    /// <summary>Gerçek reader okuması (ham chip; değişmeyen satırda milisaniyesiyle korunur).</summary>
     Chip,
-    /// <summary>Daha önce kaydedilmiş manuel geçiş (bu pencerede değiştirilmez; düzeltme Manuel Derece "Düzelt" ile).</summary>
+    /// <summary>Daha önce kaydedilmiş manuel geçiş.</summary>
     SavedManual,
-    /// <summary>Yetkili düzeltmesi (değiştirilmez).</summary>
+    /// <summary>Yetkili düzeltmesi (kayıtlı).</summary>
     Corrected,
-    /// <summary>Bu pencerede operatörün girdiği zaman (START, FINISH ya da elle değiştirilen ara zaman) — kaydedilince "Manuel".</summary>
+    /// <summary>Bu pencerede operatörün doğrudan girdiği derece — kaydedilince "Manuel"; sabit referanstır.</summary>
     Manual,
-    /// <summary>Sistemin metre oranıyla hesapladığı ara zaman — kaydedilince "Tahmini"; resmi süre / parkur tamamlama kanıtı DEĞİLDİR.</summary>
+    /// <summary>Sistemin bu pencerede otomatik (yeniden) hesapladığı derece — turuncu; doğrulanmış gerçek geçiş / rekor kanıtı DEĞİLDİR.</summary>
     Estimated,
     /// <summary>Zaman yok (hesaplanamadı).</summary>
     Missing,
+    /// <summary>Revizyon 78: daha önce kaydedilmiş tahmini ara geçiş (sonuca girmez).</summary>
+    SavedEstimate,
+    /// <summary>Revizyon 78: daha önce otomatik yeniden hesaplanıp düzeltme kaydı olarak saklanmış derece.</summary>
+    SavedRecalculated,
 }
 
-/// <summary>Planlanan satır. <paramref name="PrevAnchor"/> / <paramref name="NextAnchor"/>: tahminin dayandığı güvenilir geçişler (satır no; -1 = parkurda Start yokken girilen START).</summary>
+/// <summary>Planlanan satır. <paramref name="Time"/> = yeni (sonuçta kullanılacak) zaman, <paramref name="Current"/> = pencere açılırken mevcut zaman.
+/// <paramref name="PrevAnchor"/> / <paramref name="NextAnchor"/>: otomatik hesabın dayandığı referans satırlar (-1 = parkurda Start yokken girilen START).</summary>
 public sealed record DegreeRow(int Index, int PointId, string Name, PointKind Role, double Metres, DateTime? Time, DegreeSource Source, TimeSpan? Elapsed,
-    int PrevAnchor, int NextAnchor, string Note)
+    int PrevAnchor, int NextAnchor, string Note, DateTime? Current = null, DegreeSource CurrentSource = DegreeSource.Missing, bool Locked = false)
 {
-    public bool IsNew => Source is DegreeSource.Manual or DegreeSource.Estimated;
+    /// <summary>Yeni zaman mevcut zamandan farklı (kaydedilecek satır).</summary>
+    public bool Changed => Time != Current && Time is not null && Source is DegreeSource.Manual or DegreeSource.Estimated;
 
-    public string SourceText => Source switch
+    public bool IsNew => Changed;
+
+    /// <summary>Yeni − mevcut (yalnızca ikisi de varsa).</summary>
+    public TimeSpan? Difference => Time is DateTime t && Current is DateTime c ? t - c : null;
+
+    public string SourceText => TextOf(Source);
+
+    public string CurrentSourceText => TextOf(CurrentSource);
+
+    public static string TextOf(DegreeSource s) => s switch
     {
         DegreeSource.Chip => "Chip",
         DegreeSource.SavedManual => "Manuel (kayıtlı)",
         DegreeSource.Corrected => "Düzeltilmiş (yetkili)",
         DegreeSource.Manual => "Manuel",
-        DegreeSource.Estimated => "Tahmini",
+        DegreeSource.Estimated => "Tahmini (otomatik)",
+        DegreeSource.SavedEstimate => "Tahmini (kayıtlı)",
+        DegreeSource.SavedRecalculated => "Otomatik (kayıtlı)",
         _ => "Eksik",
     };
 }
@@ -42,18 +59,23 @@ public sealed record DegreePlan(IReadOnlyList<DegreeRow> Rows, DateTime? Start, 
 {
     public bool HasErrors => Issues.Any(i => i.Level == IssueLevel.Error);
     public bool HasWarnings => Issues.Any(i => i.Level == IssueLevel.Warning);
-    public IEnumerable<DegreeRow> NewManual => Rows.Where(r => r.Source == DegreeSource.Manual);
-    public IEnumerable<DegreeRow> NewEstimates => Rows.Where(r => r.Source == DegreeSource.Estimated);
+    public IEnumerable<DegreeRow> Changes => Rows.Where(r => r.Changed);
+    public IEnumerable<DegreeRow> NewManual => Changes.Where(r => r.Source == DegreeSource.Manual);
+    public IEnumerable<DegreeRow> NewEstimates => Changes.Where(r => r.Source == DegreeSource.Estimated);
 }
 
 /// <summary>
-/// Revizyon 74: START ve FINISH (ve elle değiştirilen ara zamanlar) verildiğinde eksik ara noktaların geçiş zamanlarını, noktaların
-/// GERÇEK metre değerleriyle orantılı olarak hesaplar. Yalnızca okur (deterministik); hiçbir şey kaydetmez.
+/// Revizyon 74: START ve FINISH verildiğinde eksik ara noktaların geçiş zamanlarını noktaların GERÇEK metre değerleriyle orantılı hesaplar.
+/// Revizyon 78: BÜTÜN satırlar (START, ara noktalar, FINISH; chip / manuel / düzeltilmiş / tahmini) değiştirilebilir. Yalnızca okur (deterministik).
 /// <list type="bullet">
-/// <item>Gerçek chip, kayıtlı manuel ve yetkili düzeltme satırları korunur ve tahminin dayanağıdır (en yakın önceki / sonraki güvenilir geçiş).</item>
-/// <item>Metresi bilinmeyen (0) ara nokta tahmin edilmez (uydurulmaz); dayanaklar arasında metre artmıyorsa tahmin yapılmaz.</item>
-/// <item>Kronolojik sıra ve mevcut manuel geçiş kuralları (<see cref="ManualPassValidator"/>: resmi start, start penceresi, En Kısa Geçerli Derece)
-/// uygulanır. Tahminler sıra denetimine dayanak olmaz.</item>
+/// <item>Referanslar: START, FINISH ve operatörün elle değiştirdiği ("Manuel") satırlar. İki referans arasındaki bütün diğer satırlar sporcunun eski etap
+/// oranları korunarak yeniden hesaplanır: yeni = yeniA + (eski − eskiA) · (yeniB − yeniA) / (eskiB − eskiA). İki referans değişmediyse satır AYNEN kalır
+/// (gerçek chip milisaniyesi korunur).</item>
+/// <item>Referanslar arasında geçerli eski zaman dağılımı yoksa (ör. eski FINISH yok) mevcut zamanlı satırlar korunur; zamanı olmayan satırlar en yakın
+/// zamanlı satırlar arasında metreyle orantılı hesaplanır (metresi bilinmeyen nokta uydurulmaz).</item>
+/// <item>Eski START yoksa oran hesabında START = resmi start (Gun Time referansı). Resmi Gun Start hiçbir zaman değişmez.</item>
+/// <item>Düzeltme kaydı yazılamayan satırlar kilitlidir ve sabit referanstır (<see cref="LockReason"/>: çok turlu mesafe, ortak Start / Finish halısı).</item>
+/// <item>Kronolojik sıra ve mevcut manuel geçiş kuralları (<see cref="ManualPassValidator"/>: resmi start, start penceresi, En Kısa Geçerli Derece) uygulanır.</item>
 /// </list>
 /// </summary>
 public static class ManualDegreePlanner
@@ -88,67 +110,150 @@ public static class ManualDegreePlanner
         return false;
     }
 
+    /// <summary>
+    /// Revizyon 78: satırın düzeltme kaydıyla değiştirilememe nedeni (null = değiştirilebilir). Yalnızca sonuçta zamanı olan (gerçek / manuel /
+    /// düzeltilmiş) satırlar için: çok turlu mesafede düzeltme noktadaki bütün turların yerine geçer; ortak Start / Finish halısında tek noktanın
+    /// düzeltilmesi start ve finişi birlikte etkiler (Revizyon 34 / 49 kuralları).
+    /// </summary>
+    public static string? LockReason(ManualSheet sheet, ManualSheetRow r)
+    {
+        if (r.Source is not (PassSource.Real or PassSource.Manual or PassSource.Corrected)) return null;
+        if (sheet.Race.Laps > 1) return $"{sheet.Race.Laps} turlu mesafe: mevcut ölçüm bu pencerede değiştirilemez (düzeltme bütün turların yerine geçer).";
+        if (sheet.Layout == StartFinishLayout.Shared && r.Role is PointKind.Start or PointKind.Finish)
+        {
+            return "Ortak Start / Finish halısı: mevcut ölçüm değiştirilemez (tek noktanın düzeltilmesi start ve finişi birlikte etkiler).";
+        }
+        return null;
+    }
+
+    /// <summary>Kayıtlı satır kaynağı → tablo kaynağı.</summary>
+    public static DegreeSource CurrentSourceOf(ManualSheetRow r) => r.Source switch
+    {
+        PassSource.Real => DegreeSource.Chip,
+        PassSource.Manual => DegreeSource.SavedManual,
+        PassSource.Corrected => r.Manual?.InputMode == (int)ManualInputMode.Recalculated ? DegreeSource.SavedRecalculated : DegreeSource.Corrected,
+        PassSource.Estimated => DegreeSource.SavedEstimate,
+        _ => DegreeSource.Missing,
+    };
+
+    /// <summary>Satırın sonuçta (motorda) zamanı var mı: değişikliği düzeltme kaydıdır; yoksa yeni giriş / tahmin.</summary>
+    public static bool HasResultTime(ManualSheetRow r) => r.Source is PassSource.Real or PassSource.Manual or PassSource.Corrected;
+
     /// <param name="start">Girilen START (parkurda Start yoksa yalnızca hesap dayanağı, 0 m; kaydedilmez).</param>
     /// <param name="finish">Girilen FINISH.</param>
-    /// <param name="edits">Operatörün elle değiştirdiği ara satırlar (satır no → zaman).</param>
+    /// <param name="edits">Operatörün elle değiştirdiği satırlar (satır no → zaman; START / FINISH satırı da olabilir).</param>
     public static DegreePlan Plan(ManualSheet sheet, DateTime? start, DateTime? finish, IReadOnlyDictionary<int, DateTime>? edits = null,
         TimeSpan? startWindow = null)
     {
-        edits ??= new Dictionary<int, DateTime>();
         var rows = sheet.Rows;
+        int n = rows.Count;
         int startRow = rows.FirstOrDefault(r => r.Role == PointKind.Start)?.Index ?? -1;
         int finishRow = rows.LastOrDefault(r => r.Role == PointKind.Finish)?.Index ?? -1;
+        var official = sheet.OfficialStart;
         var issues = new List<ManualPassIssue>();
-        var times = new DateTime?[rows.Count];
-        var sources = new DegreeSource[rows.Count];
-        var notes = new string[rows.Count];
-        for (int i = 0; i < rows.Count; i++)
+        var cur = new DateTime?[n];
+        var curSource = new DegreeSource[n];
+        var locked = new string?[n];
+        var notes = new string[n];
+        for (int i = 0; i < n; i++)
         {
-            var r = rows[i];
-            notes[i] = "";
-            switch (r.Source)
-            {
-                case PassSource.Real:
-                    (times[i], sources[i]) = (r.Time, DegreeSource.Chip);
-                    continue;
-                case PassSource.Manual:
-                    (times[i], sources[i]) = (r.Time, DegreeSource.SavedManual);
-                    continue;
-                case PassSource.Corrected:
-                    (times[i], sources[i]) = (r.Time, DegreeSource.Corrected);
-                    continue;
-            }
-            DateTime? given = i == startRow ? start : i == finishRow ? finish : edits.TryGetValue(i, out var e) ? e : null;
-            (times[i], sources[i]) = given is DateTime g ? ((DateTime?)g, DegreeSource.Manual) : ((DateTime?)null, DegreeSource.Missing);
-        }
-        if (start is not null && startRow >= 0 && sources[startRow] is DegreeSource.Chip or DegreeSource.SavedManual or DegreeSource.Corrected)
-        {
-            notes[startRow] = "START'ta mevcut geçiş korunur; girilen START kullanılmadı.";
-        }
-        if (finish is not null && finishRow >= 0 && sources[finishRow] is DegreeSource.Chip or DegreeSource.SavedManual or DegreeSource.Corrected)
-        {
-            notes[finishRow] = "FINISH'te mevcut geçiş korunur; girilen FINISH kullanılmadı.";
+            cur[i] = rows[i].Time;
+            curSource[i] = CurrentSourceOf(rows[i]);
+            locked[i] = LockReason(sheet, rows[i]);
+            notes[i] = locked[i] ?? "";
         }
 
-        // Dayanaklar: zamanı olan (korunan ya da operatörün girdiği) satırlar; parkurda Start yoksa girilen START 0 m'de sanal dayanak.
+        // Operatörün değerleri. Mevcut zamanla aynı tam saniyeye düşen değer "değişmedi" sayılır (gerçek okumanın milisaniyesi korunur).
+        var pins = new Dictionary<int, DateTime>();
+        foreach (var (k, v) in edits ?? new Dictionary<int, DateTime>()) pins[k] = v;
+        if (startRow >= 0 && start is DateTime s0) pins[startRow] = s0;
+        if (finishRow >= 0 && finish is DateTime f0) pins[finishRow] = f0;
+        foreach (int k in pins.Keys.ToList())
+        {
+            if (k < 0 || k >= n)
+            {
+                pins.Remove(k);
+                continue;
+            }
+            if (locked[k] is not null)
+            {
+                if (cur[k] != pins[k] && !SameWholeSecond(official, cur[k], pins[k]))
+                {
+                    issues.Add(new ManualPassIssue(k, IssueLevel.Error, "locked", $"{rows[k].Point.Name}: {locked[k]}"));
+                }
+                pins.Remove(k);
+                continue;
+            }
+            if (cur[k] is DateTime c && (c == pins[k] || SameWholeSecond(official, c, pins[k]))) pins.Remove(k);
+        }
+
+        // Referanslar (satır no sırasıyla): START, FINISH, elle değiştirilen ve kilitli satırlar. Eski START yoksa oran hesabında resmi start.
+        var refs = new SortedDictionary<int, (DateTime Old, DateTime New)>();
+        DateTime? virtualStart = startRow < 0 ? start ?? official : null;
+        if (startRow < 0 && official is DateTime og && virtualStart is DateTime vs0) refs[-1] = (og, vs0);
+        for (int i = 0; i < n; i++)
+        {
+            bool isEnd = i == startRow || i == finishRow;
+            if (!isEnd && !pins.ContainsKey(i) && locked[i] is null) continue;
+            DateTime? old = cur[i] ?? (i == startRow ? official : null);
+            DateTime? nw = pins.TryGetValue(i, out var p) ? p : old;
+            // Eski değeri olmayan referans (ör. ilk kez girilen FINISH) oran dayanağı olamaz: DateTime.MinValue işareti.
+            if (nw is DateTime nv) refs[i] = (old ?? DateTime.MinValue, nv);
+        }
+
+        var times = new DateTime?[n];
+        var sources = new DegreeSource[n];
+        var prev = Enumerable.Repeat(int.MinValue, n).ToArray();
+        var next = Enumerable.Repeat(int.MinValue, n).ToArray();
+        var keys = refs.Keys.ToList();
+        for (int i = 0; i < n; i++)
+        {
+            if (pins.TryGetValue(i, out var pin))
+            {
+                (times[i], sources[i]) = (pin, DegreeSource.Manual);
+                continue;
+            }
+            if (locked[i] is not null || cur[i] is not DateTime c)
+            {
+                (times[i], sources[i]) = (cur[i], curSource[i]);
+                continue;
+            }
+            // Zamanı olan, referans olmayan satır: iki yanındaki referansın eski → yeni dağılımına göre (oran korunur).
+            int a = keys.LastOrDefault(k => k < i, int.MinValue), b = keys.FirstOrDefault(k => k > i, int.MinValue);
+            DateTime nt = c;
+            if (a != int.MinValue && b != int.MinValue && (i != startRow && i != finishRow))
+            {
+                var (oa, na) = refs[a];
+                var (ob, nb) = refs[b];
+                if (oa != DateTime.MinValue && ob != DateTime.MinValue && ob > oa && (na != oa || nb != ob))
+                {
+                    double ratio = (double)(c.Ticks - oa.Ticks) / (ob.Ticks - oa.Ticks);
+                    nt = new DateTime(na.Ticks + (long)Math.Round((nb.Ticks - na.Ticks) * ratio), c.Kind);
+                    prev[i] = a;
+                    next[i] = b;
+                }
+            }
+            times[i] = nt;
+            sources[i] = nt != c ? DegreeSource.Estimated : curSource[i];
+        }
+
+        // Zamanı olmayan satırlar: en yakın zamanlı satırlar arasında metreyle orantılı (Revizyon 74 kuralı).
         var anchors = new List<(int Index, double Metres, DateTime Time)>();
         if (startRow < 0 && start is DateTime vs) anchors.Add((-1, 0, vs));
-        for (int i = 0; i < rows.Count; i++)
+        for (int i = 0; i < n; i++)
         {
             if (times[i] is DateTime t) anchors.Add((i, MetresOf(rows[i]), t));
         }
-        var prev = new int[rows.Count];
-        var next = new int[rows.Count];
-        for (int i = 0; i < rows.Count; i++)
+        for (int i = 0; i < n; i++)
         {
-            prev[i] = next[i] = int.MinValue;
-            if (sources[i] != DegreeSource.Missing) continue;
+            if (times[i] is not null || locked[i] is not null) continue;
+            sources[i] = DegreeSource.Missing;
             double m = MetresOf(rows[i]);
-            var before = anchors.LastOrDefault(a => a.Item1 < i, (int.MinValue, 0d, default(DateTime)));
-            var after = anchors.FirstOrDefault(a => a.Item1 > i, (int.MinValue, 0d, default(DateTime)));
-            if (before.Item1 == int.MinValue || after.Item1 == int.MinValue)
+            var before = anchors.LastOrDefault(x => x.Index < i, (Index: int.MinValue, Metres: 0d, Time: default(DateTime)));
+            var after = anchors.FirstOrDefault(x => x.Index > i, (Index: int.MinValue, Metres: 0d, Time: default(DateTime)));
+            if (before.Index == int.MinValue || after.Index == int.MinValue)
             {
-                notes[i] = before.Item1 == int.MinValue ? "Önce START (ya da önceki geçiş) gerekli." : "Sonra FINISH (ya da sonraki geçiş) gerekli.";
+                notes[i] = before.Index == int.MinValue ? "Önce START (ya da önceki geçiş) gerekli." : "Sonra FINISH (ya da sonraki geçiş) gerekli.";
                 continue;
             }
             if (rows[i].Role != PointKind.Start && m <= 0)
@@ -156,22 +261,22 @@ public static class ManualDegreePlanner
                 notes[i] = "Noktanın metresi tanımlı değil; orantılı hesap yapılmadı (Mesafe Düzenle).";
                 continue;
             }
-            if (after.Item2 <= before.Item2 || m < before.Item2 || m > after.Item2)
+            if (after.Metres <= before.Metres || m < before.Metres || m > after.Metres)
             {
                 notes[i] = "Dayanak noktalar arasında metre artmıyor; hesap yapılmadı.";
                 continue;
             }
-            double ratio = (m - before.Item2) / (after.Item2 - before.Item2);
-            long ticks = before.Item3.Ticks + (long)Math.Round((after.Item3.Ticks - before.Item3.Ticks) * ratio);
-            times[i] = new DateTime(ticks, before.Item3.Kind);
+            double ratio = (m - before.Metres) / (after.Metres - before.Metres);
+            long ticks = before.Time.Ticks + (long)Math.Round((after.Time.Ticks - before.Time.Ticks) * ratio);
+            times[i] = new DateTime(ticks, before.Time.Kind);
             sources[i] = DegreeSource.Estimated;
-            prev[i] = before.Item1;
-            next[i] = after.Item1;
+            prev[i] = before.Index;
+            next[i] = after.Index;
         }
 
         // Kronolojik sıra: zamanı olan bütün satırlar (sanal START dahil) parkur sırasında artmalı.
         DateTime? last = startRow < 0 ? start : null;
-        for (int i = 0; i < rows.Count; i++)
+        for (int i = 0; i < n; i++)
         {
             if (times[i] is not DateTime t) continue;
             if (last is DateTime l && t <= l)
@@ -182,28 +287,36 @@ public static class ManualDegreePlanner
             last = t;
         }
 
-        // Operatörün girdiği yeni manuel geçişler mevcut kurallarla doğrulanır (resmi start, start penceresi, En Kısa Geçerli Derece, olağan dışı etap).
-        var entries = Enumerable.Range(0, rows.Count).Where(i => sources[i] == DegreeSource.Manual).Select(i => new ManualPassEntry(i, times[i]!.Value)).ToList();
-        foreach (var issue in ManualPassValidator.Validate(sheet.Slots, entries, sheet.OfficialStart, sheet.Race.MinLapSeconds, startWindow))
+        // Operatörün girdiği değerler mevcut kurallarla doğrulanır (resmi start, start penceresi, En Kısa Geçerli Derece, olağan dışı etap). Sıra
+        // denetiminin dayanağı: sonuçta zamanı olacak satırların YENİ değerleri (tahminler hariç).
+        var slots = rows.Select((r, i) => new ValidationSlot(r.Point.Id, r.Point.Name, r.Role, r.Metres,
+            HasResultTime(r) || sources[i] == DegreeSource.Manual ? times[i] : null, r.Source)).ToList();
+        var entries = Enumerable.Range(0, n).Where(i => sources[i] == DegreeSource.Manual && times[i] != cur[i])
+            .Select(i => new ManualPassEntry(i, times[i]!.Value)).ToList();
+        foreach (var e in entries) slots[e.SlotIndex] = slots[e.SlotIndex] with { Time = null };
+        foreach (var issue in ManualPassValidator.Validate(slots, entries, official, sheet.Race.MinLapSeconds, startWindow))
         {
-            if (issue.Code == "order" && issues.Any(x => x.SlotIndex == issue.SlotIndex && x.Code == "order")) continue;
+            if (issue.Code is "before-prev" or "after-next" && issues.Any(x => x.SlotIndex == issue.SlotIndex && x.Code == "order")) continue;
             issues.Add(issue);
         }
 
         DateTime? planStart = startRow >= 0 ? times[startRow] : start;
         DateTime? planFinish = finishRow >= 0 ? times[finishRow] : finish;
-        DateTime? reference = planStart ?? sheet.OfficialStart;
-        var result = new List<DegreeRow>(rows.Count);
-        for (int i = 0; i < rows.Count; i++)
+        DateTime? reference = official ?? planStart;
+        var result = new List<DegreeRow>(n);
+        for (int i = 0; i < n; i++)
         {
             var r = rows[i];
             result.Add(new DegreeRow(i, r.Point.Id, r.Point.Name, r.Role, MetresOf(r), times[i], sources[i],
-                times[i] is DateTime t && reference is DateTime rf ? t - rf : null,
-                prev[i] == int.MinValue ? int.MinValue : prev[i], next[i] == int.MinValue ? int.MinValue : next[i], notes[i]));
+                times[i] is DateTime t && reference is DateTime rf ? t - rf : null, prev[i], next[i], notes[i], cur[i], curSource[i], locked[i] is not null));
         }
         TimeSpan? total = planStart is DateTime ps && planFinish is DateTime pf ? pf - ps : null;
         return new DegreePlan(result, planStart, planFinish, total, issues);
     }
+
+    /// <summary>İki zaman resmi starta göre aynı tam saniye derecesinde mi (kutulardaki tam saniye değer mevcut gerçek zamanla aynı).</summary>
+    private static bool SameWholeSecond(DateTime? official, DateTime? a, DateTime b) =>
+        official is DateTime g && a is DateTime x && RaceDegree.WholeSeconds(x - g) == RaceDegree.WholeSeconds(b - g);
 
     private static double MetresOf(ManualSheetRow r) => r.Role == PointKind.Start ? 0 : r.Metres;
 }

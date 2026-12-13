@@ -16,7 +16,7 @@ public sealed record ManualSheetRow(int Index, TimingPoint Point, PointKind Role
     {
         PassSource.Real => "Gerçek",
         PassSource.Manual => "Manuel",
-        PassSource.Corrected => "Düzeltilmiş (yetkili)",
+        PassSource.Corrected => Manual?.InputMode == (int)ManualInputMode.Recalculated ? "Otomatik yeniden hesaplanan" : "Düzeltilmiş (yetkili)",
         PassSource.Estimated => "Tahmini (~)",
         _ => "Eksik",
     };
