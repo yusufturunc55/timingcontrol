@@ -236,9 +236,10 @@ public static class ManualTimeInput
                 : "Gun derecesi için resmi start (yarış / grup) yok; derece mutlak saate çevrilemez.";
             return false;
         }
-        // Revizyon 75: evrensel derece standardı (SS:dd:ss[.fff]; iki parçalı belirsiz giriş reddedilir).
+        // Revizyon 75: evrensel derece standardı (SS:dd:ss; iki parçalı belirsiz giriş reddedilir).
         if (!RaceDegree.TryParse(text, out var span, out error)) return false;
-        time = r + span;
+        // Revizyon 76: manuel derecenin kesirli saniyesi 0 kabul edilir (girişte salise / milisaniye yok).
+        time = r + RaceDegree.WholeSeconds(span);
         return true;
     }
 

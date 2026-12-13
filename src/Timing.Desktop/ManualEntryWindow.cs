@@ -32,7 +32,8 @@ public sealed class ManualEntryWindow : OpsWindow
     private EventRuntime? _sheetRt; // Revizyon 49: sayfanın yüklendiği yarış — başka yarışa ASLA yazılmaz
     private bool _dirty;
 
-    private sealed record RowInputs(ManualSheetRow Row, TextBox? Clock, TextBox? Degree, TextBlock Note);
+    /// <summary>Revizyon 76: düzenlenebilir satırda ortak derece bileşeni (Saat / Dakika / Saniye).</summary>
+    private sealed record RowInputs(ManualSheetRow Row, DegreeBoxes? Degree, TextBlock Note);
 
     public ManualEntryWindow(MainWindow main) : base(main, "Manuel Derece Girişi", 1040, 760, TimeSpan.FromSeconds(2))
     {
@@ -158,7 +159,7 @@ public sealed class ManualEntryWindow : OpsWindow
     protected override void OnTick()
     {
         // Açık sayfa sonuç değişince yenilenir (yazılmış girişler korunur: yalnızca giriş yokken).
-        if (_sheet is null || Rt is not { } rt || !SheetBelongsTo(rt) || _inputs.Any(i => (i.Degree?.Text.Length ?? 0) > 0)) return;
+        if (_sheet is null || Rt is not { } rt || !SheetBelongsTo(rt) || _inputs.Any(i => i.Degree?.IsEdited == true)) return;
         var fresh = rt.GetManualSheet(_sheet.Athlete.Bib, out _);
         if (fresh is null) return;
         if (_dirty || !SameRows(fresh, _sheet))
@@ -202,10 +203,10 @@ public sealed class ManualEntryWindow : OpsWindow
         _table.Children.Clear();
         _table.RowDefinitions.Clear();
         _table.ColumnDefinitions.Clear();
-        foreach (double w in new[] { 230.0, 170, 170, 170, 110 }) _table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
+        foreach (double w in new[] { 230.0, 190, 170, 170, 110 }) _table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(w) });
         _table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 120 });
         _inputs.Clear();
-        // Revizyon 75: operatör yalnızca DERECE girer (SS:dd:ss[.fff]); geçiş saati sütunu salt okunur (reader saati / derecden hesaplanan).
+        // Revizyon 75 / 76: operatör yalnızca DERECE girer — ortak Saat / Dakika / Saniye kutuları (milisaniye yok); geçiş saati salt okunur.
         string degreeHead = DegreeMode == ManualInputMode.MatDegree ? "Derece (Mat Time)" : "Derece (Gun Time)";
         AddRow(0, Head("Kontrol noktası"), Head(degreeHead), Head("Geçiş saati (salt okunur)"), Head("Veri durumu"), Head(""), Head("Bilgi / doğrulama"));
         int rowIndex = 1;
@@ -218,10 +219,10 @@ public sealed class ManualEntryWindow : OpsWindow
             var brush = SourceBrush(row.Source);
             TimeSpan? degree = DegreeMode == ManualInputMode.MatDegree ? row.MatDegree : row.GunDegree;
             FrameworkElement clockCell, degreeCell;
-            TextBox? degreeBox = null;
+            DegreeBoxes? degreeBox = null;
             if (row.CanEnter)
             {
-                degreeBox = InputBox(row.Source == PassSource.Estimated && degree is { } d ? "~" + RaceDegree.Text(d) : "boş");
+                degreeBox = InputBox(row.Source == PassSource.Estimated && degree is { } d ? "~" + RaceDegree.Text(d) : "girilmedi");
                 degreeBox.Tag = "manual:degree:" + row.Index.ToString(CultureInfo.InvariantCulture);
                 degreeCell = degreeBox;
                 clockCell = Value(row.Source == PassSource.Estimated ? "~" + TimeFormat.Clock(row.Time) : "—", brush);
@@ -242,7 +243,7 @@ public sealed class ManualEntryWindow : OpsWindow
             }
             var note = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = 11.5, Foreground = Theme.Brush("MutedBrush"), Text = RowNote(row) };
             AddRow(rowIndex++, name, degreeCell, clockCell, status, action, note);
-            _inputs.Add(new RowInputs(row, null, degreeBox, note));
+            _inputs.Add(new RowInputs(row, degreeBox, note));
         }
 
         static TextBlock Head(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold, Foreground = Theme.Brush("MutedBrush"), Margin = new Thickness(0, 0, 0, 4) };
@@ -252,14 +253,14 @@ public sealed class ManualEntryWindow : OpsWindow
         };
     }
 
-    private TextBox InputBox(string hint)
+    private DegreeBoxes InputBox(string hint)
     {
-        var box = new TextBox
+        var box = new DegreeBoxes
         {
-            FontFamily = new FontFamily("Consolas"), FontSize = 13.5, Margin = new Thickness(0, 3, 10, 3),
-            ToolTip = $"Yarış derecesi (başlangıçtan geçen süre): {RaceDegree.FormatHint}. Günün saati GİRİLMEZ. Şu an: {hint}",
+            Margin = new Thickness(0, 3, 10, 3),
+            ToolTip = $"Yarış derecesi (başlangıçtan geçen süre): Saat / Dakika / Saniye. Günün saati GİRİLMEZ. Yalnızca yazdığınız satırlar kaydedilir. Şu an: {hint}",
         };
-        box.TextChanged += (_, _) => _acceptWarnings.IsChecked = false;
+        box.UserChanged += (_, _) => _acceptWarnings.IsChecked = false;
         return box;
     }
 
@@ -293,7 +294,7 @@ public sealed class ManualEntryWindow : OpsWindow
 
     private static string RowNote(ManualSheetRow row) => row.Source switch
     {
-        PassSource.Missing => "Eksik — derece girin (SS:dd:ss).",
+        PassSource.Missing => "Eksik — Saat / Dakika / Saniye kutularına derece girin.",
         PassSource.Estimated => $"Tahmini (~{TimeFormat.Clock(row.Time)}): gerçek ölçüm değil. Doğrulanmış kaynaktan girilirse tahminin yerini alır.",
         PassSource.Manual => $"Manuel: {row.Manual?.Source}{(row.Manual is { Reason.Length: > 0 } m ? " · " + m.Reason : "")}",
         PassSource.Corrected => $"Yetkili düzeltme ({row.Manual?.ApprovedBy}); ham ölçüm {string.Join(", ", row.RealTimes.Select(t => TimeFormat.Clock(t)))} korunuyor.",
@@ -323,8 +324,13 @@ public sealed class ManualEntryWindow : OpsWindow
         var errors = new List<string>();
         foreach (var i in _inputs)
         {
-            string degree = i.Degree?.Text.Trim() ?? "";
-            if (degree.Length > 0) list.Add(new ManualInput(i.Row.Point.Id, DegreeMode, degree, i.Row.Index));
+            if (i.Degree is not { IsEdited: true } box) continue;
+            if (!box.TryGetValue(out var value, out string? error))
+            {
+                errors.Add($"{i.Row.Point.Name}: {error}");
+                continue;
+            }
+            list.Add(new ManualInput(i.Row.Point.Id, DegreeMode, RaceDegree.Text(value), i.Row.Index));
         }
         return (list, errors);
     }
@@ -336,7 +342,7 @@ public sealed class ManualEntryWindow : OpsWindow
         var (inputs, errors) = CollectInputs();
         if (inputs.Count == 0 && errors.Count == 0)
         {
-            ShowMessages([$"Kaydedilecek değer yok: eksik satıra yarış derecesi yazın ({RaceDegree.FormatHint})."], true);
+            ShowMessages(["Kaydedilecek değer yok: eksik satırın Saat / Dakika / Saniye kutularına yarış derecesi yazın."], true);
             return false;
         }
         var (entries, issues, _) = rt.CheckManualInputs(_sheet, inputs);
@@ -417,8 +423,13 @@ public sealed class ManualEntryWindow : OpsWindow
         var options = new List<(string, object?)> { ("Gun Time derecesi (resmi yarış / grup startından)", ManualInputMode.GunDegree) };
         if (row.Role != PointKind.Start) options.Add(("Mat Time derecesi (sporcunun start matından)", ManualInputMode.MatDegree));
         var mode = d.AddCombo("Derece referansı", options, ManualInputMode.GunDegree);
-        var value = d.AddText($"Yeni derece ({RaceDegree.FormatHint})", RaceDegree.Text(row.GunDegree));
-        mode.SelectionChanged += (_, _) => value.Text = RaceDegree.Text((ManualInputMode?)mode.SelectedValue == ManualInputMode.MatDegree ? row.MatDegree : row.GunDegree);
+        // Revizyon 76: ortak Saat / Dakika / Saniye kutuları; mevcut derece (tam saniye) önceden dolu.
+        var value = new DegreeBoxes { Margin = new Thickness(0, 4, 0, 8), Tag = "correct:degree" };
+        value.Reset(row.GunDegree ?? TimeSpan.Zero);
+        d.AddElement(new TextBlock { Text = "Yeni derece (yarış başlangıcından geçen süre)", Foreground = Theme.Brush("MutedBrush"), Margin = new Thickness(0, 6, 0, 0) });
+        d.AddElement(value);
+        mode.SelectionChanged += (_, _) => value.Reset(((ManualInputMode?)mode.SelectedValue == ManualInputMode.MatDegree ? row.MatDegree : row.GunDegree) ?? TimeSpan.Zero);
+        string DegreeInput() => value.TryGetValue(out var v, out string? _) ? RaceDegree.Text(v) : value.RawText;
         var source = d.AddText("Veri kaynağı", _source.Text);
         var reason = d.AddText("İşlem nedeni (zorunlu)", "");
         var approver = d.AddText("Onaylayan yetkili (zorunlu)", _approver.Text);
@@ -427,13 +438,13 @@ public sealed class ManualEntryWindow : OpsWindow
         d.Validate = () =>
         {
             if (sure.IsChecked != true) return "Düzeltme için onay kutusunu işaretleyin.";
-            var res = rt.CorrectPass(new ManualCorrectionRequest(sh.Athlete.Bib, new ManualInput(row.Point.Id, (ManualInputMode)mode.SelectedValue!, value.Text, row.Index),
+            var res = rt.CorrectPass(new ManualCorrectionRequest(sh.Athlete.Bib, new ManualInput(row.Point.Id, (ManualInputMode)mode.SelectedValue!, DegreeInput(), row.Index),
                 source.Text, reason.Text, approver.Text, acceptWarnings));
             if (!res.Saved && res.HasWarnings && !res.HasErrors && !acceptWarnings)
             {
                 if (!FormDialog.Confirm(d, string.Join("\n", res.Issues.Select(i => i.Message)) + "\n\nUyarıya rağmen düzeltilsin mi?")) return "Vazgeçildi.";
                 acceptWarnings = true;
-                res = rt.CorrectPass(new ManualCorrectionRequest(sh.Athlete.Bib, new ManualInput(row.Point.Id, (ManualInputMode)mode.SelectedValue!, value.Text, row.Index),
+                res = rt.CorrectPass(new ManualCorrectionRequest(sh.Athlete.Bib, new ManualInput(row.Point.Id, (ManualInputMode)mode.SelectedValue!, DegreeInput(), row.Index),
                     source.Text, reason.Text, approver.Text, true));
             }
             if (!res.Saved) return string.Join("\n", res.Issues.Select(i => i.Message).Prepend(res.Message).Distinct());
@@ -466,14 +477,18 @@ public sealed class ManualEntryWindow : OpsWindow
     internal int RowCountForDiagnostics => _inputs.Count;
     internal int EditableRowsForDiagnostics => _inputs.Count(i => i.Degree is not null);
     internal string DegreeHeaderForDiagnostics => _table.Children.OfType<TextBlock>().FirstOrDefault(t => Grid.GetRow(t) == 0 && Grid.GetColumn(t) == 1)?.Text ?? "";
-    internal int InputBoxCountForDiagnostics(int pointId) => _table.Children.OfType<TextBox>().Count(b => Grid.GetRow(b) == _inputs.FindIndex(x => x.Row.Point.Id == pointId) + 1);
+    internal int InputBoxCountForDiagnostics(int pointId) => _table.Children.OfType<FrameworkElement>()
+        .Count(b => b is TextBox or DegreeBoxes && Grid.GetRow(b) == _inputs.FindIndex(x => x.Row.Point.Id == pointId) + 1);
+    internal DegreeBoxes? DegreeBoxesForDiagnostics(int pointId) => _inputs.First(x => x.Row.Point.Id == pointId).Degree;
 
-    /// <summary>Revizyon 75: satıra yalnızca yarış derecesi yazılır (seçili referans).</summary>
+    /// <summary>Revizyon 76: dereceyi Saat / Dakika / Saniye kutularına yazar ("S:dd:ss"; kesirli saniye atılır — kutularda salise yok).</summary>
     internal void TypeForDiagnostics(int pointId, string? degree)
     {
         var i = _inputs.First(x => x.Row.Point.Id == pointId);
         if (i.Degree is null) throw new InvalidOperationException("Satır düzenlemeye kapalı.");
-        i.Degree.Text = degree ?? "";
+        if (!RaceDegree.TryParse(degree, out var d)) throw new ArgumentException("Geçersiz tanılama derecesi: " + degree);
+        long t = (long)d.TotalSeconds;
+        i.Degree.SetParts((t / 3600).ToString(CultureInfo.InvariantCulture), (t / 60 % 60).ToString(CultureInfo.InvariantCulture), (t % 60).ToString(CultureInfo.InvariantCulture));
     }
 
     internal void SetFormForDiagnostics(string source, string reason, bool acceptWarnings, string approver = "")

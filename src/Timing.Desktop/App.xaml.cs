@@ -68,7 +68,7 @@ namespace Timing.Desktop;
 ///   --r44 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 44: kurulumda Mesafe → Nokta → Bilgisayar → Reader atamaları
 ///   --r60 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 60: merkezi envanter senkronizasyonu (Ayarlar + sihirbaz, sunucu kapalı)
 ///   --r74 &lt;klasör&gt;           (--demo ile) Revizyon 74: sporcu düzenleme (ülke listesi, iletişim / konum), Manuel Derece Ekle, Geri Al / Ctrl+Z
-///   --r75 &lt;klasör&gt;           (--demo ile) Revizyon 75: evrensel manuel derece girişi (geçen yarış süresi; Manuel Derece Girişi, Toplu Derece arıza aralığı)
+///   --r76 &lt;klasör&gt;           (--demo ile) Revizyon 76: ortak Saat / Dakika / Saniye derece bileşeni (Manuel Derece Girişi, Manuel Derece Ekle, Toplu Derece arıza aralığı); --r75 yerine
 ///   --r73 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 73: Yarışı Sunucuya Gönder, görev onayı, Yarış Hazırlığı
 ///   --r61 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 61: Envanter penceresi, gerçek HTTP yenileme, ekranlara yansıma
 ///                              (YBT_R61_URL / _ADMIN_USER / _ADMIN_PASS_FILE / _NGINX verilirse Docker ybt-test sunucusuyla)
@@ -521,10 +521,10 @@ public partial class App : Application
                 File.WriteAllText(Path.Combine(r74Dir, "sonuc.txt"), report, Encoding.UTF8);
             }
 
-            if (GetArg(Environment.GetCommandLineArgs(), "--r75") is { } r75Dir)
+            if (GetArg(Environment.GetCommandLineArgs(), "--r76") is { } r76Dir)
             {
-                string report = await window.RunRevision75DiagnosticsAsync(r75Dir);
-                File.WriteAllText(Path.Combine(r75Dir, "sonuc.txt"), report, Encoding.UTF8);
+                string report = await window.RunRevision76DiagnosticsAsync(r76Dir);
+                File.WriteAllText(Path.Combine(r76Dir, "sonuc.txt"), report, Encoding.UTF8);
             }
 
             if (GetArg(Environment.GetCommandLineArgs(), "--r49") is { } r49Dir)

@@ -255,7 +255,7 @@ public class Revizyon74SporcuGeriAlTests
         var gunBefore = rt.Engine.GetOfficialStart(Bib(s, "5").Id);
         var sheet = rt.GetManualSheet("5", out string err)!;
         Assert.True(sheet is not null, err);
-        DateTime start = Gun.AddSeconds(20), finish = Gun.AddMinutes(55).AddMilliseconds(500);  // 00:25:00.500 ertesi gün
+        DateTime start = Gun.AddSeconds(20), finish = Gun.AddMinutes(55);  // 00:25:00 ertesi gün (Revizyon 76: manuel derece tam saniye)
 
         var plan = rt.PlanManualDegree(sheet, start, finish, null);
         Assert.False(plan.HasErrors, string.Join(" | ", plan.Issues.Select(i => i.Message)));

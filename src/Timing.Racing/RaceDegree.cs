@@ -5,14 +5,17 @@ namespace Timing.Racing;
 /// <summary>
 /// Revizyon 75 — EVRENSEL MANUEL DERECE GİRİŞ STANDARDI. Operatörden manuel yarış derecesi istenen HER yerde mutlak saat yerine
 /// yarış başlangıcından (resmi Gun / grup startı; açıkça seçilirse sporcunun start matı) itibaren geçen süre girilir:
-/// <c>SS:dd:ss</c> ya da <c>SS:dd:ss.fff</c> (milisaniye isteğe bağlı; saat 0–99, dakika / saniye 0–59). İki parçalı "50:03" REDDEDİLİR
+/// <c>SS:dd:ss</c> ya da <c>SS:dd:ss.fff</c> (milisaniye isteğe bağlı; saat 0–999 (Revizyon 76; 24 ile sınırlı değil), dakika / saniye 0–59). İki parçalı "50:03" REDDEDİLİR
 /// (dakika:saniye mi saat:dakika mı belirsiz). Mutlak geçiş zamanı = referans + derece; referans bilinmiyorsa hesap YAPILMAZ (sahte saat yok).
 /// Reader saatleri, NTP saati, resmi Gun Start ayarı ve süre ayarları (Start penceresi, Min / Max Lap) bu kuralın dışındadır.
 /// </summary>
 public static class RaceDegree
 {
-    /// <summary>Kullanıcıya gösterilen biçim / örnek.</summary>
-    public const string FormatHint = "SS:dd:ss ya da SS:dd:ss.fff (ör. 02:50:03 ya da 02:50:03.250)";
+    /// <summary>Kullanıcıya gösterilen biçim / örnek. Revizyon 76: ekranlarda Saat / Dakika / Saniye kutuları; salise / milisaniye istenmez.</summary>
+    public const string FormatHint = "SS:dd:ss (ör. 02:50:03)";
+
+    /// <summary>Revizyon 76: manuel derecenin kesirli saniyesi 0 (aşağı yuvarlanır; negatif değer 0).</summary>
+    public static TimeSpan WholeSeconds(TimeSpan degree) => TimeSpan.FromSeconds(Math.Floor(Math.Max(0, degree.TotalSeconds)));
 
     /// <summary>Derece metnini ayrıştırır. Negatif, iki parçalı, 3'ten çok kesir haneli ya da aralık dışı değer geçersizdir.</summary>
     public static bool TryParse(string? text, out TimeSpan degree, out string error)
@@ -39,10 +42,10 @@ public static class RaceDegree
             frac = secPart[(dot + 1)..];
             secPart = secPart[..dot];
         }
-        if (!Number(parts[0], 1, 2, out int h) || !Number(parts[1], 1, 2, out int m) || m > 59 || !Number(secPart, 1, 2, out int s) || s > 59
+        if (!Number(parts[0], 1, 3, out int h) || !Number(parts[1], 1, 2, out int m) || m > 59 || !Number(secPart, 1, 2, out int s) || s > 59
             || (dot >= 0 && (frac.Length is < 1 or > 3 || !frac.All(char.IsAsciiDigit))))
         {
-            error = $"Geçersiz derece: \"{t}\" (saat 0–99, dakika ve saniye 0–59, en çok 3 ondalık). Biçim: {FormatHint}.";
+            error = $"Geçersiz derece: \"{t}\" (saat 0–999, dakika ve saniye 0–59, en çok 3 ondalık). Biçim: {FormatHint}.";
             return false;
         }
         int ms = frac.Length == 0 ? 0 : int.Parse(frac.PadRight(3, '0'), CultureInfo.InvariantCulture);

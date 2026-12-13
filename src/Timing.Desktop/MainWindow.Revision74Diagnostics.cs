@@ -118,18 +118,18 @@ public partial class MainWindow
         Pump();
         var sheet = rt.GetManualSheet(bib, out _)!;
         Ok(w.Items.Count == sheet.Rows.Count && w.Items.Count >= 2, $"Pencere mesafenin bütün noktalarını yarış yapılandırmasından listeledi ({w.Items.Count}): {string.Join(" · ", w.Items.Select(i => i.Point + " " + i.Metres))}");
-        // Revizyon 75: girişler yarış derecesi (Gun Time referansı); START varsayılanı 00:00:00.
-        Ok(w.Grid.Columns.Select(c => c.Header?.ToString()).Take(5).SequenceEqual(["KONTROL NOKTASI", "MESAFE", "DERECE (GUN TIME)", "GEÇİŞ SAATİ (SALT OKUNUR)", "KAYNAK"]),
-            "Tablo sütunları: Kontrol noktası, Mesafe, Derece (Gun Time), Geçiş saati (salt okunur), Kaynak.");
-        Ok(w.StartBox.Text == "00:00:00", $"START derecesi varsayılanı 00:00:00 (\"{w.StartBox.Text}\").");
-        // Geç start: START derecesi 00:00:12; FINISH 00:48:12.250 (milisaniyeli). Mutlak zaman = resmi start + derece.
-        DateTime start = gun!.Value.AddSeconds(12), finish = gun.Value + new TimeSpan(0, 0, 48, 12, 250);
-        w.StartBox.Text = "00:00:12";
-        w.FinishBox.Text = "00:48:12.250";
+        // Revizyon 75 / 76: girişler yarış derecesi (Gun Time referansı) — Saat / Dakika / Saniye kutuları; START varsayılanı 0 : 0 : 0.
+        Ok(w.Grid.Columns.Select(c => c.Header?.ToString()).Take(5).SequenceEqual(["KONTROL NOKTASI", "MESAFE", "DERECE (GUN TIME) — SAAT : DAKİKA : SANİYE", "GEÇİŞ SAATİ (SALT OKUNUR)", "KAYNAK"]),
+            "Tablo sütunları: Kontrol noktası, Mesafe, Derece (Gun Time — Saat : Dakika : Saniye), Geçiş saati (salt okunur), Kaynak.");
+        Ok(w.StartBox.Parts == ("00", "00", "00"), $"START derecesi varsayılanı 00:00:00 ({w.StartBox.Parts}).");
+        // Geç start: START derecesi 0:0:12; FINISH 0:48:12. Mutlak zaman = resmi start + derece (kesirli saniye 0).
+        DateTime start = gun!.Value.AddSeconds(12), finish = gun.Value + new TimeSpan(0, 0, 48, 12);
+        w.StartBox.SetParts("0", "0", "12");
+        w.FinishBox.SetParts("0", "48", "12");
         Pump();
         var plan = w.Plan!;
         int estimated = plan.Rows.Count(r => r.Source == DegreeSource.Estimated);
-        Ok(plan.Start == start && plan.Finish == finish && plan.Total == finish - start && w.TotalText.Text == "00:48:00.250",
+        Ok(plan.Start == start && plan.Finish == finish && plan.Total == finish - start && w.TotalText.Text == "00:48:00",
             $"START / FINISH derecesi girildi → mutlak zaman resmi starttan hesaplandı; toplam süre {w.TotalText.Text}.");
         Ok(estimated == plan.Rows.Count(r => r.Role == PointKind.Checkpoint && r.Metres > 0) && w.Items.Where(i => i.Estimated).All(i => i.Source == "Tahmini"),
             $"Eksik ara noktalar metre oranıyla hesaplandı ({estimated} tahmini, turuncu): " + string.Join(" · ", plan.Rows.Select(r => $"{r.Name} {ManualDegreePlanner.Text(r.Time)} {r.SourceText}")));
@@ -137,7 +137,7 @@ public partial class MainWindow
         if (firstEst is not null)
         {
             var deg = plan.Rows[firstEst.Index].Time!.Value - gun.Value + TimeSpan.FromSeconds(7);
-            deg = new TimeSpan(deg.Ticks - deg.Ticks % TimeSpan.TicksPerMillisecond);
+            deg = TimeSpan.FromSeconds(Math.Floor(deg.TotalSeconds));
             w.EditRow(firstEst, RaceDegree.Text(deg));
             Pump();
             Ok(w.Plan!.Rows[firstEst.Index] is { Source: DegreeSource.Manual } er && er.Time == gun.Value + deg && firstEst.Time == RaceDegree.Text(deg),
@@ -161,7 +161,7 @@ public partial class MainWindow
             $"Kaydet: tek işlem (#{result?.OperationId}); Gun Time {TimeFormat.Duration(res?.GunTime)}, resmi start değişmedi. {result?.Message}");
         Ok(rt.Db.GetEstimates(activeOnly: true).Count(e => e.AthleteId == athlete.Id) == estimatedFinal, $"{estimatedFinal} tahmini geçişler ayrı (estimated_passes) kaydedildi; motora verilmedi.");
         var stored = rt.Db.GetManualEntries().Where(m => m.Bib == bib && !m.Cancelled).ToList();
-        Ok(stored.Count > 0 && stored.All(m => m.InputMode == (int)ManualInputMode.GunDegree) && stored.Any(m => m.InputText == "00:48:12.250"),
+        Ok(stored.Count > 0 && stored.All(m => m.InputMode == (int)ManualInputMode.GunDegree) && stored.Any(m => m.InputText == "00:48:12"),
             "Manuel girişler Gun derecesi olarak saklandı: " + string.Join(", ", stored.Select(m => m.InputText)));
 
         // ---- 4) Vazgeç: hiçbir şey yazılmaz

@@ -12,6 +12,9 @@ public static class DurationInput
     /// <summary>Girilebilecek en büyük saat.</summary>
     public const int MaxHours = 99;
 
+    /// <summary>Revizyon 76: manuel yarış derecesi kutucuklarında girilebilecek en büyük saat (24 ile sınırlı değil).</summary>
+    public const int MaxDegreeHours = 999;
+
     /// <summary>Saniye → (saat, dakika, saniye). Negatif değer 0 sayılır.</summary>
     public static (int Hours, int Minutes, int Seconds) Split(int totalSeconds)
     {
@@ -30,11 +33,15 @@ public static class DurationInput
     /// Kutucuklar → saniye. Boş = 0. Yalnızca rakam; saat 0–99, dakika ve saniye 0–59. Hatalıysa <paramref name="error"/> hangi
     /// kutucuğun neden kabul edilmediğini söyler ve <paramref name="totalSeconds"/> 0 olur.
     /// </summary>
-    public static bool TryCombine(string? hours, string? minutes, string? seconds, out int totalSeconds, out string? error)
+    public static bool TryCombine(string? hours, string? minutes, string? seconds, out int totalSeconds, out string? error) =>
+        TryCombine(hours, minutes, seconds, MaxHours, out totalSeconds, out error);
+
+    /// <summary>Revizyon 76: en büyük saat değeri seçilebilir (yarış derecesi kutucukları: <see cref="MaxDegreeHours"/>; saat 24 ile sınırlı değil).</summary>
+    public static bool TryCombine(string? hours, string? minutes, string? seconds, int maxHours, out int totalSeconds, out string? error)
     {
         totalSeconds = 0;
         error = null;
-        if (!TryPart(hours, MaxHours, "Saat", out int h, out error)) return false;
+        if (!TryPart(hours, maxHours, "Saat", out int h, out error)) return false;
         if (!TryPart(minutes, 59, "Dakika", out int m, out error)) return false;
         if (!TryPart(seconds, 59, "Saniye", out int s, out error)) return false;
         totalSeconds = h * 3600 + m * 60 + s;

@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 76 (0.13.5): Standart manuel derece giriş bileşeni
+
+Manuel derece girilen bütün ekranlarda ortak WPF bileşeni `DegreeBoxes`: Saat / Dakika / Saniye kutuları (salise ve mutlak saat istenmez, varsayılan 0, saat 24'ü aşabilir, harf / eksi engelli, TAB). Manuel derecenin kesirli saniyesi 0; chip okumalarının ve hesaplanan ara geçişlerin hassasiyeti korunur. Kalıcı kural CLAUDE.md'de.
+
 ### Revizyon 75 (0.13.4): Evrensel manuel derece giriş standardı
 
 Operatör manuel yarış derecesini günün saati olarak değil, resmi yarış / grup startından geçen süre olarak girer (`SS:dd:ss[.fff]`, `Timing.Racing.RaceDegree`). Varsayılan referans Gun Time, Mat Time ayrı seçilir. Mutlak geçiş zamanı resmi start + derece; resmi start yoksa giriş reddedilir. Kapsam: Manuel Derece Girişi, Düzelt, Manuel Derece Ekle (START varsayılanı 00:00:00), Toplu Derece arıza aralığı, Asistan kesinti aralığı, Sporcu penceresi derece sütunu. Reader / NTP saatleri, resmi Gun Start ve süre ayarları kapsam dışı. Kalıcı kural CLAUDE.md'de.

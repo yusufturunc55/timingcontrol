@@ -1,5 +1,14 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-13 — Sürüm 0.13.5: Revizyon 76 — Standart manuel derece giriş bileşeni
+
+- **Ortak WPF bileşeni `DegreeBoxes`** (`src\Timing.Desktop\DegreeBoxes.cs`): yan yana üç sayısal kutu **Saat · Dakika · Saniye** (Türkçe etiketler); salise / milisaniye kutusu YOK, mutlak geçiş saati istenmez. Varsayılan 00 : 00 : 00; saat 24 ile sınırlı değil (0–999), dakika / saniye 0–59; harf, eksi işareti, boşluk ve aralık dışı değer klavyeden ve yapıştırmayla yazılamaz; TAB ile Saat → Dakika → Saniye; kutudan çıkınca iki haneye tamamlanır (HH:mm:ss). Koyu antrasit / turuncu tema stilleri kullanılır. Tablo satırı için etiketsiz `CompactDegreeBoxes`.
+- **Kullanılan bütün manuel derece ekranları:** Manuel Derece Girişi (her eksik satır; yalnızca yazılan satır kaydedilir — dokunulmayan 00:00:00 kaydedilmez), Ölçüm düzeltme (Düzelt), Manuel Derece Ekle (START, FINISH ve tablodaki düzenlenebilir ara satırlar; chip / kayıtlı satırlar metin olarak, milisaniyesiyle), Toplu Derece Hesaplama arıza aralığı (her uç onay kutusuyla isteğe bağlı). En Kısa Geçerli Derece kutuları (`DurationBoxes`) aynı bileşenin üzerine taşındı (saat sınırı 99, önceki davranış).
+- **Kesirli saniye:** manuel derecenin kesirli saniyesi arka planda 0 (`RaceDegree.WholeSeconds`; `ManualTimeInput` derece kipi ve `SaveManualDegree` da uygular). Gerçek chip okumalarının milisaniyesi ve otomatik hesaplanan ara geçişlerin hassasiyeti DEĞİŞMEDİ (testli).
+- YBT Asistan kesinti aralığı metin komutu olarak kaldı (sohbet metni; kutu yok) — artık salise kabul etmez, saat 3 haneye kadar.
+- Revizyon 75'in metin biçimli derece kutularının yerine geçer; tanılama `--r75` yerine `--r76`.
+- Testler: `Revizyon76DereceKutulariTests` (15); R74 / R75 testlerinde milisaniyeli manuel derece beklentileri tam saniyeye güncellendi.
+
 ## 2026-12-13 — Sürüm 0.13.4: Revizyon 75 — Evrensel manuel derece giriş standardı
 
 - **Kural:** operatörden manuel yarış derecesi istenen her yerde günün saati yerine **yarış başlangıcından geçen süre** girilir: `SS:dd:ss` ya da `SS:dd:ss.fff` (milisaniye isteğe bağlı; saat 0–99, dakika / saniye 0–59). Örnek: `02:50:03`. İki parçalı "50:03" belirsiz olduğu için reddedilir. Ortak ayrıştırma / gösterim `Timing.Racing.RaceDegree` (tek kaynak).

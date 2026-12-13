@@ -22,9 +22,12 @@ public sealed class BatchEstimateWindow : OpsWindow
     private readonly ComboBox _point = new() { Width = 170 };
     private readonly TextBox _bibFrom = new() { Width = 70, ToolTip = "Boş = mesafedeki tüm sporcular" };
     private readonly TextBox _bibTo = new() { Width = 70, ToolTip = "Boş = mesafedeki tüm sporcular" };
-    // Revizyon 75: arıza aralığı YARIŞ DERECESİ (mesafenin resmi startından geçen süre, SS:dd:ss[.fff]); günün saati değil.
-    private readonly TextBox _faultFrom = new() { Width = 96, Tag = "batch:fault-from", ToolTip = "Arıza başlangıcı — resmi starttan geçen süre (SS:dd:ss[.fff]); boş = sınır yok" };
-    private readonly TextBox _faultTo = new() { Width = 96, Tag = "batch:fault-to", ToolTip = "Arıza bitişi — resmi starttan geçen süre (SS:dd:ss[.fff]); boş = sınır yok" };
+    // Revizyon 75 / 76: arıza aralığı YARIŞ DERECESİ (mesafenin resmi startından geçen süre) — ortak Saat / Dakika / Saniye kutuları; günün saati değil.
+    // Her uç isteğe bağlı: onay kutusu işaretli değilse o uçta sınır yok (önceki "boş = sınır yok" davranışı).
+    private readonly DegreeBoxes _faultFrom = new() { Tag = "batch:fault-from", IsEnabled = false, ToolTip = "Arıza başlangıcı — resmi starttan geçen süre" };
+    private readonly DegreeBoxes _faultTo = new() { Tag = "batch:fault-to", IsEnabled = false, ToolTip = "Arıza bitişi — resmi starttan geçen süre" };
+    private readonly CheckBox _faultFromOn = new() { Content = "Arıza başlangıcı", VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(10, 0, 6, 4) };
+    private readonly CheckBox _faultToOn = new() { Content = "Arıza bitişi", VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(10, 0, 6, 4) };
     private readonly TextBox _reason = new() { MinWidth = 280 };
     private readonly CheckBox _protection = new() { Content = "Ödül koruması (önerilir)", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 4) };
     private readonly WrapPanel _counters = new() { Margin = new Thickness(0, 4, 0, 6) };
@@ -58,7 +61,13 @@ public sealed class BatchEstimateWindow : OpsWindow
         MinWidth = 860;
         _race.SelectionChanged += (_, _) => FillPoints();
         _point.SelectionChanged += (_, _) => { if (!_filling) ScheduleAnalysis(); };
-        foreach (var box in new[] { _bibFrom, _bibTo, _faultFrom, _faultTo }) box.TextChanged += (_, _) => ScheduleAnalysis();
+        foreach (var box in new[] { _bibFrom, _bibTo }) box.TextChanged += (_, _) => ScheduleAnalysis();
+        foreach (var box in new[] { _faultFrom, _faultTo }) box.UserChanged += (_, _) => ScheduleAnalysis();
+        foreach (var (on, box) in new[] { (_faultFromOn, _faultFrom), (_faultToOn, _faultTo) })
+        {
+            on.Checked += (_, _) => { box.IsEnabled = true; ScheduleAnalysis(); };
+            on.Unchecked += (_, _) => { box.IsEnabled = false; ScheduleAnalysis(); };
+        }
         _reason.TextChanged += (_, _) => UpdateApplyState();
         _protection.Click += (_, _) => Run(ProtectionToggled);
         _debounce.Tick += (_, _) =>
@@ -78,8 +87,9 @@ public sealed class BatchEstimateWindow : OpsWindow
         row1.Children.Add(Label("–"));
         row1.Children.Add(_bibTo);
         row1.Children.Add(Label("Arıza aralığı — yarış derecesi, resmi starttan (isteğe bağlı)"));
+        row1.Children.Add(_faultFromOn);
         row1.Children.Add(_faultFrom);
-        row1.Children.Add(Label("–"));
+        row1.Children.Add(_faultToOn);
         row1.Children.Add(_faultTo);
         row1.Children.Add(ToolbarButton("", "Yeniden analiz et", StartAnalysis));
         var row2 = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -268,16 +278,15 @@ public sealed class BatchEstimateWindow : OpsWindow
         ScheduleAnalysis();
     }
 
-    /// <summary>Revizyon 75: arıza aralığı derecesi → mutlak zaman (resmi start + derece). Resmi start yoksa hata — saat uydurulmaz.</summary>
-    private static bool TryTime(TextBox box, DateTime? gun, out DateTime? value, out string error)
+    /// <summary>Revizyon 75 / 76: arıza aralığı derecesi → mutlak zaman (resmi start + derece). Resmi start yoksa hata — saat uydurulmaz.</summary>
+    private static bool TryTime(CheckBox on, DegreeBoxes box, DateTime? gun, out DateTime? value, out string error)
     {
         value = null;
         error = "";
-        string text = box.Text.Trim();
-        if (text.Length == 0) return true;
-        if (!RaceDegree.TryParse(text, out var degree, out error))
+        if (on.IsChecked != true) return true;
+        if (!box.TryGetValue(out var degree, out string? boxError))
         {
-            error = "Arıza aralığı: " + error;
+            error = "Arıza aralığı: " + boxError;
             return false;
         }
         if (gun is not DateTime g)
@@ -305,7 +314,7 @@ public sealed class BatchEstimateWindow : OpsWindow
             return null;
         }
         var race = rt.Engine.Races.First(r => r.Id == RaceId);
-        if (!TryTime(_faultFrom, race.GunTime, out var from, out error) || !TryTime(_faultTo, race.GunTime, out var to, out error)) return null;
+        if (!TryTime(_faultFromOn, _faultFrom, race.GunTime, out var from, out error) || !TryTime(_faultToOn, _faultTo, race.GunTime, out var to, out error)) return null;
         return new BatchRequest(RaceId, PointId, _bibFrom.Text, _bibTo.Text, from, to, _reason.Text, _protection.IsChecked == true, _protectionOffBy);
     }
 
@@ -521,8 +530,19 @@ public sealed class BatchEstimateWindow : OpsWindow
         _reason.Text = reason;
         _bibFrom.Text = bibFrom;
         _bibTo.Text = bibTo;
-        _faultFrom.Text = faultFrom;
-        _faultTo.Text = faultTo;
+        SetFault(_faultFromOn, _faultFrom, faultFrom);
+        SetFault(_faultToOn, _faultTo, faultTo);
+    }
+
+    /// <summary>Tanılama: "" = uç kapalı; aksi halde "S:dd:ss" kutulara (kesirli saniye atılır).</summary>
+    private static void SetFault(CheckBox on, DegreeBoxes box, string degree)
+    {
+        on.IsChecked = degree.Length > 0;
+        if (degree.Length == 0) return;
+        if (!RaceDegree.TryParse(degree, out var d)) throw new ArgumentException("Geçersiz tanılama derecesi: " + degree);
+        long t = (long)d.TotalSeconds;
+        box.SetParts((t / 3600).ToString(System.Globalization.CultureInfo.InvariantCulture), (t / 60 % 60).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            (t % 60).ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     /// <summary>Kendiliğinden başlayan analizin bitmesini bekler (gecikme + arka plan işi); son analizi döndürür.</summary>

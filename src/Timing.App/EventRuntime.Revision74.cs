@@ -261,6 +261,13 @@ public sealed partial class EventRuntime
         {
             return Fail("Sonuçlar kesinleştirilmiş: resmi sonuç değişikliği için yetkili onayı (onaylayan yetkilinin adı) zorunludur.");
         }
+        // Revizyon 76: manuel derecelerin kesirli saniyesi 0 (resmi starta göre tam saniye); hesaplanan ara geçişler kendi hassasiyetinde kalır.
+        DateTime? Whole(DateTime? t) => t is DateTime v ? official + RaceDegree.WholeSeconds(v - official) : null;
+        req = req with
+        {
+            Start = Whole(req.Start), Finish = Whole(req.Finish),
+            Edits = req.Edits.ToDictionary(e => e.Key, e => Whole(e.Value)!.Value),
+        };
         var plan = PlanManualDegree(sheet, req.Start, req.Finish, req.Edits);
         if (plan.HasErrors) return new ManualSaveResult(false, 0, plan.Issues, "Hatalı kayıt sonuçlara işlenmedi. Hataları düzeltin.");
         if (plan.HasWarnings && !req.AcceptWarnings)

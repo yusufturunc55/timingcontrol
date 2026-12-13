@@ -91,7 +91,7 @@ public class Revizyon75DereceGirisTests
     [InlineData("-0:10:00")]
     [InlineData("02:60:00")]
     [InlineData("02:50:60")]
-    [InlineData("100:00:00")]
+    [InlineData("1000:00:00")]
     [InlineData("02:50:03.2500")]
     [InlineData("02:50:03.")]
     [InlineData("a:b:c")]
@@ -118,7 +118,7 @@ public class Revizyon75DereceGirisTests
         Assert.False(ManualTimeInput.TryParse("50:03", ManualInputMode.GunDegree, Gun.Date, Gun, out _, out string e));
         Assert.Contains("SS:dd:ss", e);
         Assert.True(ManualTimeInput.TryParse("02:50:03.25", ManualInputMode.GunDegree, Gun.Date, Gun, out var t, out _));
-        Assert.Equal(Gun + new TimeSpan(0, 2, 50, 3, 250), t);
+        Assert.Equal(Gun + new TimeSpan(2, 50, 3), t);                                   // Revizyon 76: kesirli saniye 0
     }
 
     // ------------------------------------------------------------------ 2) Manuel Derece Girişi: Gun / Mat referansı, gece yarısı, geri alma
@@ -135,7 +135,7 @@ public class Revizyon75DereceGirisTests
             "Kamera kaydı", "Reader arızası", true));
         Assert.True(ok.Saved, ok.Message);
         var entry = Assert.Single(rt.Db.GetManualEntries());
-        Assert.Equal(Gun + new TimeSpan(0, 0, 31, 10, 500), entry.Time);              // 00:01:10.500 ertesi gün
+        Assert.Equal(Gun + new TimeSpan(0, 31, 10), entry.Time);                       // 00:01:10 ertesi gün (Revizyon 76: kesirli saniye 0)
         Assert.Equal((int)ManualInputMode.GunDegree, entry.InputMode);
         Assert.Equal("00:31:10.500", entry.InputText);                                  // operatörün yazdığı derece
         // Mat referansı ayrı: sporcunun start matı geçişinden (Gun ile karışmaz).
@@ -190,7 +190,7 @@ public class Revizyon75DereceGirisTests
         await using var s = Create();
         var rt = s.Rt;
         var sheet = rt.GetManualSheet("5", out _)!;
-        // Pencerenin yaptığı: START 00:00:12 (geç start), FINISH 00:55:00.500 → resmi start + derece.
+        // START 00:00:12 (geç start), FINISH 00:55:00.500 → Revizyon 76: manuel derecenin kesirli saniyesi 0 (00:55:00).
         DateTime start = Gun + TimeSpan.FromSeconds(12), finish = Gun + new TimeSpan(0, 0, 55, 0, 500);
         var plan = rt.PlanManualDegree(sheet, start, finish, null);
         Assert.Equal(2, plan.Rows.Count(r => r.Source == DegreeSource.Estimated));      // CP1 ve CP2 metre oranıyla
@@ -198,7 +198,8 @@ public class Revizyon75DereceGirisTests
         Assert.True(res.Saved, res.Message);
         var entries = rt.Db.GetManualEntries().Where(m => !m.Cancelled).OrderBy(m => m.Time).ToList();
         Assert.All(entries, m => Assert.Equal((int)ManualInputMode.GunDegree, m.InputMode));
-        Assert.Equal(["00:00:12", "00:55:00.500"], entries.Select(m => m.InputText));
+        Assert.Equal(["00:00:12", "00:55:00"], entries.Select(m => m.InputText));
+        finish = Gun + TimeSpan.FromMinutes(55);
         var r = rt.Engine.GetResult(Bib(s, "5").Id)!;
         Assert.Equal(finish - Gun, r.GunTime);
         Assert.Equal(finish - start, r.MatTime);
@@ -215,8 +216,10 @@ public class Revizyon75DereceGirisTests
     {
         var points = new List<TimingPoint> { new(1, "CP2", PointKind.Checkpoint, 1, 6000) };
         var races = new List<Race> { new(1, "10K", 1, 10000, 1, null, 0) };
-        var p = AssistantParser.Parse("CP2 eksik geçişlerini tahmin et 01:20:00-01:40:30.5", points, races);
-        Assert.Equal((new TimeSpan(1, 20, 0), new TimeSpan(0, 1, 40, 30, 500)), p.Window);
+        var p = AssistantParser.Parse("CP2 eksik geçişlerini tahmin et 01:20:00-01:40:30", points, races);
+        Assert.Equal((new TimeSpan(1, 20, 0), new TimeSpan(1, 40, 30)), p.Window);
+        Assert.Equal((TimeSpan.FromHours(30), TimeSpan.FromHours(101)), AssistantParser.Parse("CP2 eksik geçişlerini tahmin et 30:00:00-101:00:00", points, races).Window);
+        Assert.Null(AssistantParser.Parse("CP2 eksik geçişlerini tahmin et 01:20:00.5-01:40:30", points, races).Window);   // salise yok
         Assert.Null(AssistantParser.Parse("CP2 eksik geçişlerini tahmin et 09:20-09:40", points, races).Window);
     }
 }

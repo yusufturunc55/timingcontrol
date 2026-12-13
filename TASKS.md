@@ -1,6 +1,6 @@
 # TASKS.md — Görevler, Riskler, Açık Sorular
 
-Son güncelleme: 2026-12-13 · Güncel sürüm: 0.13.4
+Son güncelleme: 2026-12-13 · Güncel sürüm: 0.13.5
 
 İşaretler: ✅ tamam (otomatik test ve/veya simülasyonla doğrulandı) · 🟡 yapıldı, gerçek veri/donanımla **doğrulanmadı** · 🔄 sürüyor · ⏳ kullanıcıyı bekliyor · ⬜ yapılmadı
 
@@ -149,6 +149,13 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-06 | Kategori Excel'den; yaş kategorisi hesaplanmaz; kategori/cinsiyet süzgeçleri | ✅ testli |
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
+
+## Revizyon 76 — Standart manuel derece giriş bileşeni (sürüm 0.13.5)
+
+- ✅ Ortak `DegreeBoxes` (Saat / Dakika / Saniye, salise yok, varsayılan 0, saat 0–999, harf / eksi engeli, TAB, HH:mm:ss) (`--r76`)
+- ✅ Manuel Derece Girişi, Düzelt, Manuel Derece Ekle (START / FINISH / tablo), Toplu Derece arıza aralığı, En Kısa Geçerli Derece aynı bileşen (`--r76`, `--r74`, `--r34`, `--r42`)
+- ✅ Manuel derecenin kesirli saniyesi 0; chip milisaniyesi ve hesaplanan ara geçiş hassasiyeti korunur (testli)
+- 🟡 Gerçek fare / klavyeyle elle deneme yapılmadı (TAB ve metin girişi olayları programdan üretildi)
 
 ## Revizyon 75 — Evrensel manuel derece giriş standardı (sürüm 0.13.4)
 

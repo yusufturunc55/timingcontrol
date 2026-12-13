@@ -110,8 +110,8 @@ public static class AssistantParser
         if (mm.Success) minutes = int.Parse(mm.Groups[1].Value, CultureInfo.InvariantCulture);
 
         (TimeSpan, TimeSpan)? window = null;
-        // Revizyon 75: kesinti aralığı YARIŞ DERECESİ (resmi starttan geçen süre, SS:dd:ss[.fff]); günün saati değil.
-        var wm = Regex.Match(n, @"(\d{1,2}:\d{2}:\d{2}(?:[.,]\d{1,3})?)\s*(?:-|–|ile|ila|ve)\s*(\d{1,2}:\d{2}:\d{2}(?:[.,]\d{1,3})?)");
+        // Revizyon 75 / 76: kesinti aralığı YARIŞ DERECESİ (resmi starttan geçen süre, SS:dd:ss — salise yok); günün saati değil.
+        var wm = Regex.Match(n, @"(?<![\d:])(\d{1,3}:\d{2}:\d{2})(?![\d.,])\s*(?:-|–|ile|ila|ve)\s*(\d{1,3}:\d{2}:\d{2})(?![\d.,])");
         if (wm.Success && RaceDegree.TryParse(wm.Groups[1].Value, out var a) && RaceDegree.TryParse(wm.Groups[2].Value, out var b) && b > a) window = (a, b);
 
         // Nokta komutlarında nokta yoksa, mesafe olarak alınmamış "gevşek" ad nokta da olabilir (ör. "10K noktası").
