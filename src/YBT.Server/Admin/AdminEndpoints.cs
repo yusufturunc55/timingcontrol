@@ -334,6 +334,13 @@ public static class AdminEndpoints
             Results.Ok(new { changed = await races.MarkStartedAsync(uid.ToString(), SessionAuthHandler.ActorOf(http).UserName, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false) }))
             .RequireAuthorization(SessionAuthHandler.RaceReportPolicy);
 
+        // Revizyon 82: mesafe / grup resmi startları (verilmiş start değişmez; saha görevine eklenir).
+        api.MapPost("/races/{uid:guid}/official-starts", async (Guid uid, OfficialStartsReport req, HttpContext http, RaceService races, CancellationToken ct) =>
+        {
+            var r = await races.RecordOfficialStartsAsync(uid.ToString(), req, SessionAuthHandler.ActorOf(http).UserName, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false);
+            return Results.Ok(new { saved = r.Saved, unchanged = r.Unchanged, conflicts = r.Conflicts, state = r.State });
+        }).RequireAuthorization(SessionAuthHandler.RaceReportPolicy);
+
         api.MapPost("/readers/status", async (ReaderStatusRequest req, RaceService races, CancellationToken ct) =>
             Results.Ok(new { saved = await races.ReportFromMainAsync(req.Readers, ct).ConfigureAwait(false) })).RequireAuthorization(SessionAuthHandler.RaceReportPolicy);
 

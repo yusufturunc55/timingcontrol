@@ -344,7 +344,7 @@ public sealed record RawRow(long Seq, string Reader, string Kind, string ChipId,
 /// <summary>Olay kaydı / sistem uyarısı satırı; renk önem düzeyine göredir.</summary>
 public sealed record LogRow(string Time, string Level, string Message, Brush Brush);
 
-public sealed class RaceCard : ObservableObject
+public sealed partial class RaceCard : ObservableObject
 {
     /// <summary>Sol paneldeki özel seçenekler (gerçek mesafe değildir).</summary>
     public const int AllId = 0, UnregisteredId = -1, UnassignedId = -2;

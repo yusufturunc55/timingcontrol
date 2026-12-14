@@ -410,6 +410,40 @@ public sealed class Revizyon71AgentTests
         Assert.False(a.ReceivedAnything());   // reader'a hiç bayt yazılmadı
     }
 
+    [Fact]
+    public async Task Revizyon82_gorevdeki_resmi_startlar_agent_durumuna_ve_goreve_gelir()
+    {
+        await using var control = new FakeIpicoControlServer(Turkey);
+        using var a = new DataPort();
+        await using var rig = new Rig();
+        rig.Central.Readers = [("r-1", "Reader 01", "127.0.0.1", a.Port)];
+        rig.Central.Task = new
+        {
+            raceUid = "yaris-S", raceName = "YARIŞ S", raceDate = "2026-12-20", distances = new[] { "10K", "21K" }, points = new[] { "FINISH" }, revision = 1,
+            readerPoints = new[] { new { readerUid = "r-1", pointUid = "nokta-F" } },
+        };
+        await rig.StartAsync(control.Port);
+        var s = await rig.Wait(x => x.Task?.RaceName == "YARIŞ S");
+        Assert.Null(s.Task!.OfficialStarts);   // eski sunucu / start verilmemiş: alan yok
+
+        // YBT.exe start verince sunucu görevi resmi startlarla yeniden gönderir (mesafe + yarış grubu); Agent yalnızca bilgi olarak saklar.
+        rig.Central.Task = new
+        {
+            raceUid = "yaris-S", raceName = "YARIŞ S", raceDate = "2026-12-20", distances = new[] { "10K", "21K" }, points = new[] { "FINISH" }, revision = 1,
+            readerPoints = new[] { new { readerUid = "r-1", pointUid = "nokta-F" } },
+            officialStarts = new object[]
+            {
+                new { distance = "10K", group = (string?)null, start = "2026-12-20T09:00:00.000" },
+                new { distance = "21K", group = "Elit", start = "2026-12-20T09:05:00.250" },
+            },
+        };
+        s = await rig.Wait(x => x.Task?.OfficialStarts?.Count == 2);
+        Assert.Equal(new OfficialStartInfo("10K", null, "2026-12-20T09:00:00.000"), s.Task!.OfficialStarts![0]);
+        Assert.Equal(new OfficialStartInfo("21K", "Elit", "2026-12-20T09:05:00.250"), s.Task.OfficialStarts[1]);
+        Assert.Contains("2026-12-20T09:05:00.250", File.ReadAllText(Path.Combine(rig.Root.Path, "Config", "gorev.json")), StringComparison.Ordinal);
+        Assert.False(a.ReceivedAnything());   // reader'a hiç bayt yazılmadı
+    }
+
     /// <summary>Yarışın ham okumalarına kaydedilmiş nokta kimlikleri (yalnızca okur).</summary>
     private static List<string> PointsOf(Rig rig, string raceUid)
     {

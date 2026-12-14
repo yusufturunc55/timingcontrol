@@ -32,6 +32,7 @@ public sealed partial class RaceService(IAdminStore store, TimeProvider time, De
         var def = Validate(uid, req.Distances ?? []);
         var now = Now;
         var old = await store.FindRaceAsync(uid, ct).ConfigureAwait(false);
+        def = KeepOfficialStarts(def, old);   // Revizyon 82
         if (old is { IsLive: true })
             throw new StoreConflictException($"\"{old.Name}\" merkezi sunucuda şu durumda: {Name(old.State)}. Sahadaki görev değişmesin diye aktarım yapılmadı; önce Web Admin'den etkinliği kaldırın ya da yarışı bitirin.");
         var race = old is null
@@ -213,6 +214,10 @@ public sealed partial class RaceService(IAdminStore store, TimeProvider time, De
             revision = race.ConfigRevision,
             readerPoints = (race.Definition.Plan ?? []).Where(i => i.ComputerUid == pcUid && mine.Contains(i.PointUid))
                 .SelectMany(i => i.Readers.Where(r => r.Uid.Length > 0).Select(r => new { readerUid = r.Uid, pointUid = i.PointUid })),
+            // Revizyon 82: bu bilgisayarın mesafelerinin resmi startları (mesafe ve yarış grubu; yalnızca bilgi — Agent zamanlama yapmaz).
+            officialStarts = race.Definition.Distances.Where(d => d.Points.Any(p => mine.Contains(p.Uid))).SelectMany(d =>
+                (d.OfficialStart is { } s ? new[] { new { distance = d.Name, group = (string?)null, start = s } } : [])
+                .Concat((d.GroupStarts ?? []).Select(g => new { distance = d.Name, group = (string?)g.Name, start = g.Start }))),
         });
     }
 

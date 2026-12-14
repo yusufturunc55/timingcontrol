@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 82 (0.14.1): Mesafe seçimli YARIŞ START
+
+Mesafeler panelinde kart başına START seçim kutusu (`MainWindow.Revision82.cs`, `Rows.Revision82.cs`; `RaceCard` partial) ve üst araç çubuğunda `RaceStartButton`. Hazırlık artık HEDEF başına (`StartPrepTarget` eşitliği RaceId + GroupId; `StartPrepEntry.ReaderId` 0 = panel) — reader kartı START'ı (Revizyon 81) ve YARIŞ START aynı `StartTargets` yolundan yazar. `GetStartReadiness`: hedefin her mesafesinde Start yuvası noktasında (yoksa Finish) en az bir YEŞİL reader. `GiveRaceStart`: seçililerden biri hazır değilse hiçbir şey yazılmaz; hepsine aynı `StartClockNow`. Kartta grup satırları yalnızca mesafeye özgü gruplar ve ≥2 grup (`GroupTargetsOf`). Merkezi bildirim `MainViewModel.Revision82.cs` → `CentralRaceClient.OfficialStartsAsync` → sunucu `RaceService.Revision82.cs` (`RecordOfficialStartsAsync`; `RaceDistanceDef.GroupStarts`, kayıtlı start değişmez, `KeepOfficialStarts` yeniden yayımlamada) → görev `officialStarts` → Agent `RaceTask.OfficialStarts`.
+
 ### Revizyon 81 (0.14.0): START / FINISH reader'ında manuel start hazırlığı
 
 START görevi olan reader'ın (motor parkur yuvasında Start rolü: ayrı Start ya da ortak Start / Finish halısı) ortak sağ tık menüsünde "Start Vermeye Hazır" / "Start Hazırlığını İptal Et". Servis `EventRuntime.Revision81.cs`: hazırlık yalnızca bellekte (`StartPrep`), yalnızca ortak ışık YEŞİL iken (`StartPrepBlocker`); hedefler = noktada resmi startı olmayan mesafeler ve grupları (`StartPrepCandidates`). `GiveStart` saati basıldığı anda referans (NTP) saatinden alır (`StartClockNow`), ışığı yeniden denetler, yalnızca startı verilmemiş hedeflere `SetGun` / `SetGroupGun` yazar (merkezi bildirim mevcut `OfficialStartRunning` yolu). Kart `MainWindow.Revision81.cs`: turuncu + "START BEKLENİYOR" + büyük START; siyah / kırmızıda START pasif. Simülasyonda ışık yalnızca tanılama için `StartPrepLightOverride` ile verilebilir (gerçek yarışta yok sayılır).

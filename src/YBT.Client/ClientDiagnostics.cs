@@ -90,7 +90,8 @@ internal static class ClientDiagnostics
             await WaitFor(() => wiz.TestResult.Text.StartsWith("Sunucu hazır", StringComparison.Ordinal), 15);
             Check(wiz.TestResult.Text.StartsWith("Sunucu hazır", StringComparison.Ordinal), "Adım 2: gerçek sağlık denetimi: " + wiz.TestResult.Text);
             Click(wiz.NextButton);
-            await WaitFor(() => wiz.Step == 2 || wiz.Gate.Text.Length > 0, 15);
+            // Adım 3'e geçiş ile Agent durumunun (IPC) yenilenmesi ayrı zamanlarda gelir: ikisi birlikte beklenir (yalnızca tanılama zamanlaması).
+            await WaitFor(() => (wiz.Step == 2 && App.Agent.Status?.ServerUrl == server.Url) || wiz.Gate.Text.Length > 0, 15);
             Check(wiz.Step == 2 && App.Agent.Status?.ServerUrl == server.Url, "Adım 2 → 3: adres Agent'a kaydedildi " + wiz.Gate.Text);
             Check(wiz.PairCodeBox.IsEnabled && AllText(wiz).Any(t => t.StartsWith("Eşleştirilmedi", StringComparison.Ordinal)), "Adım 3: kod kutusu etkin, eşleştirilmemiş gösterilir");
             // Revizyon 70: geçersiz kod → eşleştirilmez; geçerli tek kullanımlık kod → eşleştirilir.

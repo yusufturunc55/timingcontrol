@@ -139,6 +139,7 @@ public partial class MainWindow
         {
             LastStartGiven = rt.GiveStart(readerId, Environment.UserName);
             Vm.SetStatus(LastStartGiven.Message);
+            Vm.OfficialStartGivenNow();   // Revizyon 82: merkezi sunucuya / saha bilgisayarlarına beklemeden
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -146,5 +147,6 @@ public partial class MainWindow
             if (!_skipReaderQuestions) ThemedMessage.Show(this, "START verilmedi", ex.Message, true);
         }
         RefreshReaderCards();
+        RefreshStartSelection();
     }
 }

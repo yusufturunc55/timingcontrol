@@ -82,9 +82,15 @@ public sealed record RaceTask(string RaceUid, string RaceName, string? RaceDate,
 
     /// <summary>Revizyon 73: hangi reader hangi kontrol noktasında (ham okumaya alındığı andaki nokta yazılır; sonradan değişmez).</summary>
     public IReadOnlyList<ReaderPoint>? ReaderPoints { get; init; }
+
+    /// <summary>Revizyon 82: YBT.exe'nin verdiği resmi startlar (mesafe; <c>Group</c> doluysa yarış grubu). Yalnızca bilgi — Agent zamanlama yapmaz.</summary>
+    public IReadOnlyList<OfficialStartInfo>? OfficialStarts { get; init; }
 }
 
 public sealed record ReaderPoint(string ReaderUid, string PointUid);
+
+/// <summary>Revizyon 82: resmi start ("yyyy-MM-ddTHH:mm:ss.fff", yarış yerel saati).</summary>
+public sealed record OfficialStartInfo(string Distance, string? Group, string Start);
 
 /// <summary>Revizyon 73: görevin yerel diske güvenle kaydedildiğinin onayı (yalnızca başarılı kayıttan sonra gönderilir).</summary>
 public sealed record TaskAck(string RaceUid, int Revision);

@@ -44,6 +44,7 @@ public sealed partial class RaceService
         }
 
         string hash = Hash(name, date, organization, def);
+        def = KeepOfficialStarts(def, old);   // Revizyon 82: kayıtlı resmi startlar yeniden yayımlamada silinmez
         bool sameConfig = old is not null && old.ConfigHash == hash;
         var target = req.OfficialStart || old is { State: RaceState.Running } ? RaceState.Running : RaceState.Active;
         bool changed = !sameConfig || old!.State != target;
@@ -155,7 +156,7 @@ public sealed partial class RaceService
     private static string Hash(string name, string date, string organization, RaceDefinition def) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            name, date, organization, distances = def.Distances.Select(d => d with { OfficialStart = null }), plan = def.Plan,
+            name, date, organization, distances = def.Distances.Select(d => d with { OfficialStart = null, GroupStarts = null }), plan = def.Plan,
         }))).ToLowerInvariant();
 
     // ===================================================================== görev alındı onayı ve dağıtım durumu

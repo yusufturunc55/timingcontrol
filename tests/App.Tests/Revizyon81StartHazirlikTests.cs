@@ -14,12 +14,13 @@ namespace App.Tests;
 /// Revizyon 81: START görevi olan reader kartında manuel start hazırlığı. Hazırlık yalnızca reader bağlı + saati doğrulanmış (yeşil) iken; hazırlık
 /// resmi start yazmaz, okumalar sürer; START resmi Gun Start'ı referans saatle yazar; verilmiş start'a yeniden hazırlık / üzerine yazma yok;
 /// başlamamış mesafe / grup bağımsız. Bağlantı yerel TCP dinleyicisine (127.0.0.1), referans saat sahte kaynaktan — gerçek cihaz / ağ yok.
+/// Yardımcılar Revizyon 82 testlerince de kullanılır.
 /// </summary>
 public class Revizyon81StartHazirlikTests
 {
     private static readonly DateTime Day = new(2027, 5, 9);
 
-    private static EventRuntime NewRace(TempDir dir)
+    internal static EventRuntime NewRace(TempDir dir)
     {
         var rt = EventRuntime.CreateNew(dir.File(RaceFolder.DbFileName), "R81 Test", DataClass.Real, new AppLog(dir.File("log")),
             new RuntimeOptions { FolderServices = false, AutoReconnect = false });
@@ -28,14 +29,14 @@ public class Revizyon81StartHazirlikTests
         return rt;
     }
 
-    private static Race[] SharedRaces(EventRuntime rt)
+    internal static Race[] SharedRaces(EventRuntime rt)
     {
         Race[] races = [rt.SaveRace(new Race(0, "5K", 0, 5000, 1, null, 600)), rt.SaveRace(new Race(0, "10K", 0, 10000, 2, null, 600)), rt.SaveRace(new Race(0, "21K", 0, 21000, 3, null, 600))];
         foreach (var r in races) rt.SetSharedStartFinish(r.Id, true);
         return races;
     }
 
-    private static async Task WaitUntil(Func<bool> condition, string what, int ms = 10000)
+    internal static async Task WaitUntil(Func<bool> condition, string what, int ms = 10000)
     {
         var until = DateTime.UtcNow.AddMilliseconds(ms);
         while (!condition())
@@ -45,7 +46,7 @@ public class Revizyon81StartHazirlikTests
         }
     }
 
-    private sealed class FakeReader : IAsyncDisposable
+    internal sealed class FakeReader : IAsyncDisposable
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private TcpClient? _client;
@@ -81,7 +82,7 @@ public class Revizyon81StartHazirlikTests
             Task.FromResult(new ReferenceSample(server, DateTime.UtcNow, pcOffset, TimeSpan.FromMilliseconds(20), 1));
     }
 
-    private static async Task<ReferenceClock> Reference(TimeSpan pcOffset)
+    internal static async Task<ReferenceClock> Reference(TimeSpan pcOffset)
     {
         var clock = new ReferenceClock(new FakeTime(pcOffset), ["test.ntp"]);
         Assert.True(await clock.RefreshAsync());
@@ -89,7 +90,7 @@ public class Revizyon81StartHazirlikTests
     }
 
     /// <summary>Bağlı, okuma almış reader (saat referansı yok → kırmızı).</summary>
-    private static async Task<ReaderRuntime> ConnectedReader(EventRuntime rt, FakeReader fake, int pointId)
+    internal static async Task<ReaderRuntime> ConnectedReader(EventRuntime rt, FakeReader fake, int pointId)
     {
         var reader = rt.AddDirectReader("127.0.0.1", fake.Port, pointId, connect: false).Reader;
         rt.Connect(reader.Config.Id);

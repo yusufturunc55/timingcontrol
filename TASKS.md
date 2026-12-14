@@ -150,6 +150,16 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 82 — Mesafe seçimli YARIŞ START (sürüm 0.14.1)
+
+- ✅ Mesafeler panelinde kart başına seçim kutusu (çoklu, varsayılan boş, bağlantı göstergesinden ve tablo süzgecinden bağımsız; panel genişliği korunur) (`--r82`)
+- ✅ Seçili kart turuncu "START VERMEYE HAZIR" ya da cihaz uyarısı; seçim kaldırılınca iptal; ortak reader'daki mesafeler bağımsız (testli + `--r82`)
+- ✅ Üst araç çubuğunda "YARIŞ START (n)": yalnızca seçili + koşulu sağlanmış mesafeler, ortak tek resmi Gun Start (referans saat), giriş / onay yok, kısmi start yok (testli + `--r82`)
+- ✅ Başlayan kart yeşil, kutu pasif; düğme yeşil "YARIŞ BAŞLADI"; ikinci tıklama etkisiz; farklı zamanda yeni mesafe, önceki startlar değişmez (testli + `--r82`)
+- ✅ Mesafeye özgü yarış grubu seçimi ve bağımsız grup startı (testli)
+- ✅ Resmi startların merkezi sunucuya bildirimi (`official-starts`, kayıtlı start değişmez) ve saha görevine eklenmesi (sunucu + Agent testleri)
+- 🟡 Gerçek IPICO reader / gerçek NTP ile sahada; YBT.exe → Docker sunucu → saha Agent zinciri uçtan uca (ayrı ayrı test edildi)
+
 ## Revizyon 81 — START / FINISH reader'ında manuel start hazırlığı (sürüm 0.14.0)
 
 - ✅ START görevli reader kartının sağ tık menüsünde "Start Vermeye Hazır"; mevcut seçenekler korunur (`--r81`)

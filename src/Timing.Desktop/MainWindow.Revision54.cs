@@ -60,8 +60,13 @@ public partial class MainWindow
         });
         ReaderBarHost.Content = dock;
         ReaderList.PreviewMouseRightButtonUp += ReaderList_RightClick;
-        _cardTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => RefreshReaderCards(), Dispatcher);
+        _cardTimer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) =>
+        {
+            RefreshReaderCards();
+            RefreshStartSelection();   // Revizyon 82
+        }, Dispatcher);
         _cardTimer.Start();
+        InitRaceStart();   // Revizyon 82
     }
 
     /// <summary>Kartları günceller: reader kümesi değiştiyse yeniden kurar, yoksa yalnızca ışık / sayı / metinler.</summary>

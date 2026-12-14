@@ -73,6 +73,8 @@ public sealed partial class MainViewModel
                     _log.Info("Merkezi sunucuya resmi start bildirildi; saha saat eşitlemesi kilitlendi.");
                 }
             }
+            // Revizyon 82: mesafe / grup resmi start zamanları (onaylanana kadar yeniden denenir).
+            if (ReferenceEquals(rt, Runtime)) await ReportOfficialStartsAsync(rt);
         }
         catch (Exception ex)
         {

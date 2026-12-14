@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-14 · Sürüm 0.14.0
+Son güncelleme: 2026-12-14 · Sürüm 0.14.1
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1266 / 1266 geçti** (son: T-097 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **24 / 24 geçti** + YBT Client 43 / 43 (T-097) |
+| Otomatik testler | **1273 / 1273 geçti** (son: T-098 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **25 / 25 geçti** + YBT Client 43 / 43 (T-098) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,16 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-098 — Revizyon 82: Mesafe seçimli YARIŞ START, sürüm 0.14.1 (2026-12-14)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261214-153729\rapor.txt`), üçüncü denemede: 1273 otomatik test (statik 11, birim 488, entegrasyon 47, regresyon 582, veri güvenliği 145), 25 WPF tanılaması 0 hata (yeni `--r82` 25 denetim), YBT Client `--diag` 43/43, Defender taramasında tehdit yok. İlk deneme (`20261214-150049`) 6. aşamada YBT Client `--diag` "Adım 2 → 3: adres Agent'a kaydedildi" denetiminde durdu: tanılama sihirbazın adım değişimini beklerken Agent durumunun IPC ile yenilenmesini beklemiyordu (yalnızca tanılama zamanlaması) — ikisi birlikte bekleniyor. İkinci deneme (`20261214-151920`) `--r82` "Seçim yarışı başlatmadı, kronometre çalışmıyor" denetiminde durdu: tanılama demo START'ını temizledikten sonra kart kronometresinin saniyelik yenilemesini beklemeden denetliyordu (yük altında) — kartların "--:--:--" göstermesi bekleniyor; tek başına `--r82` 25/25.
+- **`Revizyon82MesafeStartTests` (4; yerel TCP reader + sahte referans saat):** seçim yalnızca hazırlık (resmi start yok), seçim kaldırma; YARIŞ START yalnızca seçili mesafeyi başlatır, ikinci tıklama ve başlamış mesafenin yeniden seçimi reddedilir; çoklu mesafe tek Master Clock zamanı, sonra başlayan mesafe öncekini değiştirmez; bir hedef hazır değilse (kırmızı / siyah) hiçbir mesafe başlamaz (kısmi start yok); aynı mesafedeki yarış grupları bağımsız, birden çok mesafede ortak grup kartta listelenmez.
+- **Sunucu (`Revizyon82Tests`, Server.Tests 91/91):** `POST /api/v1/races/{uid}/official-starts` mevcut yarış bildirimi yetkisiyle (API anahtarı `races:publish` ya da `races:write`; yetki genişletilmedi), işlem kaydı `yaris-resmi-start`; kayıtlı start değişmez (çakışma 409); yeniden yayımlamada resmi startlar korunur; görevde `officialStarts`.
+- **Agent:** `Revizyon82_gorevdeki_resmi_startlar_agent_durumuna_ve_goreve_gelir` (gerçek Agent süreci) geçti.
+- **Docker (`tools\docker-testleri.ps1`, yalnızca `ybt-test`, 0.14.1 imajı `YBT-Guncelle.ps1 -Ortam Test` ile önce yedekli):** 110 geçti / 0 başarısız. İlk koşuda 1 başarısızlık: `--r61` tanılaması "hiçbir bilgisayar eşleşmemiş" bekliyordu, ama ybt-test veritabanında 11 Aralık R73 Agent testinden kalan eşleşmiş bir bilgisayar vardı (salt okunur sorguyla doğrulandı) — denetim yalnızca bu koşunun etiketli bilgisayarlarına daraltıldı.
+- **`--r82` (gerçek WPF, simülasyon yarışı):** her mesafe kartında seçim kutusu; seçimle turuncu çerçeve + "START VERMEYE HAZIR", yarış başlamaz; "YARIŞ START (n)" turuncu ve etkin; hazır olmayan mesafe varken başlatma yok; START → seçili mesafeler aynı resmi Gun Start, yeşil "YARIŞ BAŞLADI", kronometre çalışır; başka mesafe sonra başlatılınca önceki değişmez.
+- **Doğrulanmadı:** gerçek IPICO reader ve gerçek NTP ile sahada; uçtan uca YBT.exe → merkezi sunucu → saha Agent zinciri gerçek saha bilgisayarında (sunucu ve Agent ayrı ayrı test edildi); ybt-dev ortamı güncellenmedi (kullanıcının çalışan uygulaması bağlı); gerçek fareyle elle kullanım.
 
 ## T-097 — Revizyon 81: START / FINISH reader'ında manuel start hazırlığı, sürüm 0.14.0 (2026-12-14)
 

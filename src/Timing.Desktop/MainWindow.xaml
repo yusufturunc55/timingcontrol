@@ -48,6 +48,17 @@
         <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,3">
             <DockPanel LastChildFill="True">
                 <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Tag="&#xE8A0;" Content="{l:T Menu.Panel}" Click="TogglePanel_Click"/>
+                <!-- Revizyon 82: YARIŞ START — yalnızca Mesafeler panelinde seçili ve koşulu sağlanmış mesafeleri tek Master Clock zamanıyla başlatır. -->
+                <Button x:Name="RaceStartButton" DockPanel.Dock="Right" Click="RaceStart_Click" Margin="6,3,6,3" Padding="16,0" MinHeight="34" MinWidth="150"
+                        FontSize="14" FontWeight="Bold" Cursor="Hand" ToolTipService.ShowOnDisabled="True" Focusable="False" Content="YARIŞ START">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
                 <WrapPanel>
                     <Button Style="{StaticResource ToolButton}" Tag="&#xE710;" Content="{l:T Menu.AddReader}" Click="AddReader_Click"/>
                     <Button Style="{StaticResource ToolButton}" Tag="&#xE7C3;" Content="{l:T Menu.NewEvent}" Click="NewEvent_Click"/>
@@ -137,9 +148,14 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
+                            <!-- Revizyon 82: START durumu çerçevesi (turuncu = seçili, yeşil = START verildi); kart içeriğinin yerini değiştirmez. -->
+                            <Border BorderBrush="{Binding StartFrameBrush}" BorderThickness="2" CornerRadius="4" Margin="-9,-5" Padding="7,3">
                             <StackPanel>
-                                <!-- Başlık: bağlantı göstergesi, ad, aç/kapat oku -->
+                                <!-- Başlık: START seçimi, bağlantı göstergesi, ad, aç/kapat oku -->
                                 <DockPanel>
+                                    <CheckBox DockPanel.Dock="Left" Tag="racestart" VerticalAlignment="Center" Margin="0,0,6,0" Focusable="False"
+                                              IsChecked="{Binding StartSelected, Mode=TwoWay}" IsEnabled="{Binding StartSelectEnabled}" Visibility="{Binding RaceOnlyVisibility}"
+                                              Click="RaceStartCheck_Click" ToolTip="START için seç (YARIŞ START bu mesafeyi başlatır)" ToolTipService.ShowOnDisabled="True"/>
                                     <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Margin="0,0,7,0" VerticalAlignment="Center"
                                              Fill="{Binding LinkBrush}" Stroke="{Binding LinkBrush, Converter={x:Static l:ReaderOutline.Instance}}" ToolTip="{Binding LinkTip}" Visibility="{Binding RaceOnlyVisibility}"/>
                                     <!-- Revizyon 14: kart başına düzenleme ikonu (yalnızca mesafe kartları; Tüm Sporcular'da yok) -->
@@ -153,6 +169,23 @@
                                 <!-- Geçen yarış süresi -->
                                 <TextBlock Text="{Binding ClockText}" ToolTip="{Binding ClockTip}" Visibility="{Binding RaceOnlyVisibility}"
                                            HorizontalAlignment="Center" FontFamily="Consolas" FontSize="19" FontWeight="Bold" Margin="0,3,0,1"/>
+                                <!-- Revizyon 82: START durumu (START VERMEYE HAZIR / cihaz uyarısı / START VERİLDİ) ve yarış grubu seçimleri -->
+                                <TextBlock Text="{Binding StartStateText}" Foreground="{Binding StartStateBrush}" ToolTip="{Binding StartStateTip}" Visibility="{Binding StartStateVisibility}"
+                                           HorizontalAlignment="Center" FontSize="11" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,0,0,1"/>
+                                <ItemsControl ItemsSource="{Binding StartGroups}" Visibility="{Binding StartGroupsVisibility}" Margin="0,1,0,1">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,1,0,0">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding StateText}" Foreground="{Binding StateBrush}" FontSize="10.5" FontWeight="Bold"
+                                                           VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                <CheckBox Tag="groupstart" VerticalAlignment="Center" Focusable="False" IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                          IsEnabled="{Binding IsEnabled}" Click="GroupStartCheck_Click">
+                                                    <TextBlock Text="{Binding Name}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                                                </CheckBox>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <!-- Açılır parkur noktaları: ikon + ad solda, geçerli geçiş yapan sporcu sayısı sağda -->
                                 <ItemsControl ItemsSource="{Binding CoursePoints}" Visibility="{Binding DetailVisibility}" Margin="0,2,0,2">
                                     <ItemsControl.ItemTemplate>
@@ -188,6 +221,7 @@
                                     </StackPanel>
                                 </UniformGrid>
                             </StackPanel>
+                            </Border>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

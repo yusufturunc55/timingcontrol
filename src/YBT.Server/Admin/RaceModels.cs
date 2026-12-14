@@ -15,7 +15,12 @@ public enum RaceState
 public sealed record RacePointDef(string Uid, string Name, string Role, double Meters);
 
 /// <param name="OfficialStart">Revizyon 73: YBT.exe'de verilmiş resmi start (yerel saat metni; yoksa null). Yalnızca bilgi.</param>
-public sealed record RaceDistanceDef(string Uid, string Name, double Meters, IReadOnlyList<RacePointDef> Points, bool SharedStartFinish = false, string? OfficialStart = null);
+public sealed record RaceDistanceDef(string Uid, string Name, double Meters, IReadOnlyList<RacePointDef> Points, bool SharedStartFinish = false, string? OfficialStart = null)
+{
+    /// <summary>Revizyon 82: mesafedeki yarış gruplarının resmi startları (yalnızca YBT.exe bildirir; boşsa JSON'a yazılmaz — eski tanımlar ve özetler değişmez).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RaceGroupStart>? GroupStarts { get; init; }
+}
 
 /// <summary>Revizyon 73: YBT.exe'deki cihaz görevi. <paramref name="ComputerUid"/> boş = ana makine (sunucudan bağımsız). Reader <c>Uid</c> boş = merkezi envanterde değil.</summary>
 public sealed record RacePlanItem(string PointUid, string ComputerUid, string ComputerName, IReadOnlyList<RacePlanReader> Readers);
