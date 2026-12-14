@@ -103,6 +103,8 @@ public sealed class TrackingRaceData
                     var p = pts[i];
                     if (p.Role == PointKind.Start) continue;                                 // start halısı konum vermez (0 m)
                     if (p.Meters <= 0 && p.Role != PointKind.Finish) continue;               // metresi bilinmeyen nokta konumlandırılamaz
+                    // Revizyon 88: motorun FINISH saymadığı bitiş halısı okuması (erken / geçersiz okuma, DNF) konum ve gerçek sıra vermez.
+                    if (p.Role == PointKind.Finish && r.Status != AthleteStatus.Finished) continue;
                     passes.Add(new TrackPass(i, p.Role == PointKind.Finish && raceMeters.TryGetValue(a.RaceId, out double rm) && rm > 0 ? rm : p.Meters, t));
                     if (p.Role == PointKind.Finish && r.Status == AthleteStatus.Finished) finish = t;
                 }

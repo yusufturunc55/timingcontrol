@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 88 (0.14.7): Parkur Takibi kesintisiz ilerleme
+
+`LiveTracker.StateOf`: tavan artık sonraki geçişsiz nokta DEĞİL, `L − UnverifiedFinishGap` (5 m; gerçek FINISH yoksa); `expected` (son gerçek geçişten sonraki ilk nokta) yalnızca güvenilirlik / not için ("geçiş kaydı yok — konum tahmini"), gösterilen `NextPointName` tahmini konumun önündeki nokta; bitiş okuması (`Meters ≥ L`) yalnızca `Finished` ise kullanılır. `Compute`: `race.Meters ≤ 0` → konum yok, açıklayıcı ileti. `TrackingRaceData.FromRuntime`: Finish rolündeki geçiş yalnızca motor `Status == Finished` ise. `CourseTrackingWindow` işaretçi alt metni "bitiş doğrulanmadı".
+
 ### Revizyon 87 (0.14.6): Merkezi sunucu yönetim eşleştirmesi
 
 Sunucu `Admin/ManagementPairing.cs`: `POST /api/v1/management/pair` (anonim, `X-YBT-Istek: 1`, HTTPS ya da `AllowDevelopmentHttp` + özel IP) → `AuthService.LoginAsync` (oturum hemen kapatılır; admin + parola değişimi gerekmeyen kullanıcı) → kurulum etiketli (`[kurulum <12 hex>]`) API anahtarı, kapsam `inventory:read races:write races:publish`; aynı kurulumun önceki anahtarı iptal (işlem kaydı `yonetim-eslestirme`, `yonetim-eslestirme-yenilendi`). `GET /api/v1/management/me` kapsamları döner. YBT.exe `CentralCredentials` (yuva `<url>#yonetim`; öncelik yönetim → eski envanter / gönderme yuvaları; `KindOf` Paired / Legacy / None; `TransportProblem`), `CentralManagementPairing.PairAsync` (kaydet → `/me` + snapshot doğrula → başarısızsa geri al, eski anahtarlar korunur → başarıda eski yuvalar silinir). `CentralPairDialog` (`pair:user`, `pair:password`; tanılamada `AutoAnswer`). Ayarlar `central:auth`, `central:pair`, `central:sync`. Tanılama `--r87`.

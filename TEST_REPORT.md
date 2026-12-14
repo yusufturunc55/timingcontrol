@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-14 · Sürüm 0.14.6
+Son güncelleme: 2026-12-14 · Sürüm 0.14.7
 
 ## Özet
 
@@ -190,6 +190,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-104 — Revizyon 88: Parkur Takibi FINISH'e atlama hatası, sürüm 0.14.7 (2026-12-14)
+
+- **Kalite kapısı 7/9'da DURDU — EXE üretilmedi, `v0.14.7` etiketi yok** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261214-220829\rapor.txt`): 1–6. aşamalar geçti (statik 11, birim 511, entegrasyon 47, regresyon 639, 29 WPF tanılaması 0 hata, YBT Client `--diag` 43/43). 7. aşamada (veri güvenliği) 193 testten 1'i başarısız: `Revizyon88KesintisizIlerlemeTests` gerçek kopya testi, `Masaüstü\istanbul marathon 2026` Maraton Erkek — testin "en hızlı bitiren" olarak seçtiği sporcunun 1:37'de Finish okuması var, ama sporcu sonra 20K, 21,1K, 25K, 30K, 35K, 40K noktalarını geçmiş (yarış ortasında Finish halısında okunmuş). Motor bu okumayı finiş sayıyordu; Revizyon 88 kodunun değil verinin / motorun finiş kuralının sorunu — Revizyon 90'ın kök nedeniyle aynı. Revizyon 90 motor kuralıyla aynı test geçiyor (T-106).
+- **Kök neden (Revizyon 88):** tahmini konum son gerçek geçişten sonraki ilk kontrol noktasında (gerçek geçişi gelene kadar) tutuluyordu; o noktanın kaydı yoksa sporcu donuyor, ancak gerçek FINISH zamanında FINISH'te beliriyordu.
+- **`Revizyon88KesintisizIlerlemeTests` + R83 güncellemesi:** takip testleri 59/59; `--r83` 23/0, `--r86` 22/0; gerçek kopya (`YBT_R35_REAL`): Istanbul Marathon 2024 Maraton Erkek / Kadın 4 eksik geçiş senaryosu geçti; 2025 Maraton uzunluğu 0 olduğu için denetlenmedi.
+- **Doğrulanmadı:** bu sürümün kalite kapısı tamamlanmadı (yukarıda); gerçek fareyle elle kullanım.
 
 ## T-103 — Revizyon 87: Merkezi sunucu API anahtarı zorunluluğu kaldırıldı, sürüm 0.14.6 (2026-12-14)
 

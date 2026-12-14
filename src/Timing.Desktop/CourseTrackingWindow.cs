@@ -394,7 +394,8 @@ public sealed class CourseTrackingWindow : OpsWindow
         for (int i = 0; i < s.Top.Count; i++)
         {
             var t = s.Top[i];
-            string sub = t.Finished ? "FINISH" : $"{t.Meters / 1000:0.00} km";
+            // Revizyon 88: gerçek FINISH kaydı olmadan bitiş çizgisinin önüne gelen sporcu FINISH gösterilmez.
+            string sub = t.Finished ? "FINISH" : t.Meters >= s.Race.Meters - LiveTracker.UnverifiedFinishGap - 0.01 ? "bitiş doğrulanmadı" : $"{t.Meters / 1000:0.00} km";
             markers.Add(new CourseMarker("a:" + t.Athlete.Id, (i + 1).ToString(CultureInfo.InvariantCulture), $"{t.Athlete.Bib} {t.Athlete.Name}  {sub}", t.Meters, medal[i],
                 t.Confidence != TrackConfidence.Good, Tip(t, i + 1)));
         }

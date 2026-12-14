@@ -70,6 +70,10 @@ public sealed class LiveTracker
     public const double LateFactor = 1.15, StaleFactor = 1.6;
     /// <summary>Gerçek geçiş olmadan önbilgiyle ilerleme en çok bu kadar sürer (sonra "ilk geçiş bekleniyor").</summary>
     public const double PriorMaxFraction = 0.5;
+    /// <summary>
+    /// Revizyon 88: gerçek FINISH kaydı gelmeden tahmini konum bitiş çizgisinin bu kadar gerisinde durur (FINISH'e oturmaz, FINISHED verilmez).
+    /// </summary>
+    public const double UnverifiedFinishGap = 5;
 
     public PredictionMethod Method { get; set; } = PredictionMethod.WeightedSegments;
 
@@ -89,6 +93,15 @@ public sealed class LiveTracker
             };
         }
         double raceMeters = race.Meters;
+        if (raceMeters <= 0)
+        {
+            // Revizyon 88: resmi uzunluk yoksa konum hesaplanamaz (bitiş metresi uydurulmaz).
+            return new TrackSnapshot
+            {
+                Race = race, Gender = gender, Now = now, Start = start, Method = Method, ElapsedSeconds = (now - start.Value).TotalSeconds,
+                Message = "Bu mesafenin uzunluğu tanımlı değil — takip için Mesafe Düzenle'de parkur uzunluğunu girin.",
+            };
+        }
         var states = new List<TrackState>(athletes.Count);
         foreach (var a in athletes)
         {
@@ -176,11 +189,17 @@ public sealed class LiveTracker
             return new TrackState(a, L, fs > 0 ? L / fs : 0, TrackConfidence.Good, "FINISH (gerçek)", lastF, lastF is null ? null : (lastF.Time - start).TotalSeconds,
                 null, null, null, fs, elapsed, null);
         }
-        var known = a.Passes.Where(p => p.Time > start).OrderBy(p => p.Time).Select(p => new KnownPoint(p.Meters, (p.Time - start).TotalSeconds)).ToList();
+        // Revizyon 88: sonuç motorunun FINISH saymadığı bitiş halısı okuması (erken / geçersiz okuma; gerçek kopyada 10K'dan 26 dk sonra 42,2 km) konum
+        // VERMEZ — önceden sporcuyu FINISH çizgisine taşıyordu. Gerçek FINISH = FinishTime (yukarıda).
+        var known = a.Passes.Where(p => p.Time > start && p.Meters < L - 0.5).OrderBy(p => p.Time).Select(p => new KnownPoint(p.Meters, (p.Time - start).TotalSeconds)).ToList();
         var anchor = PacePredictor.LastAnchor(known);
         var lastPass = a.Passes.Where(p => p.Meters == anchor.Meters && known.Count > 0).MaxBy(p => p.Time);
-        var next = race.Points.Where(p => p.Meters > anchor.Meters + 1 && p.Role != PointKind.Start).OrderBy(p => p.Meters).FirstOrDefault();
-        double cap = next?.Meters ?? L;
+        // Son gerçek geçişten sonra beklenen ilk nokta (güvenilirlik bu noktanın beklenen varışına göre).
+        var expected = race.Points.Where(p => p.Meters > anchor.Meters + 1 && p.Role != PointKind.Start).OrderBy(p => p.Meters).FirstOrDefault();
+        // Revizyon 88 kök neden düzeltmesi: konum artık bu noktada TUTULMAZ. Önceden gerçek geçişi gelmeyen noktada (reader kaydı eksik) sporcu
+        // donuyor, ilk üçten düşüyor ve gerçek FINISH anında FINISH'te yeniden beliriyordu. Konum parkur boyunca sürer; gerçek FINISH olmadan
+        // bitiş çizgisine oturmaz.
+        double cap = Math.Max(anchor.Meters, L - UnverifiedFinishGap);
         // Profil: önce sporcunun gerçek temposundan kestirilen bitirişe en yakın seviye.
         double? roughFinish = PacePredictor.Speed(known, PredictionMethod.ConstantAverage) is { } v0 && v0 > 0 ? L / v0 : null;
         var profile = history?.ProfileFor(roughFinish);
@@ -200,35 +219,47 @@ public sealed class LiveTracker
         }
         else
         {
-            meters = PacePredictor.MetersAt(known, elapsed, L, Method, profile, cap - 0.5) ?? anchor.Meters;
+            meters = PacePredictor.MetersAt(known, elapsed, L, Method, profile, cap) ?? anchor.Meters;
             predFinish = PacePredictor.ElapsedAt(known, L, L, Method, profile);
-            double? eta = next is null ? null : PacePredictor.ElapsedAt(known, next.Meters, L, Method, profile);
+            double? eta = expected is null ? null : PacePredictor.ElapsedAt(known, expected.Meters, L, Method, profile);
             speed = PacePredictor.Speed(known, Method == PredictionMethod.HistoricalProfile ? PredictionMethod.WeightedSegments : Method) ?? 0;
             conf = TrackConfidence.Good;
             note = "";
-            if (eta is { } t && next is not null && elapsed > anchor.Seconds)
+            if (eta is { } t && expected is not null && elapsed > anchor.Seconds)
             {
-                double expected = t - anchor.Seconds;
+                double expectedSec = t - anchor.Seconds;
                 double waited = elapsed - anchor.Seconds;
-                if (waited > expected * StaleFactor + 60)
+                if (waited > expectedSec * StaleFactor + 60)
                 {
                     conf = TrackConfidence.Stale;
-                    note = $"Uzun süredir yeni veri yok — {next.Name} geçişi bekleniyor (son gerçek: {Math.Round(anchor.Meters / 1000, 1)} km); konum belirsiz";
+                    note = $"Uzun süredir yeni veri yok — {expected.Name} geçişi kaydı yok (son gerçek: {Math.Round(anchor.Meters / 1000, 1)} km); konum tahmini";
                 }
-                else if (waited > expected * LateFactor + 30)
+                else if (meters > expected.Meters + 1)
                 {
                     conf = TrackConfidence.Reduced;
-                    note = $"{next.Name} için beklenenden geç";
+                    note = $"{expected.Name} geçiş kaydı yok — konum tahmini";
+                }
+                else if (waited > expectedSec * LateFactor + 30)
+                {
+                    conf = TrackConfidence.Reduced;
+                    note = $"{expected.Name} için beklenenden geç";
                 }
             }
-            if (next is not null && offline.Contains(next.PointId) && conf == TrackConfidence.Good)
+            if (expected is not null && offline.Contains(expected.PointId) && conf == TrackConfidence.Good)
             {
                 conf = TrackConfidence.Reduced;
-                note = $"{next.Name} reader bağlantısı yok — geçiş gelmeyebilir";
+                note = $"{expected.Name} reader bağlantısı yok — geçiş gelmeyebilir";
+            }
+            if (meters >= cap - 0.01 && cap > anchor.Meters)
+            {
+                if (conf == TrackConfidence.Good) conf = TrackConfidence.Reduced;
+                note = "Tahmini olarak FINISH'e ulaştı — bitiriş doğrulanmadı (gerçek FINISH kaydı yok)";
             }
             // Bekleme sürerken öngörülen bitiriş en az şu anki süreden sonradır.
-            if (predFinish is { } pf && next is not null && elapsed > pf) predFinish = elapsed + (L - meters) / Math.Max(speed, 0.5);
+            if (predFinish is { } pf && elapsed > pf) predFinish = elapsed + Math.Max(0, L - meters) / Math.Max(speed, 0.5);
         }
+        // Gösterilen "sonraki nokta": tahmini konumun önündeki ilk nokta.
+        var next = known.Count == 0 ? expected : race.Points.Where(p => p.Meters > meters + 1 && p.Role != PointKind.Start).OrderBy(p => p.Meters).FirstOrDefault();
         double? toNext = next is null || known.Count == 0 ? null : PacePredictor.ElapsedAt(known, next.Meters, L, Method, profile) is { } n ? Math.Max(0, n - elapsed) : null;
         return new TrackState(a, meters, speed, conf, note, lastPass, lastPass is null ? null : (lastPass.Time - start).TotalSeconds,
             next?.Meters, next?.Name, toNext, predFinish, elapsed, null);

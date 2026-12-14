@@ -150,6 +150,15 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 88 — Parkur Takibi'nde FINISH'e atlama hatası (sürüm 0.14.7)
+
+- ✅ Kök neden: eksik kontrol noktasında konum tutuluyordu; uzunluğu 0 mesafede FINISH 0 m; motorun saymadığı bitiş okuması konum veriyordu (gerçek kopya incelemesi)
+- ✅ Konum geçişsiz noktalarda durmaz, gerçek geçişle düzeltilir; gerçek FINISH olmadan FINISHED yok, "bitiş doğrulanmadı" (`Revizyon88KesintisizIlerlemeTests`)
+- ✅ Bütün mesafeler, bütün oynatma hızları, ileri / geri sarma; canlı mod aynı motor (testli)
+- ✅ Gerçek geçmiş maraton kopyasında eksik geçiş senaryoları (`YBT_R35_REAL`)
+- ⚠ Kalite kapısı 7/9'da durdu: `istanbul marathon 2026` kopyasında yarış ortasında Finish halısında okunan sporcu "en hızlı bitiren" sayıldı (motorun finiş kuralı — Revizyon 90 ile çözüldü). Bu sürümde EXE / `v0.14.7` etiketi yok
+- ⏳ **Kullanıcı:** Istanbul marathon 2025ww Marathon / Wheelchair mesafelerinin uzunluğu 0 — takip için Mesafe Düzenle'de resmi uzunluk girilmeli (program kendiliğinden değiştirmez)
+
 ## Revizyon 87 — Merkezi sunucu API anahtarı zorunluluğu kaldırıldı (sürüm 0.14.6)
 
 - ✅ Ayarlar → Merkezi Sunucu'da API anahtarı alanı / Anahtarı Kaydet / Sil yok; yetkilendirme durumu + Sunucuyla Eşleştir + Envanteri Güncelle (`--r87`)

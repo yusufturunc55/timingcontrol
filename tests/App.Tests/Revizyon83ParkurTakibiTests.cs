@@ -82,7 +82,7 @@ public class Revizyon83ParkurTakibiTests(ITestOutputHelper output)
     // ---------------- canlı öğrenme ----------------
 
     [Fact]
-    public void Ilk_gecisten_sonra_hiz_ogrenilir_konum_sonraki_noktadan_once_durur_yeni_gecis_noktaya_sabitler()
+    public void Ilk_gecisten_sonra_hiz_ogrenilir_eksik_noktada_durmaz_yeni_gecis_noktaya_sabitler()
     {
         var tr = new LiveTracker { Method = PredictionMethod.ConstantAverage };
         var race = HalfRace();
@@ -93,8 +93,10 @@ public class Revizyon83ParkurTakibiTests(ITestOutputHelper output)
         Assert.Equal("10K", s25.NextPointName);
         Assert.Equal(L / (5000 / 1200.0), s25.PredictedFinishSeconds!.Value, 1);
         var s60 = tr.StateOf(a, race, 3600, null, new HashSet<int>());
-        Assert.True(s60.Meters < 10000);                                  // gerçek 10K geçişi olmadan 10K'yı geçemez
-        Assert.NotEqual(TrackConfidence.Good, s60.Confidence);            // beklenen varış aşıldı
+        // Revizyon 88: gerçek 10K geçişi olmasa da konum durmaz (önceden 10K'da donup sonra sıçrıyordu); tahmini, güvenilirlik düşük.
+        Assert.Equal(15000, s60.Meters, 1);
+        Assert.NotEqual(TrackConfidence.Good, s60.Confidence);
+        Assert.Contains("10K", s60.Note);
 
         var b = a with { Passes = [P(1, 5000, 1200), P(2, 10000, 2500)] };
         var at = tr.StateOf(b, race, 2500, null, new HashSet<int>());
@@ -154,7 +156,7 @@ public class Revizyon83ParkurTakibiTests(ITestOutputHelper output)
         var tr = new LiveTracker { Method = PredictionMethod.LastSegment };
         var a1 = A(1, GenderClass.Male, P(1, 5000, 1000), P(2, 10000, 2200));   // 10K'da önde ama yavaşlıyor
         var a2 = A(2, GenderClass.Male, P(1, 5000, 1100), P(2, 10000, 2210));   // hemen arkada, hızlanıyor
-        var a3 = A(3, GenderClass.Male, P(1, 5000, 1050));
+        var a3 = A(3, GenderClass.Male, P(1, 5000, 1150));             // daha yavaş: 10K'ya henüz varmadı
         var dnf = A(4, GenderClass.Male, P(1, 5000, 900), P(2, 10000, 1800)) with { Out = true, OutText = "DNF" };
         var data = Data(a1, a2, a3, dnf);
         var at = tr.Compute(data, 1, GenderClass.Male, Gun.AddSeconds(2210), null, null, null);
@@ -171,7 +173,7 @@ public class Revizyon83ParkurTakibiTests(ITestOutputHelper output)
         Assert.All(far.Top, t => Assert.True(t.Meters < L));
 
         // Gerçek FINISH: FINISH'te sabit, bitirenler önde.
-        var fin = a3 with { Passes = [P(1, 5000, 1050), P(5, L, 4300)], FinishTime = Gun.AddSeconds(4300) };
+        var fin = a3 with { Passes = [P(1, 5000, 1150), P(5, L, 4300)], FinishTime = Gun.AddSeconds(4300) };
         var withFinish = tr.Compute(Data(a1, a2, fin, dnf), 1, GenderClass.Male, Gun.AddSeconds(4400), null, null, null);
         Assert.Equal(3, withFinish.Top[0].Athlete.Id);
         Assert.True(withFinish.Top[0].Finished);
