@@ -150,6 +150,18 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 91 — Web Servisleri, sayısal yarış ID ve merkezi sonuç veritabanı (sürüm 0.15.0)
+
+- ✅ Sayısal web ID 1001'den, tekrar gönderimde aynı, silinen numara yeniden kullanılmaz (`Revizyon91Tests`, Docker 5h gerçek PostgreSQL)
+- ✅ Merkezi sonuç tabloları (geçiş 7, yalnızca ekleme); anlık görüntü, eski revizyon reddi, derece kaynağı (chip / manuel / tahmini) ve doğrulama durumu
+- ✅ Herkese açık salt okunur sayfa `/<ID>` + `/api/v1/public/races/<ID>`; telefon / e-posta / doğum tarihi / chip / il / ilçe / iç kimlik yayınlanmaz; yönetim uçları yetkili
+- ✅ Web Servisleri ekranı: liste, arama, aç / çift tıklama, kopyala, QR (PNG), güncelle, yayın durumları, yarış bilgisi (`--r91`)
+- ✅ Geçmiş yarış gönderimi saha görevini değiştirmez; elle API anahtarı yok (Revizyon 87 kimliği); simülasyon gönderilmez
+- ✅ StartList Sıra No / İkinci Ad / Kulüp-Kurum; şema 17
+- ⏳ Gerçek alan adı ve HTTPS ile dışarıdan erişim: yapılandırılmadı (Docker yalnızca 127.0.0.1 / yerel ağ) — web bağlantısı "Erişilebilir" yalnızca ölçülünce
+- ⏳ **Kullanıcı:** gerçek bir yarışı açık YBT'den sunucuya gönderip sayfayı telefonda kontrol
+- ⏸ Revizyon 92 (canlı otomatik güncelleme, çevrimdışı kuyruk) — kullanıcı onayı bekliyor
+
 ## Revizyon 90 — Hatalı derece ve DQ sporcuların Parkur Takibi'nden çıkarılması (sürüm 0.14.9)
 
 - ✅ Kök neden: oynatma DNS / DNF / DQ kararını sıfırlıyordu; motor yarış ortasındaki Finish halısı okumasını finiş sayıyordu (gerçek kopya incelemesi, #4414 / #5743 / #4524)

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>YBT Sonuçlar</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/sonuc.css">
+  <script src="/sonuc.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <img src="/ybt-simge.png" alt="" class="logo">
+    <div class="titles">
+      <h1 id="race-name">Sonuçlar yükleniyor…</h1>
+      <div id="race-meta" class="meta"></div>
+    </div>
+    <span id="badge" class="badge hidden"></span>
+  </header>
+  <main>
+    <div id="message" class="message hidden"></div>
+    <section id="filters" class="filters hidden">
+      <label>Mesafe <select id="distance"></select></label>
+      <label>Cinsiyet <select id="gender"><option value="">Tümü</option><option value="M">Erkek</option><option value="F">Kadın</option></select></label>
+      <label>Kategori <select id="category"><option value="">Tümü</option></select></label>
+      <label class="grow">Ara <input id="search" type="search" placeholder="Göğüs no, ad, kulüp"></label>
+    </section>
+    <div id="counts" class="counts"></div>
+    <div class="table-wrap"><table id="results"><thead></thead><tbody></tbody></table></div>
+    <p class="legend">Ara dereceler ve Gun Time resmi yarış başlangıcından (Gun Start) itibarendir; Mat Time net koşu süresidir.
+      <span class="src-manual">*</span> manuel derece · <span class="src-estimated">~</span> tahmini ara derece (resmi değil).</p>
+  </main>
+  <footer>YBT zamanlama sistemi · <span id="updated"></span></footer>
+</body>
+</html>

@@ -183,6 +183,7 @@ public sealed partial class MainViewModel
         if (r.Problems.Count > 0) return new(false, Refused, r.Problems);
         if (!r.Ok) return new(false, r.Message, []);
         rt.MarkCentralSent(new(CentralServerUrl, EventRuntime.HashOf(body), r.Revision, DateTime.UtcNow));
+        await SendWebResultsAfterPublishAsync(rt);   // Revizyon 91: StartList + geçerli sonuçlar (başarısızlık yarış gönderimini geri almaz)
         stage?.Invoke(3);   // saha onayları
         _sendFailedOf = null;
         await RefreshRaceStatusAsync();

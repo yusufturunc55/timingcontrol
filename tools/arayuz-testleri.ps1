@@ -23,6 +23,7 @@ $hizli = @(
     @{ n = 'r61'; demo = $false; d = 'Envanter penceresi: gercek HTTP yenileme, ad degisikligi sihirbaza / pencereye yansir, sunucu kapali / toparlanma' },
     @{ n = 'r73'; demo = $false; d = 'Yarisi Sunucuya Gonder: dugme, on kontrol, gonderme, alindi onayi, gosterge, Yaris Hazirligi, sunucu kapali' },
     @{ n = 'r87'; demo = $false; d = 'Merkezi sunucu tek seferlik eslestirme: eski anahtar gecisi, hatali parola, Envanteri Guncelle, yaris gonderme, yeniden acilis' },
+    @{ n = 'r91'; demo = $false; d = 'Web Servisleri: sayisal yaris ID 1001, sonuc gonderimi (kisisel bilgi yok), kesin / gecici yayin, yayindan kaldirma, baglanti kopyala / QR / cift tiklama, arama, ayni ID ile yeniden gonderim, erisilemeyen adres, sunucu kapali' },
     @{ n = 'r46'; demo = $false; d = 'kurulum sihirbazi Reader adimi: bilgisayar acilir listesi, reader coklu secim' },
     @{ n = 'r43'; demo = $false; d = 'yeni yaris + kurulum sihirbazi adimlari, mesafe duzenleme' },
     @{ n = 'r41'; demo = $false; d = 'kurulum sihirbazi 8 adim, yaris olusturma / acma' },

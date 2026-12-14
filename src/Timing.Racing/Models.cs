@@ -95,8 +95,12 @@ public sealed record Athlete(
     string Phone = "",
     string City = "",
     string Town = "",
-    string Extra = "")
+    string Extra = "",
+    string SeqNo = "",
+    string MiddleName = "")
 {
+    // Revizyon 91 (şema 17): SeqNo = StartList "Sıra No" (göğüs numarası DEĞİLDİR; sonuç / sıralama hesabına girmez), MiddleName = "İkinci Ad"
+    // (FullName'e eklenmez: mevcut ekran / dışa aktarma metinleri değişmez; web sonuç sayfası ayrı gösterir).
     // Revizyon 74: e-posta / telefon / şehir / ilçe yalnızca sporcu yönetimi içindir (kişisel veri): sonuç, canlı sonuç, Excel / PDF /
     // CSV, merkezi sunucu ve saha Client'ına GÖNDERİLMEZ. Telefon metin olarak saklanır (baştaki 0 ve +90 korunur).
     // Extra: başlangıç listesinde eşleştirilmemiş ek sütunlar (JSON nesnesi, <see cref="AthleteExtras"/>); boş = yok.

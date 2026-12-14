@@ -194,6 +194,9 @@ public static class OpsWindows
 
     public static InventoryWindow ShowInventory(MainWindow main) => ShowSingle("inventory", () => new InventoryWindow(main));
 
+    /// <summary>Revizyon 91: Web Servisleri (yarıştan bağımsız tek pencere).</summary>
+    public static WebServicesWindow ShowWebServices(MainWindow main) => ShowSingle("webservices", () => new WebServicesWindow(main));
+
     /// <summary>Revizyon 83: Parkur Takibi (tek pencere; ikinci monitöre taşınabilir, tam ekran).</summary>
     public static CourseTrackingWindow? ShowTracking(MainWindow main) => main.NeedEvent() ? ShowSingle("tracking", () => new CourseTrackingWindow(main)) : null;
 }

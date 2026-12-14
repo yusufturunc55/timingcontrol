@@ -1,0 +1,34 @@
+/* Revizyon 91: herkese açık sonuç sayfası (koyu antrasit / turuncu YBT teması). Satır içi stil yok (CSP). */
+:root { --bg: #1e2125; --panel: #272b30; --line: #3a3f46; --text: #e8e8e8; --muted: #a0a6ad; --accent: #f28c28; --ok: #4caf50; --warn: #e0a030; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: "Segoe UI", Roboto, Arial, sans-serif; font-size: 14px; }
+.top { display: flex; align-items: center; gap: 14px; padding: 14px 20px; background: var(--panel); border-bottom: 3px solid var(--accent); }
+.logo { width: 44px; height: 44px; }
+.titles { flex: 1; min-width: 0; }
+h1 { margin: 0; font-size: 22px; font-weight: 600; }
+.meta { color: var(--muted); margin-top: 2px; }
+.badge { padding: 6px 12px; border-radius: 4px; font-weight: 600; white-space: nowrap; }
+.badge.provisional { background: var(--warn); color: #1e2125; }
+.badge.final { background: var(--ok); color: #fff; }
+.hidden { display: none !important; }
+main { padding: 16px 20px; }
+.message { padding: 18px; background: var(--panel); border-left: 4px solid var(--accent); margin-bottom: 14px; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.filters label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12px; }
+.filters .grow { flex: 1; min-width: 200px; }
+select, input { background: var(--panel); color: var(--text); border: 1px solid var(--line); padding: 7px 9px; border-radius: 3px; font-size: 14px; }
+select:focus, input:focus { outline: 1px solid var(--accent); }
+.counts { color: var(--muted); margin-bottom: 8px; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--panel); color: var(--accent); text-align: left; font-weight: 600; padding: 8px 10px; border-bottom: 2px solid var(--accent); }
+td { padding: 7px 10px; border-bottom: 1px solid var(--line); }
+tbody tr:hover { background: #2c3137; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.time { font-variant-numeric: tabular-nums; }
+td.strong { font-weight: 600; }
+td.status-out { color: var(--muted); }
+.src-manual { color: #6fb3ff; }
+.src-estimated { color: var(--accent); }
+.legend { color: var(--muted); font-size: 12px; margin-top: 10px; }
+footer { color: var(--muted); font-size: 12px; padding: 12px 20px 20px; }

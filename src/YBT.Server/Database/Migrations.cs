@@ -249,6 +249,86 @@ public static class Migrations
                 received_utc   timestamptz NOT NULL
             );
             """),
+
+        new(7, "Web sonuclari: sayisal yaris kimligi ve merkezi sonuc veritabani", """
+            -- Sayisal web yaris kimligi 1001'den baslar; dizi geri sarilmaz, silinen kaydin numarasi baska yarisa verilmez.
+            CREATE SEQUENCE ybt_web_race_id_seq START WITH 1001 MINVALUE 1001 NO CYCLE;
+
+            -- Yaris basina tek web kaydi (dahili ybt_races.id ile eslesir; dahili kimlikler degismez).
+            CREATE TABLE ybt_web_races (
+                web_id            bigint PRIMARY KEY DEFAULT nextval('ybt_web_race_id_seq'),
+                race_id           bigint NOT NULL REFERENCES ybt_races (id),
+                publication       text NOT NULL DEFAULT 'hidden' CHECK (publication IN ('hidden', 'provisional', 'final')),
+                results_revision  bigint NOT NULL DEFAULT 0,
+                athletes          integer NOT NULL DEFAULT 0,
+                started           integer NOT NULL DEFAULT 0,
+                finished          integer NOT NULL DEFAULT 0,
+                created_utc       timestamptz NOT NULL,
+                updated_utc       timestamptz NOT NULL,
+                results_utc       timestamptz NULL,
+                published_utc     timestamptz NULL
+            );
+            CREATE UNIQUE INDEX ybt_web_races_race_uq ON ybt_web_races (race_id);
+
+            CREATE TABLE ybt_web_distances (
+                race_id         bigint NOT NULL REFERENCES ybt_races (id),
+                distance_uid    text NOT NULL,
+                seq             integer NOT NULL,
+                name            text NOT NULL,
+                meters          double precision NOT NULL,
+                official_start  text NULL,
+                PRIMARY KEY (race_id, distance_uid)
+            );
+
+            CREATE TABLE ybt_web_points (
+                race_id       bigint NOT NULL REFERENCES ybt_races (id),
+                distance_uid  text NOT NULL,
+                seq           integer NOT NULL,
+                point_uid     text NOT NULL,
+                name          text NOT NULL,
+                role          text NOT NULL,
+                meters        double precision NOT NULL,
+                PRIMARY KEY (race_id, distance_uid, seq)
+            );
+
+            -- city / town yalnizca yetkili sorgularda; herkese acik sayfada yayinlanmaz. Telefon / e-posta / dogum tarihi / chip SAKLANMAZ.
+            CREATE TABLE ybt_web_athletes (
+                race_id        bigint NOT NULL REFERENCES ybt_races (id),
+                athlete_key    text NOT NULL,
+                seq_no         text NOT NULL DEFAULT '',
+                bib            text NOT NULL,
+                first_name     text NOT NULL DEFAULT '',
+                middle_name    text NOT NULL DEFAULT '',
+                last_name      text NOT NULL DEFAULT '',
+                gender         text NOT NULL DEFAULT '',
+                distance_uid   text NOT NULL DEFAULT '',
+                club           text NOT NULL DEFAULT '',
+                category       text NOT NULL DEFAULT '',
+                country        text NOT NULL DEFAULT '',
+                city           text NOT NULL DEFAULT '',
+                town           text NOT NULL DEFAULT '',
+                status         text NOT NULL,
+                gun_ms         bigint NULL,
+                mat_ms         bigint NULL,
+                finish_source  text NOT NULL DEFAULT '',
+                rank_overall   integer NULL,
+                rank_gender    integer NULL,
+                rank_category  integer NULL,
+                verification   text NOT NULL DEFAULT '',
+                PRIMARY KEY (race_id, athlete_key)
+            );
+
+            -- Ara gecis dereceleri (resmi starttan, Gun Time referansi) ve kaynagi (chip / manual / recalculated / estimated).
+            CREATE TABLE ybt_web_splits (
+                race_id      bigint NOT NULL REFERENCES ybt_races (id),
+                athlete_key  text NOT NULL,
+                seq          integer NOT NULL,
+                point_uid    text NOT NULL,
+                gun_ms       bigint NULL,
+                source       text NOT NULL DEFAULT '',
+                PRIMARY KEY (race_id, athlete_key, seq)
+            );
+            """),
     ];
 
     public static int Latest => All[^1].Version;

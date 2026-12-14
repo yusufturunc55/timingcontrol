@@ -104,6 +104,18 @@ public interface IAdminStore
     Task<IReadOnlyList<TaskReceipt>> ListTaskReceiptsAsync(CancellationToken ct);
     /// <summary>Bilgisayarın son onayı; aynı yarış + revizyon yinelenirse ilk onay zamanı korunur.</summary>
     Task SaveTaskReceiptAsync(TaskReceipt receipt, CancellationToken ct);
+    // ---- web sonuçları (Revizyon 91)
+    /// <summary>
+    /// Yarışın sonuç anlık görüntüsünü TEK işlemde yazar. Web kaydı yoksa sayısal kimlik (1001'den, tekrar kullanılmaz) verilir. Gelen revizyon kayıtlıdan
+    /// küçük ya da eşitse hiçbir şey değişmez (<see cref="WebSaveResult.Accepted"/> false).
+    /// </summary>
+    Task<WebSaveResult> SaveWebResultsAsync(long raceId, WebResultsUpload data, WebCounts counts, DateTime utc, AuditEntry audit, CancellationToken ct);
+    Task<IReadOnlyList<WebRace>> ListWebRacesAsync(CancellationToken ct);
+    Task<WebRace?> GetWebRaceAsync(long webId, CancellationToken ct);
+    /// <summary>Kayıtlı anlık görüntü (yoksa null).</summary>
+    Task<WebResultsUpload?> GetWebResultsAsync(long raceId, CancellationToken ct);
+    /// <summary>Yayın durumunu değiştirir; kayıtlar silinmez.</summary>
+    Task<WebRace> SetWebPublicationAsync(long webId, WebPublication publication, DateTime utc, AuditEntry audit, CancellationToken ct);
     Task<string?> GetMetaAsync(string key, CancellationToken ct);
     Task SetMetaAsync(IReadOnlyList<(string Key, string Value)> values, AuditEntry audit, CancellationToken ct);
 }

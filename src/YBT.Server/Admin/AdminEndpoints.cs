@@ -30,6 +30,7 @@ public static class AdminEndpoints
     {
         var api = app.MapGroup("/api/v1");
         ManagementPairingService.Map(api);   // Revizyon 87
+        WebResultsEndpoints.Map(app, api);   // Revizyon 91
 
         // ---- kimlik doğrulama
         api.MapGet("/auth/status", async (IAdminStore store, CancellationToken ct) =>

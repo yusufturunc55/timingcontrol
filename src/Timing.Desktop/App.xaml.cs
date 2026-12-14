@@ -81,6 +81,7 @@ namespace Timing.Desktop;
 ///   --r83 &lt;klasör&gt;           (--demo ile) Revizyon 83: Parkur Takibi (sol menü, ilk üç + WR + CR işaretçileri, kartlar, Erkek / Kadın, GPX, yeniden oynatma, arka plan hesabı)
 ///   --r73 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 73: Yarışı Sunucuya Gönder, görev onayı, Yarış Hazırlığı
 ///   --r87 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 87: tek seferlik merkezi sunucu eşleştirmesi, envanter, yarış gönderme
+///   --r91 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 91: Web Servisleri (sayısal yarış ID, sonuç gönderimi, yayın, bağlantı / QR, sunucu kapalı)
 ///   --r61 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 61: Envanter penceresi, gerçek HTTP yenileme, ekranlara yansıma
 ///                              (YBT_R61_URL / _ADMIN_USER / _ADMIN_PASS_FILE / _NGINX verilirse Docker ybt-test sunucusuyla)
 ///   --r46 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 46: nokta kartında süzülen bilgisayar / reader seçimi
@@ -123,6 +124,7 @@ public partial class App : Application
         string? r61 = GetArg(e.Args, "--r61");
         string? r73 = GetArg(e.Args, "--r73");
         string? r87 = GetArg(e.Args, "--r87");
+        string? r91 = GetArg(e.Args, "--r91");
         string? r63 = GetArg(e.Args, "--r63");
         // Revizyon 63: gerçek IPICO reader için SALT OKUNUR deneme (help + getdate; setdate yok): --ipico-saat <ip> <çıktı klasörü>
         if (GetArg(e.Args, "--ipico-saat") is { } probeHost)
@@ -150,7 +152,7 @@ public partial class App : Application
             _ = RunClockBenchmarkAsync(benchHost, outDir, count);
             return;
         }
-        bool r13 = r13Create is not null || r13Verify is not null || r20 is not null || r21 is not null || r41 is not null || r43 is not null || r44 is not null || r46 is not null || r50 is not null || r60 is not null || r61 is not null || r63 is not null || r73 is not null || r87 is not null; // gerçek yarış oluşturan tanılamalar
+        bool r13 = r13Create is not null || r13Verify is not null || r20 is not null || r21 is not null || r41 is not null || r43 is not null || r44 is not null || r46 is not null || r50 is not null || r60 is not null || r61 is not null || r63 is not null || r73 is not null || r87 is not null || r91 is not null; // gerçek yarış oluşturan tanılamalar
         bool automated = demo is not null || r13;
         // Revizyon 13 tanılaması gerçek (simülasyon olmayan) yarış oluşturur: yalnızca ayrı bir --data-root klasöründe çalışır.
         static bool Same(string a, string b) => Path.GetFullPath(a).TrimEnd('\\').Equals(Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
@@ -245,6 +247,7 @@ public partial class App : Application
             else if (r61 is not null) _ = RunDiagnosticAsync(window, r61, "Revizyon 61", () => window.RunRevision61DiagnosticsAsync(r61));
             else if (r73 is not null) _ = RunDiagnosticAsync(window, r73, "Revizyon 73", () => window.RunRevision73DiagnosticsAsync(r73));
             else if (r87 is not null) _ = RunDiagnosticAsync(window, r87, "Revizyon 87", () => window.RunRevision87DiagnosticsAsync(r87));
+            else if (r91 is not null) _ = RunDiagnosticAsync(window, r91, "Revizyon 91", () => window.RunRevision91DiagnosticsAsync(r91));
             else if (r63 is not null) _ = RunDiagnosticAsync(window, r63, "Revizyon 63", () => window.RunRevision63DiagnosticsAsync(r63));
             else _ = StartupAsync(window, vm, r13Create, r13Verify, e.Args.Contains("--r13-keep-open"));
         }

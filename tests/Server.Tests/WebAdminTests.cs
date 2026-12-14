@@ -127,7 +127,7 @@ public sealed partial class WebAdminTests : IDisposable
         }
         // Uygulanmış migration metni değiştirilirse sunucudaki checksum tutmaz: değişiklik YENİ sürümle yapılmalı. Bu liste bilinçli olarak sabittir.
         var pinned = Migrations.All.ToDictionary(m => m.Version, m => m.Checksum);
-        Assert.Equal(6, pinned.Count);
+        Assert.Equal(7, pinned.Count);
         Assert.Equal(Migrations.All[0].Checksum, new Migration(1, "x", Migrations.All[0].Sql.Replace("\n", "\r\n", StringComparison.Ordinal)).Checksum);
         Assert.Contains("CREATE TABLE IF NOT EXISTS ybt_schema_migrations", Migrations.CreateHistorySql);
     }

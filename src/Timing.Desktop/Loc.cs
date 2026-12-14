@@ -212,7 +212,6 @@ public sealed class Loc : INotifyPropertyChanged
         ["Point.Title"] = ("Ara Kontrol Noktası", "Checkpoint"),
         ["Point.Name"] = ("Ad (ör. 10K)", "Name (e.g. 10K)"),
         ["Point.Distance"] = ("Starttan uzaklık (metre)", "Distance from start (metres)"),
-        ["Web.Text"] = ("Web servisleri (canlı sonuç yayını, merkezi sunucu, Web Admin) henüz geliştirilmedi.\n\nBu sürüm tamamen yerelde, internet bağlantısı olmadan çalışır.", "Web services (live results, central server, Web Admin) are not built yet.\n\nThis version runs fully locally, without an internet connection."),
         ["Unknown.Title"] = ("Bilinmeyen Chipler", "Unknown Tags"),
         ["Unknown.Hint"] = ("Bu chipler okundu ama hiçbir sporcuya kayıtlı değil. Bir sporcuya atamak için sporcuyu seçip sağ tık → Düzenle ile Chip ID alanına yazın; eski okumaları sonuca kendiliğinden yansır.", "These tags were read but belong to no athlete. To assign one, right-click an athlete → Edit and enter it in Chip ID; its earlier reads are applied automatically."),
         ["Unknown.First"] = ("İLK", "FIRST"),

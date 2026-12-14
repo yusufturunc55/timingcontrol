@@ -83,8 +83,8 @@ public partial class MainWindow
         if (window.EventToOpen is { } path) await Guard(() => Vm.OpenEventAsync(path));
     }
 
-    private void WebServices_Click(object sender, RoutedEventArgs e) =>
-        FormDialog.Info(this, Loc.T("Menu.WebServices"), Loc.T("Web.Text"));
+    // Revizyon 91: Web Servisleri ekranı (sunucudaki yarışlar, sayısal web ID, yayın durumu, bağlantı / QR).
+    private void WebServices_Click(object sender, RoutedEventArgs e) => OpsWindows.ShowWebServices(this);
 
     /// <summary>Revizyon 61: merkezi envanter penceresi (açık yarış gerekmez).</summary>
     private void Inventory_Click(object sender, RoutedEventArgs e)

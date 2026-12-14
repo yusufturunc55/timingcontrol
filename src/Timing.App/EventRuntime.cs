@@ -1606,13 +1606,14 @@ public sealed partial class EventRuntime : IAsyncDisposable
                     Email = string.IsNullOrWhiteSpace(s.Email) ? current.Email : s.Email.Trim(),
                     Phone = string.IsNullOrWhiteSpace(s.Phone) ? current.Phone : s.Phone.Trim(), City = s.City ?? current.City, Town = s.Town ?? current.Town,
                     Extra = s.Extra ?? current.Extra,
+                    SeqNo = s.SeqNo ?? current.SeqNo, MiddleName = s.MiddleName ?? current.MiddleName,   // Revizyon 91: sütun yoksa korunur
                 });
                 updated++;
             }
             else
             {
                 save.Add(new Athlete(0, s.Bib, p.ChipId, s.FirstName, s.LastName, raceId, s.Country, s.Club, s.Gender, s.AgeCategory, null, s.Birth, groupId,
-                    s.Email ?? "", s.Phone ?? "", s.City ?? "", s.Town ?? "", s.Extra ?? ""));
+                    s.Email ?? "", s.Phone ?? "", s.City ?? "", s.Town ?? "", s.Extra ?? "", s.SeqNo ?? "", s.MiddleName ?? ""));
                 added++;
             }
             if (p.MergedChipOnlyId != 0) delete.Add(p.MergedChipOnlyId);

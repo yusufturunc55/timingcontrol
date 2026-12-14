@@ -124,6 +124,12 @@ public sealed class AppSettings
     public string CentralServerUrl { get; set; } = "";
 
     /// <summary>
+    /// Revizyon 91: herkese açık web sonuç adresinin ana bölümü (ör. <c>https://sonuc.example</c>); bağlantı = bu adres + "/" + sayısal yarış ID.
+    /// Boş = merkezi sunucu adresi kullanılır. SABİT KODLANMAZ; erişilebilirliği Web Servisleri ekranında ayrıca denetlenir.
+    /// </summary>
+    public string CentralWebBaseUrl { get; set; } = "";
+
+    /// <summary>
     /// Revizyon 60: merkezi envanter (bilgisayar / reader) otomatik senkronizasyonu. Yalnızca sunucu adresi VE envanter API anahtarı kayıtlıysa çalışır.
     /// Anahtar bu dosyada TUTULMAZ (Windows DPAPI ile şifreli, <see cref="CentralSecretStore"/>).
     /// </summary>
@@ -251,6 +257,7 @@ public sealed class AppSettings
         ClockToleranceMs = Math.Clamp(ClockToleranceMs, 10, 60000);
         ReferenceTimeServers ??= "";
         CentralServerUrl ??= "";
+        CentralWebBaseUrl ??= "";
         CentralSyncIntervalSeconds = Math.Clamp(CentralSyncIntervalSeconds, 15, 3600);
         BackupIntervalMinutes = Math.Clamp(BackupIntervalMinutes, 1, 1440);
         BackupKeep = Math.Clamp(BackupKeep, 1, 100);

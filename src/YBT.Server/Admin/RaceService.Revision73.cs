@@ -73,7 +73,7 @@ public sealed partial class RaceService
         return new([], saved, changed, existing);
     }
 
-    private static (string Name, string Date, string Organization) Header(string? rawName, string? rawDate, string? rawOrganization)
+    internal static (string Name, string Date, string Organization) Header(string? rawName, string? rawDate, string? rawOrganization)
     {
         string name = AuthService.Clean(rawName, 200, "Yarış adı");
         if (name.Length == 0) throw new AdminValidationException("Yarış adı boş olamaz.");

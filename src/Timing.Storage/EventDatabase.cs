@@ -83,7 +83,7 @@ public sealed record TagListFile(int Id, string FileName, string SourcePath, lon
 public sealed partial class EventDatabase : IDisposable
 {
     public const string Extension = ".tcc";
-    public const int SchemaVersion = 16;
+    public const int SchemaVersion = 17;
 
     /// <summary>Revizyon 21: yarış önceki sürümün tek dosyalık yarışından klasör yapısına geçirildiyse kaynak dosyanın tam yolu.</summary>
     public const string MigratedFromKey = "migrated_from";
@@ -131,7 +131,8 @@ public sealed partial class EventDatabase : IDisposable
         db.Exec(Revision41Schema);
         db.Exec(Revision74AthleteColumns);
         db.Exec(Revision74Schema);
-        db.Exec("INSERT INTO meta(key,value) VALUES ('schema_version','16'), ('name',$a), ('data_class',$b), ('created_utc',$c), ('event_id',$d);",
+        db.Exec(Revision91AthleteColumns);
+        db.Exec("INSERT INTO meta(key,value) VALUES ('schema_version','17'), ('name',$a), ('data_class',$b), ('created_utc',$c), ('event_id',$d);",
             name, ClassName(dataClass), DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture), Guid.NewGuid().ToString("D"));
         db.LoadMeta();
         return db;
@@ -279,6 +280,12 @@ public sealed partial class EventDatabase : IDisposable
             // mevcut sporcu kayıtları değişmez (yeni alanlar boş).
             string add = HasColumn("athletes", "email") ? "" : Revision74AthleteColumns;
             Exec("BEGIN; " + add + Revision74Schema + " UPDATE meta SET value='16' WHERE key='schema_version'; COMMIT;");
+        }
+        if (version < 17)
+        {
+            // Revizyon 91: StartList "Sıra No" ve "İkinci Ad" sütunları. Yalnızca sütun eklenir; mevcut sporcu kayıtları değişmez (boş).
+            string add = HasColumn("athletes", "seq_no") ? "" : Revision91AthleteColumns;
+            Exec("BEGIN; " + add + " UPDATE meta SET value='17' WHERE key='schema_version'; COMMIT;");
         }
     }
 
@@ -876,14 +883,14 @@ public sealed partial class EventDatabase : IDisposable
         var list = new List<Athlete>();
         lock (_gate)
         {
-            using var cmd = Cmd("SELECT id,bib,chip_id,first_name,last_name,race_id,country,club,gender,age_category,status_override,birth,group_id,email,phone,city,town,extra_json FROM athletes ORDER BY id;");
+            using var cmd = Cmd("SELECT id,bib,chip_id,first_name,last_name,race_id,country,club,gender,age_category,status_override,birth,group_id,email,phone,city,town,extra_json,seq_no,middle_name FROM athletes ORDER BY id;");
             using var r = cmd.ExecuteReader();
             while (r.Read())
             {
                 list.Add(new Athlete(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetInt32(5),
                     r.GetString(6), r.GetString(7), r.GetString(8), r.GetString(9),
                     r.IsDBNull(10) ? null : (AthleteStatus)r.GetInt32(10), r.GetString(11), r.GetInt32(12),
-                    r.GetString(13), r.GetString(14), r.GetString(15), r.GetString(16), r.GetString(17)));
+                    r.GetString(13), r.GetString(14), r.GetString(15), r.GetString(16), r.GetString(17), r.GetString(18), r.GetString(19)));
             }
         }
         return list;
@@ -914,16 +921,16 @@ public sealed partial class EventDatabase : IDisposable
                 cmd.Parameters.Clear();
             }
             cmd.CommandText = """
-                INSERT INTO athletes(id,bib,chip_id,first_name,last_name,race_id,country,club,gender,age_category,status_override,birth,group_id,email,phone,city,town,extra_json)
-                VALUES ($id,$bib,$chip,$fn,$ln,$race,$country,$club,$gender,$age,$st,$birth,$grp,$email,$phone,$city,$town,$extra)
+                INSERT INTO athletes(id,bib,chip_id,first_name,last_name,race_id,country,club,gender,age_category,status_override,birth,group_id,email,phone,city,town,extra_json,seq_no,middle_name)
+                VALUES ($id,$bib,$chip,$fn,$ln,$race,$country,$club,$gender,$age,$st,$birth,$grp,$email,$phone,$city,$town,$extra,$seq,$mid)
                 ON CONFLICT(id) DO UPDATE SET bib=excluded.bib, chip_id=excluded.chip_id, first_name=excluded.first_name,
                   last_name=excluded.last_name, race_id=excluded.race_id, country=excluded.country, club=excluded.club,
                   gender=excluded.gender, age_category=excluded.age_category, status_override=excluded.status_override, birth=excluded.birth,
                   group_id=excluded.group_id, email=excluded.email, phone=excluded.phone, city=excluded.city, town=excluded.town,
-                  extra_json=excluded.extra_json;
+                  extra_json=excluded.extra_json, seq_no=excluded.seq_no, middle_name=excluded.middle_name;
                 """;
             var p = new[] { "$id", "$bib", "$chip", "$fn", "$ln", "$race", "$country", "$club", "$gender", "$age", "$st", "$birth", "$grp",
-                    "$email", "$phone", "$city", "$town", "$extra" }
+                    "$email", "$phone", "$city", "$town", "$extra", "$seq", "$mid" }
                 .Select(n => cmd.Parameters.Add(n, SqliteType.Text)).ToArray();
             foreach (var input in athletes)
             {
@@ -947,6 +954,8 @@ public sealed partial class EventDatabase : IDisposable
                 p[15].Value = a.City;
                 p[16].Value = a.Town;
                 p[17].Value = a.Extra;
+                p[18].Value = a.SeqNo;
+                p[19].Value = a.MiddleName;
                 cmd.ExecuteNonQuery();
                 saved.Add(a);
             }

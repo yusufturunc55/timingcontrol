@@ -330,6 +330,62 @@ if ($r61Exe -and (Test-Path $r61Exe)) {
     }
 }
 
+# ---- 5h) Revizyon 91: SAYISAL WEB YARIS ID ve MERKEZI SONUC VERITABANI (gercek PostgreSQL). Dizi 1001'den; ayni yaris = ayni ID;
+#          eski revizyon yeni sonucun uzerine yazmaz; herkese acik uc yalnizca yayindaki yarista; ozel bilgi (il / ilce, anahtar) yayinlanmaz.
+$w91 = Invoke-Api $c 'POST' '/api/v1/api-keys' @{ name = "r91-yazma$ek"; allowRaces = $true }
+$p91 = Invoke-Api $c 'POST' '/api/v1/api-keys' @{ name = "r91-yayin$ek"; publishOnly = $true }
+$wk = $w91.Veri.secret; $pk = $p91.Veri.secret
+Write-Sonuc ($w91.Kod -eq 200 -and $p91.Kod -eq 200 -and $wk -and $pk) 'R91: sonuc yazma (races:write) ve yayin (races:publish) anahtarlari olusturuldu'
+$seqMin = (& docker exec $o.Postgres psql -U postgres -d ybt -tA -c "SELECT min_value FROM pg_sequences WHERE sequencename='ybt_web_race_id_seq'" 2>$null)
+Write-Sonuc ("$seqMin".Trim() -eq '1001') 'R91: web yaris kimligi dizisi 1001 den baslar (geri sarilmaz, tekrar kullanilmaz)' "min_value $seqMin"
+function New-R91Tanim([string]$uid, [string]$ad) {
+    return @{ name = $ad; date = '2026-11-01'; organization = 'Test'; distances = @(@{ uid = "$uid/d1"; name = '10K'; meters = 10000.0
+        points = @(@{ uid = "$uid/p1"; name = 'Start'; role = 'start'; meters = 0.0 }, @{ uid = "$uid/p2"; name = 'Finish'; role = 'finish'; meters = 10000.0 }) }) }
+}
+function New-R91Sonuc([string]$uid, [long]$rev, [string]$ad = '') {
+    $sp = @(@{ pointUid = "$uid/p1"; gunMs = 1000; source = 'chip' }, @{ pointUid = "$uid/p2"; gunMs = 2400000; source = 'chip' })
+    $a1 = @{ key = '1'; seqNo = '7'; bib = '101'; firstName = 'Test'; middleName = ''; lastName = 'Bir'; gender = 'E'; distanceUid = "$uid/d1"; club = ''; category = 'E30'
+        country = 'TUR'; city = 'GIZLIIL91'; town = 'GIZLIILCE91'; status = 'finished'; gunMs = 2400000; matMs = 2399000; finishSource = 'chip'
+        rankOverall = 1; rankGender = 1; rankCategory = 1; verification = 'ok'; splits = $sp }
+    $a2 = @{ key = '2'; seqNo = '8'; bib = '102'; firstName = 'Test'; middleName = ''; lastName = 'Iki'; gender = 'K'; distanceUid = "$uid/d1"; club = ''; category = 'K30'
+        country = 'TUR'; city = ''; town = ''; status = 'dns'; gunMs = $null; matMs = $null; finishSource = ''; rankOverall = $null; rankGender = $null; rankCategory = $null
+        verification = ''; splits = @(@{ pointUid = "$uid/p1"; gunMs = $null; source = '' }, @{ pointUid = "$uid/p2"; gunMs = $null; source = '' }) }
+    $g = @{ revision = $rev; distances = @(@{ uid = "$uid/d1"; name = '10K'; meters = 10000.0; officialStart = '2026-11-01T09:00:00.000'
+        points = @(@{ uid = "$uid/p1"; name = 'Start'; role = 'start'; meters = 0.0 }, @{ uid = "$uid/p2"; name = 'Finish'; role = 'finish'; meters = 10000.0 }) }); athletes = @($a1, $a2) }
+    if ($ad) { $g.name = $ad; $g.date = '2026-11-01'; $g.organization = 'Test' }
+    return $g
+}
+$an91 = New-Istemci
+$u1 = [guid]::NewGuid().ToString(); $u2 = [guid]::NewGuid().ToString()
+$yok = Invoke-Api $an91 'PUT' "/api/v1/races/$u1/results" (New-R91Sonuc $u1 1) $true $wk
+Write-Sonuc ($yok.Kod -eq 404) 'R91: yaris tanimi olmadan sonuc kaydi acilmaz' "HTTP $($yok.Kod)"
+$t1 = Invoke-Api $an91 'PUT' "/api/v1/races/$u1" (New-R91Tanim $u1 "R91 YARIS$ek") $true $wk
+$t2 = Invoke-Api $an91 'PUT' "/api/v1/races/$u2" (New-R91Tanim $u2 "R91 IKINCI$ek") $true $wk
+$s1 = Invoke-Api $an91 'PUT' "/api/v1/races/$u1/results" (New-R91Sonuc $u1 10) $true $wk
+$s2 = Invoke-Api $an91 'PUT' "/api/v1/races/$u2/results" (New-R91Sonuc $u2 10) $true $wk
+$id1 = $s1.Veri.webId; $id2 = $s2.Veri.webId
+Write-Sonuc ($t1.Kod -eq 200 -and $t2.Kod -eq 200 -and $s1.Kod -eq 200 -and $s2.Kod -eq 200 -and $id1 -ge 1001 -and $id2 -gt $id1 -and $s1.Veri.created) 'R91: her yarisa benzersiz sayisal ID' "ID $id1 / $id2"
+$eski = Invoke-Api $an91 'PUT' "/api/v1/races/$u1/results" (New-R91Sonuc $u1 9) $true $wk
+$yeni = Invoke-Api $an91 'PUT' "/api/v1/races/$u1/results" (New-R91Sonuc $u1 11 "R91 YENI AD$ek") $true $wk
+$liste = Invoke-Api $c 'GET' '/api/v1/web/races'
+$satir = @($liste.Veri | Where-Object { $_.raceUid -eq $u1 })
+Write-Sonuc ($eski.Kod -eq 200 -and $eski.Veri.accepted -eq $false -and $yeni.Veri.webId -eq $id1 -and $satir.Count -eq 1 -and $satir[0].name -eq "R91 YENI AD$ek" -and $satir[0].athletes -eq 2 -and $satir[0].finished -eq 1 -and $satir[0].started -eq 1) `
+    'R91: eski revizyon yok sayildi; yeniden gonderim ayni ID, ad guncellendi, mukerrer kayit yok' "ID $($yeni.Veri.webId), $($satir.Count) satir"
+$pub0 = Invoke-Api $an91 'GET' "/api/v1/public/races/$id1" $null $false
+$sayfa = Invoke-Api $an91 'GET' "/$id1" $null $false
+Write-Sonuc ($pub0.Kod -eq 404 -and $sayfa.Kod -eq 200 -and $sayfa.Metin -match 'sonuc\.js' -and $sayfa.Metin -notmatch '<script>') 'R91: yayinda olmayan yarisin sonuclari herkese acik degil; sayfa kabugu satir ici betiksiz' "API $($pub0.Kod), sayfa $($sayfa.Kod)"
+$yYetkisiz = Invoke-Api $an91 'POST' "/api/v1/web/races/$id1/publication" @{ publication = 'final' } $true $wk
+$yKesin = Invoke-Api $an91 'POST' "/api/v1/web/races/$id1/publication" @{ publication = 'final' } $true $pk
+$pub1 = Invoke-Api $an91 'GET' "/api/v1/public/races/$id1" $null $false
+Write-Sonuc ($yYetkisiz.Kod -eq 403 -and $yKesin.Kod -eq 200 -and $pub1.Kod -eq 200 -and $pub1.Metin -notmatch 'GIZLIIL' -and $pub1.Metin -notmatch [regex]::Escape($u1) -and $pub1.Metin -match '"bib":"101"') `
+    'R91: yayin icin races:publish gerekir; kesin sonuc herkese acik, il / ilce ve ic kimlik yok' "yetkisiz HTTP $($yYetkisiz.Kod)"
+$yazma91 = Invoke-Api $an91 'POST' "/api/v1/public/races/$id1" @{} $false
+$gizle = Invoke-Api $an91 'POST' "/api/v1/web/races/$id1/publication" @{ publication = 'hidden' } $true $pk
+$pub2 = Invoke-Api $an91 'GET' "/api/v1/public/races/$id1" $null $false
+$kayit = (& docker exec $o.Postgres psql -U postgres -d ybt -tA -c "SELECT count(*) FROM ybt_web_athletes a JOIN ybt_web_races w ON w.race_id = a.race_id WHERE w.web_id = $id1" 2>$null)
+Write-Sonuc ($yazma91.Kod -ge 400 -and $gizle.Kod -eq 200 -and $pub2.Kod -eq 404 -and "$kayit".Trim() -eq '2') 'R91: herkese acik uc salt okunur; yayindan kaldirma kayit silmez' "sporcu kaydi $kayit"
+foreach ($k in @($w91, $p91)) { $null = Invoke-Api $c 'POST' "/api/v1/api-keys/$($k.Veri.key.id)/revoke" @{} }
+
 # ---- 6) Cikis
 $cikis = Invoke-Api $c 'POST' '/api/v1/auth/logout' @{}
 $me2 = Invoke-Api $c 'GET' '/api/v1/auth/me'

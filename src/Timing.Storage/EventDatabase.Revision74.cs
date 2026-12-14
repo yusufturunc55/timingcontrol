@@ -30,6 +30,12 @@ public sealed partial class EventDatabase
         ALTER TABLE athletes ADD COLUMN extra_json TEXT NOT NULL DEFAULT '';
         """;
 
+    /// <summary>Revizyon 91 (şema 17): StartList "Sıra No" (göğüs numarasından ayrı) ve "İkinci Ad".</summary>
+    private const string Revision91AthleteColumns = """
+        ALTER TABLE athletes ADD COLUMN seq_no TEXT NOT NULL DEFAULT '';
+        ALTER TABLE athletes ADD COLUMN middle_name TEXT NOT NULL DEFAULT '';
+        """;
+
     /// <summary>
     /// Revizyon 74 (şema 16): kalıcı geri alma geçmişi. Satır silinmez (tetikleyici); yük ve açıklama sonradan değiştirilemez.
     /// Ham okumalar, canlı veri, merkezi aktarım, resmi start ve reader komutları bu tabloya HİÇ yazılmaz (geri alma kapsamı dışında).
@@ -113,15 +119,15 @@ public sealed partial class EventDatabase
             foreach (var a in restore)
             {
                 using var up = Cmd("""
-                    INSERT INTO athletes(id,bib,chip_id,first_name,last_name,race_id,country,club,gender,age_category,status_override,birth,group_id,email,phone,city,town,extra_json)
-                    VALUES ($a,$b,$c,$d,$e,$f,$g,$h,$i,$j,$k,$l,$m,$n,$o,$p,$q,$r)
+                    INSERT INTO athletes(id,bib,chip_id,first_name,last_name,race_id,country,club,gender,age_category,status_override,birth,group_id,email,phone,city,town,extra_json,seq_no,middle_name)
+                    VALUES ($a,$b,$c,$d,$e,$f,$g,$h,$i,$j,$k,$l,$m,$n,$o,$p,$q,$r,$s,$t)
                     ON CONFLICT(id) DO UPDATE SET bib=excluded.bib, chip_id=excluded.chip_id, first_name=excluded.first_name,
                       last_name=excluded.last_name, race_id=excluded.race_id, country=excluded.country, club=excluded.club,
                       gender=excluded.gender, age_category=excluded.age_category, status_override=excluded.status_override, birth=excluded.birth,
                       group_id=excluded.group_id, email=excluded.email, phone=excluded.phone, city=excluded.city, town=excluded.town,
-                      extra_json=excluded.extra_json;
+                      extra_json=excluded.extra_json, seq_no=excluded.seq_no, middle_name=excluded.middle_name;
                     """, a.Id, a.Bib, a.ChipId, a.FirstName, a.LastName, a.RaceId, a.Country, a.Club, a.Gender, a.AgeCategory,
-                    a.StatusOverride is { } st ? (int)st : null, a.BirthDate, a.GroupId, a.Email, a.Phone, a.City, a.Town, a.Extra);
+                    a.StatusOverride is { } st ? (int)st : null, a.BirthDate, a.GroupId, a.Email, a.Phone, a.City, a.Town, a.Extra, a.SeqNo, a.MiddleName);
                 up.Transaction = tx;
                 up.ExecuteNonQuery();
             }

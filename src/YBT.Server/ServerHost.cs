@@ -75,6 +75,7 @@ public static class ServerHost
         // Revizyon 70: güvenli cihaz eşleştirme / heartbeat (testler kendi ayarını verebilir).
         builder.Services.TryAddSingleton(DeviceOptions.From(builder.Configuration));
         builder.Services.AddSingleton<RaceService>();
+        builder.Services.AddSingleton<WebResultsService>();   // Revizyon 91
         builder.Services.AddSingleton<DeviceService>();
         // Revizyon 87: ana YBT.exe tek seferlik yönetim eşleştirmesi.
         builder.Services.AddSingleton<ManagementPairingService>();

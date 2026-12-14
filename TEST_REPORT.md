@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-14 · Sürüm 0.14.8
+Son güncelleme: 2026-12-15 · Sürüm 0.15.0
 
 ## Özet
 
@@ -190,6 +190,15 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-107 — Revizyon 91: Web Servisleri, sayısal yarış ID ve merkezi sonuç veritabanı, sürüm 0.15.0 (2026-12-15)
+
+- **Kalite kapısı GEÇTİ — `dist\YBT-0.15.0.exe`, etiket `v0.15.0`** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261215-011046\rapor.txt`): statik 11, birim 516 (72 + 178 + 63 + 15 + 102 + 86), entegrasyon 47, regresyon 659, 32 WPF tanılaması 0 hata (`--r91` 18/0), veri güvenliği 209, paketleme (Defender taraması tehditsiz, sunucu ve Client paketleri) ve sürüm denetimi.
+- **Sunucu `Revizyon91Tests` (bellek içi):** 5/5 — ID 1001'den, tekrar gönderimde aynı, silinen numara yeniden kullanılmaz; eski revizyon yok sayılır; sonuç gönderimi etkin olmayan yarışın adını günceller, etkin yarışa / duruma dokunmaz; herkese açık yanıtta il / ilçe / anahtar / iç GUID yok; yayın `races:publish` ister; geçersiz veri ve başka yarışın kimliği reddedilir.
+- **YBT.exe `Revizyon91WebSonucTests`:** 5/5 — telefon / e-posta / doğum tarihi / chip gönderilmez, ara dereceler parkur sırasıyla, sıralar; StartList Sıra No / İkinci Ad (yeniden yüklemede korunur, şema 17); geçmiş yarış önce tanım sonra sonuç, yayın çağrısı yok, aynı kimlik; ağ kesintisi, anahtarsız, simülasyon yarışı; bağlantı ve erişilebilirlik ölçümü.
+- **Docker ybt-test (gerçek PostgreSQL, `tools\docker-testleri.ps1` 5h):** 133 / 133 geçti; R91: dizi en küçük değer 1001, tanımsız yarışa sonuç 404, benzersiz ID, eski revizyon reddi + ad güncellemesi + tek satır, yayında değilken herkese açık 404, yayın yetkisi 403 / kesin yayın 200 (il / ilçe ve iç kimlik yok), herkese açık uçtan yazma yok, yayından kaldırma kayıt silmedi. ybt-dev'e dokunulmadı.
+- **`--r91` (gerçek WPF, süreç içi sahte sunucu):** gönderim, liste, arama, aç / çift tıklama, kopyala, QR PNG, geçici / kesin yayın, yayından kaldırma onayı, adı değişen yarışın aynı ID ile yeniden gönderimi.
+- **Doğrulanmadı:** gerçek alan adı / HTTPS ile dışarıdan erişim (yapılandırılmadı); kullanıcının gerçek yarışının açık YBT'den gönderilmesi ve sayfanın telefonda görünümü; büyük yarışta (≈ 30.000 sporcu) gönderim süresi gerçek ağda.
 
 ## T-106 — Revizyon 90: Hatalı derece ve DQ sporcuların Parkur Takibi'nden çıkarılması, sürüm 0.14.9 (2026-12-15)
 

@@ -661,6 +661,22 @@ public sealed partial class SettingsWindow : Window
             _draft.CentralServerUrl = CentralServer.Normalize(address);
             return null;
         });
+        // Revizyon 91: herkese açık web sonuç adresinin ana bölümü (boş = sunucu adresi).
+        var webBox = new TextBox { Text = _draft.CentralWebBaseUrl, Width = 300, Tag = "central:weburl" };
+        Row(L("Web sonuç adresi", "Public results address"), webBox,
+            L("ör. https://sonuc.example — yarış bağlantısı bu adres + /1001 olur. Boş = sunucu adresi. Erişilebilirlik Web Servisleri'nde denetlenir.",
+              "e.g. https://results.example — race link becomes this address + /1001. Empty = server address. Reachability is checked in Web Services."));
+        AddCommit(() =>
+        {
+            if (webBox.Text.Trim().Length == 0)
+            {
+                _draft.CentralWebBaseUrl = "";
+                return null;
+            }
+            if (!CentralServer.TryParse(webBox.Text, out var web, out var webProblem) || web is null) return L("Web sonuç adresi: ", "Public results address: ") + webProblem;
+            _draft.CentralWebBaseUrl = CentralServer.Normalize(web);
+            return null;
+        });
         var checkResult = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = (Style)FindResource("Small"), Text = L("Denetlenmedi.", "Not checked.") };
         var checkButton = new Button { Content = L("Bağlantıyı Sına", "Test connection"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3) };
         checkButton.Click += async (_, _) =>
@@ -1199,7 +1215,7 @@ public sealed partial class SettingsWindow : Window
         [nameof(AppSettings.Host), nameof(AppSettings.Port), nameof(AppSettings.AutoReconnect), nameof(AppSettings.ConnectTimeoutSeconds),
          nameof(AppSettings.ClockToleranceMs), nameof(AppSettings.ReferenceTimeServers)],
         [nameof(AppSettings.CompanyName)],
-        [], [], [nameof(AppSettings.CentralServerUrl), nameof(AppSettings.CentralAutoSync), nameof(AppSettings.CentralSyncIntervalSeconds)], [],
+        [], [], [nameof(AppSettings.CentralServerUrl), nameof(AppSettings.CentralWebBaseUrl), nameof(AppSettings.CentralAutoSync), nameof(AppSettings.CentralSyncIntervalSeconds)], [],
         [nameof(AppSettings.TemplateFinish), nameof(AppSettings.TemplateSplit), nameof(AppSettings.TemplateResult)],
         [nameof(AppSettings.AutoBackup), nameof(AppSettings.BackupIntervalMinutes), nameof(AppSettings.BackupFolder), nameof(AppSettings.BackupKeep)],
     ];

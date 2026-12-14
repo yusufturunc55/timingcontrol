@@ -22,6 +22,9 @@ public enum AthleteField
     Phone,
     City,
     Town,
+    // Revizyon 91: StartList Türkçe alan standardı — "Sıra No" göğüs numarası DEĞİLDİR; "İkinci Ad" ad / soyaddan ayrı.
+    SeqNo,
+    MiddleName,
 }
 
 /// <summary>Excel sporcu listesinin bir satırı. Tüm alanlar dosyadaki metin olarak tutulur (baştaki sıfırlar korunur).</summary>
@@ -30,7 +33,7 @@ public enum AthleteField
 /// <param name="Extra">Eşleştirilmemiş ek sütunlar (<see cref="AthleteExtras"/> biçimi); null = başlık satırı yok (ek sütun bilinmiyor).</param>
 public sealed record SheetAthlete(int LineNo, string Bib, string FirstName, string LastName, string Gender, string Birth,
     string AgeCategory, string Distance, string Country, string Club, string ChipId, string Group = "",
-    string? Email = null, string? Phone = null, string? City = null, string? Town = null, string? Extra = null)
+    string? Email = null, string? Phone = null, string? City = null, string? Town = null, string? Extra = null, string? SeqNo = null, string? MiddleName = null)
 {
     public string FullName => (FirstName + " " + LastName).Trim();
 }
@@ -72,6 +75,8 @@ public static class AthleteSheet
         [AthleteField.Phone] = "Telefon",
         [AthleteField.City] = "Şehir",
         [AthleteField.Town] = "İlçe",
+        [AthleteField.SeqNo] = "Sıra No",
+        [AthleteField.MiddleName] = "İkinci Ad",
     };
 
     private static readonly Dictionary<AthleteField, string[]> Aliases = new()
@@ -85,12 +90,14 @@ public static class AthleteSheet
         [AthleteField.Distance] = ["mesafe", "yarismesafesi", "parkur", "parkurmesafesi", "yaris", "distance", "coursedistance", "course", "race", "event"],
         [AthleteField.RaceGroup] = ["yarisgrubu", "grup", "grubu", "racegroup", "group"],
         [AthleteField.Country] = ["ulke", "uyruk", "country", "nationality", "nat"],
-        [AthleteField.Club] = ["kulup", "takim", "club", "team"],
+        [AthleteField.Club] = ["kulup", "takim", "club", "team", "kulupkurum", "kurum", "kurulus", "kulupkurulus"],
         [AthleteField.ChipId] = ["chip", "chipid", "chipno", "tag", "tagid", "rfid", "transponder"],
         [AthleteField.Email] = ["email", "eposta", "mail", "emailadresi", "epostaadresi", "mailadresi", "emailaddress"],
         [AthleteField.Phone] = ["phone", "mobile", "gsm", "telephone", "telefon", "ceptelefonu", "cep", "tel", "telefonno", "telefonnumarasi", "phonenumber", "mobilephone", "mobileno", "gsmno"],
         [AthleteField.City] = ["sehir", "il", "city"],
         [AthleteField.Town] = ["ilce", "town", "district"],
+        [AthleteField.SeqNo] = ["sirano", "sira", "siranumarasi"],
+        [AthleteField.MiddleName] = ["ikinciad", "ikinciadi", "middlename", "middle"],
     };
 
     /// <summary>
@@ -179,7 +186,8 @@ public static class AthleteSheet
                 Get(AthleteField.Gender), Get(AthleteField.Birth), Get(AthleteField.AgeCategory), Get(AthleteField.Distance),
                 Get(AthleteField.Country), Get(AthleteField.Club), Get(AthleteField.ChipId), Get(AthleteField.RaceGroup),
                 Opt(row, AthleteField.Email), Opt(row, AthleteField.Phone), Opt(row, AthleteField.City), Opt(row, AthleteField.Town),
-                header is null ? null : AthleteExtras.Format(extraCols.Select(x => new KeyValuePair<string, string>(x.Key, row.Cell(x.Index)))));
+                header is null ? null : AthleteExtras.Format(extraCols.Select(x => new KeyValuePair<string, string>(x.Key, row.Cell(x.Index)))),
+                Opt(row, AthleteField.SeqNo), Opt(row, AthleteField.MiddleName));
             rows.Add(a);
             foreach (var (isError, message) in Check(a))
             {
