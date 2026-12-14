@@ -17,7 +17,7 @@ namespace Timing.Desktop;
 /// Agent zinciriyle gelen okumalar aynı motor sonucundan), ayrı chip toplama YOK. Tahmini konum hiçbir yere kaydedilmez. İşaretçi renkleri
 /// (altın / gümüş / bronz / mavi WR / mor CR) reader renk standardından bağımsızdır.
 /// </summary>
-public sealed class CourseTrackingWindow : OpsWindow
+public sealed partial class CourseTrackingWindow : OpsWindow
 {
     private static TrackingHistoryService? s_history;
 
@@ -152,8 +152,8 @@ public sealed class CourseTrackingWindow : OpsWindow
         var center = new Grid();
         center.ColumnDefinitions.Add(new ColumnDefinition());
         center.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(430) });
-        var canvasHost = new Border { BorderBrush = Theme.DarkBrush("BorderBrush"), BorderThickness = new Thickness(1), Child = _canvas, Margin = new Thickness(0, 0, 10, 0) };
-        center.Children.Add(canvasHost);
+        _canvasHost = new Border { BorderBrush = Theme.DarkBrush("BorderBrush"), BorderThickness = new Thickness(1), Child = _canvas, Margin = new Thickness(0, 0, 10, 0) };
+        center.Children.Add(_canvasHost);
         var cardScroll = new ScrollViewer { Content = _cards, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetColumn(cardScroll, 1);
         center.Children.Add(cardScroll);
@@ -206,7 +206,7 @@ public sealed class CourseTrackingWindow : OpsWindow
             Recompute(false);
         };
 
-        var body = new DockPanel();
+        var body = _body;
         DockPanel.SetDock(_banner, Dock.Top);
         body.Children.Add(_banner);
         DockPanel.SetDock(_replayBar, Dock.Top);
@@ -220,11 +220,7 @@ public sealed class CourseTrackingWindow : OpsWindow
         body.Children.Add(alertRow);
         body.Children.Add(center);
         SetLayout("", bar, body);
-        KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.F11) ToggleFullScreen();
-            if (e.Key == Key.Escape && WindowStyle == WindowStyle.None) ToggleFullScreen();
-        };
+        InitBroadcast();   // Revizyon 89: F11 / ESC, imleç gizleme, yayın görünümü
         var hist = History(Vm);
         hist.Changed += OnHistoryChanged;
         Closed += (_, _) => hist.Changed -= OnHistoryChanged;
@@ -408,6 +404,7 @@ public sealed class CourseTrackingWindow : OpsWindow
         }
         _canvas.SetMarkers(markers);
         RenderCards(s);
+        if (_broadcast) RenderBroadcast(s, race);
         UpdateReplayUi();
     }
 
@@ -577,20 +574,6 @@ public sealed class CourseTrackingWindow : OpsWindow
             }
         };
         return b;
-    }
-
-    private void ToggleFullScreen()
-    {
-        if (WindowStyle == WindowStyle.None)
-        {
-            WindowStyle = WindowStyle.SingleBorderWindow;
-            WindowState = WindowState.Normal;
-        }
-        else
-        {
-            WindowStyle = WindowStyle.None;
-            WindowState = WindowState.Maximized;
-        }
     }
 
     // ---------- yeniden oynatma ----------

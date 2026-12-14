@@ -150,6 +150,16 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 89 — Parkur Takibi tam ekran yayın tasarımı (sürüm 0.14.8)
+
+- ✅ F11 / ESC; menü, araç çubuğu, ayar düğmeleri, sağ sporcu paneli, teknik yazılar, durum satırı ve pencere kenarlığı gizli (`--r89`)
+- ✅ Üstte WR (mavi) · kronometre + mesafe / klasman · CR (mor), "CANLI KONUM TAHMİNİ"; ortada parkur; altta yan yana 3 kart (sıra, göğüs no, ad, ülke, km, liderle fark m + süre, pace, tahmini FINISH) (`--r89`)
+- ✅ 1366×768, 1920×1080, 2560×1440, 3840×2160: kaydırma yok, kartlar ve yazıları tam, etiketler / bağlantı çizgileri çakışmıyor (`--r89`, `Revizyon89TamEkranTests`)
+- ✅ İmleç hareketsizlikte gizli; oynatmada denetimler fare hareketinde görünür, "SİMÜLASYON" notu; geçiş canlı takibi / oynatmayı durdurmaz (`--r89`)
+- ⏳ İkinci monitörde tam ekran: bu bilgisayarda tek monitör — gerçek ortamda elle sınanmalı
+- ⏳ **Kullanıcı:** gerçek yayın ekranında (TV / projektör) görsel kontrol
+- ⚠ Kalite kapısı Revizyon 90 ile birlikte çalıştırılır (ayrı EXE / `v0.14.8` etiketi yok)
+
 ## Revizyon 88 — Parkur Takibi'nde FINISH'e atlama hatası (sürüm 0.14.7)
 
 - ✅ Kök neden: eksik kontrol noktasında konum tutuluyordu; uzunluğu 0 mesafede FINISH 0 m; motorun saymadığı bitiş okuması konum veriyordu (gerçek kopya incelemesi)

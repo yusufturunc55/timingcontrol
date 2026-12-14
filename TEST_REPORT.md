@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-14 · Sürüm 0.14.7
+Son güncelleme: 2026-12-14 · Sürüm 0.14.8
 
 ## Özet
 
@@ -190,6 +190,14 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-105 — Revizyon 89: Parkur Takibi tam ekran yayın tasarımı, sürüm 0.14.8 (2026-12-14)
+
+- **Ayrı kalite kapısı çalıştırılmadı** — Revizyon 88 kapısı (T-104) gerçek veri nedeniyle durduğu ve kök neden Revizyon 90'da çözüldüğü için Revizyon 89 kodu Revizyon 90 ile birlikte tek kapıdan geçirilir (T-106). Bu sürüm için ayrı EXE / `v0.14.8` etiketi yok.
+- **`--r89` (gerçek WPF, simülasyon yarışı):** 41 OK, 0 HATA, 1 ATLANDI (bu bilgisayarda tek monitör — ikinci monitör denetimi çalıştırılmadı). F11 / ESC, gizlenen menü / panel / teknik yazılar, WR · kronometre · CR, 3 kart, 1366×768 / 1920×1080 / 2560×1440 / 3840×2160 sığma (kaydırma yok, kartlar ve yazılar tam), etiket / bağlantı çizgisi çakışması yok, imleç ve oynatma denetimi gizleme, geçişte takip / oynatma durmuyor.
+- **Testler:** `Revizyon89TamEkranTests` + R83 / R86 / R88 / R49 mimari: 62/62.
+- **Tanılamada bulunup düzeltilen hatalar:** sabit piksel satır yükseklikleri pencereyi büyütüyordu (yıldız satırlar); kırpılan "CANLI KONUM TAHMİNİ" / kart değerleri; çakışan bağlantı çizgileri.
+- **Doğrulanmadı:** ikinci monitör; gerçek TV / projektörde görsel kontrol; gerçek fareyle elle kullanım.
 
 ## T-104 — Revizyon 88: Parkur Takibi FINISH'e atlama hatası, sürüm 0.14.7 (2026-12-14)
 

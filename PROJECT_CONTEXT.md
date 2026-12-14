@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 89 (0.14.8): Parkur Takibi tam ekran yayın görünümü
+
+`CourseTrackingWindow.Broadcast.cs` (partial): `ToggleFullScreen` → `EnterBroadcast` pencere içeriğini (`Content`) yayın köküne (`track:broadcast` Grid: üst Viewbox 1920×150 — `track:b:wr` / `track:b:clock` / `track:b:race` / `track:b:estimate` / `track:b:simulation` / `track:b:cr`; parkur satırı; alt Viewbox 1920×250 — `track:b:cards` UniformGrid, `track:b:card:1..3`) çevirir; aynı `_canvas` ve `_replayBar` nesneleri taşınır (hesap zamanlayıcısı, `ReplayPlayer` kesilmez), `ExitBroadcast` geri koyar. Satırlar `Timing.App.Tracking.BroadcastLayout.Decide` (ölçek = min(genişlik / 1920, yükseklik·0,42 / 400); YILDIZ oranlı satırlar — sabit piksel yükseklik monitör / boyut değişince kökü eski boyutta tutuyordu). `CourseCanvas.Broadcast` (alt teknik yazı yok, etiketler alan içinde, çakışan etiket aynı şeritte sola kayar, en öndeki önce), `Scale` = `BroadcastLayout.LabelScale`. İmleç `IdleHide` 3 sn (`_idleTimer`), oynatma denetimi katmanı `track:b:controls`. Tanılama erişimi `IsBroadcast`, `BroadcastRoot`, `CursorHidden`, `BroadcastControlsVisible`, `SimulateMouseIdleForDiagnostics`, `ResetMouseForDiagnostics`, `ArrangeBroadcastForDiagnostics(w, h)`, `RestoreBroadcastLayoutForDiagnostics`, `CourseCanvas.LastLeaders` / `EndsScreen` / `FooterTextDrawn`. Tanılama `--r89`.
+
 ### Revizyon 88 (0.14.7): Parkur Takibi kesintisiz ilerleme
 
 `LiveTracker.StateOf`: tavan artık sonraki geçişsiz nokta DEĞİL, `L − UnverifiedFinishGap` (5 m; gerçek FINISH yoksa); `expected` (son gerçek geçişten sonraki ilk nokta) yalnızca güvenilirlik / not için ("geçiş kaydı yok — konum tahmini"), gösterilen `NextPointName` tahmini konumun önündeki nokta; bitiş okuması (`Meters ≥ L`) yalnızca `Finished` ise kullanılır. `Compute`: `race.Meters ≤ 0` → konum yok, açıklayıcı ileti. `TrackingRaceData.FromRuntime`: Finish rolündeki geçiş yalnızca motor `Status == Finished` ise. `CourseTrackingWindow` işaretçi alt metni "bitiş doğrulanmadı".
