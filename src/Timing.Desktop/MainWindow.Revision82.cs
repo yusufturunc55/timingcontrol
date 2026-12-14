@@ -55,6 +55,7 @@ public partial class MainWindow
             var rt = Rt;
             foreach (var card in Vm.Races.Where(c => c.IsRace)) ApplyStartState(card, rt);
             UpdateRaceStartButton(rt);
+            UpdateRaceResetButton(rt);   // Revizyon 84
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {

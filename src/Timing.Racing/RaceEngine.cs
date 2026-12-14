@@ -1,4 +1,4 @@
-﻿namespace Timing.Racing;
+namespace Timing.Racing;
 
 /// <summary>
 /// Yarış sonuç motoru. Ham okumaları sporcu başına "geçiş"lere toplar ve Gun Time, Mat Time,
@@ -66,6 +66,9 @@ public sealed class RaceEngine(TimeSpan crossingGap)
     private readonly Dictionary<string, UnknownAcc> _unknown = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<State> _dirty = [];
     private readonly HashSet<int> _dirtyRaces = [];
+    // Revizyon 84: mesafe başına yarış denemesi kesim zamanı ("Yarışı Sıfırla"). Tamamı bu andan önce kalan geçişler sonuç hesabına girmez;
+    // ham geçişler (ByPoint) ve düzeltmeler bellekte / veritabanında değişmez.
+    private readonly Dictionary<int, DateTime> _readCutoffs = [];
     private readonly Dictionary<int, RaceSummary> _summaries = [];
     // Revizyon 15: mesafe parkurlarının nokta sırası (nokta no). Yalnızca ara süre gösterimi ve F.Lap için; resmi süreleri etkilemez.
     private readonly Dictionary<int, int[]> _coursePoints = [];
@@ -579,8 +582,39 @@ public sealed class RaceEngine(TimeSpan crossingGap)
         }
     }
 
-    /// <summary>Sonuç hesabının kullandığı geçişler: düzeltme varsa o, yoksa ham geçişler.</summary>
-    private static List<Crossing>? At(State s, int pi) => s.Overrides is { } o && o.TryGetValue(pi, out var l) ? l : s.ByPoint[pi];
+    /// <summary>
+    /// Sonuç hesabının kullandığı geçişler: düzeltme varsa o, yoksa ham geçişler. Revizyon 84: mesafenin kesim zamanı varsa tamamı bu andan önce
+    /// kalan geçişler (önceki yarış denemesi) dışarıda kalır; kesimi aşan geçiş değiştirilmeden kullanılır (yapay zaman üretilmez).
+    /// </summary>
+    private List<Crossing>? At(State s, int pi)
+    {
+        var list = s.Overrides is { } o && o.TryGetValue(pi, out var l) ? l : s.ByPoint[pi];
+        if (list is null || !_readCutoffs.TryGetValue(s.A.RaceId, out var cut)) return list;
+        bool any = false;
+        foreach (var c in list) if (c.Last < cut) { any = true; break; }
+        if (!any) return list;
+        var kept = list.Where(c => c.Last >= cut).ToList();
+        return kept.Count > 0 ? kept : null;
+    }
+
+    /// <summary>
+    /// Revizyon 84: mesafenin yarış denemesi kesim zamanı (null = kaldır). Mesafenin sporcuları yeniden hesaplanır. Ham geçişler değişmez.
+    /// </summary>
+    public void SetReadCutoff(int raceId, DateTime? cutoff)
+    {
+        lock (_gate)
+        {
+            if (cutoff is { } c) _readCutoffs[raceId] = c;
+            else if (!_readCutoffs.Remove(raceId)) return;
+            _dirtyRaces.Add(raceId);
+            foreach (var s in _byId.Values) if (s.A.RaceId == raceId) MarkDirty(s);
+        }
+    }
+
+    public DateTime? GetReadCutoff(int raceId)
+    {
+        lock (_gate) return _readCutoffs.TryGetValue(raceId, out var c) ? c : null;
+    }
 
     /// <summary>Geçiş elle mi (reader okuması yok) ya da yetkili düzeltme mi.</summary>
     private static bool IsManual(State s, int pi, Crossing c) => (s.Overrides?.ContainsKey(pi) ?? false) || c.RealReads == 0;

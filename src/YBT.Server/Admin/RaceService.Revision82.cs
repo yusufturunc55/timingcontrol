@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Ybt.Server.Admin;
 
 /// <summary>Revizyon 82: YBT.exe'nin bildirdiği resmi start (mesafe ya da mesafedeki yarış grubu). <paramref name="Group"/> boş = mesafenin kendi startı.</summary>
-public sealed record OfficialStartItem(string? DistanceUid, string? Group, string? Start);
+public sealed record OfficialStartItem(string? DistanceUid, string? Group, string? Start, int? Attempt = null);
 
 public sealed record OfficialStartsReport(IReadOnlyList<OfficialStartItem>? Starts);
 
@@ -47,6 +47,12 @@ public sealed partial class RaceService
                 continue;
             }
             var d = distances[i];
+            // Revizyon 84: sıfırlanmış denemenin geç gelen bildirimi yeni denemeye yazılmaz.
+            if (IsStaleAttempt(d, item.Attempt))
+            {
+                conflicts.Add($"{d.Name}: eski yarış denemesinin ({item.Attempt ?? 1}) bildirimi; güncel deneme {d.Attempt}. Kaydedilmedi.");
+                continue;
+            }
             string group = AuthService.Clean(item.Group, 100, "Grup adı") ?? "";
             if (group.Length == 0)
             {
@@ -105,7 +111,9 @@ public sealed partial class RaceService
                 if (!before.TryGetValue(d.Uid, out var o)) return d;
                 var groups = (o.GroupStarts ?? []).ToList();
                 foreach (var g in d.GroupStarts ?? []) if (!groups.Any(x => x.Name == g.Name)) groups.Add(g);
-                return d with { OfficialStart = o.OfficialStart ?? d.OfficialStart, GroupStarts = groups.Count > 0 ? groups : null };
+                // Revizyon 84: sunucuda sıfırlanmış (daha yeni) denemenin startı yoktur; eski denemenin startı geri yazılmaz.
+                if (o.Attempt > d.Attempt) return d with { OfficialStart = o.OfficialStart, GroupStarts = o.GroupStarts, Attempt = o.Attempt, StartHistory = o.StartHistory };
+                return d with { OfficialStart = o.OfficialStart ?? d.OfficialStart, GroupStarts = groups.Count > 0 ? groups : null, Attempt = Math.Max(o.Attempt, d.Attempt), StartHistory = o.StartHistory };
             })],
         };
     }

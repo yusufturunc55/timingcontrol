@@ -341,6 +341,13 @@ public static class AdminEndpoints
             return Results.Ok(new { saved = r.Saved, unchanged = r.Unchanged, conflicts = r.Conflicts, state = r.State });
         }).RequireAuthorization(SessionAuthHandler.RaceReportPolicy);
 
+        // Revizyon 84: Yarışı Sıfırla — mesafenin resmi startı geçmişe alınır, deneme numarası artar (diğer mesafeler değişmez).
+        api.MapPost("/races/{uid:guid}/official-starts/reset", async (Guid uid, StartResetReport req, HttpContext http, RaceService races, CancellationToken ct) =>
+        {
+            var r = await races.ResetOfficialStartsAsync(uid.ToString(), req, SessionAuthHandler.ActorOf(http).UserName, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false);
+            return Results.Ok(new { reset = r.Reset, unchanged = r.Unchanged, problems = r.Problems, state = r.State });
+        }).RequireAuthorization(SessionAuthHandler.RaceReportPolicy);
+
         api.MapPost("/readers/status", async (ReaderStatusRequest req, RaceService races, CancellationToken ct) =>
             Results.Ok(new { saved = await races.ReportFromMainAsync(req.Readers, ct).ConfigureAwait(false) })).RequireAuthorization(SessionAuthHandler.RaceReportPolicy);
 

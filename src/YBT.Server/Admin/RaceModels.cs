@@ -20,6 +20,14 @@ public sealed record RaceDistanceDef(string Uid, string Name, double Meters, IRe
     /// <summary>Revizyon 82: mesafedeki yarış gruplarının resmi startları (yalnızca YBT.exe bildirir; boşsa JSON'a yazılmaz — eski tanımlar ve özetler değişmez).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<RaceGroupStart>? GroupStarts { get; init; }
+
+    /// <summary>Revizyon 84: yarış denemesi numarası (0 / 1 = ilk deneme; "Yarışı Sıfırla" her seferinde artırır). Varsayılanda JSON'a yazılmaz.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int Attempt { get; init; }
+
+    /// <summary>Revizyon 84: sıfırlanan denemelerin resmi startları (silinmez; geçmiş).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RaceStartHistory>? StartHistory { get; init; }
 }
 
 /// <summary>Revizyon 73: YBT.exe'deki cihaz görevi. <paramref name="ComputerUid"/> boş = ana makine (sunucudan bağımsız). Reader <c>Uid</c> boş = merkezi envanterde değil.</summary>

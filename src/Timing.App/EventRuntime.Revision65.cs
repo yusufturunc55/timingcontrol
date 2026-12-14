@@ -79,7 +79,18 @@ public sealed partial class EventRuntime
     public async Task<ReaderClockSyncResult> SyncReaderClockAsync(int readerId, string approvedBy, bool usePcReference = false, CancellationToken ct = default)
     {
         var (reader, problem) = ControlTarget(readerId);
-        if (problem is null) return await Clock.SyncAsync(TargetOf(reader.Config), approvedBy, usePcReference, ct).ConfigureAwait(false);
+        if (problem is null)
+        {
+            MarkClockChange(readerId, TimeSpan.FromMinutes(5));
+            try
+            {
+                return await Clock.SyncAsync(TargetOf(reader.Config), approvedBy, usePcReference, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                MarkClockChange(readerId, TimeSpan.FromSeconds(10));
+            }
+        }
         _log.Warn($"Zamanı Eşitle: {reader.Config.Name} — UYGULANMADI: {problem}");
         return new ReaderClockSyncResult(false, problem, ReferenceClock?.Current is not null, null, null, null, [], [], null, null);
     }

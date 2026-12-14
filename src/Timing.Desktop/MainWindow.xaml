@@ -1,4 +1,4 @@
-﻿<Window x:Class="Timing.Desktop.MainWindow"
+<Window x:Class="Timing.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l="clr-namespace:Timing.Desktop"
@@ -48,6 +48,19 @@
         <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="8,3">
             <DockPanel LastChildFill="True">
                 <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Tag="&#xE8A0;" Content="{l:T Menu.Panel}" Click="TogglePanel_Click"/>
+                <!-- Revizyon 84: Yarışı Sıfırla — YARIŞ START'ın sağında küçük kırmızı düğme; başlamış yarış yokken pasif. Onay penceresi açar. -->
+                <Button x:Name="RaceResetButton" DockPanel.Dock="Right" Click="RaceReset_Click" Margin="0,3,6,3" Width="34" MinHeight="34" Cursor="Hand"
+                        ToolTip="Yarışı Sıfırla" ToolTipService.ShowOnDisabled="True" Focusable="False" IsEnabled="False" Visibility="Collapsed"
+                        Background="{StaticResource RedBrush}" Foreground="White" FontFamily="Segoe MDL2 Assets" FontSize="15" Content="&#xE777;"
+                        AutomationProperties.Name="Yarışı Sıfırla">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
                 <!-- Revizyon 82: YARIŞ START — yalnızca Mesafeler panelinde seçili ve koşulu sağlanmış mesafeleri tek Master Clock zamanıyla başlatır. -->
                 <Button x:Name="RaceStartButton" DockPanel.Dock="Right" Click="RaceStart_Click" Margin="6,3,6,3" Padding="16,0" MinHeight="34" MinWidth="150"
                         FontSize="14" FontWeight="Bold" Cursor="Hand" ToolTipService.ShowOnDisabled="True" Focusable="False" Content="YARIŞ START">

@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Threading.Channels;
 using Timing.Protocol;
@@ -144,6 +144,7 @@ public sealed partial class EventRuntime : IAsyncDisposable
         TagThreads = options.TagThreads;
         ReadOnly = options.ReadOnly;
         LoadStartWindow();
+        ApplyAttemptCutoffs();   // Revizyon 84: sıfırlanan mesafelerde önceki denemenin geçişleri sonuca girmez
         if (db.DataClass == DataClass.Sim) _simClock = new SimClock(options.SimSpeed);
         foreach (var r in db.GetReaders())
         {
@@ -842,6 +843,12 @@ public sealed partial class EventRuntime : IAsyncDisposable
                     _log.Error("Canlı geçiş dinleyicisi hatası (okuma kaydedildi ve işlendi)", ex);
                 }
             }
+        }
+        else if (p.Kind == RecordKind.ReaderReport && p.LrcOk && IpicoTimestamp.TryParse(p.Raw, out var stamp))
+        {
+            // Revizyon 84: reader Time Stamp girişi (fiziksel START düğmesi). Ham satır yukarıda veritabanına yazıldı; değerlendirme sıralı arka plan
+            // kuyruğunda (okuma hattı beklemez). Yalnızca canlı bağlantı — içe aktarılan dosyalar ve açılıştaki yeniden işleme bu yoldan geçmez.
+            QueuePhysicalStart(r.Config.Id, stamp!, line.PcReceivedUtc);
         }
         else if (p.Kind != RecordKind.ReaderReport || !p.LrcOk)
         {

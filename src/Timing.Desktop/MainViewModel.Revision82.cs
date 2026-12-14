@@ -37,6 +37,8 @@ public sealed partial class MainViewModel
             }
             var now = DateTime.UtcNow;
             if (now < _nextStartsReportUtc) return;
+            // Revizyon 84: sıfırlama bildirilmeden yeni denemenin startı gönderilmez (sunucu eski startı "verilmiş" sayıp reddederdi).
+            if (!await ReportResetsAsync(rt, uid)) return;
             var pending = rt.CentralOfficialStarts().Where(s => !_startsSent.Contains(Key(s))).ToList();
             if (pending.Count == 0) return;
             _nextStartsReportUtc = now + TimeSpan.FromSeconds(30);

@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -543,6 +543,7 @@ public sealed partial class MainViewModel : ObservableObject
         runtime.StructureChanged += () => _structureDirty = true;
         runtime.ReaderChanged += _ => _readersDirty = true;
         AttachAssistant(runtime);   // Revizyon 26
+        AttachRevision84(runtime);
         Settings.LastEventPath = path;
         SaveSettings();
         ReloadStructure();

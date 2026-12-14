@@ -218,6 +218,8 @@ public sealed partial class RaceService(IAdminStore store, TimeProvider time, De
             officialStarts = race.Definition.Distances.Where(d => d.Points.Any(p => mine.Contains(p.Uid))).SelectMany(d =>
                 (d.OfficialStart is { } s ? new[] { new { distance = d.Name, group = (string?)null, start = s } } : [])
                 .Concat((d.GroupStarts ?? []).Select(g => new { distance = d.Name, group = (string?)g.Name, start = g.Start }))),
+            // Revizyon 84: mesafelerin güncel yarış denemesi ("Yarışı Sıfırla" sonrası artar; yeniden bağlanan saha bilgisayarı güncel denemeyi alır).
+            attempts = race.Definition.Distances.Where(d => d.Points.Any(p => mine.Contains(p.Uid))).Select(d => new { distance = d.Name, attempt = Math.Max(1, d.Attempt) }),
         });
     }
 

@@ -150,6 +150,17 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 84 — Fiziksel START düğmesi ve Yarışı Sıfırla (sürüm 0.14.3)
+
+- ✅ Ham TCP incelemesi: düğme basışı veri portu 10000'de `ab010a2c` Date-Time kaydı (Elite manual 2.4 s. 54–55); sondaki 2 bayt belgesiz, yorumlanmaz
+- ✅ Kayıt doğrulaması (uzunluk, komut, LRC, tarih / saat) — bütün `ab` paketleri START sayılmaz (testli)
+- ✅ Fiziksel START mouse YARIŞ START ile aynı yoldan; Gun Start = reader zaman damgası; yalnızca START görevli + yeşil reader, hazır mesafe, kısmi start yok (testli + `--r84`)
+- ✅ İkinci basış / aynı basışın ikinci kaydı / eski / yeniden gönderilen / sıfırlama öncesi kayıt / dosyadan içe aktarma START vermez; sporcu okuması sayılmaz (testli + `--r84`)
+- ✅ Yarışı Sıfırla düğmesi, koyu onay penceresi, mesafe seçimi, Vazgeç varsayılan (`--r84`)
+- ✅ Sıfırlama: deneme numarası, kesim zamanı, ham okuma / sporcu / reader korunur, diğer mesafe etkilenmez, yeniden START (fare ve fiziksel) (testli + `--r84`)
+- ✅ Merkezi sıfırlama bildirimi, deneme numarası, görev `attempts`, Agent (sunucu testi + Docker)
+- ⏳ **Kullanıcı:** gerçek reader'ın fiziksel START düğmesiyle yeni test yarışında doğrulama (yalnızca yazılımsal simülasyonla başarılı sayılmaz)
+
 ## Revizyon 83 — Canlı Parkur Takibi, konum tahmini ve rekor simülasyonu (sürüm 0.14.2)
 
 - ✅ Sol menü "Parkur Takibi" (turuncu simge), ayrı / tam ekran pencere, kronometre, WR / CR kutuları, uyarılar (`--r83`)

@@ -10,7 +10,7 @@ namespace Timing.App;
 public sealed record StartReadiness(bool Ready, string Text);
 
 /// <summary>Revizyon 82: merkezi sunucuya bildirilen resmi start (mesafe ya da mesafedeki yarış grubu).</summary>
-public sealed record CentralOfficialStart(string DistanceUid, string? Group, string Start);
+public sealed record CentralOfficialStart(string DistanceUid, string? Group, string Start, int Attempt = 1);
 
 /// <summary>
 /// Revizyon 82: mesafe seçimli YARIŞ START. Sol paneldeki seçim kutusu hedefi (mesafe / grup) hazırlığa alır ya da çıkarır — reader kartı
@@ -151,11 +151,11 @@ public sealed partial class EventRuntime
         if (DataClass != DataClass.Real || CentralRaceUid is not { } uid) return [];
         static string T(DateTime t) => t.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture);
         var list = new List<CentralOfficialStart>();
-        foreach (var race in Engine.Races.Where(r => r.GunTime is not null)) list.Add(new($"{uid}/d{race.Id}", null, T(race.GunTime!.Value)));
+        foreach (var race in Engine.Races.Where(r => r.GunTime is not null)) list.Add(new($"{uid}/d{race.Id}", null, T(race.GunTime!.Value), AttemptOf(race.Id).Attempt));
         foreach (var g in Groups.Where(g => g.GunTime is not null))
         {
             foreach (int raceId in Engine.Athletes.Where(a => a.GroupId == g.Id).Select(a => a.RaceId).Where(id => id > 0).Distinct())
-                list.Add(new($"{uid}/d{raceId}", g.Name, T(g.GunTime!.Value)));
+                list.Add(new($"{uid}/d{raceId}", g.Name, T(g.GunTime!.Value), AttemptOf(raceId).Attempt));
         }
         return list;
     }

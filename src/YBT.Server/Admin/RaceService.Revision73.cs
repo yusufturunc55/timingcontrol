@@ -156,7 +156,7 @@ public sealed partial class RaceService
     private static string Hash(string name, string date, string organization, RaceDefinition def) =>
         Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            name, date, organization, distances = def.Distances.Select(d => d with { OfficialStart = null, GroupStarts = null }), plan = def.Plan,
+            name, date, organization, distances = def.Distances.Select(d => d with { OfficialStart = null, GroupStarts = null, Attempt = 0, StartHistory = null }), plan = def.Plan,
         }))).ToLowerInvariant();
 
     // ===================================================================== görev alındı onayı ve dağıtım durumu

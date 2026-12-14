@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-14 · Sürüm 0.14.2
+Son güncelleme: 2026-12-14 · Sürüm 0.14.3
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1294 / 1294 geçti** (son: T-099 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **26 / 26 geçti** + YBT Client 43 / 43 (T-099) |
+| Otomatik testler | **1316 / 1316 geçti** (son: T-100 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **27 / 27 geçti** + YBT Client 43 / 43 (T-100) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,17 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-100 — Revizyon 84: Fiziksel START düğmesi ve Yarışı Sıfırla, sürüm 0.14.3 (2026-12-14)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261214-170410\rapor.txt`), ilk denemede: 1316 otomatik test (statik 11, birim 504, entegrasyon 47, regresyon 607, veri güvenliği 147), 27 WPF tanılaması 0 hata (yeni `--r84` 33 denetim; `--r81`, `--r82`, `--r83` geçti), YBT Client `--diag` 43/43, Defender taramasında tehdit yok.
+- **Ham veri incelemesi (gerçek reader 172.29.7.10):** düğme basışında veri portu 10000 üzerinden `ab010a2c…` kayıtları geliyor (her basışta ~0,2–0,3 sn arayla iki kayıt). Elite Reader User Manual 2.4 s. 54–55 / Ek A.2 Date-Time kaydıyla birebir; LRC gerçek iki kayıtta ve belgedeki örnekte doğrulandı (b1, 8a, a9). Sondaki 2 bayt (`31 82` / `31 83`) belgede tanımlı değil — yorumlanmadı.
+- **`Revizyon84ZamanDamgasiTests` (14):** gerçek iki kayıt + belgedeki örnek; yanlış uzunluk / komut / LRC / onaltılık olmayan / geçersiz tarih / saat / salise dahil 11 geçersiz biçim reddedilir.
+- **`Revizyon84FizikselStartTests` (6; yerel TCP dinleyicisinden ham paket):** kabul edilen basışta Gun = reader zaman damgası, aynı basışın ikinci kaydı ve ikinci basış resmi startı değiştirmez, sporcu geçişi oluşmaz; kırmızı ışık / hazır mesafe yok / eski kayıt reddi; START görevi olmayan reader ve dosyadan içe aktarma değerlendirilmez; Yarışı Sıfırla yalnızca seçilen mesafe (parmak izi değişince yazmaz, deneme 2, diğer mesafe / sporcu / chip / ham okuma / reader bağlantısı aynı, yeniden hazırlık, yeni START yalnızca yeni okumalarla); yeniden açılışta kesim kalıcı, kesimden eski zaman damgası reddi, fiziksel yeniden START; merkeze bekleyen sıfırlama deneme numarasıyla. Test düzeltmesi: ortak halıda start + finish için okumalar aralıklı gönderildi ve ortak yardımcıdaki 2 turlu 10K tek tura alındı (ilk koşuda yalnızca testin kurulumu yanlıştı).
+- **Sunucu (`Revizyon84Tests`, 2):** yetki (yalnızca yarış bildirimi yetkisi), doğrulama, geçmiş, deneme, eski deneme bildirimi yazılmaz, yeni start, görevde `attempts`, işlem kaydı `yaris-sifirlama`; bütün mesafeler sıfırlanınca yarış Etkin'e döner, yeniden yayımlamada deneme korunur.
+- **Docker (`tools\docker-testleri.ps1`, yalnızca `ybt-test`, 0.14.3 imajı `YBT-Guncelle.ps1 -Ortam Test` ile önce yedekli):** 110 geçti / 0 başarısız.
+- **`--r84` (gerçek WPF, simülasyon yarışı, sanal Start reader'ına programdan zaman damgası kaydı):** kırmızı düğme YARIŞ START'ın sağında, pasif; hazır mesafe yok / kırmızı ışık / 5 dk eski kayıt reddi; kabul → Gun = reader zaman damgası, kronometre, YARIŞ BAŞLADI; ikinci basış etkisiz; fareyle ikinci mesafe; koyu onay penceresi (mesafe seçimi, Vazgeç varsayılan, ESC); yalnızca bir mesafe sıfırlandı, kronometre sıfır, deneme 2, reader bağlı, yeniden turuncu; fiziksel yeniden START; ikinci sıfırlama + fareyle START (deneme 3).
+- **Doğrulanmadı:** **gerçek reader'ın fiziksel START düğmesiyle** uçtan uca (ham kayıtlar gerçek reader'dan alındı, ama kabul akışı yalnızca yerel TCP dinleyicisi ve tanılamayla sınandı; kullanıcının açık uygulaması reader'a bağlı olduğundan paralel bağlanılmadı); gerçek NTP ile yeşil ışık; uçtan uca YBT.exe → sunucu → saha Agent zinciri gerçek saha bilgisayarında; ybt-dev güncellenmedi; gerçek fareyle elle kullanım.
 
 ## T-099 — Revizyon 83: Canlı Parkur Takibi, konum tahmini ve rekor simülasyonu, sürüm 0.14.2 (2026-12-14)
 

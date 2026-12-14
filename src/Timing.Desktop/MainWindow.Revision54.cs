@@ -67,6 +67,7 @@ public partial class MainWindow
         }, Dispatcher);
         _cardTimer.Start();
         InitRaceStart();   // Revizyon 82
+        InitRevision84();
     }
 
     /// <summary>Kartları günceller: reader kümesi değiştiyse yeniden kurar, yoksa yalnızca ışık / sayı / metinler.</summary>

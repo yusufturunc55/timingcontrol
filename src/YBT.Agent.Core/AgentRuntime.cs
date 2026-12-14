@@ -249,6 +249,12 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         _raceState = state;
         _raceStateUtc = now;
         bool same = JsonSerializer.Serialize(reply.Task) == JsonSerializer.Serialize(_task);
+        // Revizyon 84: YBT.exe'de mesafe sıfırlandı (yeni yarış denemesi) — günlüğe yazılır; görev aşağıda yeniden kaydedilir.
+        foreach (var a in reply.Task?.Attempts ?? [])
+        {
+            int before = _task?.Attempts?.FirstOrDefault(x => x.Distance == a.Distance)?.Attempt ?? 1;
+            if (_task is not null && a.Attempt > before) Log.Info($"Yarış sıfırlandı: {a.Distance} — yeni deneme {a.Attempt} (önceki {before}).");
+        }
         _task = reply.Task;
         if (reply.ClockCheckSeconds is { } check && reply.ClockToleranceMs is { } tol) _manager.SetClockSettings(check, tol);
         if (!same || !_taskSaved)

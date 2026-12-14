@@ -210,7 +210,7 @@ public sealed partial class EventRuntime
     /// (üzerine yazılmaz); kalanların hepsine AYNI <paramref name="at"/> zamanı <see cref="SetGun"/> / <see cref="SetGroupGun"/> ile yazılır. Seçilmeyen
     /// hedeflere dokunulmaz. Hiç hedef kalmadıysa hiçbir şey yazılmaz.
     /// </summary>
-    private StartGiven StartTargets(IReadOnlyList<StartPrepTarget> targets, DateTime at, string what, string userName)
+    private StartGiven StartTargets(IReadOnlyList<StartPrepTarget> targets, DateTime at, string what, string userName, string? timeSource = null)
     {
         lock (_startPrepGate)
         {
@@ -223,7 +223,7 @@ public sealed partial class EventRuntime
             throw new InvalidOperationException("Bu hedeflerin startı zaten verilmiş; yeniden START verilmedi.");
         }
         string source = $"{what}, {(userName.Trim().Length > 0 ? userName.Trim() : "Operatör")}" +
-                        (DataClass != DataClass.Sim && ReferenceClock?.Current is not null ? ", Master Clock (referans NTP saati)" : "");
+                        (timeSource is not null ? ", " + timeSource : DataClass != DataClass.Sim && ReferenceClock?.Current is not null ? ", Master Clock (referans NTP saati)" : "");
         foreach (var t in given)
         {
             if (t.IsGroup) SetGroupGun(t.GroupId, at, source);

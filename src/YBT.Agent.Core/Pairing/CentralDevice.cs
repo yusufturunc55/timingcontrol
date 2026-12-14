@@ -85,7 +85,13 @@ public sealed record RaceTask(string RaceUid, string RaceName, string? RaceDate,
 
     /// <summary>Revizyon 82: YBT.exe'nin verdiği resmi startlar (mesafe; <c>Group</c> doluysa yarış grubu). Yalnızca bilgi — Agent zamanlama yapmaz.</summary>
     public IReadOnlyList<OfficialStartInfo>? OfficialStarts { get; init; }
+
+    /// <summary>Revizyon 84: mesafelerin güncel yarış denemesi (YBT.exe'de "Yarışı Sıfırla" ile artar). Yalnızca bilgi.</summary>
+    public IReadOnlyList<DistanceAttempt>? Attempts { get; init; }
 }
+
+/// <summary>Revizyon 84: mesafe ve güncel yarış denemesi numarası.</summary>
+public sealed record DistanceAttempt(string Distance, int Attempt);
 
 public sealed record ReaderPoint(string ReaderUid, string PointUid);
 
