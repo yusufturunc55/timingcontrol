@@ -1,5 +1,15 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-14 — Sürüm 0.14.6: Revizyon 87 — Merkezi sunucu API anahtarı zorunluluğu kaldırıldı
+
+- **Kök neden:** ana YBT.exe envanteri okumak ve yarış göndermek için iki ayrı API anahtarı istiyordu (`inventory:read`, `races:publish`). Kullanıcı anahtarları Web Admin'de elle oluşturup Ayarlar → Merkezi Sunucu'ya kopyalamak zorundaydı; yarış göndermede ayrı anahtar sorusu çıkıyordu.
+- **Tek seferlik güvenli eşleştirme:** ilk "Envanteri Güncelle", "Yarışı Sunucuya Gönder" ya da Ayarlar'daki "Sunucuyla Eşleştir" bir kez Web Admin yönetici adı ve parolasını sorar. Sunucu (`POST /api/v1/management/pair`) bilgileri doğrular, açtığı oturumu hemen kapatır ve bu YBT kurulumuna özgü kimlik üretir (kapsam yalnızca `inventory:read races:write races:publish`; Web Admin → API Anahtarları'nda "YBT Yönetim — <bilgisayar>" adıyla görünür ve oradan iptal edilebilir). Kimlik Windows DPAPI ile saklanır; parola hiçbir yere kaydedilmez. Program sonraki açılışlarda bir şey sormaz.
+- **Güvenlik sınırları:** kimlik doğrulamasız uç nokta yok; ortak / sabit anahtar yok (her kurulum kendi anahtarı; yeniden eşleştirme yalnızca o kurulumun eski anahtarını iptal eder). İzleyici ya da parolasını değiştirmesi gereken kullanıcı eşleştiremez. Yönetim kimliği kullanıcı / anahtar / bilgisayar yönetimi ve saha cihaz uç noktalarına erişemez; saha Client / Agent bu kimliği kullanmaz. Uzak sunucuda şifresiz HTTP üzerinden parola gönderilmez (yalnızca HTTPS; yerel / özel ağ adresinde HTTP).
+- **Güvenli geçiş:** önceki sürümde kaydedilen anahtarlar eşleştirme doğrulanana kadar (yeni kimlikle envanter ve yetki denetimi) çalışmaya devam eder; doğrulama başarısızsa (yanlış parola, eksik yetki, eski sunucu) eski anahtarlar korunur.
+- **Ayarlar → Merkezi Sunucu:** API anahtarı alanları, Anahtarı Kaydet / Sil düğmeleri ve anahtar açıklamaları kaldırıldı. Kalanlar: sunucu adresi, bağlantı durumu, yetkilendirme durumu (eşleştirildi / eski anahtarla / eşleştirilmedi), otomatik envanter senkronizasyonu, aralık ve "Envanteri Güncelle". Planlanan "YBT Agent ve veri aktarımı" bilgi bölümü kaldırıldı.
+- **Değişmeyenler:** Docker veritabanı, Web Admin kayıtları, bilgisayar / reader envanteri, Client / Agent cihaz eşleştirmeleri, yarış gönderme akışı ve saha görevi dağıtımı. Şema değişikliği yok.
+- Sunucu `Admin/ManagementPairing.cs`, YBT.exe `CentralCredentials` / `CentralManagementPairing`, pencere `CentralPairDialog`. Testler `Revizyon87Tests` (sunucu), `Revizyon87MerkeziYetkiTests`; tanılama `--r87` (`--demo` OLMADAN, ayrı `--data-root`); Docker `tools\docker-testleri.ps1` 5g.
+
 ## 2026-12-14 — Sürüm 0.14.5: Revizyon 86 — Geçmiş yarışları yeniden oynatma
 
 - **Kök neden (geçmiş yarış baştan oynatılamıyordu):** oynatma Revizyon 83'ten beri vardı ama araç çubuğunda tek bir "Geçmiş Yarış Simülasyonu" düğmesinin arkasındaydı; denetimler pencerenin altındaki gizli çubuktaydı, Durdur yoktu, arşiv yarışı ayrı bir pencereden seçiliyordu ve oynatma saati bütün mesafelerin en erken startından 30 sn ÖNCE başlıyordu (kronometre "--:--:--", seçilen mesafenin START'ı değil).

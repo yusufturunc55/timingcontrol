@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-14 · Sürüm 0.14.5
+Son güncelleme: 2026-12-14 · Sürüm 0.14.6
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1355 / 1355 geçti** (son: T-102 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **28 / 28 geçti** + YBT Client 43 / 43 (T-102) |
+| Otomatik testler | **1325 / 1325 geçti** (son: T-103 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **29 / 29 geçti** + YBT Client 43 / 43 (T-103) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,15 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-103 — Revizyon 87: Merkezi sunucu API anahtarı zorunluluğu kaldırıldı, sürüm 0.14.6 (2026-12-14)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261214-213643\rapor.txt`), ilk denemede: 1325 otomatik test (statik 11, birim 511, entegrasyon 47, regresyon 625, veri güvenliği 131), 29 WPF tanılaması 0 hata (yeni `--r87`), YBT Client `--diag` 43/43, Defender taramasında tehdit yok. **Not:** veri güvenliği sayısı T-102'den az çünkü bu koşuda `YBT_R35_REAL` elle verildi ve yalnızca `C:\YBT` altındaki 6 yarış kopyası denetlendi (T-102: Masaüstü klasörleri dahil 14); R87 yarış verisi koduna dokunmuyor.
+- **Sunucu (`Revizyon87Tests`, 4; Server.Tests 97/97):** eşleştirme kapsamı yalnızca `inventory:read races:write races:publish`, anahtar özetle, işlem kaydı, açılan oturum kapanır / çerez yok, `/me` kapsamları, kullanıcı / anahtar / bilgisayar / cihaz uç noktalarına erişim yok; aynı kurulumda yeniden eşleştirme eski anahtarı iptal eder, başka kuruluma dokunmaz; hatalı parola 401, izleyici 403, geçersiz kurulum 400, güvenlik üst bilgisi yoksa 403; uzak şifresiz HTTP 403 `https-required`, eski anahtarlar çalışmaya devam eder. İlk koşuda bir test kendi verisinde parolaya kullanıcı adını koyduğu için sunucunun parola kuralına takıldı — yalnızca test verisi düzeltildi.
+- **YBT.exe (`Revizyon87MerkeziYetkiTests`, 6):** kimlik önceliği, taşıma güvenliği (9 adres), eşleştirme eski anahtarları kaldırır ve parolayı saklamaz, yeniden açılışta yeni kimlik; yanlış parola / eksik yetki (geri alma) / eski sunucu (404) eski anahtarları korur; uzak HTTP'de istek gönderilmez.
+- **Tanılamalar:** `--r87` 15/0 (Ayarlar'da anahtar alanı yok, eski anahtarla çalışma, hatalı parola, eşleştirme, Envanteri Güncelle, yarış gönderme + saha onayı, yeniden açılış, kimlik yokken otomatik eşleştirme, gizli bilgi taraması), `--r60` 20/0, `--r61` 34/0, `--r73` 19/0.
+- **Docker (`tools\docker-testleri.ps1`, yalnızca `ybt-test`, 0.14.6 imajı `YBT-Guncelle.ps1 -Ortam Test` ile önce yedekli):** 125 geçti / 0 başarısız — gerçek sunucuda eşleştirme, envanter güncelleme (Web Admin değişikliği), yarış gönderme, Agent görev onayı, yeniden eşleştirmede eski kimliğin 401 alması.
+- **Doğrulanmadı:** ybt-dev ve gerçek / uzak (HTTPS) sunucu güncellenmedi; kullanıcının kendi bilgisayarında elle eşleştirme; gerçek fareyle elle kullanım.
 
 ## T-102 — Revizyon 86: Geçmiş yarışları yeniden oynatma, sürüm 0.14.5 (2026-12-14)
 

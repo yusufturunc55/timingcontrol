@@ -50,10 +50,10 @@ public static partial class CentralRaceClient
         string? key;
         try
         {
-            // Revizyon 73: yarış gönderme anahtarı (en az yetki) kayıtlıysa yarış çağrılarında o kullanılır.
+            // Revizyon 87: yönetim kimliği; yoksa eski yarış gönderme / envanter anahtarı (Revizyon 73 sırası).
             string server = CentralServer.Normalize(address);
-            key = sync.Secrets.Read(SendKeySlot(server), out string? keyProblem) ?? sync.Secrets.Read(server, out keyProblem);
-            if (key is null) return new(false, 0, keyProblem ?? "Merkezi sunucu API anahtarı girilmedi (Ayarlar → Merkezi Sunucu).");
+            key = CentralCredentials.RaceKey(sync.Secrets, server, out string? keyProblem);
+            if (key is null) return new(false, 0, keyProblem ?? "Bu bilgisayar merkezi sunucuyla eşleştirilmedi (Ayarlar → Merkezi Sunucu → Sunucuyla Eşleştir).");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -73,8 +73,8 @@ public static partial class CentralRaceClient
             if (response.IsSuccessStatusCode) return new(true, code, text);
             return new(false, code, response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized => "API anahtarı geçersiz (HTTP 401).",
-                HttpStatusCode.Forbidden => "API anahtarının yarış aktarma yetkisi yok (HTTP 403). Web Admin → API Anahtarları'nda yarış aktarma yetkili bir anahtar oluşturup Ayarlar → Merkezi Sunucu'ya girin.",
+                HttpStatusCode.Unauthorized => "Merkezi sunucu kimliği geçersiz ya da iptal edilmiş (HTTP 401). Ayarlar → Merkezi Sunucu → Sunucuyla Eşleştir.",
+                HttpStatusCode.Forbidden => "Bu kimliğin yarış aktarma yetkisi yok (HTTP 403). Ayarlar → Merkezi Sunucu → Sunucuyla Eşleştir ile yeniden eşleştirin.",
                 HttpStatusCode.NotFound => "Sunucu bu işlemi desteklemiyor (HTTP 404) — merkezi sunucunun güncellenmesi gerekir.",
                 _ => ErrorText(text) ?? $"Sunucu isteği kabul etmedi (HTTP {code}).",
             });

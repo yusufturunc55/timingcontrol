@@ -107,7 +107,7 @@ public sealed class InventoryWindow : OpsWindow
         _refresh.Click += async (_, _) => await RefreshFromServerAsync();
         _webAdmin = ToolbarButton("", L("Web Admin'i Aç", "Open Web Admin"), OpenWebAdmin);
         _webAdmin.Tag = "inventory:webadmin";
-        _upload = ToolbarButton("\uE753", L("Yarışı Sunucuya Gönder", "Send race to server"), () => Main.ShowRaceSend());
+        _upload = ToolbarButton("\uE753", L("Yarışı Sunucuya Gönder", "Send race to server"), () => Main.SendRace_Click(this, new RoutedEventArgs()));
         _upload.Tag = "inventory:upload-race";
 
         // ---- üst bölüm: sunucu, durum, sayılar, son senkronizasyon, revizyon, otomatik senkronizasyon + düğmeler
@@ -408,19 +408,19 @@ public sealed class InventoryWindow : OpsWindow
         _revision.Text = st.Revision?.ToString(CultureInfo.InvariantCulture) ?? "—";
         var s = Vm.Settings;
         _auto.Text = !s.CentralAutoSync ? L("Kapalı", "Off")
-            : url.Length == 0 || !st.HasKey ? L("Açık — adres / anahtar yok", "On — no address / key")
+            : url.Length == 0 || !st.HasKey ? L("Açık — adres yok / eşleştirilmedi", "On — no address / not paired")
             : L($"Açık — her {s.CentralSyncIntervalSeconds} sn", $"On — every {s.CentralSyncIntervalSeconds} s");
         (_freshness.Text, _freshness.Foreground) = st.Light switch
         {
-            _ when url.Length == 0 => (L("Merkezi sunucu tanımlı değil. Ayarlar → Merkezi Sunucu'da adres ve salt okunur (inventory:read) API anahtarı girin. Yerel envanter ve yarış zamanlaması etkilenmez.",
-                "No central server set. Enter the address and a read-only (inventory:read) API key in Settings → Central Server. The local inventory and race timing are not affected."), Theme.Brush("MutedBrush")),
+            _ when url.Length == 0 => (L("Merkezi sunucu tanımlı değil. Ayarlar → Merkezi Sunucu'da adresi girip bu bilgisayarı bir kez eşleştirin. Yerel envanter ve yarış zamanlaması etkilenmez.",
+                "No central server set. Enter the address in Settings → Central Server and pair this computer once. The local inventory and race timing are not affected."), Theme.Brush("MutedBrush")),
             CentralInventoryLight.Green => (L("Liste merkezi sunucudan doğrulandı", "List verified by the central server")
                 + (st.LastSuccessUtc is { } t ? $" ({t.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture)})." : "."), Theme.Brush("GreenBrush")),
             CentralInventoryLight.Orange => (L("GÜNCEL SUNUCU VERİSİ DEĞİL: liste ", "NOT CURRENT SERVER DATA: the list comes from the last good cache ")
                 + (_cacheFetchedUtc is { } f ? f.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) : "?")
                 + L(" tarihli son sağlam önbellekten gösteriliyor. Sunucu açılınca envanter kendiliğinden güncellenir.", ". It updates automatically when the server is back."), Theme.Brush("AmberBrush")),
             CentralInventoryLight.Red => (L("Merkezi envanter gösterilemiyor: sunucuya erişilemiyor ve kullanılabilir önbellek yok.", "Central inventory unavailable: server unreachable and no usable cache."), Theme.Brush("RedBrush")),
-            _ => (L("Envanter API anahtarı girilmedi (Ayarlar → Merkezi Sunucu).", "No inventory API key (Settings → Central Server)."), Theme.Brush("MutedBrush")),
+            _ => (L("Bu bilgisayar merkezi sunucuyla eşleştirilmedi — Envanteri Yenile bir kez eşleştirme ister.", "This computer is not paired — Refresh inventory asks once to pair."), Theme.Brush("MutedBrush")),
         };
         _refresh.IsEnabled = !_busy && st.Status != CentralSyncStatus.Running;
         _webAdmin.IsEnabled = url.Length > 0;
@@ -436,7 +436,13 @@ public sealed class InventoryWindow : OpsWindow
         {
             if (Vm.CentralServerUrl.Length == 0)
             {
-                ShowResult(L("Önce Ayarlar → Merkezi Sunucu'da sunucu adresini ve API anahtarını girin.", "First enter the server address and API key in Settings → Central Server."), error: true);
+                ShowResult(L("Önce Ayarlar → Merkezi Sunucu'da sunucu adresini girin.", "First enter the server address in Settings → Central Server."), error: true);
+                return null;
+            }
+            // Revizyon 87: kimlik yoksa önce tek seferlik eşleştirme.
+            if (!CentralRaceClient.HasSendKey(Vm.CentralSync, Vm.CentralServerUrl) && Vm.CentralAuth == CentralAuthKind.None && !await CentralPairDialog.EnsureAsync(this, Vm, forPublish: false))
+            {
+                ReloadData();
                 return null;
             }
             _busy = true;

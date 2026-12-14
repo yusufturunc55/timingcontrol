@@ -154,7 +154,7 @@ public sealed class Revizyon73YarisGonderTests
         var fake = new Fake(_ => Json(HttpStatusCode.OK, "{\"ok\":true,\"changed\":true,\"revision\":1,\"existing\":null,\"problems\":[]}"));
         var none = await CentralRaceClient.PublishAsync(Sync(dir, fake, sendKey: false), Url, uid!, body!);
         Assert.False(none.Ok);
-        Assert.Contains("Yarış gönderme anahtarı", none.Message, StringComparison.Ordinal);
+        Assert.Contains("eşleştirilmedi", none.Message, StringComparison.Ordinal);   // Revizyon 87: anahtar yerine tek seferlik eşleştirme
         Assert.Empty(fake.Seen);   // envanter anahtarı yarış göndermek için KULLANILMAZ
 
         var r = await CentralRaceClient.PublishAsync(Sync(dir, fake), Url, uid!, body!);

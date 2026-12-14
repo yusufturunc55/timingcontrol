@@ -52,14 +52,14 @@ public static class CentralDeviceStatus
         string? keyProblem;
         try
         {
-            key = sync.Secrets.Read(normalized, out keyProblem);
+            key = CentralCredentials.InventoryKey(sync.Secrets, normalized, out keyProblem);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             key = null;
             keyProblem = "Anahtar dosyası okunamadı: " + ex.Message;
         }
-        if (key is null) return new(false, keyProblem ?? "Envanter API anahtarı girilmedi.", empty, now);
+        if (key is null) return new(false, keyProblem ?? "Bu bilgisayar merkezi sunucuyla eşleştirilmedi.", empty, now);
         var factory = handlerFactory ?? sync.HandlerFactory;
         using var client = factory is null ? new HttpClient() : new HttpClient(factory(), disposeHandler: true);
         client.Timeout = timeout ?? TimeSpan.FromSeconds(8);
@@ -72,7 +72,7 @@ public static class CentralDeviceStatus
             if (response.StatusCode == HttpStatusCode.NotFound)
                 return new(false, "Sunucu cihaz durumu API'sini sunmuyor (HTTP 404) — sunucu bu özellikten (Revizyon 70) eski olabilir.", empty, now);
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-                return new(false, $"API anahtarı geçersiz ya da yetkisiz (HTTP {code}).", empty, now);
+                return new(false, $"Merkezi sunucu kimliği geçersiz ya da yetkisiz (HTTP {code}).", empty, now);
             if (!response.IsSuccessStatusCode) return new(false, $"Sunucu cihaz durumunu veremedi (HTTP {code}).", empty, now);
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
             var links = new Dictionary<string, CentralDeviceLink>(StringComparer.OrdinalIgnoreCase);

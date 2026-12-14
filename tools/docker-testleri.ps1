@@ -309,6 +309,27 @@ if ($r61Exe -and (Test-Path $r61Exe)) {
     Write-Sonuc (Wait-YbtHazir $o 120) 'R73: Nginx acik, servis hazir' ''
 }
 
+# ---- 5g) Revizyon 87: ana YBT.exe TEK SEFERLIK yonetim eslestirmesi (Web Admin'de anahtar olusturmadan) -> envanter guncelleme -> yaris gonderme.
+#          GERCEK YBT.exe WPF penceresi (--r87); eski anahtardan gecis, hatali parola (eski yetki korunur), yeniden eslestirme (eski kimlik iptal).
+if ($r61Exe -and (Test-Path $r61Exe)) {
+    $r87Dir = Join-Path $env:LOCALAPPDATA ('YBT\docker-test-r87-' + (Get-Date -Format 'yyyyMMddHHmmss'))
+    New-Item -ItemType Directory -Force (Join-Path $r87Dir 'out') | Out-Null
+    $env:YBT_R61_URL = "http://127.0.0.1:$($o.Port)"; $env:YBT_R61_ADMIN_USER = $adminAd; $env:YBT_R61_ADMIN_PASS_FILE = $parolaDosyasi; $env:YBT_R61_NGINX = $o.Nginx
+    $p87 = Start-Process -FilePath $r61Exe -ArgumentList @('--r87', (Join-Path $r87Dir 'out'), '--data-root', (Join-Path $r87Dir 'data')) -PassThru
+    $bitti87 = $p87.WaitForExit(420000)
+    if (-not $bitti87) { $p87.Kill() }
+    Remove-Item Env:YBT_R61_URL, Env:YBT_R61_ADMIN_USER, Env:YBT_R61_ADMIN_PASS_FILE, Env:YBT_R61_NGINX -ErrorAction SilentlyContinue
+    $sonuc87 = Join-Path $r87Dir 'out\sonuc.txt'
+    if (-not $bitti87 -or -not (Test-Path $sonuc87)) { Write-Sonuc $false 'R87: YBT.exe tanilamasi tamamlanmadi' $r61Exe }
+    else {
+        foreach ($satir in Get-Content $sonuc87 -Encoding UTF8) {
+            if ($satir.StartsWith('[OK] ')) { Write-Sonuc $true ('R87 WPF: ' + $satir.Substring(5)) '' }
+            elseif ($satir.StartsWith('[HATA] ')) { Write-Sonuc $false ('R87 WPF: ' + $satir.Substring(7)) '' }
+        }
+        Write-Host "      R87 sonuclari ve ekran goruntuleri: $r87Dir\out" -ForegroundColor Gray
+    }
+}
+
 # ---- 6) Cikis
 $cikis = Invoke-Api $c 'POST' '/api/v1/auth/logout' @{}
 $me2 = Invoke-Api $c 'GET' '/api/v1/auth/me'

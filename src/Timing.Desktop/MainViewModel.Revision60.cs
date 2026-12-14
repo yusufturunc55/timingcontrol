@@ -24,7 +24,7 @@ public sealed partial class MainViewModel
         return sync;
     }
 
-    /// <summary>Merkezi senkronizasyon yapılandırılmış mı (adres + kayıtlı anahtar).</summary>
+    /// <summary>Merkezi senkronizasyon yapılandırılmış mı (adres + kayıtlı kimlik: Revizyon 87 eşleştirmesi ya da eski anahtar).</summary>
     public bool CentralConfigured => Settings.CentralServerUrl.Trim().Length > 0 && CentralSync.State.HasKey;
 
     /// <summary>Yerel envanter dosyası (merkezi kayıtlar olmadan) — yerel envanteri değiştiren işlemler bunu kullanır.</summary>

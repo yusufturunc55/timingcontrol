@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -700,25 +700,11 @@ public sealed partial class SettingsWindow : Window
 
         BuildCentralInventory(serverBox);
 
-        // Revizyon 60: geliştirilmemiş alt özellikler AYRI ve açıkça "geliştirilmedi" olarak gösterilir (menü artık "yakında" değil).
-        Header(L("YBT Agent ve veri aktarımı (geliştirilmedi)", "YBT Agent and data transfer (not built)"), Scope.Planned);
-        // Revizyon 62: bu değer YBT.exe'nin (kullanıcı ayarlarının) kurulum kimliğidir; cihazın Agent ID'si DEĞİLDİR. Cihaz kimliği
-        // YBT Client / YBT Agent servisinde (ProgramData) tutulur — iki kimlik aynı cihazı farklı gösterip karışıklık yaratmasın diye ayrı adlandırılır.
-        ReadOnlyRow(L("YBT.exe kurulum kimliği", "YBT.exe installation id"), _draft.InstallationId, copy: true);
-        Note(L("Bu kimlik yalnızca bu bilgisayardaki YBT.exe ayarlarına aittir; cihazın Agent ID'si DEĞİLDİR. Saha bilgisayarının Agent ID'si "
-               + "YBT Client'ta (YBT Agent servisi) görünür. Web Admin'deki bilgisayar kimliğiyle otomatik eşleştirilmez; IP adresi ya da "
-               + "bilgisayar adı benzerliğinden eşleştirme yapılmaz (güvenli eşleştirme sonraki revizyonda).",
-               "This id belongs only to the YBT.exe settings on this computer; it is NOT the device's Agent ID. The field computer's Agent ID "
-               + "is shown in YBT Client (YBT Agent service). It is never matched automatically with the Web Admin computer id, nor by IP "
-               + "address or computer-name similarity (secure pairing comes in a later revision)."));
-        ReadOnlyRow(L("Canlı veri aktarımı", "Live data transfer"), L("yok — YBT Agent / heartbeat / chip aktarımı geliştirilmedi", "none — YBT Agent / heartbeat / chip transfer not built"));
-        Passive(L("Bilgisayar eşleştirme (pairing)", "Computer pairing"), "button");
-        Passive(L("Otomatik veri aktarımı", "Automatic data transfer"), "check");
     }
 
     /// <summary>
-    /// Revizyon 60: merkezi envanter (Web Admin bilgisayar / reader) senkronizasyonu. API anahtarı yalnızca salt okunur "inventory:read" kapsamlı
-    /// anahtardır; Windows DPAPI ile şifreli saklanır (ayarlar.json'a, yarış klasörlerine, günlüklere yazılmaz). Web Admin yönetici parolası istenmez.
+    /// Revizyon 60: merkezi envanter (Web Admin bilgisayar / reader) senkronizasyonu. Revizyon 87: kimlik tek seferlik eşleştirmeyle alınır
+    /// (<see cref="CentralPairDialog"/>), Windows DPAPI ile şifreli saklanır (ayarlar.json'a, yarış klasörlerine, günlüklere yazılmaz).
     /// </summary>
     private void BuildCentralInventory(TextBox serverBox)
     {
@@ -740,79 +726,60 @@ public sealed partial class SettingsWindow : Window
             return CentralServer.Normalize(address);
         }
 
-        // ---- API anahtarı (gizli giriş, şifreli kayıt)
-        var keyBox = new PasswordBox { Width = 300, HorizontalAlignment = HorizontalAlignment.Left, Tag = "central:key" };
-        var keyState = new TextBlock { Style = (Style)FindResource("Small"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
-        void ShowKeyState()
+        // ---- Revizyon 87: yetkilendirme durumu + tek seferlik eşleştirme. Anahtar alanı / Anahtarı Kaydet / Sil YOK: kimlik sunucudan alınır,
+        // Windows DPAPI ile saklanır; program her açılışta yeniden sormaz. Web Admin yönetici parolası kaydedilmez.
+        var authText = new TextBlock { TextWrapping = TextWrapping.Wrap, Tag = "central:auth" };
+        var pairButton = new Button { Content = L("Sunucuyla Eşleştir", "Pair with server"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3), Margin = new Thickness(0, 6, 0, 0), Tag = "central:pair" };
+        void ShowAuth()
         {
             string url = BoxUrl(out _);
-            bool has = url.Length > 0 && sync.Secrets.Has(url);
-            keyState.Text = url.Length == 0 ? L("Sunucu adresi girilmedi.", "No server address.")
-                : has ? L("Bu sunucu için anahtar kayıtlı (Windows DPAPI ile şifreli; açık metin gösterilmez).", "A key is stored for this server (encrypted with Windows DPAPI; never shown).")
-                : L("Bu sunucu için anahtar kayıtlı değil.", "No key stored for this server.");
-            keyState.Foreground = Theme.Brush(has ? "GreenBrush" : "MutedBrush");
+            var kind = url.Length == 0 ? CentralAuthKind.None : CentralCredentials.KindOf(sync.Secrets, url);
+            (authText.Text, authText.Foreground) = url.Length == 0 ? (L("Sunucu adresi girilmedi.", "No server address."), Theme.Brush("MutedBrush"))
+                : kind == CentralAuthKind.Paired ? (L("● Bu bilgisayar sunucuyla eşleştirildi — envanter güncelleme ve yarış gönderme yetkili (kimlik Windows DPAPI ile şifreli; ekranda gösterilmez).",
+                    "● This computer is paired with the server — inventory update and race sending are authorised (credential encrypted with Windows DPAPI; never shown)."), Theme.Brush("GreenBrush"))
+                : kind == CentralAuthKind.Legacy ? (L("● Önceki sürümde girilen eski anahtarla çalışıyor. Güvenli kimliğe geçmek için Sunucuyla Eşleştir'e basın; eski anahtar eşleştirme doğrulanınca kaldırılır.",
+                    "● Working with an old key entered in a previous version. Press Pair with server to switch to the secure credential; the old key is removed once pairing is verified."), Theme.Brush("AmberBrush"))
+                : (L("● Bu bilgisayar sunucuyla eşleştirilmedi. Envanteri Güncelle ya da Yarışı Sunucuya Gönder ilk kullanımda bir kez Web Admin yönetici adı ve parolasını ister.",
+                    "● This computer is not paired with the server. Update inventory or Send race asks once for the Web Admin administrator name and password."), Theme.Brush("MutedBrush"));
+            pairButton.Content = kind == CentralAuthKind.Paired ? L("Yeniden Eşleştir", "Pair again") : L("Sunucuyla Eşleştir", "Pair with server");
+            pairButton.IsEnabled = url.Length > 0 && !_vm.CentralPairing;
         }
-        var saveKey = new Button { Content = L("Anahtarı Kaydet", "Save key"), Style = (Style)FindResource("MiniButton"), Margin = new Thickness(8, 0, 0, 0), Tag = "central:savekey" };
-        var removeKey = new Button { Content = L("Anahtarı Sil", "Remove key"), Style = (Style)FindResource("MiniButton"), Margin = new Thickness(6, 0, 0, 0), Tag = "central:removekey" };
-        saveKey.Click += (_, _) =>
+        pairButton.Click += async (_, _) =>
         {
             try
             {
                 string url = BoxUrl(out string? problem);
                 if (url.Length == 0) { ShowMessage(problem!, error: true); return; }
-                sync.Secrets.Save(url, keyBox.Password);
-                keyBox.Clear();
-                _vm.Log.Info($"Merkezi envanter API anahtarı kaydedildi (şifreli, sunucu {new Uri(url).Authority}). Anahtar günlüğe yazılmaz.");
-                // Revizyon 61: anahtarın ait olduğu adres ayarlara hemen yazılır (Envanter penceresi / sihirbaz aynı sunucuyu kullanır).
                 _vm.CommitCentralServerUrl(url);
                 _draft.CentralServerUrl = url;
-                sync.Refresh(url);
-                ShowKeyState();
-                ShowMessage(L("Anahtar şifreli olarak kaydedildi.", "Key saved encrypted."));
+                pairButton.IsEnabled = false;
+                await CentralPairDialog.PairAsync(this, _vm);
             }
-            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or PlatformNotSupportedException)
+            catch (Exception ex)
             {
-                ShowMessage(L("Anahtar kaydedilemedi: ", "Key not saved: ") + ex.Message, error: true);
+                _vm.Log.Error("Merkezi sunucu eşleştirmesi (Ayarlar) yapılamadı", ex);
+                ShowMessage(L("Eşleştirme yapılamadı: ", "Pairing failed: ") + ex.Message, error: true);
+            }
+            finally
+            {
+                ShowAuth();
             }
         };
-        removeKey.Click += (_, _) =>
-        {
-            try
-            {
-                string url = BoxUrl(out string? problem);
-                if (url.Length == 0) { ShowMessage(problem!, error: true); return; }
-                bool removed = sync.Secrets.Remove(url);
-                _vm.Log.Info($"Merkezi envanter API anahtarı silindi (sunucu {new Uri(url).Authority}): {(removed ? "evet" : "kayıt yoktu")}. Son sağlam önbellek korunur.");
-                sync.Refresh(url);
-                ShowKeyState();
-                ShowMessage(removed ? L("Anahtar silindi. Son sağlam önbellek korunuyor.", "Key removed. The last good cache is kept.") : L("Kayıtlı anahtar yoktu.", "No key was stored."));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                ShowMessage(L("Anahtar silinemedi: ", "Key not removed: ") + ex.Message, error: true);
-            }
-        };
-        var keyButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-        saveKey.Margin = new Thickness(0);
-        keyButtons.Children.Add(saveKey);
-        keyButtons.Children.Add(removeKey);
-        var keyPanel = new StackPanel();
-        keyPanel.Children.Add(keyBox);
-        keyPanel.Children.Add(keyButtons);
-        keyPanel.Children.Add(keyState);
-        Row(L("Envanter API anahtarı", "Inventory API key"), keyPanel,
-            L("Web Admin → Ayarlar → API Anahtarları'nda oluşturulan salt okunur (inventory:read) anahtar. Yönetici parolası GİRİLMEZ.",
-              "The read-only (inventory:read) key created in Web Admin → Settings → API Keys. Do NOT enter the admin password."));
-        serverBox.TextChanged += (_, _) => ShowKeyState();
-        ShowKeyState();
-        BuildSendKey(BoxUrl, serverBox);
+        var authPanel = new StackPanel();
+        authPanel.Children.Add(authText);
+        authPanel.Children.Add(pairButton);
+        Row(L("Yetkilendirme durumu", "Authorisation"), authPanel,
+            L("Bir kez eşleştirilir: sunucu bu kuruluma özel kimlik üretir (Web Admin → API Anahtarları'nda \"YBT Yönetim\" adıyla görünür, oradan iptal edilebilir). Saha Client / Agent bu kimliği kullanmaz.",
+              "Paired once: the server issues a credential for this installation (listed as \"YBT Yönetim\" in Web Admin, where it can be revoked). Field Client / Agent do not use it."));
+        serverBox.TextChanged += (_, _) => ShowAuth();
+        ShowAuth();
 
         Check(L("Otomatik envanter senkronizasyonu", "Automatic inventory sync"), () => _draft.CentralAutoSync, v => _draft.CentralAutoSync = v,
-            L("Açılışta, yeni yarış öncesinde ve aşağıdaki aralıkta (adres ve anahtar kayıtlıysa).", "At start-up, before a new race and at the interval below (when address and key are stored)."));
+            L("Açılışta, yeni yarış öncesinde ve aşağıdaki aralıkta (adres girilmiş ve bu bilgisayar eşleştirilmişse).", "At start-up, before a new race and at the interval below (when an address is set and this computer is paired)."));
         Int(L("Senkronizasyon aralığı (sn)", "Sync interval (s)"), () => _draft.CentralSyncIntervalSeconds, v => _draft.CentralSyncIntervalSeconds = v, 15, 3600);
 
         // ---- elle senkronizasyon ve durum
-        var syncButton = new Button { Content = L("Envanteri Senkronize Et", "Sync inventory"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3), Tag = "central:sync" };
+        var syncButton = new Button { Content = L("Envanteri Güncelle", "Update inventory"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 3, 12, 3), Tag = "central:sync" };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Tag = "central:status" };
         var details = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 11.5, Margin = new Thickness(0, 4, 0, 0), Tag = "central:details" };
         void ShowState(CentralSyncState st)
@@ -823,7 +790,7 @@ public sealed partial class SettingsWindow : Window
             {
                 CentralSyncStatus.Ok => L("● Envanter bağlantısı: başarılı — ", "● Inventory link: OK — "),
                 CentralSyncStatus.Running => L("● Senkronize ediliyor… ", "● Syncing… "),
-                CentralSyncStatus.Unauthorized => L("● Anahtar geçersiz / iptal — ", "● Key invalid / revoked — "),
+                CentralSyncStatus.Unauthorized => L("● Yetki geçersiz / iptal — ", "● Authorisation invalid / revoked — "),
                 CentralSyncStatus.Unreachable => L("● Bağlantı yok — ", "● No connection — "),
                 CentralSyncStatus.InvalidResponse => L("● Yanıt doğrulanamadı — ", "● Response not verified — "),
                 CentralSyncStatus.NotSynced => L("● Henüz senkronize edilmedi — ", "● Not synced yet — "),
@@ -841,7 +808,11 @@ public sealed partial class SettingsWindow : Window
                 L("Yerel önbellek      : ", "Local cache          : ") + st.CacheState;
             syncButton.IsEnabled = st.Status != CentralSyncStatus.Running;
         }
-        void OnState(CentralSyncState st) => Dispatcher.BeginInvoke(() => ShowState(st));
+        void OnState(CentralSyncState st) => Dispatcher.BeginInvoke(() =>
+        {
+            ShowState(st);
+            ShowAuth();
+        });
         sync.StateChanged += OnState;
         Closed += (_, _) => sync.StateChanged -= OnState;
         syncButton.Click += async (_, _) =>
@@ -855,6 +826,12 @@ public sealed partial class SettingsWindow : Window
                 // Adres önce ayarlara yazılır; bütün ekranlar aynı servis ve aynı önbelleği kullanır.
                 _vm.CommitCentralServerUrl(url);
                 _draft.CentralServerUrl = url;
+                // Revizyon 87: kimlik yoksa önce tek seferlik eşleştirme (eşleştirme envanteri de günceller).
+                if (!CentralCredentials.HasInventory(sync.Secrets, url) && !await CentralPairDialog.EnsureAsync(this, _vm, forPublish: false))
+                {
+                    ShowState(sync.State);
+                    return;
+                }
                 var result = await _vm.SyncCentralAsync("elle (Ayarlar)");
                 ShowState(sync.State);
                 ShowMessage(result.Message, error: result.Status != CentralSyncStatus.Ok);
@@ -873,9 +850,9 @@ public sealed partial class SettingsWindow : Window
         syncPanel.Children.Add(syncButton);
         syncPanel.Children.Add(status);
         syncPanel.Children.Add(details);
-        Row(L("Envanter senkronizasyonu", "Inventory sync"), syncPanel,
-            L("Yalnızca envanter okunur; yarış verisi gönderilmez. Başarısız denemede son sağlam önbellek silinmez. Senkronize Et / Anahtarı Kaydet sunucu adresini hemen kaydeder.",
-              "Only the inventory is read; no race data is sent. A failed attempt never deletes the last good cache. Sync / Save key store the server address immediately."));
+        Row(L("Merkezi envanter", "Central inventory"), syncPanel,
+            L("Yalnızca envanter okunur; yarış verisi gönderilmez. Başarısız denemede son sağlam önbellek silinmez. Envanteri Güncelle / Sunucuyla Eşleştir sunucu adresini hemen kaydeder.",
+              "Only the inventory is read; no race data is sent. A failed attempt never deletes the last good cache. Update inventory / Pair store the server address immediately."));
         ShowState(sync.State);
     }
 

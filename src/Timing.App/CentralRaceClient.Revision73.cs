@@ -36,8 +36,9 @@ public static partial class CentralRaceClient
     /// <summary>Yarış gönderme anahtarının şifreli depodaki kaydı (envanter anahtarından ayrı).</summary>
     public static string SendKeySlot(string normalizedServer) => normalizedServer + "#yaris-gonderme";
 
+    /// <summary>Revizyon 87: yarış yayımlama kimliği var mı (yönetim eşleştirmesi ya da eski yarış gönderme anahtarı).</summary>
     public static bool HasSendKey(CentralInventorySync sync, string serverUrl) =>
-        CentralServer.TryParse(serverUrl, out var a, out _) && a is not null && sync.Secrets.Has(SendKeySlot(CentralServer.Normalize(a)));
+        CentralServer.TryParse(serverUrl, out var a, out _) && a is not null && CentralCredentials.HasPublish(sync.Secrets, CentralServer.Normalize(a));
 
     public static async Task<RacePublishResult> PublishAsync(CentralInventorySync sync, string serverUrl, string raceUid, CentralRacePublish body, CancellationToken ct = default)
     {
@@ -99,9 +100,9 @@ public static partial class CentralRaceClient
         string? key;
         try
         {
-            key = sync.Secrets.Read(SendKeySlot(CentralServer.Normalize(address)), out string? keyProblem);
+            key = CentralCredentials.PublishKey(sync.Secrets, CentralServer.Normalize(address), out string? keyProblem);
             if (key is null)
-                return (0, "", keyProblem ?? "Yarış gönderme anahtarı girilmedi. Web Admin → Ayarlar'da \"yarış gönderme ve görev dağıtma\" yetkili anahtar oluşturup YBT → Ayarlar → Merkezi Sunucu'ya girin.");
+                return (0, "", keyProblem ?? "Bu bilgisayar merkezi sunucuyla eşleştirilmedi — yarış göndermek için Ayarlar → Merkezi Sunucu → Sunucuyla Eşleştir (bir kez).");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -123,8 +124,8 @@ public static partial class CentralRaceClient
             string text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             return response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized => (code, text, "Yarış gönderme anahtarı geçersiz ya da iptal edilmiş (HTTP 401)."),
-                HttpStatusCode.Forbidden => (code, text, "Anahtarın yarış gönderme yetkisi yok (HTTP 403). Web Admin'de \"yarış gönderme ve görev dağıtma\" yetkili anahtar oluşturun."),
+                HttpStatusCode.Unauthorized => (code, text, "Merkezi sunucu kimliği geçersiz ya da iptal edilmiş (HTTP 401). Ayarlar → Merkezi Sunucu → Sunucuyla Eşleştir."),
+                HttpStatusCode.Forbidden => (code, text, "Bu kimliğin yarış gönderme yetkisi yok (HTTP 403). Ayarlar → Merkezi Sunucu → Sunucuyla Eşleştir ile yeniden eşleştirin."),
                 HttpStatusCode.NotFound when ErrorText(text) is null => (code, text, "Sunucu yarış göndermeyi desteklemiyor (HTTP 404) — merkezi sunucunun güncellenmesi gerekir."),
                 _ => (code, text, null),
             };

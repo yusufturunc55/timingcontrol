@@ -179,7 +179,7 @@ public sealed class CentralInventorySync(string appRoot, AppLog? log = null, Fun
         string? keyProblem;
         try
         {
-            key = Secrets.Read(normalized, out keyProblem);
+            key = CentralCredentials.InventoryKey(Secrets, normalized, out keyProblem);   // Revizyon 87: yönetim kimliği, yoksa eski anahtar
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -188,7 +188,7 @@ public sealed class CentralInventorySync(string appRoot, AppLog? log = null, Fun
         }
         if (key is null)
         {
-            var r = new CentralSyncResult(CentralSyncStatus.NotConfigured, keyProblem ?? "Envanter API anahtarı girilmedi — merkezi envanter alınmıyor.", false);
+            var r = new CentralSyncResult(CentralSyncStatus.NotConfigured, keyProblem ?? "Bu bilgisayar merkezi sunucuyla eşleştirilmedi (Ayarlar → Merkezi Sunucu → Sunucuyla Eşleştir) — merkezi envanter alınmıyor.", false);
             Publish(BuildState(normalized, r.Status, r.Message, null));
             return r;
         }
@@ -226,7 +226,7 @@ public sealed class CentralInventorySync(string appRoot, AppLog? log = null, Fun
             }
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             {
-                return new(CentralSyncStatus.Unauthorized, $"API anahtarı geçersiz, iptal edilmiş ya da yetkisiz (HTTP {code}). Web Admin → Ayarlar → API Anahtarları'ndan yeni \"inventory:read\" anahtarı oluşturup girin. Son sağlam önbellek korunuyor.", false);
+                return new(CentralSyncStatus.Unauthorized, $"Merkezi sunucu kimliği geçersiz, iptal edilmiş ya da yetkisiz (HTTP {code}). Ayarlar → Merkezi Sunucu → Sunucuyla Eşleştir ile yeniden eşleştirin. Son sağlam önbellek korunuyor.", false);
             }
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
@@ -306,7 +306,7 @@ public sealed class CentralInventorySync(string appRoot, AppLog? log = null, Fun
         bool hasKey = false;
         if (url.Length > 0)
         {
-            try { hasKey = Secrets.Has(url); }
+            try { hasKey = CentralCredentials.HasInventory(Secrets, url); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Warn("Merkezi anahtar dosyası okunamadı: " + ex.Message); }
         }
         string? problem = null;
@@ -314,7 +314,7 @@ public sealed class CentralInventorySync(string appRoot, AppLog? log = null, Fun
         string cacheState = cache is not null ? $"sağlam — {cache.FetchedUtc.ToLocalTime():dd.MM.yyyy HH:mm:ss} tarihli içerik, revizyon {cache.Revision}"
             : problem ?? "yok (henüz başarılı senkronizasyon olmadı)";
         if (url.Length == 0) message ??= "Merkezi sunucu tanımlı değil — yalnızca yerel envanter.";
-        else if (!hasKey && status == CentralSyncStatus.NotConfigured) message ??= "Envanter API anahtarı girilmedi — merkezi envanter alınmıyor.";
+        else if (!hasKey && status == CentralSyncStatus.NotConfigured) message ??= "Bu bilgisayar merkezi sunucuyla eşleştirilmedi (Ayarlar → Merkezi Sunucu → Sunucuyla Eşleştir) — merkezi envanter alınmıyor.";
         bool sameServer = string.Equals(State.ServerUrl, url, StringComparison.OrdinalIgnoreCase);
         var previous = !sameServer ? CentralSyncStatus.NotConfigured : State.Status == CentralSyncStatus.Running ? State.PreviousStatus : State.Status;
         return new CentralSyncState(status, message ?? State.Message, url, attempt ?? (sameServer ? State.LastAttemptUtc : null),

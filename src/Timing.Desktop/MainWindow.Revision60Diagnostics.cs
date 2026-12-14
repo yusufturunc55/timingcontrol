@@ -81,9 +81,9 @@ public partial class MainWindow
         var syncButton = sw.TaggedForDiagnostics<Button>("central:sync");
         var details = sw.TaggedForDiagnostics<TextBlock>("central:details");
         var status = sw.TaggedForDiagnostics<TextBlock>("central:status");
-        Ok(syncButton is not null && details is not null && status is not null && sw.TaggedForDiagnostics<Button>("central:savekey") is not null
+        Ok(syncButton is not null && details is not null && status is not null && sw.TaggedForDiagnostics<Button>("central:pair") is not null
            && details.Text.Contains("Merkezi bilgisayar   : 3", StringComparison.Ordinal) && details.Text.Contains("Merkezi reader       : 4", StringComparison.Ordinal),
-            "Merkezi Sunucu sayfası: anahtar alanı, Envanteri Senkronize Et, son başarılı senk., merkezi bilgisayar / reader sayısı, önbellek durumu: " + details?.Text.Replace("\n", " | "));
+            "Merkezi Sunucu sayfası: yetkilendirme durumu + Sunucuyla Eşleştir, Envanteri Güncelle, son başarılı senk., merkezi bilgisayar / reader sayısı, önbellek durumu: " + details?.Text.Replace("\n", " | "));
         syncButton?.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         await WaitFor(() => Vm.CentralSync.State.Status is not (CentralSyncStatus.Running or CentralSyncStatus.NotSynced), 15000);
         await Task.Delay(300);

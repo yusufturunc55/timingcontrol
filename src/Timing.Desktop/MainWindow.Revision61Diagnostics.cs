@@ -85,7 +85,7 @@ public partial class MainWindow
         await WaitFor(() => !Vm.CentralSync.IsRunning && Vm.CentralSync.State.Status is CentralSyncStatus.Ok or CentralSyncStatus.Unreachable or CentralSyncStatus.Unauthorized or CentralSyncStatus.InvalidResponse, 20000);
         Pump();
         Ok(Vm.CentralServerUrl == url && Vm.CentralSync.State.Status == CentralSyncStatus.Ok,
-            $"Ayarlar'da kaydedilmemiş adresle \"Envanteri Senkronize Et\": adres ayarlara yazıldı ({Vm.CentralServerUrl}), senkronizasyon {Vm.CentralSync.State.Status} — Revizyon 60 kök nedeni (iki farklı adres) giderildi.");
+            $"Ayarlar'da kaydedilmemiş adresle \"Envanteri Güncelle\": adres ayarlara yazıldı ({Vm.CentralServerUrl}), senkronizasyon {Vm.CentralSync.State.Status} — Revizyon 60 kök nedeni (iki farklı adres) giderildi.");
         string settingsTexts = string.Join("\n", Texts(sw));
         sw.Close();
         Pump();
@@ -319,6 +319,10 @@ internal abstract class R61Backend : IAsyncDisposable
     public abstract string Url { get; }
     public abstract string ApiKey { get; }
     public virtual string AdminPassword => "";
+    /// <summary>Revizyon 87: tek seferlik eşleştirmede kullanılan Web Admin yönetici adı.</summary>
+    public virtual string AdminUser => "";
+    /// <summary>Revizyon 87: bu tanılamanın eşleştirmeyle oluşturduğu yönetim kimliklerini iptal eder.</summary>
+    public virtual Task RevokeManagementKeysAsync(string installId) => Task.CompletedTask;
     public abstract string Description { get; }
     public abstract int SnapshotRequests { get; }
     public abstract int ComputerCount { get; }
@@ -357,8 +361,38 @@ internal sealed class R61FakeBackend : R61Backend
     private CancellationTokenSource? _cts;
     private readonly int _port;
     private readonly string _key = "r61-tanilama-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+    private readonly string _adminPassword = "r87-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+    private readonly Dictionary<string, string> _management = [];
 
     private R61FakeBackend(int port) => _port = port;
+
+    public override string AdminUser => "tanilama";
+    public override string AdminPassword => _adminPassword;
+
+    private bool IsManagement(string? auth)
+    {
+        lock (_gate) return auth is { Length: > 7 } && _management.ContainsValue(auth[7..]);
+    }
+
+    /// <summary>Revizyon 87: YBT.Server <c>/api/v1/management/*</c> biçimi (kurulum başına tek etkin kimlik; yeniden eşleştirme eskisini iptal eder).</summary>
+    private (string Status, string Body) Management(string method, string path, string body, Dictionary<string, string> headers)
+    {
+        if (method == "GET" && path == "/api/v1/management/me")
+            return IsManagement(headers.GetValueOrDefault("Authorization")) ? ("200 OK", "{\"name\":\"YBT Y\\u00f6netim\",\"scopes\":[\"inventory:read\",\"races:write\",\"races:publish\"]}") : ("401 Unauthorized", "");
+        if (headers.GetValueOrDefault("X-YBT-Istek") != "1") return ("403 Forbidden", "{\"error\":\"istek\"}");
+        var node = JsonNode.Parse(body)!;
+        if (node["userName"]?.GetValue<string>() != AdminUser || node["password"]?.GetValue<string>() != _adminPassword)
+            return ("401 Unauthorized", "{\"error\":\"Kullan\\u0131c\\u0131 ad\\u0131 veya parola hatal\\u0131.\"}");
+        string install = node["installId"]!.GetValue<string>();
+        string secret = "ybt_r87-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        int replaced;
+        lock (_gate)
+        {
+            replaced = _management.Remove(install) ? 1 : 0;
+            _management[install] = secret;
+        }
+        return ("200 OK", JsonSerializer.Serialize(new { secret, name = "YBT Yönetim — R87", prefix = secret[..12], scope = "inventory:read races:write races:publish", replaced }));
+    }
 
     public static R61FakeBackend Create(string tag)
     {
@@ -516,7 +550,16 @@ internal sealed class R61FakeBackend : R61Backend
                     if (c > 0) headers[line[..c].Trim()] = line[(c + 1)..].Trim();
                 }
                 string status, body = "", extra = "";
-                if (requestLine is not null && requestLine.Contains(" /api/v1/races/", StringComparison.Ordinal) && headers.GetValueOrDefault("Authorization") == "Bearer " + _sendKey)
+                if (requestLine is not null && requestLine.Contains(" /api/v1/management/", StringComparison.Ordinal))
+                {
+                    var buffer = new char[headers.TryGetValue("Content-Length", out var n) ? int.Parse(n, System.Globalization.CultureInfo.InvariantCulture) : 0];
+                    if (buffer.Length > 0) await reader.ReadBlockAsync(buffer);
+                    var first = requestLine.Split(' ');
+                    (status, body) = Management(first[0], first[1], new string(buffer), headers);
+                    extra = "Content-Type: application/json; charset=utf-8\r\n";
+                }
+                else if (requestLine is not null && requestLine.Contains(" /api/v1/races/", StringComparison.Ordinal)
+                    && (headers.GetValueOrDefault("Authorization") == "Bearer " + _sendKey || IsManagement(headers.GetValueOrDefault("Authorization"))))
                 {
                     // Gövde ASCII'dir (System.Text.Json Türkçe harfleri kaçışlı yazar).
                     var buffer = new char[headers.TryGetValue("Content-Length", out var n) ? int.Parse(n, System.Globalization.CultureInfo.InvariantCulture) : 0];
@@ -526,7 +569,7 @@ internal sealed class R61FakeBackend : R61Backend
                     extra = "Content-Type: application/json; charset=utf-8\r\n";
                 }
                 else if (requestLine is null || !requestLine.StartsWith("GET /api/v1/inventory/snapshot", StringComparison.Ordinal)) status = "404 Not Found";
-                else if (!headers.TryGetValue("Authorization", out var auth) || auth != "Bearer " + _key) status = "401 Unauthorized";
+                else if (!headers.TryGetValue("Authorization", out var auth) || (auth != "Bearer " + _key && !IsManagement(auth))) status = "401 Unauthorized";
                 else
                 {
                     Interlocked.Increment(ref _requests);
@@ -556,6 +599,7 @@ internal sealed class R61DockerBackend : R61Backend
 {
     private readonly HttpClient _http;
     private readonly string _url, _nginx, _password;
+    private string _user = "";
     private string _key = "";
     private long _keyId;
 
@@ -573,7 +617,7 @@ internal sealed class R61DockerBackend : R61Backend
         string pass = File.ReadAllText(Environment.GetEnvironmentVariable("YBT_R61_ADMIN_PASS_FILE") ?? throw new InvalidOperationException("YBT_R61_ADMIN_PASS_FILE yok")).Trim();
         string nginx = Environment.GetEnvironmentVariable("YBT_R61_NGINX") ?? "";
         if (nginx.Length > 0 && !nginx.StartsWith("ybt-test-", StringComparison.Ordinal)) throw new InvalidOperationException("Yalnızca ybt-test konteynerine dokunulur: " + nginx);
-        var b = new R61DockerBackend(url, nginx, pass);
+        var b = new R61DockerBackend(url, nginx, pass) { _user = user };
         await b.Send(HttpMethod.Post, "api/v1/auth/login", new { userName = user, password = pass });
         var key = await b.Send(HttpMethod.Post, "api/v1/api-keys", new { name = "ybt-exe-r61" + tag });
         b._key = key!["secret"]!.GetValue<string>();
@@ -589,6 +633,14 @@ internal sealed class R61DockerBackend : R61Backend
     public override string Url => _url;
     public override string ApiKey => _key;
     public override string AdminPassword => _password;
+    public override string AdminUser => _user;
+
+    public override async Task RevokeManagementKeysAsync(string installId)
+    {
+        string tag = "[kurulum " + installId.Replace("-", "", StringComparison.Ordinal).ToLowerInvariant()[..12] + "]";
+        foreach (var k in (await Send(HttpMethod.Get, "api/v1/api-keys", null))!.AsArray().Where(k => k!["name"]!.GetValue<string>().EndsWith(tag, StringComparison.Ordinal) && k["revokedUtc"] is null))
+            await Send(HttpMethod.Post, $"api/v1/api-keys/{k!["id"]}/revoke", new { });
+    }
     public override string Description => "Docker test sunucusu " + _url + (_nginx.Length > 0 ? " (Nginx: " + _nginx + ")" : "");
     /// <summary>Docker sunucusunda YBT.exe isteklerini sayamayız (-1 = bilinmiyor; denetim sonuç / durumla yapılır).</summary>
     public override int SnapshotRequests => -1;

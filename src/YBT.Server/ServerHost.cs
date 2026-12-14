@@ -76,6 +76,8 @@ public static class ServerHost
         builder.Services.TryAddSingleton(DeviceOptions.From(builder.Configuration));
         builder.Services.AddSingleton<RaceService>();
         builder.Services.AddSingleton<DeviceService>();
+        // Revizyon 87: ana YBT.exe tek seferlik yönetim eşleştirmesi.
+        builder.Services.AddSingleton<ManagementPairingService>();
         // Revizyon 59: ASP.NET Core Data Protection YBT'de hiçbir veriyi korumaz (oturum = veritabanındaki belirteç özeti). Anahtarlar diske
         // (container'da kalıcı olmayan, şifresiz) yazılmasın diye bellekte tutulur.
         Microsoft.AspNetCore.DataProtection.DataProtectionBuilderExtensions.UseEphemeralDataProtectionProvider(builder.Services.AddDataProtection());

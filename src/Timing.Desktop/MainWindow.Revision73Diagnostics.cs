@@ -51,13 +51,14 @@ public partial class MainWindow
         await WaitFor(() => sw.IsLoaded, 5000);
         sw.SelectCategory(sw.CategoryTextsForDiagnostics().ToList().FindIndex(c => c.Contains("Merkezi Sunucu", StringComparison.Ordinal)));
         Pump();
-        sw.TaggedForDiagnostics<PasswordBox>("central:sendkey")!.Password = sendKey;
-        sw.TaggedForDiagnostics<Button>("central:savesendkey")!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        // Revizyon 87: Ayarlar'da anahtar alanı YOK; önceki sürümde girilmiş yarış gönderme anahtarı şifreli depoda (geçiş öncesi durum) çalışmaya devam eder.
+        Vm.CentralSync.Secrets.Save(CentralRaceClient.SendKeySlot(url), sendKey);
+        bool noKeyField = sw.TaggedForDiagnostics<PasswordBox>("central:sendkey") is null && sw.TaggedForDiagnostics<Button>("central:pair") is not null;
         Pump();
         string settingsTexts = string.Join("\n", Texts(sw));
         SaveWindowImage(sw, Path.Combine(outDir, "r73-00-ayarlar.png"));
         sw.Close();
-        Ok(CentralRaceClient.HasSendKey(Vm.CentralSync, url) && Vm.CentralSync.Secrets.Read(url, out _) == backend.ApiKey, "Yarış gönderme anahtarı Ayarlar'dan şifreli kaydedildi; envanter anahtarı değişmedi.");
+        Ok(noKeyField && CentralRaceClient.HasSendKey(Vm.CentralSync, url) && Vm.CentralSync.Secrets.Read(url, out _) == backend.ApiKey, "Eski yarış gönderme anahtarı şifreli depoda çalışıyor; Ayarlar'da anahtar alanı yok (Sunucuyla Eşleştir var); envanter anahtarı değişmedi.");
 
         // ---- 3) Yarış: 21K (Start / Finish + 5K + 10K); cihaz yok → ön kontrol
         await Vm.NewSetupRaceAsync("R73 Yarış" + tag, new DateTime(2027, 6, 6), "");

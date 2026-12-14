@@ -150,6 +150,14 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 87 — Merkezi sunucu API anahtarı zorunluluğu kaldırıldı (sürüm 0.14.6)
+
+- ✅ Ayarlar → Merkezi Sunucu'da API anahtarı alanı / Anahtarı Kaydet / Sil yok; yetkilendirme durumu + Sunucuyla Eşleştir + Envanteri Güncelle (`--r87`)
+- ✅ Tek seferlik yönetim eşleştirmesi (`POST /api/v1/management/pair`), kurulum başına anahtar, DPAPI, parola saklanmaz (`Revizyon87Tests`, `Revizyon87MerkeziYetkiTests`)
+- ✅ Eski anahtarlardan güvenli geçiş: doğrulanmadan kaldırılmaz (testli + `--r87`)
+- ✅ Envanteri Güncelle ve Yarışı Sunucuya Gönder anahtar sormadan (testli + `--r87`, gerçek Docker ybt-test)
+- ⏳ **Kullanıcı:** ybt-dev / gerçek sunucu güncellemesi ve kendi bilgisayarında bir kez eşleştirme
+
 ## Revizyon 86 — Geçmiş yarışları yeniden oynatma (sürüm 0.14.5)
 
 - ✅ Kök neden: oynatma gizli düğme / alt çubukta, Durdur yok, saat bütün mesafelerin en erken startından −30 sn ("--:--:--")

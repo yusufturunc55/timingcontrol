@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 87 (0.14.6): Merkezi sunucu yönetim eşleştirmesi
+
+Sunucu `Admin/ManagementPairing.cs`: `POST /api/v1/management/pair` (anonim, `X-YBT-Istek: 1`, HTTPS ya da `AllowDevelopmentHttp` + özel IP) → `AuthService.LoginAsync` (oturum hemen kapatılır; admin + parola değişimi gerekmeyen kullanıcı) → kurulum etiketli (`[kurulum <12 hex>]`) API anahtarı, kapsam `inventory:read races:write races:publish`; aynı kurulumun önceki anahtarı iptal (işlem kaydı `yonetim-eslestirme`, `yonetim-eslestirme-yenilendi`). `GET /api/v1/management/me` kapsamları döner. YBT.exe `CentralCredentials` (yuva `<url>#yonetim`; öncelik yönetim → eski envanter / gönderme yuvaları; `KindOf` Paired / Legacy / None; `TransportProblem`), `CentralManagementPairing.PairAsync` (kaydet → `/me` + snapshot doğrula → başarısızsa geri al, eski anahtarlar korunur → başarıda eski yuvalar silinir). `CentralPairDialog` (`pair:user`, `pair:password`; tanılamada `AutoAnswer`). Ayarlar `central:auth`, `central:pair`, `central:sync`. Tanılama `--r87`.
+
 ### Revizyon 86 (0.14.5): Geçmiş yarışları yeniden oynatma
 
 `Timing.App.Tracking.ReplayPlayer` (WPF yok, veri yazmaz): `RangeFor(veri, mesafe)` = mesafenin resmi startı (grup startları dahil en erken) → son gerçek geçiş / FINISH + 1 dk; `Load` (saat START'ta, duraklatılmış), `Play` (sondaysa baştan), `Pause`, `Stop` (START'a), `Restart`, `SetSpeed` (1/2/5/10/20/50), `Seek(oran)` / `SeekTo`, `Advance(gerçek süre)` (tur başına en çok 2 sn × hız, sonda durur). `CourseTrackingWindow`: üst mod düğmeleri `track:mode:live` / `track:mode:history` (`SetMode`), üstte oynatma çubuğu (`track:source` açık yarış + `HistoryAnalysis.FindRaces` arşivleri → `LoadArchiveAsync`; `track:play|pause|stop|restart`, `track:timeline`, `track:speed`); hesap `full.Until(_player.Clock)`; kronometre oynatmada `Now − Player.From`. Eski `track:replay` / "Arşivden Yarış Seç…" penceresi kaldırıldı. Tanılama `--r86` (`--demo` ile).
