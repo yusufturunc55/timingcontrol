@@ -1,5 +1,14 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-14 — Sürüm 0.14.4: Revizyon 85 — Kontrol noktası dereceleri Gun Time referansına göre
+
+- **Kök neden (START herkeste 00:00:00):** okumalar doğruydu; zaman referansı yanlıştı. Mesafe ayarındaki "Zaman Referansı" (Revizyon 15, Kurulum Sihirbazı Zamanlama adımı ve Mesafe Düzenle) **Mat** seçiliyken Geçiş Süreleri sporcunun kendi start halısından sayılıyordu: START sütunu tanım gereği herkese 00:00:00, ara noktalar ve FINISH Mat Time'a göre. Gerçek yarış kopyalarında yalnızca TEST5K'nın 5K mesafesinde Mat seçiliydi (Istanbul Marathon 2024 / 2025 ve TEST: Gun). Dışa aktarma (Excel / PDF / CSV), Sporcu Detayı ve Manuel Derece Ekle zaten resmi starttan (`CourseSplits`) hesaplıyordu — yalnızca ana sonuç ekranındaki Geçiş Süreleri etkileniyordu.
+- **Düzeltme:** `LapCalculator` Geçiş Süreleri'ni HER ZAMAN resmi yarış başlangıcından hesaplar: START = start halısı geçişi − resmi start, ara nokta / FINISH = geçiş − resmi start (FINISH = Gun Time). Her mesafe / grup kendi resmi startını kullanır (mouse ve fiziksel START aynı); milisaniye korunur, gösterim SS:dd:ss; geçiş yoksa boş. Mevcut yarışlar açılışta gerçek geçiş kayıtlarından kendiliğinden yeniden hesaplanır (ayrıca işlem gerekmez); kayıtlı eski "Mat" değeri yalnızca okunur, hesapta kullanılmaz.
+- **Arayüz:** Mesafe Düzenle ve Kurulum Sihirbazı'nda Zaman Referansı yalnızca "Gun Time (resmi start)", değiştirilemez (ipucuyla). Lap Time (etap) görünümü korunur, ilk etap resmi starttan.
+- **Değişmeyenler:** Mat Time (finish − start halısı), Gun Time, sıralama, ödül kuralları, ham chip okumaları ve zaman damgaları; Manuel Derece Girişi'ndeki açıkça etiketli "Mat Time derecesi" seçeneği.
+- Test kararlılığı: Revizyon 83 Parkur Takibi performans testi paralel olmayan koleksiyonda, tur ortancasıyla ölçülür (sınır 1 sn değişmedi; paralel koşuda ölçüm gürültüsü kapıyı durdurmuştu).
+- Testler: `Revizyon85GunReferansTests` (16:00:00 örneği: 00:00:01 / 00:00:02 / 00:00:15, milisaniye, boş geçiş, start halısı olmayan sporcu, mesafeye özgü start, eski Mat ayarı Gun / Mat / sıra değiştirmez), `Revizyon85GercekYarisTests` (`YBT_R35_REAL` geçici kopya), Revizyon 15 / 17 testleri ve `--r15` yeni kurala göre güncellendi.
+
 ## 2026-12-14 — Sürüm 0.14.3: Revizyon 84 — Fiziksel START düğmesi ve Yarışı Sıfırla
 
 - **Kök neden (fiziksel START çalışmıyordu):** reader'ın START / Trigger düğmesine basılınca 172.29.7.10'dan veri portu 10000 üzerinden `ab010a2c…` kayıtları geliyordu (ham TCP incelendi; her basışta ~0,2–0,3 sn arayla iki kayıt). Bu kayıtlar Elite Reader User Manual 2.4 s. 54–55 / Ek A.2'deki **Date-Time (zaman damgası) kaydıdır**: `ab` + reader no + uzunluk `0a` + komut `2c` + YYMMDD + haftanın günü + HHMMSS + salise (hex) + 2 bayt + LRC. Program bunları geçerli ham satır olarak kaydediyor ama hiçbir işleme bağlamıyordu. Sondaki 2 bayt (`31 82` / `31 83`) belgede tanımlı değil — yorumlanmaz, günlüğe ham yazılır.

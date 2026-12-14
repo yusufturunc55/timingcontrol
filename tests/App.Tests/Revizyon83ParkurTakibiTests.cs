@@ -14,6 +14,9 @@ namespace App.Tests;
 /// Revizyon 83: Canlı Parkur Takibi — tahmin motoru, GPX, geçmiş yarış analizi, rekor koşucuları, yeniden oynatma, geri test. Tahmin yalnızca
 /// gerçek geçişlerden; hiçbir şey kaydedilmez, resmi sonuç / ham okuma değişmez.
 /// </summary>
+// Performans ölçümü duvar saatiyle yapılır: diğer test sınıflarıyla paralel koşunca CPU paylaşımı ölçümü bozuyordu (kalite kapısında 1051 ms;
+// tek başına 45–225 ms). Sınıf paralel olmayan koleksiyonda çalışır.
+[Collection(TrackingPerformanceCollection.Name)]
 public class Revizyon83ParkurTakibiTests(ITestOutputHelper output)
 {
     private static readonly DateTime Gun = new(2026, 11, 8, 9, 0, 0);
@@ -434,12 +437,19 @@ public class Revizyon83ParkurTakibiTests(ITestOutputHelper output)
         {
             var tr = new LiveTracker { Method = method };
             tr.Compute(data, 1, GenderClass.Male, Gun.AddSeconds(3000), model, null, null);   // ısınma
-            var sw = Stopwatch.StartNew();
-            const int Rounds = 5;
+            // Her tur ayrı ölçülür, ortanca alınır: tek bir anlık CPU / GC duraklaması sonucu belirlemez (sınır aynı: 1 sn).
+            const int Rounds = 7;
             TrackSnapshot? s = null;
-            for (int k = 0; k < Rounds; k++) s = tr.Compute(data, 1, GenderClass.Male, Gun.AddSeconds(3000 + k), model, null, null);
-            double ms = sw.Elapsed.TotalMilliseconds / Rounds;
-            output.WriteLine($"{n} sporcu, {TrackingBacktest.Name(method)}: tur başına {ms:0.0} ms, izlenen {s!.Tracked}");
+            var times = new List<double>(Rounds);
+            for (int k = 0; k < Rounds; k++)
+            {
+                var sw = Stopwatch.StartNew();
+                s = tr.Compute(data, 1, GenderClass.Male, Gun.AddSeconds(3000 + k), model, null, null);
+                times.Add(sw.Elapsed.TotalMilliseconds);
+            }
+            times.Sort();
+            double ms = times[Rounds / 2];
+            output.WriteLine($"{n} sporcu, {TrackingBacktest.Name(method)}: tur başına ortanca {ms:0.0} ms (en uzun {times[^1]:0.0} ms), izlenen {s!.Tracked}");
             Assert.Equal(3, s.Top.Count);
             Assert.True(ms < 1000, $"{n} sporcu {method}: {ms:0} ms — saniyelik güncellemeye sığmıyor");
         }
@@ -598,4 +608,10 @@ public class Revizyon83ParkurTakibiTests(ITestOutputHelper output)
         output.WriteLine(sb.ToString());
         if (Environment.GetEnvironmentVariable("YBT_R83_OUT") is { Length: > 0 } outFile) File.WriteAllText(outFile, sb.ToString());
     }
+}
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class TrackingPerformanceCollection
+{
+    public const string Name = "Parkur Takibi performans ölçümü (paralel değil)";
 }

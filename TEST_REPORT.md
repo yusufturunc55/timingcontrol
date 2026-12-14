@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-14 · Sürüm 0.14.3
+Son güncelleme: 2026-12-14 · Sürüm 0.14.4
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1316 / 1316 geçti** (son: T-100 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **27 / 27 geçti** + YBT Client 43 / 43 (T-100) |
+| Otomatik testler | **1337 / 1337 geçti** (son: T-101 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **27 / 27 geçti** + YBT Client 43 / 43 (T-101) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,15 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-101 — Revizyon 85: Kontrol noktası dereceleri Gun Time referansına göre, sürüm 0.14.4 (2026-12-14)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261214-193826\rapor.txt`), ikinci denemede: 1337 otomatik test (statik 11, birim 507, entegrasyon 47, regresyon 607, veri güvenliği 165), 27 WPF tanılaması 0 hata, YBT Client `--diag` 43/43, Defender taramasında tehdit yok. İlk deneme (`20261214-192711`) 5. aşamada R83 performans testinde durdu: 10.000 sporcuda tur 1051 ms (sınır 1000 ms) — test diğer test sınıflarıyla paralel koşuyordu; tek başına üç koşuda 45–225 ms. Test paralel olmayan koleksiyona alındı ve 7 turun ortancası ölçülüyor (sınır değişmedi); R83 testleri 21/21.
+- **Kök neden (gerçek yarış kopyaları incelendi):** okumalar doğru; START herkese 00:00:00 çünkü mesafede "Mat" zaman referansı seçiliydi (yalnızca TEST5K 5K). TEST5K'da resmi start 16:00:09.64, chip'i eşleşen tek start geçişi +23,23 sn → artık 00:00:23.
+- **`Revizyon85GunReferansTests`:** 16:00:00 örneği (00:00:01 / 00:00:02 / 00:00:15), milisaniye korunur, geçiş yoksa boş, start halısı olmayan sporcu, mesafeye özgü resmi start, eski Mat ayarı Gun / Mat / sırayı değiştirmez. Racing.Tests 178/178.
+- **`Revizyon85GercekYarisTests` (`YBT_R35_REAL`, geçici kopya, 5 klasör):** ekran ara süreleri = resmi ara süreler, START = start geçişi − resmi start, FINISH = Gun Time; START > 00:00:00 olan sporcular: 2024 15K 9286, Maraton 4347; 2025 15.5K 10735, Maraton 4835; TEST5K 1. Ham okuma sayısı değişmedi.
+- **Tanılamalar:** `--r15` 11/0 (Mat seçilemez), `--r17` 6/0, `--r57` 33/0.
+- **Doğrulanmadı:** kullanıcının TEST5K'yı 0.14.4 ile açıp ekranda kontrolü; gerçek fareyle elle kullanım. Sunucu kodu değişmediği için Docker testleri çalıştırılmadı.
 
 ## T-100 — Revizyon 84: Fiziksel START düğmesi ve Yarışı Sıfırla, sürüm 0.14.3 (2026-12-14)
 

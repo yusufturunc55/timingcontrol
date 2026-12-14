@@ -9,12 +9,16 @@ public enum LapType
     LapTime = 1,
 }
 
-/// <summary>Revizyon 15: ara sürelerin başlangıcı.</summary>
+/// <summary>
+/// Revizyon 15: ara sürelerin başlangıcı. Revizyon 85 (kullanıcı standardı): sonuç ekranı, dışa aktarma ve bütün çıktılarda START, ara noktalar ve
+/// FINISH HER ZAMAN resmi yarış başlangıcından (Gun) hesaplanır; <see cref="Mat"/> yalnızca eski kayıtlarda saklı değer olarak okunur, hesapta
+/// KULLANILMAZ (Mat Time sonucu ayrıca hesaplanır ve değişmez).
+/// </summary>
 public enum SplitBase
 {
-    /// <summary>Resmi start (Gun Time başlangıcı; varsayılan, önceki davranış).</summary>
+    /// <summary>Resmi start (Gun Time başlangıcı; tek geçerli referans).</summary>
     Gun = 0,
-    /// <summary>Sporcunun kendi start matı geçişi (Mat Time başlangıcı). Start matı okuması yoksa ara süre boş kalır.</summary>
+    /// <summary>Eski ayar (Revizyon 15–84): sporcunun kendi start matı. Revizyon 85'ten beri gösterimde yok sayılır.</summary>
     Mat = 1,
 }
 
@@ -53,10 +57,11 @@ public static class LapCalculator
         var passes = new TimeSpan?[(courseHasStart ? 1 : 0) + course.Count];
         if (gun is null) return new LapView(splits, suspicious, null, false, false, passes);
 
-        DateTime? origin = race.SplitBase == SplitBase.Mat ? chipStart : gun;
+        // Revizyon 85: referans HER ZAMAN resmi start (Gun) — mesafenin eski "Mat" ayarı yok sayılır. START = start halısı geçişi − resmi start,
+        // ara noktalar ve FINISH = geçiş − resmi start. Milisaniye korunur; yuvarlama yalnızca gösterimde. Geçiş yoksa boş.
+        DateTime? origin = gun;
         int slot = 0;
-        // Start: resmi starttan start halısı geçişine kadar geçen süre (Mat başlangıcında start halısı sıfır noktasıdır).
-        if (courseHasStart) passes[slot++] = race.SplitBase == SplitBase.Mat ? (chipStart is null ? null : TimeSpan.Zero) : Between(gun, chipStart);
+        if (courseHasStart) passes[slot++] = Between(gun, chipStart);
         if (race.LapType == LapType.Cumulative)
         {
             for (int k = 0; k < checkPass.Count; k++) splits[k] = Between(origin, checkPass[k]);

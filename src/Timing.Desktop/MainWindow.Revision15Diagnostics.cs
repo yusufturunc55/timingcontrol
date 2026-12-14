@@ -67,7 +67,7 @@ public partial class MainWindow
             $"Hatalı değerler kaydedilmedi: \"{bad}\" / \"{bad2}\".");
 
         w.LapTypeValue = LapType.LapTime;
-        w.SplitBaseValue = SplitBase.Mat;
+        Ok(!w.SplitBaseEnabled && w.SplitBaseValue == SplitBase.Gun, "Zaman referansı Gun Time (resmi start); Mat seçilemez (Revizyon 85).");
         w.MinLapText = "00:00:00";
         var leg10 = r0.Splits[i10]!.Value - r0.Splits[i5]!.Value;
         int maxSeconds = (int)Math.Floor(leg10.TotalSeconds) - 1; // 10K etabını şüpheli yapacak sınır
@@ -77,9 +77,9 @@ public partial class MainWindow
         string? saved = w.SaveForDiagnostics();
         Pump();
         var now = rt.Engine.Races.Single(r => r.Id == race.Id);
-        Ok(saved is null && now.LapType == LapType.LapTime && now.SplitBase == SplitBase.Mat && now.MaxLapSeconds == maxSeconds && now.LapDistanceM == 1000
+        Ok(saved is null && now.LapType == LapType.LapTime && now.SplitBase == SplitBase.Gun && now.MaxLapSeconds == maxSeconds && now.LapDistanceM == 1000
            && now.GunTime == official.GunTime && now.DistanceM == official.DistanceM,
-            $"Kaydedildi: Lap Time, Mat başlangıcı, Max {MainWindowDuration(maxSeconds)}, Lap Distance 1000 m (resmi start ve uzunluk aynı).");
+            $"Kaydedildi: Lap Time, Gun başlangıcı, Max {MainWindowDuration(maxSeconds)}, Lap Distance 1000 m (resmi start ve uzunluk aynı).");
         SaveWindowImage(w, Path.Combine(outDir, "r15-02-kaydedildi.png"));
         w.CloseForDiagnostics();
 
@@ -88,9 +88,9 @@ public partial class MainWindow
         Pump();
         var r1 = rt.Engine.GetResult(athleteId)!;
         row = Vm.Rows.Single(x => x.A.Id == athleteId);
-        var leg5 = gun + r0.Splits[i5]!.Value - chipStart;
+        var leg5 = r0.Splits[i5]!.Value;   // Revizyon 85: ilk etap resmi starttan
         Ok(row[i5].StartsWith(TimeFormat.Lap(leg5), StringComparison.Ordinal) && row[i10] == TimeFormat.Lap(leg10) + AthleteRow.SuspectMark,
-            $"Lap Time (Mat başlangıcı): {row.Bib} 5K {row[i5]} (start matından), 10K {row[i10]} (5K → 10K; Max sınırını aşıyor → ⚠).");
+            $"Lap Time (Gun başlangıcı): {row.Bib} 5K {row[i5]} (resmi starttan), 10K {row[i10]} (5K → 10K; Max sınırını aşıyor → ⚠).");
         Ok(r1.GunTime == r0.GunTime && r1.MatTime == r0.MatTime && r1.Status == r0.Status && r1.Splits[i10] == r0.Splits[i10],
             $"Resmi Gun Time / Mat Time / durum ve motorun ara geçişleri değişmedi (Gun {TimeFormat.Gun(r1.GunTime)}).");
         var other = rt.Engine.Races.First(r => r.Id != race.Id && r.DistanceM > 0);

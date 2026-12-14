@@ -152,8 +152,12 @@ public sealed class DistanceEditorWindow : FormDialog
 
         _lapType = FormDialog.NewCombo([("Cumulative", (object?)LapType.Cumulative), ("Lap Time", (object?)LapType.LapTime)], LapType.Cumulative);
         _lapType.ToolTip = L("Cumulative: başlangıçtan birikimli. Lap Time: iki nokta arası.", "Cumulative: from the start. Lap Time: between points.");
-        _splitBase = FormDialog.NewCombo([("Gun Time", (object?)SplitBase.Gun), ("Mat Time", (object?)SplitBase.Mat)], SplitBase.Gun);
-        _splitBase.ToolTip = L("Gun: resmi start. Mat: sporcunun start halısı geçişi.", "Gun: official start. Mat: athlete's start mat crossing.");
+        // Revizyon 85: kontrol noktası dereceleri her zaman resmi starttan (Gun Time). Seçenek bilgi amaçlı, değiştirilemez.
+        _splitBase = FormDialog.NewCombo([("Gun Time (resmi start)", (object?)SplitBase.Gun)], SplitBase.Gun);
+        _splitBase.IsEnabled = false;
+        _splitBase.ToolTip = L("START, ara noktalar ve FINISH resmi yarış başlangıcından hesaplanır (Gun Time). Mat Time ayrıca hesaplanır.",
+            "START, checkpoints and FINISH are measured from the official start (Gun Time). Mat Time is calculated separately.");
+        ToolTipService.SetShowOnDisabled(_splitBase, true);
         raceFields.Children.Add(Pair(Field("SELECT LAP TYPE", _lapType), Field(L("ZAMAN REFERANSI", "TIME REFERENCE"), _splitBase)));
 
         // Revizyon 36: Start Geçiş Penceresi — yarışın genel değeri ya da mesafeye özel süre (parkur uzunluğundan türetilmez).
@@ -390,7 +394,7 @@ public sealed class DistanceEditorWindow : FormDialog
         _maxLap.Text = DurationText(race.MaxLapSeconds);
         _lapDistance.Text = race.LapDistanceM > 0 ? MetreInput.Text(race.LapDistanceM) : "0";
         _lapType.SelectedValue = race.LapType;
-        _splitBase.SelectedValue = race.SplitBase;
+        _splitBase.SelectedValue = SplitBase.Gun;   // Revizyon 85: tek referans
         _windowMode.SelectedValue = race.StartWindowSeconds > 0;
         _window.Text = EventRuntime.StartWindowText(race.StartWindowSeconds > 0 ? race.StartWindowSeconds : _rt.StartWindowSeconds);
         SyncWindowMode();
@@ -1017,6 +1021,7 @@ public sealed class DistanceEditorWindow : FormDialog
     internal string MessageText => _message.Text;
     internal LapType LapTypeValue { get => (LapType)_lapType.SelectedValue; set => _lapType.SelectedValue = value; }
     internal SplitBase SplitBaseValue { get => (SplitBase)_splitBase.SelectedValue; set => _splitBase.SelectedValue = value; }
+    internal bool SplitBaseEnabled => _splitBase.IsEnabled;
     internal string MinLapText { get => _minLap.Text; set => _minLap.Text = value; }
     internal DurationBoxes MinLapBoxes => _minLap;
     internal string MaxLapText { get => _maxLap.Text; set => _maxLap.Text = value; }

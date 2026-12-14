@@ -133,9 +133,10 @@ public class Revizyon17Tests
         rt.SaveRace(race with { LapType = LapType.Cumulative, SplitBase = SplitBase.Mat });
         rt.Engine.Recalculate();
         var mat = rt.Engine.GetResult(s.Athlete21)!;
-        // Cumulative, start halısından: Start = 0, Finish = Mat Time.
-        Assert.Equal<TimeSpan?>([T(0, 0, 0), T(0, 23, 12), null, T(1, 10, 30), T(1, 34, 5), T(1, 43, 20)], mat.CoursePasses!);
-        Assert.Equal(mat.MatTime, mat.CoursePasses![^1]);
+        // Revizyon 85: eski Mat ayarı yok sayılır — Start = resmi starttan halıya, Finish = Gun Time (Mat Time ayrı, değişmez).
+        Assert.Equal(before.CoursePasses!, mat.CoursePasses!);
+        Assert.Equal(T(0, 2, 10), mat.CoursePasses![0]);
+        Assert.Equal(mat.GunTime, mat.CoursePasses![^1]);
 
         // Resmi değerler hiçbir ayarda değişmez.
         Assert.Equal((before.GunTime, before.MatTime, before.FirstLap), (lap.GunTime, lap.MatTime, lap.FirstLap));

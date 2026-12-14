@@ -79,19 +79,22 @@ public class Revizyon15Tests
     }
 
     [Fact]
-    public void Cumulative_mat_baslangici_sporcunun_start_matindan_sayar()
+    public void Revizyon85_eski_mat_ayari_yok_sayilir_ara_sureler_resmi_starttan()
     {
+        var gun = Run(RaceWith()).GetResult(1)!;
         var r = Run(RaceWith(origin: SplitBase.Mat)).GetResult(1)!;
-        Assert.Equal([T(0, 24, 30), T(0, 47, 30), T(1, 11, 30)], r.SplitView!);
+        Assert.Equal(gun.SplitView!, r.SplitView!);
+        Assert.Equal(gun.CoursePasses!, r.CoursePasses!);
     }
 
     [Fact]
-    public void Mat_baslangici_start_mati_yoksa_ara_sureler_bos_kalir()
+    public void Revizyon85_start_mati_yoksa_ara_sureler_yine_resmi_starttan_start_bos()
     {
         var r = Run(RaceWith(origin: SplitBase.Mat), startMat: false).GetResult(1)!;
-        Assert.All(r.SplitView!, s => Assert.Null(s));
+        Assert.All(r.SplitView!, s => Assert.NotNull(s));   // ara noktalar resmi starttan, start halısına bağlı değil
         Assert.Null(r.FirstLap);
-        Assert.Equal(T(1, 40), r.GunTime); // Gun Time etkilenmez
+        Assert.Null(r.MatTime);                              // Mat Time kuralı değişmedi: start halısı yoksa boş
+        Assert.Equal(T(1, 40), r.GunTime);
     }
 
     [Fact]

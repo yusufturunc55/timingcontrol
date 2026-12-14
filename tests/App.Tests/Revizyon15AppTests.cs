@@ -71,7 +71,8 @@ public class Revizyon15AppTests
         rt.SaveRace(rt.Engine.Races.Single(r => r.Id == race.Id) with { LapType = LapType.LapTime, SplitBase = SplitBase.Mat });
         rt.RecalculateNow();
         var after = rt.Engine.GetResult(id)!;
-        Assert.Equal(new TimeSpan(0, 24, 40), after.SplitView![rt.Engine.Checkpoints.ToList().FindIndex(p => p.Id == k5.Id)]);
+        // Revizyon 85: eski Mat ayarı yok sayılır — ilk etap resmi starttan (Lap Time).
+        Assert.Equal(new TimeSpan(0, 25, 0), after.SplitView![rt.Engine.Checkpoints.ToList().FindIndex(p => p.Id == k5.Id)]);
         Assert.Equal((before.GunTime, before.MatTime, before.Status), (after.GunTime, after.MatTime, after.Status));
 
         // 5K parkurdan çıkarılınca F.Lap = start matı → finish (parkur sırası motora iletilir).

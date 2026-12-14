@@ -1317,7 +1317,11 @@ public sealed class SetupWizardWindow : ToolWindow
             int row = grid.RowDefinitions.Count;
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var lt = FormDialog.NewCombo([("Cumulative (birikimli)", (object?)LapType.Cumulative), ("Lap Time (etap)", LapType.LapTime)], r.LapType);
-            var sb = FormDialog.NewCombo([("Gun (resmi start)", (object?)SplitBase.Gun), ("Mat (kendi start matı)", SplitBase.Mat)], r.SplitBase);
+            // Revizyon 85: kontrol noktası dereceleri her zaman resmi starttan (Gun); seçenek bilgi amaçlı.
+            var sb = FormDialog.NewCombo([("Gun (resmi start)", (object?)SplitBase.Gun)], SplitBase.Gun);
+            sb.IsEnabled = false;
+            sb.ToolTip = "START, ara noktalar ve FINISH resmi yarış başlangıcından hesaplanır. Mat Time ayrıca hesaplanır.";
+            ToolTipService.SetShowOnDisabled(sb, true);
             var win = new TextBox { Text = r.StartWindowSeconds > 0 ? EventRuntime.StartWindowText(r.StartWindowSeconds) : "", FontFamily = new FontFamily("Consolas") };
             Place(grid, new TextBlock { Text = r.Name, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold }, row, 0);
             Place(grid, lt, row, 1);

@@ -150,6 +150,14 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 85 — Kontrol noktası dereceleri Gun Time referansına göre (sürüm 0.14.4)
+
+- ✅ Kök neden: mesafede "Mat" zaman referansı (TEST5K 5K) — START herkese 00:00:00; okumalar doğru (gerçek kopya incelemesi)
+- ✅ START / ara noktalar / FINISH her zaman resmi starttan, milisaniye korunur, geçiş yoksa boş, mesafe başına kendi resmi start (testli)
+- ✅ Mat referansı seçeneği kaldırıldı (Mesafe Düzenle, Sihirbaz) (`--r15`)
+- ✅ Gun / Mat Time, sıralama, ödül, ham okuma değişmez (testli); gerçek yarış kopyalarında ekran = resmi ara süreler (`Revizyon85GercekYarisTests`)
+- ⏳ **Kullanıcı:** TEST5K'yı 0.14.4 ile açıp START sütununu kontrol
+
 ## Revizyon 84 — Fiziksel START düğmesi ve Yarışı Sıfırla (sürüm 0.14.3)
 
 - ✅ Ham TCP incelemesi: düğme basışı veri portu 10000'de `ab010a2c` Date-Time kaydı (Elite manual 2.4 s. 54–55); sondaki 2 bayt belgesiz, yorumlanmaz

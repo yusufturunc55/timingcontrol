@@ -653,7 +653,7 @@ public sealed partial class EventRuntime
                 if (r.MaxLapSeconds > 0 && r.MinLapSeconds > 0 && r.MaxLapSeconds < r.MinLapSeconds) problems.Add($"{r.Name}: Max Lap Min Lap'ten küçük");
             }
             string detail = races.Count == 0 ? "Önce mesafe tanımlanmalı."
-                : string.Join("; ", races.Select(r => $"{r.Name}: {(r.LapType == LapType.LapTime ? "Lap Time" : "Cumulative")}, {(r.SplitBase == SplitBase.Mat ? "Mat" : "Gun")}, " +
+                : string.Join("; ", races.Select(r => $"{r.Name}: {(r.LapType == LapType.LapTime ? "Lap Time" : "Cumulative")}, Gun, " +
                     $"Start penceresi {StartWindowText((int)Engine.StartWindowOf(r.Id).TotalSeconds)}"));
             items.Add(new SetupItem(SetupStep.Timing, T(SetupStep.Timing),
                 races.Count == 0 ? SetupStatus.NotConfigured : problems.Count > 0 ? SetupStatus.Missing : SetupStatus.Done,

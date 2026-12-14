@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 85 (0.14.4): Kontrol noktası dereceleri Gun Time referansına göre
+
+`LapCalculator.Compute` başlangıcı her zaman resmi start (`origin = gun`; START yuvası `Between(gun, chipStart)`); `SplitBase.Mat` yalnızca saklı eski değer, hesapta yok sayılır (şema değişmedi). `DistanceEditorWindow` / `SetupWizardWindow` zaman referansı kutusu tek seçenekli ve pasif. Dışa aktarma ve Sporcu Detayı zaten `CourseSplits` (resmi starttan) kullanıyordu. Gerçek kopya testi `Revizyon85GercekYarisTests` (`YBT_R35_REAL`).
+
 ### Revizyon 84 (0.14.3): Fiziksel START düğmesi ve Yarışı Sıfırla
 
 Fiziksel START: `Timing.Protocol.IpicoTimestamp.TryParse` (Elite manual 2.4 Ek A.2 Date-Time kaydı `ab..0a2c`, LRC; sondaki 2 bayt yorumlanmaz) → `EventRuntime.ApplyWrittenLine` yalnızca canlı bağlantıda `QueuePhysicalStart` → `HandlePhysicalStart` (sıra: reader, aynı basış `SamePressWindow` 3 sn, salt okunur / kesinleşmiş, `HasStartRole`, saat değişim penceresi `MarkClockChange`, tazelik `PhysicalStartFreshness` 10 sn, ortak ışık yeşil, hazır hedefler, hepsi hazır, deneme kesiminden sonra) → `StartTargets(…, timeSource)` (Revizyon 81/82 ile tek yol; Gun = reader zamanı). Olay `PhysicalStartReceived` → `MainViewModel.Revision84.cs`, `MainWindow.Revision84.cs`. Yarışı Sıfırla: `PreviewRaceReset` / `ResetRaces(ids, kullanıcı, parmak izi)` (güvenlik yedeği, deneme geçmişi meta `race_attempts_r84`, `RaceEngine.SetReadCutoff` — `At` kesimden önce biten geçişi sonuca katmaz, `GetCrossings` ham kalır; `SetGun(null)`, tahminler `SupersedeEstimates`, yeniden hazırlık), pencere `RaceResetDialog` / `RaceResetConfirm`. Merkezi `CentralPendingResets` (meta `central_resets_r84`) → `CentralRaceClient.ResetStartsAsync` → sunucu `RaceService.Revision84.cs` (`ResetOfficialStartsAsync`, `RaceDistanceDef.Attempt` / `StartHistory`, `IsStaleAttempt`) → görev `attempts` → Agent `RaceTask.Attempts`.

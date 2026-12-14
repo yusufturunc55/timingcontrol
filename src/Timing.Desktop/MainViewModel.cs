@@ -679,7 +679,7 @@ public sealed partial class MainViewModel : ObservableObject
             var km = runtime.GetCourse(race.Id).Points.GroupBy(e => e.Point.Id).ToDictionary(g => g.Key, g => g.First().DistanceM);
             string mode = race.LapType == LapType.LapTime
                 ? (En ? "Lap Time (from the previous point)" : "Lap Time (önceki noktadan)")
-                : race.SplitBase == SplitBase.Mat ? (En ? "Cumulative from the start mat" : "Cumulative — start halısından") : (En ? "Cumulative from the official start" : "Cumulative — resmi starttan");
+                : En ? "Cumulative from the official start" : "Cumulative — resmi starttan";   // Revizyon 85: tek referans
             result[race.Id] = [.. runtime.Engine.GetCourseSlots(race.Id).Select(slot =>
             {
                 var p = slot.Point;
