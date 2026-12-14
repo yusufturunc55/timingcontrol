@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-14 · Sürüm 0.13.9
+Son güncelleme: 2026-12-14 · Sürüm 0.14.0
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1250 / 1250 geçti** (son: T-096 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **23 / 23 geçti** + YBT Client 43 / 43 (T-096) |
+| Otomatik testler | **1266 / 1266 geçti** (son: T-097 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **24 / 24 geçti** + YBT Client 43 / 43 (T-097) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-097 — Revizyon 81: START / FINISH reader'ında manuel start hazırlığı, sürüm 0.14.0 (2026-12-14)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261214-141800\rapor.txt`), ikinci denemede: 1266 otomatik test (statik 11, birim 485, entegrasyon 47, regresyon 578, veri güvenliği 145), 24 WPF tanılaması 0 hata (yeni `--r81` 24 denetim), YBT Client `--diag` 43/43, Defender taramasında tehdit yok. İlk deneme (`20261214-140020`) 6. aşamada durdu: `--r50` reader menüsünde tam beş seçenek bekliyordu, START görevli reader'a eklenen "Start Vermeye Hazır" ile altı oldu — tanılama güncellendi (seçenek var ve kırmızıda pasif; mevcut beş seçenek aynen), `--r50` 37/37.
+- **`Revizyon81StartHazirlikTests` (4; yerel TCP reader + sahte referans saat):** siyah (bağlı değil) ve kırmızıda (saat doğrulanmadı) hazırlık reddedilir; yeşilde hazırlık resmi start yazmaz, okumalar sürer; START üç mesafeye aynı resmi Gun Start'ı yazar, yeniden hazırlık / START yok; hazırlıkta saat bozulunca kırmızı, bağlantı kesilince siyah ve START reddedilir (hazırlık sürer, ham okuma değişmez), iptal resmi start yazmaz; başlamış 5K atlanır ve üzerine yazılmaz, yalnızca 10K seçilince yalnızca 10K başlar, 21K sonra bağımsız başlar, resmi start referans saatinden (bilgisayar − 2 sn); TP reader'ının START görevi yok, gerçek yarışta ışık geçersiz kılınamaz, yarış grubu hedefi listelenir ve mesafe başlayınca kalkar.
+- **`--r81` (gerçek WPF, simülasyon yarışı; demo'da Start noktasına "Reader Ekle" ile sanal reader):** mevcut menü seçenekleri korunuyor; siyah / kırmızıda "Start Vermeye Hazır" pasif ve nedeni ipucunda; yeşilde menüden hazırlık → kart turuncu, "START BEKLENİYOR", büyük START (54 px, 26 pt); yarış ve kronometre başlamadı, reader bağlı kaldı; hazırlıkta siyah / kırmızı kart ve pasif START; iptal; yeniden hazırlık → START resmi Gun Start'ı bastığı anda yazdı, kronometre çalıştı, kart normale döndü; aynı mesafelere yeniden hazırlık pasif.
+- **Doğrulanmadı:** gerçek IPICO reader ve gerçek NTP ile sahada (arayüz tanılamasında ışık simülasyonda programdan verildi; birim testleri yerel TCP dinleyicisi ve sahte referans saatle); gerçek fareyle elle kullanım. Sunucu kodu değişmediği için Docker testleri çalıştırılmadı.
 
 ## T-096 — Revizyon 80: Geri Al işlemine onay penceresi, sürüm 0.13.9 (2026-12-14)
 

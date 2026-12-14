@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 81 (0.14.0): START / FINISH reader'ında manuel start hazırlığı
+
+START görevi olan reader'ın (motor parkur yuvasında Start rolü: ayrı Start ya da ortak Start / Finish halısı) ortak sağ tık menüsünde "Start Vermeye Hazır" / "Start Hazırlığını İptal Et". Servis `EventRuntime.Revision81.cs`: hazırlık yalnızca bellekte (`StartPrep`), yalnızca ortak ışık YEŞİL iken (`StartPrepBlocker`); hedefler = noktada resmi startı olmayan mesafeler ve grupları (`StartPrepCandidates`). `GiveStart` saati basıldığı anda referans (NTP) saatinden alır (`StartClockNow`), ışığı yeniden denetler, yalnızca startı verilmemiş hedeflere `SetGun` / `SetGroupGun` yazar (merkezi bildirim mevcut `OfficialStartRunning` yolu). Kart `MainWindow.Revision81.cs`: turuncu + "START BEKLENİYOR" + büyük START; siyah / kırmızıda START pasif. Simülasyonda ışık yalnızca tanılama için `StartPrepLightOverride` ile verilebilir (gerçek yarışta yok sayılır).
+
 ### Revizyon 80 (0.13.9): Geri Al işlemine onay penceresi
 
 YBT'deki bütün geri alma yolları (ana ekran Geri Al + Ctrl+Z, Manuel Derece Girişi, Toplu Derece, YBT Asistan düğmesi ve "geri al" komutu) ortak `UndoConfirm` akışından geçer: `EventRuntime.PreviewNextUndo` / `PreviewPassUndo` (yalnızca okur: açıklama, zaman, sporcu, şu anki / önceki değer, sayılar, otomatik yeniden hesaplanan ara dereceler, engel, parmak izi) → koyu temalı `UndoConfirmDialog` ("Evet, Geri Al" / "Vazgeç"; Vazgeç varsayılan, ESC / kapatma = Vazgeç) → `ConfirmUndo` (önizleme yeniden kurulur; parmak izi değiştiyse yazılmaz, güncel önizleme yeniden sorulur). Geri alma mantığı ve ham okumalar değişmedi; e-posta / telefon değeri gösterilmez.

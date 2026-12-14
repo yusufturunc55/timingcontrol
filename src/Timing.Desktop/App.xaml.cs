@@ -72,6 +72,7 @@ namespace Timing.Desktop;
 ///   --r78 &lt;klasör&gt;           (--demo ile) Revizyon 78: Manuel Derece Ekle'de bütün derecelerin düzenlenmesi, oranla yeniden hesaplama, kayıt, Vazgeç, Geri Al
 ///   --r79 &lt;klasör&gt;           (--demo ile) Revizyon 79: Tüm Reader Dashboard (kartlar, renk standardı, özet, canlı güncelleme, kesinti, çift tıklama, tam ekran)
 ///   --r80 &lt;klasör&gt;           (--demo ile) Revizyon 80: Geri Al onay penceresi (Vazgeç varsayılan, ESC / kapatma, toplu, otomatik ara dereceler, bütün geri alma yolları)
+///   --r81 &lt;klasör&gt;           (--demo ile) Revizyon 81: START görevi olan reader kartında manuel start hazırlığı (turuncu kart, START düğmesi, siyah / kırmızı pasif, iptal, resmi Gun Start)
 ///   --r73 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 73: Yarışı Sunucuya Gönder, görev onayı, Yarış Hazırlığı
 ///   --r61 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 61: Envanter penceresi, gerçek HTTP yenileme, ekranlara yansıma
 ///                              (YBT_R61_URL / _ADMIN_USER / _ADMIN_PASS_FILE / _NGINX verilirse Docker ybt-test sunucusuyla)
@@ -546,6 +547,12 @@ public partial class App : Application
             {
                 string report = await window.RunRevision80DiagnosticsAsync(r80Dir);
                 File.WriteAllText(Path.Combine(r80Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r81") is { } r81Dir)
+            {
+                string report = await window.RunRevision81DiagnosticsAsync(r81Dir);
+                File.WriteAllText(Path.Combine(r81Dir, "sonuc.txt"), report, Encoding.UTF8);
             }
 
             if (GetArg(Environment.GetCommandLineArgs(), "--r49") is { } r49Dir)

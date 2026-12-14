@@ -146,6 +146,11 @@ public partial class MainWindow
 
             var menu = BuildReaderMenu(first.Reader);
             var items = menu.Items.OfType<MenuItem>().ToDictionary(i => (string)i.Tag, i => i);
+            // Revizyon 81: START görevi olan reader'da ek "Start Vermeye Hazır" (kırmızıda pasif) — mevcut beş seçenek aynen korunur.
+            bool startRole = rt.HasStartRole(first.Reader);
+            Ok(startRole == items.ContainsKey("startprep") && (!startRole || !items["startprep"].IsEnabled),
+                "START görevi olan reader'da \"Start Vermeye Hazır\" var; saat doğrulanmadığı için (kırmızı) pasif.");
+            items.Remove("startprep");
             Ok(items.Keys.Order().SequenceEqual(new[] { "clear", "clock", "connect", "delete", "settings" }) && (string)items["connect"].Header == "Bağlantıyı Kes"
                && !items["clear"].IsEnabled && items["clock"].IsEnabled && items["settings"].IsEnabled && items["delete"].IsEnabled,
                 "Sağ tık menüsü: Bağlantıyı Kes, Ayarlar, Reader'ı Temizle (pasif: komut doğrulanmadı), Zamanı Eşitle, Sil.");

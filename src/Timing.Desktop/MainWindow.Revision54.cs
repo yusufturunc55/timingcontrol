@@ -36,6 +36,9 @@ public partial class MainWindow
         public required TextBlock Name { get; init; }
         public required TextBlock Point { get; init; }
         public required TextBlock Info { get; init; }
+        /// <summary>Revizyon 81: START hazırlığı satırı ve büyük START düğmesi (hazırlık yokken gizli).</summary>
+        public required TextBlock Status { get; init; }
+        public required Button StartButton { get; init; }
     }
 
     private void InitReaderBar()
@@ -99,6 +102,7 @@ public partial class MainWindow
                 string ip = rt.DataClass == DataClass.Sim ? (En ? "virtual" : "sanal") : EventRuntime.KnownHost(r.Config) ?? (En ? "no IP" : "IP yok");
                 v.Info.Text = $"{ip}  ·  {r.TagReads.ToString("N0", CultureInfo.CurrentCulture)} {(En ? "reads" : "okuma")}";
                 v.Card.ToolTip = $"{r.Config.Name} — {light.Text}\n{light.Detail}";
+                ApplyStartPrep(v, rt, r);
             }
         }
         catch (Exception ex)
@@ -128,6 +132,9 @@ public partial class MainWindow
         stack.Children.Add(top);
         stack.Children.Add(point);
         stack.Children.Add(info);
+        var (status, startButton) = BuildStartPrepParts(id);
+        stack.Children.Add(status);
+        stack.Children.Add(startButton);
         var card = new Border
         {
             Width = 190, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(9, 5, 9, 5), CornerRadius = new CornerRadius(4),
@@ -144,7 +151,7 @@ public partial class MainWindow
             }
             card.ContextMenu = BuildReaderMenu(reader);
         };
-        _cardViews[id] = new ReaderCardView { Card = card, Light = light, Name = name, Point = point, Info = info };
+        _cardViews[id] = new ReaderCardView { Card = card, Light = light, Name = name, Point = point, Info = info, Status = status, StartButton = startButton };
         return card;
     }
 
@@ -183,6 +190,7 @@ public partial class MainWindow
         Item("clear", En ? "Clear Reader" : "Reader'ı Temizle", () => ShowClearReader(id), EventRuntime.ReaderCommands.ClearSupported && writable,
             EventRuntime.ReaderCommands.ClearReason);
         Item("clock", En ? "Synchronise Time" : "Zamanı Eşitle", () => ShowSyncClock(id));
+        AddStartPrepItems(menu, reader, Item);
         menu.Items.Add(new Separator());
         Item("delete", En ? "Delete" : "Sil", () => _ = RemoveReaderAsync(id), writable);
         return menu;

@@ -38,6 +38,7 @@ $hizli = @(
     @{ n = 'r78'; demo = $true;  d = 'Manuel Derece Ekle: butun dereceler duzenlenebilir, FINISH / ara nokta degisince oranla yeniden hesaplama, tek kayit, Vazgec, Geri Al' }
     @{ n = 'r79'; demo = $true;  d = 'Tum Reader Dashboard: kartlar, renk standardi, ust ozet, canli guncelleme, baglanti kesintisi, cift tiklama, tam ekran, performans' }
     @{ n = 'r80'; demo = $true;  d = 'Geri Al onay penceresi: Vazgec varsayilan, ESC / kapatma, Evet Geri Al, toplu islem, otomatik ara dereceler, kayit degisince yeniden sorma, butun geri alma yollari' }
+    @{ n = 'r81'; demo = $true;  d = 'Start hazirligi: START gorevli reader kartinda Start Vermeye Hazir, turuncu kart, START butonu, siyah / kirmizi pasif, iptal, resmi Gun Start, kronometre' }
 )
 $ek = @(
     @{ n = 'r26'; demo = $true }, @{ n = 'r32'; demo = $true }, @{ n = 'r36'; demo = $true }, @{ n = 'r38'; demo = $true }, @{ n = 'r39'; demo = $true },

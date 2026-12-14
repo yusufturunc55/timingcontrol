@@ -150,6 +150,16 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 81 — START / FINISH reader'ında manuel start hazırlığı (sürüm 0.14.0)
+
+- ✅ START görevli reader kartının sağ tık menüsünde "Start Vermeye Hazır"; mevcut seçenekler korunur (`--r81`)
+- ✅ Hazırlık: turuncu kart, "START BEKLENİYOR", büyük START düğmesi; yarış / kronometre başlamaz, reader okumaya devam eder (testli + `--r81`)
+- ✅ Hazırlık yalnızca bağlı + saati doğrulanmış (yeşil) reader'da; hazırlıkta bağlantı kesilirse siyah, saat bozulursa kırmızı ve START pasif (testli + `--r81`)
+- ✅ "Start Hazırlığını İptal Et" (resmi start yazılmaz) (testli + `--r81`)
+- ✅ START: resmi Gun Start referans (NTP) saatiyle, mevcut kayıt / merkezi bildirim yolu; kronometre çalışır, kart normale döner (testli + `--r81`)
+- ✅ Verilmiş starta yeniden hazırlık / üzerine yazma yok; başlamamış mesafe / grup bağımsız (testli)
+- 🟡 Gerçek IPICO reader ve gerçek NTP ile sahada denenmedi (testler yerel TCP reader + sahte referans saat; arayüz tanılaması simülasyonda ışığı programdan verir)
+
 ## Revizyon 80 — Geri Al işlemine onay penceresi (sürüm 0.13.9)
 
 - ✅ Geri Al önce koyu temalı onay penceresi açar: işlem açıklaması, tarih / saat, sporcu (göğüs no + ad), şu anki / geri yüklenecek değer, toplam sayı (testli + `--r80`)

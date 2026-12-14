@@ -1,5 +1,15 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-14 — Sürüm 0.14.0: Revizyon 81 — START / FINISH reader'ında manuel start hazırlığı
+
+- **Reader kartının sağ tık menüsünde "Start Vermeye Hazır"** — START görevi olan bütün reader'larda (ortak Start / Finish halısı ve ayrı Start noktası; görev motorun parkur yuvalarından). Ana ekrandaki reader kartında ve sağ paneldeki reader satırında aynı menü; mevcut seçenekler (Bağlan / Bağlantıyı Kes, Ayarlar, Reader'ı Temizle, Zamanı Eşitle, Sil) korunur.
+- **Hazırlık:** kart turuncu olur, "START BEKLENİYOR" yazar ve büyük, okunaklı **START** düğmesi görünür. Yarış başlamaz, resmi start yazılmaz, kronometre çalışmaz; reader bağlantısına dokunulmaz, ham chip okumaları gelmeye devam eder. Hazırlıktayken menüde "Start Hazırlığını İptal Et" (resmi start yazılmaz).
+- **Güvenlik:** hazırlığa yalnızca reader gerçekten bağlı ve saati doğrulanmış şekilde eşitken (ortak ışık YEŞİL) geçilir; değilse seçenek pasif, nedeni ipucunda. Hazırlık sırasında bağlantı kesilirse kart SİYAH, saat doğruluğu bozulursa KIRMIZI olur ve START pasifleşir; START anında da yeniden denetlenir (manuel hazırlık bağlantı / saat denetimlerini geçersiz kılmaz).
+- **START:** basıldığı anda resmi Gun Start zamanı kaydedilir — gerçek yarışta doğrulanmış referans (NTP) saatinden (reader saatleri bununla eşit; bilgisayar saatinin sapması resmi starta geçmez). Kayıt mevcut yoldan (`SetGun` / `SetGroupGun`: günlük, sonuç hesabı, merkezi sunucuya resmi start bildirimi ve saha saat eşitleme kilidi). Mesafe kartındaki yarış kronometresi çalışmaya başlar, reader kartı normal ışığına (yeşil) döner.
+- **Tekrar yok, gruplar bağımsız:** START verilmiş mesafe / yarış grubu için yeniden hazırlık yapılamaz ve verilmiş start'ın üzerine yazılmaz. Reader'ın noktasında henüz başlamamış başka mesafe / grup varsa bağımsız olarak hazırlanıp START alabilir; birden çok başlamamış hedef varsa hazırlıkta hangilerine START verileceği sorulur (varsayılan hepsi). Aynı hedef aynı anda iki kartta beklemez.
+- Servis `EventRuntime.Revision81.cs` (`StartPrepCandidates`, `StartPrepBlocker`, `PrepareStart`, `CancelStartPrep`, `GiveStart`, `StartClockNow`), arayüz `MainWindow.Revision81.cs`. Hazırlık yalnızca bellektedir (program kapanınca kalkar; resmi start değildir).
+- Testler: `Revizyon81StartHazirlikTests` (4; yerel TCP reader + sahte referans saat), tanılama `--r81` (`--demo` ile).
+
 ## 2026-12-14 — Sürüm 0.13.9: Revizyon 80 — Geri Al işlemine onay penceresi
 
 - **Geri Al artık doğrudan geri almaz:** önce ayrı, koyu antrasit / turuncu temalı onay penceresi açılır (standart beyaz Windows uyarısı değil). Soru: "Aşağıdaki işlemi geri almak istediğinizden emin misiniz?" Pencerede: geri alınacak işlemin açıklaması, işlem tarihi ve saati (ve yapan kullanıcı), etkilenen sporcular (göğüs no + ad soyad), her kayıt için şu anki değer ve geri yüklenecek önceki değer, toplam etkilenen sporcu / kayıt / derece sayısı. E-posta ve telefon değerleri gösterilmez ("değişti (gizli)").
