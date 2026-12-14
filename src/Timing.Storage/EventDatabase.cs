@@ -457,11 +457,20 @@ public sealed partial class EventDatabase : IDisposable
     private static SqliteConnection OpenConnection(string path, SqliteOpenMode mode)
     {
         var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false }.ToString());
-        c.Open();
-        using var cmd = c.CreateCommand();
-        cmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA cache_size=-65536; PRAGMA temp_store=MEMORY;";
-        cmd.ExecuteNonQuery();
-        return c;
+        try
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA cache_size=-65536; PRAGMA temp_store=MEMORY;";
+            cmd.ExecuteNonQuery();
+            return c;
+        }
+        catch
+        {
+            // Revizyon 83: SQLite olmayan / bozuk dosyada açılan bağlantı kapatılmazsa dosya kilitli kalıyordu (silinemez / taşınamaz).
+            c.Dispose();
+            throw;
+        }
     }
 
     private void LoadMeta()

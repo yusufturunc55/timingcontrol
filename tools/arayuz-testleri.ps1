@@ -40,6 +40,7 @@ $hizli = @(
     @{ n = 'r80'; demo = $true;  d = 'Geri Al onay penceresi: Vazgec varsayilan, ESC / kapatma, Evet Geri Al, toplu islem, otomatik ara dereceler, kayit degisince yeniden sorma, butun geri alma yollari' }
     @{ n = 'r81'; demo = $true;  d = 'Start hazirligi: START gorevli reader kartinda Start Vermeye Hazir, turuncu kart, START butonu, siyah / kirmizi pasif, iptal, resmi Gun Start, kronometre' }
     @{ n = 'r82'; demo = $true;  d = 'Mesafe secimli YARIS START: Mesafeler paneli secim kutulari, turuncu / yesil cerceve, YARIS START (n), kismi start yok, farkli zamanlarda start' }
+    @{ n = 'r83'; demo = $true;  d = 'Parkur Takibi: sol menu, ayri pencere, mesafe listesi, kronometre, ilk uc + WR + CR isaretcileri, cakismayan etiketler, kartlar, Erkek / Kadin, GPX, yeniden oynatma, arka plan hesabi' }
 )
 $ek = @(
     @{ n = 'r26'; demo = $true }, @{ n = 'r32'; demo = $true }, @{ n = 'r36'; demo = $true }, @{ n = 'r38'; demo = $true }, @{ n = 'r39'; demo = $true },

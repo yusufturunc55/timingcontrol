@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-14 · Sürüm 0.14.1
+Son güncelleme: 2026-12-14 · Sürüm 0.14.2
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1273 / 1273 geçti** (son: T-098 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **25 / 25 geçti** + YBT Client 43 / 43 (T-098) |
+| Otomatik testler | **1294 / 1294 geçti** (son: T-099 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **26 / 26 geçti** + YBT Client 43 / 43 (T-099) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,16 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-099 — Revizyon 83: Canlı Parkur Takibi, konum tahmini ve rekor simülasyonu, sürüm 0.14.2 (2026-12-14)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261214-162524\rapor.txt`), ikinci denemede: 1294 otomatik test (statik 11, birim 488, entegrasyon 47, regresyon 601, veri güvenliği 147), 26 WPF tanılaması 0 hata (yeni `--r83` 23 denetim), YBT Client `--diag` 43/43, Defender taramasında tehdit yok. İlk deneme 6. aşamada YBT Client `--diag` "Adım 2 → 3" denetiminde durdu: önceki reddin uyarı metni kutuda kaldığı için tanılama adım geçişini beklemeden denetliyordu (yalnızca tanılama zamanlaması) — tıklamadan önce metin temizleniyor; tek başına üç koşuda 43/43.
+- **`Revizyon83ParkurTakibiTests` (31):** anlık görüntü yalnızca motor sonuçlarından ve gerçek reader geçişlerinden (elle / düzeltilmiş geçiş ve Start rolü dışarıda); ham okuma, resmi start, Gun / Mat, sıralama yazılmaz; GPX yoksa şematik (koordinat uydurulmaz), GPX'te resmi kontrol noktası metreleri esas; WR yalnızca elle ve "güncelliği doğrulanmadı", CR yarış meta'sında, "rekor kırıldı" ilan edilmez; geçmiş analiz yalnızca geçici kopyadan, açık yarış atlanır, aynı içerikli arşiv kopyaları tek sayılır; oynatmada gelecek veri sızmaz; yöntem seçimi geri testte ölçülen en düşük ortalama mutlak hatayla.
+- **Kök neden düzeltmesi (`EventDatabase.OpenConnection`):** bağlantı açılışı hata verdiğinde bağlantı nesnesi kapatılmıyordu (geçmiş analizinde bozuk / kilitli kopya) — artık kapatılıyor; Storage.Tests 63/63.
+- **Gerçek arşiv (geçici kopya, `YBT_R35_REAL`):** 13 klasör okundu, 3 yarışta gerçek ara geçişli bitiren var (aynı içerikli 1 kopya tek sayıldı), 41.790 bitiren; 4.204 sporcu üzerinde geri testte en düşük hata "Geçmiş yarış profili" (sabit ortalama hız 333,5 sn'ye karşı).
+- **Performans:** 5.000–10.000 sporcuda hesap turu 26–73 ms (arka planda).
+- **`--r83` (gerçek WPF, simülasyon yarışı):** sol menü, ayrı pencere, mesafe listesi, kronometre, ilk üç + WR + CR işaretçileri, çakışmayan etiketler, kartlar, Erkek / Kadın, GPX, yeniden oynatma, arka plan hesabı.
+- **Doğrulanmadı:** gerçek canlı yarışta sahada; gerçek GPX dosyası ile gerçek parkur (sentetik GPX); tahmin doğruluğu yalnızca geçmiş arşivdeki 3 yarışla ölçüldü; gerçek fare / klavye ile elle kullanım. Sunucu kodu değişmediği için Docker testleri çalıştırılmadı.
 
 ## T-098 — Revizyon 82: Mesafe seçimli YARIŞ START, sürüm 0.14.1 (2026-12-14)
 

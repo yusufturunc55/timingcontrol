@@ -243,6 +243,7 @@ public sealed class Loc : INotifyPropertyChanged
         ["Nav.Readers"] = ("Reader Yönetimi", "Reader Management"),
         ["Nav.Live"] = ("Canlı Geçişler", "Live Passes"),
         ["Nav.Speaker"] = ("Spiker Ekranı", "Speaker Screen"),
+        ["Nav.Tracking"] = ("Parkur Takibi", "Course Tracking"),
         ["Nav.Data"] = ("Veri Yönetimi", "Data Management"),
         ["Nav.Reports"] = ("Raporlar", "Reports"),
         ["Nav.Settings"] = ("Ayarlar", "Settings"),

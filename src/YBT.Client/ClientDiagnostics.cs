@@ -89,6 +89,7 @@ internal static class ClientDiagnostics
             Click(ButtonByTag(wiz, "wizard:test"));
             await WaitFor(() => wiz.TestResult.Text.StartsWith("Sunucu hazır", StringComparison.Ordinal), 15);
             Check(wiz.TestResult.Text.StartsWith("Sunucu hazır", StringComparison.Ordinal), "Adım 2: gerçek sağlık denetimi: " + wiz.TestResult.Text);
+            wiz.Gate.Text = "";   // önceki reddin metni kalırsa aşağıdaki bekleme geçişi beklemeden biterdi (tanılama zamanlaması)
             Click(wiz.NextButton);
             // Adım 3'e geçiş ile Agent durumunun (IPC) yenilenmesi ayrı zamanlarda gelir: ikisi birlikte beklenir (yalnızca tanılama zamanlaması).
             await WaitFor(() => (wiz.Step == 2 && App.Agent.Status?.ServerUrl == server.Url) || wiz.Gate.Text.Length > 0, 15);

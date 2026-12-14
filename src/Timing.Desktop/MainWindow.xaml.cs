@@ -512,6 +512,7 @@ public partial class MainWindow : Window
                 case "readers": OpsWindows.ShowReaderManager(this); break;
                 case "live": OpsWindows.ShowLivePasses(this); break;
                 case "speaker": OpsWindows.ShowSpeaker(this); break;
+                case "tracking": OpsWindows.ShowTracking(this); break;
                 case "data": Data_Click(this, new RoutedEventArgs()); break;
                 case "reports": ShowReports(); break;
                 case "settings": Settings_Click(this, new RoutedEventArgs()); break;

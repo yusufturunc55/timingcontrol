@@ -150,6 +150,21 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 83 — Canlı Parkur Takibi, konum tahmini ve rekor simülasyonu (sürüm 0.14.2)
+
+- ✅ Sol menü "Parkur Takibi" (turuncu simge), ayrı / tam ekran pencere, kronometre, WR / CR kutuları, uyarılar (`--r83`)
+- ✅ Parkur: GPX (resmi metrelere oranlama, tur, uzunluk uyarısı) ya da şematik; yakınlaştırma / kaydırma / otomatik odak; çakışmayan etiketler (testli + `--r83`)
+- ✅ Beş işaretçi (ilk üç + WR + CR), mesafe ve Erkek / Kadın başına bağımsız ilk üç, kendi resmi startından (testli + `--r83`)
+- ✅ Saniyelik konum tahmini, gerçek geçişte noktaya oturma, gecikmede güven düşüşü, tahmini / gerçek sıra ayrı, DNS / DNF / DQ dışarıda (testli)
+- ✅ Dört tahmin yöntemi, aykırı etap koruması, geri testte ölçülen en düşük hatayla seçim (testli; gerçek arşivde ölçüldü)
+- ✅ Geçmiş yarış analizi geçici kopyadan, kopya yarışlar tek sayılır, okunamayan atlanıp günlüğe yazılır (testli)
+- ✅ Rekor Ayarları: kaynaklı WR (önyüklü değer yok), yarışa özel CR (elle ya da geçmiş yarıştan), DegreeBoxes; sanal koşucular; anlık / bitiriş farkı; "ihtimal" uyarısı, rekor ilanı yok (testli)
+- ✅ Üç büyük sporcu kartı, çift tıklama etap analizi (`--r83`)
+- ✅ Geçmiş yarış simülasyonu: gelecek veri sızmaz, hız 1x–50x, mor şerit, canlı sonuç değişmez (testli + `--r83`)
+- ✅ 5.000 / 10.000 sporcuda hesap < 100 ms; arayüz kilitlenmez (testli + `--r83`)
+- ✅ Veri güvenliği: ham okuma / start / Gun-Mat / durum değişmez, elle geçiş analize girmez (VeriGuvenligi testi)
+- 🟡 Gerçek IPICO reader ile canlı yarışta, gerçek GPX dosyasıyla sahada, ikinci monitörde denenmedi; GPS'siz olduğundan iki reader arasındaki konum hatası ölçülemez
+
 ## Revizyon 82 — Mesafe seçimli YARIŞ START (sürüm 0.14.1)
 
 - ✅ Mesafeler panelinde kart başına seçim kutusu (çoklu, varsayılan boş, bağlantı göstergesinden ve tablo süzgecinden bağımsız; panel genişliği korunur) (`--r82`)
