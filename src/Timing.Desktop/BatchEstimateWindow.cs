@@ -489,15 +489,19 @@ public sealed class BatchEstimateWindow : OpsWindow
         var op = rt.Db.GetAssistantOperations().LastOrDefault(o => !o.Undone && o.Kind == "estimate");
         if (op is null)
         {
-            FormDialog.Info(this, "Geri al", "Geri alınacak toplu derece işlemi yok.");
+            UndoConfirm.Info(this, "Geri alınacak toplu derece işlemi yok.");
             return;
         }
-        if (!FormDialog.Confirm(this, $"İşlem #{op.Id} geri alınsın mı?\n{op.Summary}\n\nTahminler silinmez, \"geri alındı\" olarak geçmişte kalır; gerçek veriler etkilenmez.")) return;
-        var res = rt.UndoPassOperation(op.Id);
+        // Revizyon 80: ortak onay penceresi (etkilenen sporcu / tahmin sayısı, şu anki / önceki değer).
+        var res = UndoConfirm.Run(this, rt, () => rt.PreviewPassUndo(op.Id), "Geri alınacak toplu derece işlemi yok.");
+        if (!res.Done) return;
         Vm.SetStatus(res.Message);
         RunPreview();
         StatusText.Text = res.Message;
     }
+
+    /// <summary>Tanılama: Geri Al düğmesi.</summary>
+    internal void UndoForDiagnostics() => UndoClicked();
 
     private void ReviewSelected()
     {

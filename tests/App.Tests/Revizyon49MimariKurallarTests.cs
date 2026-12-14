@@ -50,6 +50,20 @@ public class Revizyon49MimariKurallarTests
     }
 
     [Fact]
+    public void Arayuzden_geri_alma_yalnizca_onay_penceresiyle()
+    {
+        // Revizyon 80 (GERİ AL ONAY STANDARDI): arayüz (Timing.Desktop, YBT.Client) geri almayı doğrudan çağırmaz; ortak UndoConfirm akışı
+        // (önizleme → koyu temalı onay penceresi → EventRuntime.ConfirmUndo) kullanılır.
+        var ui = ProductFiles().Where(f => f.Contains($"{Path.DirectorySeparatorChar}Timing.Desktop{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                                           || f.Contains($"{Path.DirectorySeparatorChar}YBT.Client{Path.DirectorySeparatorChar}", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(ui);
+        var bad = CodeLines(ui)
+            .Where(l => l.Text.Contains(".UndoLast(", StringComparison.Ordinal) || l.Text.Contains("UndoPassOperation(", StringComparison.Ordinal))
+            .Select(l => $"{l.File}:{l.Line}").ToList();
+        Assert.True(bad.Count == 0, "Arayüz geri almayı UndoConfirm.Run ile (onay penceresi) yapmalı: " + string.Join(", ", bad));
+    }
+
+    [Fact]
     public void Bos_catch_blogu_yok()
     {
         // Beklenen durumlar (kapanışta iptal vb.) yakalanabilir, ama blokta NEDENİ yazan açıklama bulunmalı; ne kod ne açıklama olan blok yasak.

@@ -39,6 +39,7 @@ public partial class MainWindow
         Pump();
         var rt = Rt!;
         QuietUndo = true;
+        UndoConfirm.AutoAnswer = (_, _) => true;   // Revizyon 80: onay penceresi "Evet, Geri Al" (pencere --r80'de sınanır)
         Vm.RefreshUndo();
         Pump();
 
@@ -193,5 +194,6 @@ public partial class MainWindow
         Ok(!UndoButton.IsEnabled, "Geri alınacak işlem kalmayınca düğme pasif.");
         SaveWindowImage(this, Path.Combine(outDir, "r74-03-ana-ekran.png"));
         QuietUndo = false;
+        UndoConfirm.AutoAnswer = null;
     }
 }

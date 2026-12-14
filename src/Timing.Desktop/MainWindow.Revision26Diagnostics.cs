@@ -111,7 +111,10 @@ public partial class MainWindow
         SaveWindowImage(w, Path.Combine(outDir, "r26-asistan.png"));
 
         // ---- 5) Geri al
+        UndoConfirm.AutoAnswer = (_, _) => true;   // Revizyon 80: "geri al" komutu da onay penceresinden geçer
         await w.SubmitAsync("Son yaptığın işlemi geri al.");
+        UndoConfirm.AutoAnswer = null;
+        Ok(UndoConfirm.ShownCount > 0, "Revizyon 80: \"geri al\" komutu önce onay penceresini açtı.");
         await WaitFor(() => AthleteRow.Estimates.Count == 0, 10000);
         Pump();
         Ok(rt.Db.GetEstimates(activeOnly: true).Count == 0 && rt.Db.GetEstimates(activeOnly: false).Count == active && !row.Passes[idx].Estimated

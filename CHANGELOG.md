@@ -1,5 +1,14 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-14 — Sürüm 0.13.9: Revizyon 80 — Geri Al işlemine onay penceresi
+
+- **Geri Al artık doğrudan geri almaz:** önce ayrı, koyu antrasit / turuncu temalı onay penceresi açılır (standart beyaz Windows uyarısı değil). Soru: "Aşağıdaki işlemi geri almak istediğinizden emin misiniz?" Pencerede: geri alınacak işlemin açıklaması, işlem tarihi ve saati (ve yapan kullanıcı), etkilenen sporcular (göğüs no + ad soyad), her kayıt için şu anki değer ve geri yüklenecek önceki değer, toplam etkilenen sporcu / kayıt / derece sayısı. E-posta ve telefon değerleri gösterilmez ("değişti (gizli)").
+- **Düğmeler:** "Evet, Geri Al" ve "Vazgeç". Varsayılan ve odaklı düğme Vazgeç (Enter = Vazgeç); ESC ya da pencereyi kapatmak Vazgeç sayılır ve hiçbir şey değişmez.
+- **Bütün geri alma yolları aynı pencereden geçer:** ana ekran Geri Al düğmesi ve Ctrl+Z, Manuel Derece Girişi penceresindeki Geri Al, Toplu Derece penceresindeki Geri Al, YBT Asistan'ın Geri Al düğmesi ve "geri al" komutu. Bu yollardaki bilgi / hata iletileri de koyu temalı.
+- **Toplu işlemlerde** kaç sporcunun ve kaç derecenin etkileneceği yazılır. **Manuel Derece Ekle** gibi otomatik yeniden hesaplanan ara dereceler içeren işlemlerde bunların da geri alınacağı ayrıca belirtilir (sayısıyla; tabloda "otomatik" işaretli satırlar).
+- **Yeniden doğrulama:** "Evet, Geri Al"a basıldığında önizleme yeniden kurulur; pencere açıkken yeni veri geldiyse (sporcunun yeni gerçek okuması) ya da kayıt / geri alınacak işlem değiştiyse hiçbir şey yazılmaz ve pencere güncel bilgilerle, "kayıtlar değişti" notuyla yeniden açılır. Geri alınamayan işlemde (sporcu sonradan değişti, göğüs no / chip başka sporcuda, işlem zaten geri alınmış) neden pencerede kırmızı yazılır, "Evet, Geri Al" pasiftir.
+- Geri alma mantığı değişmedi (`UndoLast`, `UndoPassOperation`; ham chip okumaları hiçbir yolda değişmez, kayıtlar silinmez). Servis `EventRuntime.PreviewNextUndo` / `PreviewPassUndo` / `ConfirmUndo` (`EventRuntime.Revision80.cs`), pencere `UndoConfirmDialog`, ortak akış `UndoConfirm`.
+- Testler: `Revizyon80GeriAlOnayTests` (5), tanılama `--r80` (`--demo` ile); `--r26`, `--r74`, `--r78` tanılamaları onay penceresini otomatik yanıtlar.
 ## 2026-12-14 — Sürüm 0.13.8: Revizyon 79 — Tüm Reader Dashboard
 
 - **Reader Yönetimi'nde yeni düğme "Tüm Reader Dashboard"** (Genel Dashboard'un hemen yanında): açık yarışa tanımlı bütün reader'lar tek pencerede ayrı kartlar halinde. Ayrı, büyütülebilir, görev çubuğunda görünen ve ikinci monitöre taşınabilir pencere (tek pencere; son konumunda açılır), F11 / düğme ile tam ekran. Reader sayısı sabit değil — yarış yapılandırmasından; kartlar pencere boyutuna göre otomatik yerleşir (1920×1080 tam ekranda 24 reader'a kadar kaydırmasız, daha çoksa en küçük okunur boyutta dikey kaydırma) ve içerik kart boyutuna ölçeklenir.

@@ -171,7 +171,9 @@ public partial class MainWindow
         // ---- 7) Geri Al: bütün dereceler tek seferde önceki durumuna döner
         Vm.RefreshUndo();
         Pump();
+        UndoConfirm.AutoAnswer = (_, _) => true;   // Revizyon 80: onay penceresi "Evet, Geri Al" (pencere --r80'de sınanır)
         UndoButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        UndoConfirm.AutoAnswer = null;
         Pump();
         var back = rt.GetManualSheet(bib, out _)!;
         Ok(back.Rows.Select(r => r.Time!.Value).SequenceEqual(original) && back.Rows.All(r => r.Source == PassSource.Real) && engine.GetResult(id)?.GunTime == oldF - gun,

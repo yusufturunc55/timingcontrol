@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-14 · Sürüm 0.13.8
+Son güncelleme: 2026-12-14 · Sürüm 0.13.9
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1244 / 1244 geçti** (son: T-095 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **22 / 22 geçti** + YBT Client 43 / 43 (T-095) |
+| Otomatik testler | **1250 / 1250 geçti** (son: T-096 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **23 / 23 geçti** + YBT Client 43 / 43 (T-096) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,14 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-096 — Revizyon 80: Geri Al işlemine onay penceresi, sürüm 0.13.9 (2026-12-14)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261214-104020\rapor.txt`), ilk denemede: 1250 otomatik test (statik 11, birim 485, entegrasyon 47, regresyon 574, veri güvenliği 133), 23 WPF tanılaması 0 hata (yeni `--r80` 23 denetim; `--r26`, `--r74`, `--r78` onay penceresini otomatik yanıtlayarak geçti), YBT Client `--diag` 43/43, Defender taramasında tehdit yok.
+- **`Revizyon80GeriAlOnayTests` (5):** sporcu değişikliği önizlemesi (göğüs no, ad, alan, şu anki / geri yüklenecek değer, işlem zamanı, sayılar; e-posta / telefon değeri yok), önizleme hiçbir şey yazmaz (Vazgeç); pencere açıkken kayıt değişince geri alma yapılmaz, güncel önizleme döner, yalnızca onaylanan işlem geri alınır; toplu işlemde 3 sporcu / 3 kayıt; Manuel Derece Ekle FINISH değişikliğinde 2 otomatik ara derece ayrıca sayılır, önceki değer gerçek ölçüm, ham okuma sayısı aynı; manuel geçiş işleminde pencere açıkken yeni gerçek okuma gelince yeniden onay istenir, geri alınmış işlem engel.
+- **Mimari kural (`Revizyon49MimariKurallarTests`):** arayüz kodu `UndoLast` / `UndoPassOperation`'ı doğrudan çağırmaz (yalnızca `UndoConfirm` akışı).
+- **`--r80` (gerçek WPF, simülasyon yarışı, gerçek modal pencere):** Geri Al düğmesi önce onay penceresi açtı; soru, açıklama, işlem zamanı, sayılar, sporcu, şu anki / önceki değer; e-posta gizli; Vazgeç varsayılan ve odaklı, koyu tema; Enter, ESC ve pencereyi kapatmak hiçbir şey geri almadı; Evet geri aldı; pencere açıkken kayıt değişince yeniden soruldu; toplu 5 sporcu; Manuel Derece Ekle'de 8 otomatik ara derece pencerede ayrıca yazıldı, Evet ile chip değerlerine döndü; Manuel Derece Girişi, Toplu Derece, YBT Asistan (düğme ve "geri al" komutu) aynı pencereden geçti; ham okumalar azalmadı.
+- **Doğrulanmadı:** gerçek klavyeyle Ctrl+Z (Ctrl tuşu durumu programdan üretilemiyor; Ctrl+Z aynı `UndoLastAction` işleyicisini çağırır) ve gerçek fareyle elle kullanım; Enter / ESC olayları programdan `InputManager` ile üretildi. Gerçek yarış verisinde denenmedi. Sunucu kodu değişmediği için Docker testleri çalıştırılmadı.
 
 ## T-095 — Revizyon 79: Tüm Reader Dashboard, sürüm 0.13.8 (2026-12-14)
 

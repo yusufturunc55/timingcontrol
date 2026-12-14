@@ -460,16 +460,19 @@ public sealed class ManualEntryWindow : OpsWindow
         var last = rt.Db.GetManualEntries().Where(m => !m.Cancelled && m.Bib == sh.Athlete.Bib && m.OperationId > 0).Select(m => m.OperationId).DefaultIfEmpty().Max();
         if (last == 0)
         {
-            FormDialog.Info(this, "Geri al", "Bu sporcuda geri alınabilecek manuel derece işlemi yok.");
+            UndoConfirm.Info(this, "Bu sporcuda geri alınabilecek manuel derece işlemi yok.");
             return;
         }
-        var op = rt.Db.GetAssistantOperations().First(o => o.Id == last);
-        if (!FormDialog.Confirm(this, $"İşlem #{op.Id} geri alınsın mı?\n{op.Summary}\n\nKayıtlar silinmez, iptal edilir; ham reader okumaları etkilenmez.")) return;
-        var res = rt.UndoPassOperation(op.Id);
+        // Revizyon 80: ortak onay penceresi (etkilenen derece, şu anki / önceki değer); pencere açıkken kayıt değiştiyse yeniden sorulur.
+        var res = UndoConfirm.Run(this, rt, () => rt.PreviewPassUndo(last), "Bu sporcuda geri alınabilecek manuel derece işlemi yok.");
+        if (!res.Done) return;
         LoadBib(sh.Athlete.Bib);
         ShowMessages([res.Message], false);
         Vm.SetStatus(res.Message);
     }
+
+    /// <summary>Tanılama: Geri Al düğmesi.</summary>
+    internal void UndoForDiagnostics() => UndoClicked();
 
     // ===================================================================== tanılama
 

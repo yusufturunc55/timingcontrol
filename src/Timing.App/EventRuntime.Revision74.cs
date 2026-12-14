@@ -156,31 +156,9 @@ public sealed partial class EventRuntime
     private UndoResult UndoAthletes(UndoEntry e)
     {
         var changes = ReadAthleteUndo(e.Payload);
-        var current = Engine.Athletes.ToDictionary(a => a.Id);
-        var conflicts = new List<string>();
-        foreach (var c in changes)
+        // Revizyon 80: engel kuralı onay penceresiyle ortak (AthleteUndoConflict).
+        if (AthleteUndoConflict(e, changes) is { } msg)
         {
-            int id = c.After?.Id ?? c.Before!.Id;
-            current.TryGetValue(id, out var now);
-            if (c.After is not null && now != c.After) conflicts.Add(c.After.Bib);
-            else if (c.After is null && now is not null) conflicts.Add(now.Bib);
-        }
-        // Geri yüklenecek göğüs no / chip başka (işlem dışı) sporcuda olmamalı.
-        var touched = changes.Select(c => c.After?.Id ?? c.Before!.Id).ToHashSet();
-        var others = Engine.Athletes.Where(a => !touched.Contains(a.Id)).ToList();
-        foreach (var b in changes.Select(c => c.Before).OfType<Athlete>())
-        {
-            if (others.Any(o => string.Equals(o.Bib, b.Bib, StringComparison.OrdinalIgnoreCase)) ||
-                (b.ChipId.Length > 0 && others.Any(o => ChipIds.Key(o.ChipId) == ChipIds.Key(b.ChipId))))
-            {
-                conflicts.Add(b.Bib);
-            }
-        }
-        if (conflicts.Count > 0)
-        {
-            string list = string.Join(", ", conflicts.Distinct().Take(8)) + (conflicts.Distinct().Count() > 8 ? ", …" : "");
-            string msg = $"Geri alınamadı: \"{e.Description}\" — sporcu kaydı bu işlemden sonra değişmiş ya da göğüs no / chip başka sporcuda (göğüs no {list}). " +
-                         "Sonraki değişikliklerin üzerine yazılmadı; hiçbir şey değiştirilmedi.";
             _log.Warn("GERİ ALMA REDDEDİLDİ #" + e.Id.ToString(CultureInfo.InvariantCulture) + ": " + msg);
             return new UndoResult(false, msg, e.Id);
         }

@@ -85,12 +85,7 @@ public sealed class AssistantWindow : OpsWindow
             if (_preview is { CanApply: true }) Run(a => a.Cancel());
             else ShowPreview(null);
         };
-        _undo.Click += async (_, _) =>
-        {
-            if (MessageBox.Show(this, "Asistanın son uyguladığı işlem geri alınsın mı?\nGerçek geçişler ve ham okumalar etkilenmez.", "YBT Asistan",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            await RunAsync(a => a.UndoLast(), "Son yaptığın işlemi geri al");
-        };
+        _undo.Click += (_, _) => UndoWithConfirm("Son yaptığın işlemi geri al");
         Loaded += (_, _) => _input.Focus();
     }
 
@@ -144,9 +139,40 @@ public sealed class AssistantWindow : OpsWindow
     private async Task SendAsync()
     {
         string text = _input.Text.Trim();
-        if (text.Length == 0 || Rt is null || _busy) return;
+        if (text.Length == 0 || Rt is not { } rt || _busy) return;
         _input.Clear();
+        // Revizyon 80: "geri al" komutu da doğrudan geri almaz; ortak onay penceresinden geçer.
+        if (AssistantParser.Parse(text, rt.Engine.Points, rt.Engine.Races).Intent == AssistantIntent.Undo)
+        {
+            UndoWithConfirm(text);
+            return;
+        }
         await RunAsync(a => a.Ask(text), text);
+    }
+
+    /// <summary>
+    /// Revizyon 80: asistanın son işlemini (manuel derece / düzeltme / tahmin) onay penceresiyle geri alır. Vazgeç / ESC → hiçbir şey yazılmaz.
+    /// Sohbet geçmişine istek ve sonuç yazılır.
+    /// </summary>
+    private void UndoWithConfirm(string userText)
+    {
+        if (Rt is not { } rt || _busy) return;
+        AddBubble(true, userText, DateTime.Now);
+        string reply;
+        try
+        {
+            var op = rt.Db.GetAssistantOperations().LastOrDefault(o => !o.Undone);
+            var res = op is null ? null : UndoConfirm.Run(this, rt, () => rt.PreviewPassUndo(op.Id), "Geri alınacak asistan işlemi yok.");
+            reply = res?.Message ?? "Geri alınacak asistan işlemi yok.";
+            rt.Db.AddAssistantMessage(0, userText);
+            rt.Db.AddAssistantMessage(1, reply, res is { Done: true } ? op!.Id : null);
+        }
+        catch (Exception ex)
+        {
+            rt.LogError("Asistan geri alma işlemi başarısız", ex);
+            reply = "Geri alma yapılamadı; hiçbir veri değiştirilmedi. Ayrıntı günlüğe yazıldı: " + ex.Message;
+        }
+        Show(new AssistantReply(reply));
     }
 
     private async Task ApplyAsync()

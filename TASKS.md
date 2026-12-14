@@ -150,6 +150,16 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 80 — Geri Al işlemine onay penceresi (sürüm 0.13.9)
+
+- ✅ Geri Al önce koyu temalı onay penceresi açar: işlem açıklaması, tarih / saat, sporcu (göğüs no + ad), şu anki / geri yüklenecek değer, toplam sayı (testli + `--r80`)
+- ✅ "Evet, Geri Al" / "Vazgeç"; Vazgeç varsayılan ve odaklı; Enter, ESC ve pencereyi kapatmak = Vazgeç (`--r80`, gerçek modal pencere ve tuş olayları)
+- ✅ Bütün geri alma yolları: ana ekran düğmesi + Ctrl+Z, Manuel Derece Girişi, Toplu Derece, YBT Asistan düğmesi ve "geri al" komutu (`--r80`)
+- ✅ Toplu işlemde sporcu / derece sayısı; otomatik yeniden hesaplanan ara dereceler ayrıca belirtilir (testli + `--r80`)
+- ✅ Pencere açıkken yeni veri / kayıt değişikliği → işlem yapılmaz, güncel bilgi yeniden sorulur (testli + `--r80`)
+- ✅ Ham chip okumaları değişmez; e-posta / telefon değeri pencerede gösterilmez (testli + `--r80`)
+- 🟡 Gerçek klavyeyle Ctrl+Z ve fareyle elle deneme yapılmadı (tuş olayları programdan üretildi; Ctrl+Z aynı işleyiciyi çağırır)
+
 ## Revizyon 79 — Tüm Reader Dashboard (sürüm 0.13.8)
 
 - ✅ Reader Yönetimi'nde Genel Dashboard'un yanında "Tüm Reader Dashboard"; ayrı, büyütülebilir, ikinci monitöre taşınabilir pencere, tam ekran (`--r79`)

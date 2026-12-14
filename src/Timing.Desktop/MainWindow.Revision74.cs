@@ -220,24 +220,25 @@ public partial class MainWindow
     internal static bool IsTextEditing(IInputElement? focused) =>
         focused is TextBoxBase or PasswordBox || (focused is DependencyObject o && UiTree.FindAncestor<ComboBox>(o) is { IsEditable: true });
 
-    /// <summary>Son geri alınabilir işlemi geri alır; reddedilirse nedeni gösterilir (hiçbir şey değişmez).</summary>
+    /// <summary>
+    /// Son geri alınabilir işlemi geri alır. Revizyon 80: önce koyu temalı onay penceresi (<see cref="UndoConfirm"/>; Vazgeç varsayılan); Geri Al
+    /// düğmesi ve Ctrl+Z aynı yoldan geçer. Reddedilirse nedeni gösterilir (hiçbir şey değişmez).
+    /// </summary>
     internal UndoResult? UndoLastAction()
     {
         if (Vm.Runtime is not { } rt) return null;
+        bool quiet = UndoConfirm.Quiet;
+        UndoConfirm.Quiet = quiet || QuietUndo;
         try
         {
-            var r = rt.UndoLast();
+            var r = UndoConfirm.Run(this, rt, rt.PreviewNextUndo, "Geri alınabilecek işlem yok.");
             Vm.RefreshUndo();
-            if (!r.Done && !QuietUndo) FormDialog.Error(this, r.Message);
             LastUndoMessage = r.Message;
-            return r;
+            return new UndoResult(r.Done, r.Message);
         }
-        catch (Exception ex)
+        finally
         {
-            rt.LogError("Geri alma yapılamadı", ex);
-            LastUndoMessage = ex.Message;
-            if (!QuietUndo) FormDialog.Error(this, ex.Message);
-            return new UndoResult(false, ex.Message);
+            UndoConfirm.Quiet = quiet;
         }
     }
 

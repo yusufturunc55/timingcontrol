@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 80 (0.13.9): Geri Al işlemine onay penceresi
+
+YBT'deki bütün geri alma yolları (ana ekran Geri Al + Ctrl+Z, Manuel Derece Girişi, Toplu Derece, YBT Asistan düğmesi ve "geri al" komutu) ortak `UndoConfirm` akışından geçer: `EventRuntime.PreviewNextUndo` / `PreviewPassUndo` (yalnızca okur: açıklama, zaman, sporcu, şu anki / önceki değer, sayılar, otomatik yeniden hesaplanan ara dereceler, engel, parmak izi) → koyu temalı `UndoConfirmDialog` ("Evet, Geri Al" / "Vazgeç"; Vazgeç varsayılan, ESC / kapatma = Vazgeç) → `ConfirmUndo` (önizleme yeniden kurulur; parmak izi değiştiyse yazılmaz, güncel önizleme yeniden sorulur). Geri alma mantığı ve ham okumalar değişmedi; e-posta / telefon değeri gösterilmez.
+
 ### Revizyon 79 (0.13.8): Tüm Reader Dashboard
 
 Reader Yönetimi → "Tüm Reader Dashboard" (`ReaderWallWindow`, `OpsWindows.ShowReaderWall`): yarıştaki bütün reader'lar kart olarak, sayı yapılandırmadan, pencereye göre yerleşim (`ReaderCardLayout`), tam ekran. Veri `EventRuntime.GetReaderDashboard` (salt okunur; mevcut sayaçlar, ortak ışık, saat ölçümü; yeni bağlantı / komut / veritabanı sorgusu yok; son 1 dakika `ReaderRateTracker`). Kaynağı olmayan bilgi "—" (chip aktarımı yok; Agent reader sayacı / saati bu bilgisayara gelmez). Dosya kaynakları canlı kart değildir. Çift tıklama tekil Reader Dashboard; Zamanı Eşitle yalnızca kırmızı + bu bilgisayar bağlı + NTP + `ClockChangeBlocker` yok.
