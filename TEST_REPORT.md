@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-14 · Sürüm 0.14.4
+Son güncelleme: 2026-12-14 · Sürüm 0.14.5
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1337 / 1337 geçti** (son: T-101 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **27 / 27 geçti** + YBT Client 43 / 43 (T-101) |
+| Otomatik testler | **1355 / 1355 geçti** (son: T-102 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **28 / 28 geçti** + YBT Client 43 / 43 (T-102) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,14 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-102 — Revizyon 86: Geçmiş yarışları yeniden oynatma, sürüm 0.14.5 (2026-12-14)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261214-202343\rapor.txt`), ilk denemede: 1355 otomatik test (statik 11, birim 507, entegrasyon 47, regresyon 611, veri güvenliği 179), 28 WPF tanılaması 0 hata (yeni `--r86` 22 denetim; `--r83` 23/0), YBT Client `--diag` 43/43, Defender taramasında tehdit yok.
+- **Kök neden:** oynatma Revizyon 83'ten beri vardı ama tek bir araç çubuğu düğmesinin arkasındaydı; başlangıç zamanı resmi start değil ilk geçiş aralığıydı, hız / ileri-geri denetimi yoktu.
+- **`Revizyon86OynatmaTests`:** aralık = mesafenin resmi startı → son gerçek geçiş + 1 dk; açılışta 00:00:00 bekler; Oynat / Duraklat / Durdur / Baştan Başlat; 1x–50x; tur başına en çok 2 sn × hız; zaman çubuğu ileri / geri; gelecek veri sızmaz (geçiş, FINISH, resmi start); Kadın klasmanı; kaynak taraması — pencere kayıt yazmaz, start vermez, merkeze göndermez.
+- **Gerçek arşiv (geçici kopya, `YBT_R35_REAL`):** Istanbul marathon 2025ww 15.5K Erkek / Kadın, Istanbul Marathon 2024 15K ve Maraton Erkek / Kadın baştan sona 61 adımda oynatıldı; ilk üç süreleri en hızlı net dereceler, ham okuma sayısı ve resmi startlar değişmedi.
+- **Doğrulanmadı:** gerçek fareyle elle kullanım. Sunucu kodu değişmediği için Docker testleri çalıştırılmadı.
 
 ## T-101 — Revizyon 85: Kontrol noktası dereceleri Gun Time referansına göre, sürüm 0.14.4 (2026-12-14)
 

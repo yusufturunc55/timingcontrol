@@ -150,6 +150,15 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 86 — Geçmiş yarışları yeniden oynatma (sürüm 0.14.5)
+
+- ✅ Kök neden: oynatma gizli düğme / alt çubukta, Durdur yok, saat bütün mesafelerin en erken startından −30 sn ("--:--:--")
+- ✅ Üstte "Canlı Yarış" / "Geçmiş Yarış" modları; görünür Oynat / Duraklat / Durdur / Baştan Başlat, zaman çubuğu, 1x–50x, yarış kaynağı (açık yarış + arşiv) (`--r86`)
+- ✅ Kronometre seçilen mesafenin resmi Gun Start'ında 00:00:00 bekler, Durdur 00:00:00'a döner, sonda durur (testli + `--r86`)
+- ✅ Gelecek geçiş / FINISH görünmez; ileri / geri alınca yeniden hesap; Erkek / Kadın (testli + `--r86`)
+- ✅ Gerçek geçmiş yarış kopyasında baştan sona oynatma; ham okuma / resmi start / kaynak dosya değişmez (`Revizyon86OynatmaTests`, `YBT_R35_REAL`)
+- ⏳ **Kullanıcı:** Parkur Takibi → Geçmiş Yarış ile arşiv yarışını izleyerek deneme
+
 ## Revizyon 85 — Kontrol noktası dereceleri Gun Time referansına göre (sürüm 0.14.4)
 
 - ✅ Kök neden: mesafede "Mat" zaman referansı (TEST5K 5K) — START herkese 00:00:00; okumalar doğru (gerçek kopya incelemesi)

@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 86 (0.14.5): Geçmiş yarışları yeniden oynatma
+
+`Timing.App.Tracking.ReplayPlayer` (WPF yok, veri yazmaz): `RangeFor(veri, mesafe)` = mesafenin resmi startı (grup startları dahil en erken) → son gerçek geçiş / FINISH + 1 dk; `Load` (saat START'ta, duraklatılmış), `Play` (sondaysa baştan), `Pause`, `Stop` (START'a), `Restart`, `SetSpeed` (1/2/5/10/20/50), `Seek(oran)` / `SeekTo`, `Advance(gerçek süre)` (tur başına en çok 2 sn × hız, sonda durur). `CourseTrackingWindow`: üst mod düğmeleri `track:mode:live` / `track:mode:history` (`SetMode`), üstte oynatma çubuğu (`track:source` açık yarış + `HistoryAnalysis.FindRaces` arşivleri → `LoadArchiveAsync`; `track:play|pause|stop|restart`, `track:timeline`, `track:speed`); hesap `full.Until(_player.Clock)`; kronometre oynatmada `Now − Player.From`. Eski `track:replay` / "Arşivden Yarış Seç…" penceresi kaldırıldı. Tanılama `--r86` (`--demo` ile).
+
 ### Revizyon 85 (0.14.4): Kontrol noktası dereceleri Gun Time referansına göre
 
 `LapCalculator.Compute` başlangıcı her zaman resmi start (`origin = gun`; START yuvası `Between(gun, chipStart)`); `SplitBase.Mat` yalnızca saklı eski değer, hesapta yok sayılır (şema değişmedi). `DistanceEditorWindow` / `SetupWizardWindow` zaman referansı kutusu tek seçenekli ve pasif. Dışa aktarma ve Sporcu Detayı zaten `CourseSplits` (resmi starttan) kullanıyordu. Gerçek kopya testi `Revizyon85GercekYarisTests` (`YBT_R35_REAL`).

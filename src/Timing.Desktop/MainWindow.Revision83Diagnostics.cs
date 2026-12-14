@@ -122,7 +122,7 @@ public partial class MainWindow
         Ok(lat.Max() < 500, $"Ana pencere yanıt veriyor (en uzun bekleme {lat.Max():0} ms).");
 
         // ---- 6) yeniden oynatma: gelecek veri yok, mor şerit
-        var range = rt.TrackingSnapshot().TimeRange()!.Value;
+        var range = ReplayPlayer.RangeFor(rt.TrackingSnapshot(), win.SelectedRaceId)!.Value;
         var mid = range.From + TimeSpan.FromSeconds((range.To - range.From).TotalSeconds / 2);
         win.ReplayAt(mid);
         await WaitFor(() => win.LastSnapshot?.Now == mid, 5000);
@@ -134,7 +134,7 @@ public partial class MainWindow
         Ok(banner is not null && banner.IsVisible, "Oynatma kipi mor şeritle görsel olarak ayrılıyor.");
         Pump();
         SaveImage((FrameworkElement)win.Content, Theme.DarkBrush("BgBrush"), Path.Combine(outDir, "parkur-takibi-oynatma.png"));
-        FindAll<Button>(win).First(x => Equals(x.Tag, "track:replay")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        FindAll<Button>(win).First(x => Equals(x.Tag, "track:mode:live")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Pump();
         Ok(!win.ReplayMode, "Canlı takibe dönüldü.");
 

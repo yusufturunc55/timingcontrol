@@ -74,6 +74,7 @@ namespace Timing.Desktop;
 ///   --r80 &lt;klasör&gt;           (--demo ile) Revizyon 80: Geri Al onay penceresi (Vazgeç varsayılan, ESC / kapatma, toplu, otomatik ara dereceler, bütün geri alma yolları)
 ///   --r81 &lt;klasör&gt;           (--demo ile) Revizyon 81: START görevi olan reader kartında manuel start hazırlığı (turuncu kart, START düğmesi, siyah / kırmızı pasif, iptal, resmi Gun Start)
 ///   --r82 &lt;klasör&gt;           (--demo ile) Revizyon 82: mesafe seçimli YARIŞ START (Mesafeler paneli seçim kutuları, turuncu / yeşil çerçeve, YARIŞ START (n), kısmi start yok, farklı zamanlarda start)
+///   --r86 &lt;klasör&gt;           (--demo ile) Revizyon 86: Parkur Takibi Canlı Yarış / Geçmiş Yarış modu, Oynat / Duraklat / Durdur / Baştan Başlat, zaman çubuğu, hızlar
 ///   --r84 &lt;klasör&gt;           (--demo ile) Revizyon 84: fiziksel START (reader zaman damgası) ve Yarışı Sıfırla (kırmızı düğme, koyu onay penceresi, seçili mesafe, yeniden START)
 ///   --r83 &lt;klasör&gt;           (--demo ile) Revizyon 83: Parkur Takibi (sol menü, ilk üç + WR + CR işaretçileri, kartlar, Erkek / Kadın, GPX, yeniden oynatma, arka plan hesabı)
 ///   --r73 &lt;klasör&gt;           (--demo OLMADAN, ayrı --data-root ile) Revizyon 73: Yarışı Sunucuya Gönder, görev onayı, Yarış Hazırlığı
@@ -562,6 +563,12 @@ public partial class App : Application
             {
                 string report = await window.RunRevision82DiagnosticsAsync(r82Dir);
                 File.WriteAllText(Path.Combine(r82Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r86") is { } r86Dir)
+            {
+                string report = await window.RunRevision86DiagnosticsAsync(r86Dir);
+                File.WriteAllText(Path.Combine(r86Dir, "sonuc.txt"), report, Encoding.UTF8);
             }
 
             if (GetArg(Environment.GetCommandLineArgs(), "--r84") is { } r84Dir)

@@ -44,13 +44,18 @@ public sealed class CourseTrackingWindow : OpsWindow
     };
     private readonly Slider _slider = new() { Minimum = 0, Maximum = 1, MinWidth = 300 };
     private readonly TextBlock _replayText = Small();
-    private Button _playButton = null!, _focusButton = null!, _replayButton = null!;
+    private Button _playButton = null!, _pauseButton = null!, _stopButton = null!, _restartButton = null!, _focusButton = null!;
+    private Button _liveButton = null!, _historyButton = null!;
+    // Revizyon 86: geçmiş yarış oynatma — kaynak seçimi (açık yarış / arşiv), kronometre ve oynatıcı (saf durum; veri yazmaz).
+    private readonly ComboBox _sourceBox = new() { MinWidth = 240 };
+    private readonly TextBlock _elapsedText = Big(20, true);
+    private readonly ReplayPlayer _player = new();
+    private bool _sourceSync;
     private readonly LiveTracker _tracker = new();
 
-    private bool _replay, _playing, _computing, _sliderSync;
+    private bool _replay, _computing, _sliderSync;
     private TrackingRaceData? _replayData;
     private string? _replayKey, _replayName;
-    private DateTime _replayClock;
     private DateTime _lastTickUtc = DateTime.UtcNow;
     private TrackingRaceData? _cutCache, _cutSource;
     private DateTime _cutClock;
@@ -63,6 +68,11 @@ public sealed class CourseTrackingWindow : OpsWindow
     public TrackSnapshot? LastSnapshot => _last;
     public CourseCanvas Canvas => _canvas;
     public bool ReplayMode => _replay;
+    /// <summary>Tanılama: oynatıcı ve seçili mesafe.</summary>
+    public ReplayPlayer Player => _player;
+    public int SelectedRaceId => RaceId;
+    public string ClockText => _clock.Text;
+    public string ElapsedText => _elapsedText.Text;
     public int CardCount => _cards.Children.Count;
     public int ComputeCount { get; private set; }
 
@@ -79,7 +89,18 @@ public sealed class CourseTrackingWindow : OpsWindow
         foreach (int s in new[] { 1, 2, 5, 10, 20, 50 }) _speedBox.Items.Add(new ComboBoxItem { Content = s + "x", Tag = s });
         _speedBox.SelectedIndex = 0;
         _speedBox.Tag = "track:speed";
-        _raceBox.SelectionChanged += (_, _) => Recompute(resetCourse: true);
+        _speedBox.SelectionChanged += (_, _) =>
+        {
+            if ((_speedBox.SelectedItem as ComboBoxItem)?.Tag is int sp) _player.SetSpeed(sp);
+            UpdateReplayUi();
+        };
+        _sourceBox.Tag = "track:source";
+        _sourceBox.SelectionChanged += (_, _) => OnSourceChanged();
+        _raceBox.SelectionChanged += (_, _) =>
+        {
+            if (_replay) LoadPlayer();   // Revizyon 86: mesafe değişince oynatma o mesafenin resmi START'ına (00:00:00) döner
+            Recompute(resetCourse: true);
+        };
         _genderBox.SelectionChanged += (_, _) => Recompute(resetCourse: false);
         _canvas.MarkerDoubleClick += m =>
         {
@@ -90,12 +111,16 @@ public sealed class CourseTrackingWindow : OpsWindow
         _clockSub.Text = "";
 
         var bar = new WrapPanel();
+        // Revizyon 86: iki mod — Canlı Yarış / Geçmiş Yarış (seçili mod turuncu).
+        _liveButton = Tool("Canlı Yarış", "track:mode:live", () => SetMode(false));
+        _historyButton = Tool("Geçmiş Yarış", "track:mode:history", () => SetMode(true));
+        _liveButton.FontWeight = _historyButton.FontWeight = FontWeights.SemiBold;
+        bar.Children.Add(_liveButton);
+        bar.Children.Add(_historyButton);
         bar.Children.Add(Label("Mesafe"));
         bar.Children.Add(_raceBox);
         bar.Children.Add(Label("Klasman"));
         bar.Children.Add(_genderBox);
-        _replayButton = Tool("Geçmiş Yarış Simülasyonu", "track:replay", ToggleReplay);
-        bar.Children.Add(_replayButton);
         bar.Children.Add(Tool("GPX Yükle", "track:gpx", LoadGpx));
         bar.Children.Add(Tool("Rekor Ayarları", "track:records", ShowRecordSettings));
         bar.Children.Add(Tool("Geçmiş Analizi", "track:history", ShowHistory));
@@ -133,39 +158,59 @@ public sealed class CourseTrackingWindow : OpsWindow
         Grid.SetColumn(cardScroll, 1);
         center.Children.Add(cardScroll);
 
-        // yeniden oynatma çubuğu
-        var rb = new WrapPanel();
-        _playButton = Tool("Başlat", "track:play", () =>
-        {
-            _playing = !_playing;
-            _playButton.Content = _playing ? "Duraklat" : "Başlat";
-        });
-        rb.Children.Add(_playButton);
-        rb.Children.Add(Tool("Baştan", "track:restart", () =>
-        {
-            if (ReplayRange() is { } r) _replayClock = r.From;
-            _cutCache = null;
-            Recompute(false);
-        }));
-        rb.Children.Add(_slider);
-        rb.Children.Add(Label("Hız"));
-        rb.Children.Add(_speedBox);
-        rb.Children.Add(Tool("Arşivden Yarış Seç…", "track:archive", PickArchive));
+        // Revizyon 86: geçmiş yarış oynatma çubuğu (üstte, her zaman görünür kontroller): yarış kaynağı, Oynat / Duraklat / Durdur /
+        // Baştan Başlat, zaman çubuğu, kronometre, hız.
+        var rb = new StackPanel();
+        var row1 = new WrapPanel();
+        row1.Children.Add(Label("Yarış"));
+        row1.Children.Add(_sourceBox);
+        _playButton = Tool("▶  Oynat", "track:play", () => PlayerAction(_player.Play));
+        _pauseButton = Tool("❚❚  Duraklat", "track:pause", () => PlayerAction(_player.Pause));
+        _stopButton = Tool("■  Durdur", "track:stop", () => PlayerAction(_player.Stop));
+        _restartButton = Tool("⟲  Baştan Başlat", "track:restart", () => PlayerAction(_player.Restart));
+        row1.Children.Add(_playButton);
+        row1.Children.Add(_pauseButton);
+        row1.Children.Add(_stopButton);
+        row1.Children.Add(_restartButton);
+        row1.Children.Add(Label("Hız"));
+        row1.Children.Add(_speedBox);
+        rb.Children.Add(row1);
+        var row2 = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+        _elapsedText.Margin = new Thickness(10, 0, 12, 0);
+        _elapsedText.VerticalAlignment = VerticalAlignment.Center;
+        _elapsedText.Foreground = Theme.DarkBrush("AccentBrush");
+        DockPanel.SetDock(_elapsedText, Dock.Left);
+        row2.Children.Add(_elapsedText);
         _replayText.Margin = new Thickness(12, 0, 0, 0);
         _replayText.VerticalAlignment = VerticalAlignment.Center;
-        rb.Children.Add(_replayText);
+        DockPanel.SetDock(_replayText, Dock.Right);
+        row2.Children.Add(_replayText);
+        _slider.Tag = "track:timeline";
+        _slider.VerticalAlignment = VerticalAlignment.Center;
+        _slider.IsMoveToPointEnabled = true;
+        row2.Children.Add(_slider);
+        rb.Children.Add(row2);
         _replayBar.Child = rb;
+        _replayBar.Background = Theme.DarkBrush("PanelBrush");
+        _replayBar.BorderBrush = Theme.DarkBrush("AccentBrush");
+        _replayBar.BorderThickness = new Thickness(1);
+        _replayBar.CornerRadius = new CornerRadius(6);
+        _replayBar.Padding = new Thickness(8, 8, 12, 8);
+        _replayBar.Margin = new Thickness(0, 0, 0, 8);
         _slider.ValueChanged += (_, e) =>
         {
-            if (_sliderSync || ReplayRange() is not { } r) return;
-            _replayClock = r.From + TimeSpan.FromSeconds((r.To - r.From).TotalSeconds * e.NewValue);
+            if (_sliderSync || !_player.HasRange) return;
+            _player.Seek(e.NewValue);   // ileri / geri: bütün konumlar seçilen ana göre yeniden hesaplanır
             _cutCache = null;
+            UpdateReplayUi();
             Recompute(false);
         };
 
         var body = new DockPanel();
         DockPanel.SetDock(_banner, Dock.Top);
         body.Children.Add(_banner);
+        DockPanel.SetDock(_replayBar, Dock.Top);
+        body.Children.Add(_replayBar);
         DockPanel.SetDock(top, Dock.Top);
         body.Children.Add(top);
         var alertRow = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -173,8 +218,6 @@ public sealed class CourseTrackingWindow : OpsWindow
         alertRow.Children.Add(_info);
         DockPanel.SetDock(alertRow, Dock.Top);
         body.Children.Add(alertRow);
-        DockPanel.SetDock(_replayBar, Dock.Bottom);
-        body.Children.Add(_replayBar);
         body.Children.Add(center);
         SetLayout("", bar, body);
         KeyDown += (_, e) =>
@@ -234,25 +277,20 @@ public sealed class CourseTrackingWindow : OpsWindow
         var nowUtc = DateTime.UtcNow;
         double dt = (nowUtc - _lastTickUtc).TotalSeconds;
         _lastTickUtc = nowUtc;
-        if (_replay && _playing && ReplayRange() is { } r)
+        // Revizyon 86: oynatma saati gerçek geçen süre × hız kadar ilerler (kronometre, sporcular, rekor koşucuları, geçişler aynı saatle).
+        if (_replay && _player.Advance(TimeSpan.FromSeconds(Math.Max(0, dt))))
         {
-            int speed = (_speedBox.SelectedItem as ComboBoxItem)?.Tag is int s ? s : 1;
-            _replayClock = _replayClock.AddSeconds(Math.Min(dt, 2) * speed);
-            if (_replayClock >= r.To)
-            {
-                _replayClock = r.To;
-                _playing = false;
-                _playButton.Content = "Başlat";
-            }
+            _cutCache = null;
+            UpdateReplayUi();
         }
         Recompute(false);
     }
 
+    /// <summary>Revizyon 86: seçili mesafenin oynatma aralığı (resmi START → son gerçek geçiş + 1 dk).</summary>
     private (DateTime From, DateTime To)? ReplayRange()
     {
         var src = _replayData ?? Rt?.TrackingSnapshot();
-        if (src?.TimeRange() is not { } r) return null;
-        return (r.From.AddSeconds(-30), r.To.AddMinutes(1));
+        return src is null || RaceId < 0 ? null : ReplayPlayer.RangeFor(src, RaceId);
     }
 
     /// <summary>Hesap arka planda (arayüz kilitlenmez); önceki hesap sürüyorsa bu tur atlanır.</summary>
@@ -265,7 +303,7 @@ public sealed class CourseTrackingWindow : OpsWindow
         var gender = Gender;
         bool replay = _replay;
         var replayData = _replayData;
-        var clock = _replayClock;
+        var clock = _player.Clock;
         var hist = History(Vm);
         string? exclude = replay ? _replayKey ?? FolderKey(rt) : FolderKey(rt);
         string appRoot = Vm.Paths.Root;
@@ -342,7 +380,8 @@ public sealed class CourseTrackingWindow : OpsWindow
         }
 
         // kronometre
-        _clock.Text = s.Start is null ? "--:--:--" : RaceDegree.Text(TimeSpan.FromSeconds(Math.Floor(Math.Max(0, s.ElapsedSeconds))));
+        _clock.Text = _replay && _player.HasRange ? RaceDegree.Text(TimeSpan.FromSeconds(Math.Floor(Math.Max(0, (s.Now - _player.From).TotalSeconds))))
+            : s.Start is null ? "--:--:--" : RaceDegree.Text(TimeSpan.FromSeconds(Math.Floor(Math.Max(0, s.ElapsedSeconds))));
         _clockSub.Text = s.Start is null ? s.Message : $"{race.Name} · {(s.Gender == GenderClass.Female ? "Kadın" : "Erkek")} · resmi START {s.Start:HH:mm:ss} · {s.Tracked} sporcu izleniyor";
         _wrText.Text = RecordText(s.World);
         _crText.Text = RecordText(s.Course);
@@ -554,30 +593,57 @@ public sealed class CourseTrackingWindow : OpsWindow
     }
 
     // ---------- yeniden oynatma ----------
-    private void ToggleReplay()
+    /// <summary>
+    /// Revizyon 86: Canlı Yarış / Geçmiş Yarış modu. Geçmiş modda kaynak varsayılan olarak açık yarıştır; kronometre seçili mesafenin resmi
+    /// START'ında (00:00:00) bekler. Oynatma yalnızca okur — gerçek kayıt, resmi derece, ham okuma ve merkezi sunucu etkilenmez.
+    /// </summary>
+    private void SetMode(bool history)
     {
-        _replay = !_replay;
-        _playing = false;
-        _playButton.Content = "Başlat";
-        _cutCache = null;
-        if (_replay && ReplayRange() is { } r) _replayClock = r.From;
-        if (!_replay)
+        if (history != _replay)
         {
-            _replayData = null;
-            _replayKey = null;
-            _replayName = null;
-            if (Rt is { } rt) FillRaces(rt.TrackingSnapshot(force: true));
+            _replay = history;
+            _player.Pause();
+            _cutCache = null;
+            if (history)
+            {
+                FillSources();
+                LoadPlayer();
+            }
+            else
+            {
+                _replayData = null;
+                _replayKey = null;
+                _replayName = null;
+                if (Rt is { } rt) FillRaces(rt.TrackingSnapshot(force: true));
+            }
+            Recompute(true);
         }
         UpdateReplayUi();
-        Recompute(true);
     }
 
-    /// <summary>Tanılama / test: yeniden oynatmayı başlatır ve saati ayarlar (gerçek düğmelerle aynı yol).</summary>
+    /// <summary>Seçili mesafeyi oynatıcıya yükler: saat resmi START'ta, oynatma durur.</summary>
+    private void LoadPlayer()
+    {
+        _player.Load(ReplayRange());
+        _cutCache = null;
+        UpdateReplayUi();
+    }
+
+    private void PlayerAction(Action action)
+    {
+        action();
+        _cutCache = null;
+        UpdateReplayUi();
+        Recompute(false);
+    }
+
+    /// <summary>Tanılama / test: Geçmiş Yarış moduna geçer ve saati ayarlar (gerçek düğmelerle aynı yol).</summary>
     public void ReplayAt(DateTime clock)
     {
-        if (!_replay) ToggleReplay();
-        _replayClock = clock;
+        SetMode(true);
+        _player.SeekTo(clock);
         _cutCache = null;
+        UpdateReplayUi();
         Recompute(false);
     }
 
@@ -585,30 +651,76 @@ public sealed class CourseTrackingWindow : OpsWindow
     {
         _banner.Visibility = _replay ? Visibility.Visible : Visibility.Collapsed;
         _replayBar.Visibility = _replay ? Visibility.Visible : Visibility.Collapsed;
-        _replayButton.Content = _replay ? "Canlı Takibe Dön" : "Geçmiş Yarış Simülasyonu";
-        if (!_replay || ReplayRange() is not { } r) return;
+        MarkMode(_liveButton, !_replay);
+        MarkMode(_historyButton, _replay);
+        if (!_replay) return;
         _sliderSync = true;
-        double total = Math.Max(1, (r.To - r.From).TotalSeconds);
-        _slider.Value = Math.Clamp((_replayClock - r.From).TotalSeconds / total, 0, 1);
+        _slider.Value = _player.Fraction;
         _sliderSync = false;
-        _replayText.Text = $"{_replayName ?? Rt?.Name} · saat {_replayClock:HH:mm:ss}";
+        _slider.IsEnabled = _player.HasRange;
+        _playButton.IsEnabled = _player.HasRange && !_player.Playing;
+        _pauseButton.IsEnabled = _player.Playing;
+        _stopButton.IsEnabled = _player.HasRange;
+        _restartButton.IsEnabled = _player.HasRange;
+        _elapsedText.Text = _player.HasRange
+            ? $"{RaceDegree.Text(TimeSpan.FromSeconds(Math.Floor(_player.Elapsed.TotalSeconds)))} / {RaceDegree.Text(TimeSpan.FromSeconds(Math.Ceiling(_player.Length.TotalSeconds)))}"
+            : "--:--:--";
+        string state = _player.Playing ? $"oynatılıyor {_player.Speed}x" : _player.AtEnd ? "bitti" : _player.Elapsed == TimeSpan.Zero ? "START'ta bekliyor" : "duraklatıldı";
+        _replayText.Text = _player.HasRange
+            ? $"{_replayName ?? Rt?.Name} · resmi START {_player.From:HH:mm:ss} · saat {_player.Clock:HH:mm:ss} · {state}"
+            : "Bu mesafeye resmi START verilmemiş — oynatılacak kayıt yok.";
     }
 
-    private void PickArchive()
+    private static void MarkMode(Button b, bool active)
     {
-        var hist = History(Vm);
-        var folders = HistoryAnalysis.FindRaces(hist.Roots());
-        if (folders.Count == 0)
+        if (active)
         {
-            ThemedMessage.Show(this, "Parkur Takibi", "Arşiv klasörlerinde yarış bulunamadı. \"Geçmiş Analizi\" penceresinden arşiv klasörü ekleyin.");
+            b.Background = Theme.DarkBrush("AccentBrush");
+            b.Foreground = Brushes.Black;
+        }
+        else
+        {
+            b.ClearValue(BackgroundProperty);
+            b.ClearValue(ForegroundProperty);
+        }
+    }
+
+    /// <summary>Kaynak listesi: açık yarış + arşiv klasörlerindeki yarışlar (geçici kopyadan okunur).</summary>
+    private void FillSources()
+    {
+        _sourceSync = true;
+        _sourceBox.Items.Clear();
+        if (Rt is { } rt) _sourceBox.Items.Add(new ComboBoxItem { Content = "Açık yarış: " + rt.Name, Tag = "" });
+        string? open = Rt is { } r2 ? FolderKey(r2) : null;
+        foreach (var f in HistoryAnalysis.FindRaces(History(Vm).Roots()))
+        {
+            if (Path.GetFullPath(f).TrimEnd('\\').ToUpperInvariant() == open) continue;
+            _sourceBox.Items.Add(new ComboBoxItem { Content = "Arşiv: " + Path.GetFileName(f), Tag = f });
+        }
+        _sourceBox.SelectedIndex = _sourceBox.Items.Count > 0 ? 0 : -1;
+        _sourceSync = false;
+    }
+
+    private void OnSourceChanged()
+    {
+        if (_sourceSync || !_replay || (_sourceBox.SelectedItem as ComboBoxItem)?.Tag is not string tag) return;
+        _player.Pause();
+        if (tag.Length == 0)
+        {
+            _replayData = null;
+            _replayKey = null;
+            _replayName = null;
+            if (Rt is { } rt) FillRaces(rt.TrackingSnapshot(force: true));
+            LoadPlayer();
+            Recompute(true);
             return;
         }
-        var dlg = new FormDialog("Arşivden Yarış Seç", this, 520);
-        var combo = dlg.AddCombo("Yarış (geçici kopyadan açılır, kaynak değişmez)", folders.Select(f => (Path.GetFileName(f), (object?)f)), folders[0]);
-        if (dlg.ShowDialog() != true || combo.SelectedValue is not string chosen) return;
         StatusText.Text = "Arşiv yarışı geçici kopyadan açılıyor…";
-        _ = LoadArchiveAsync(chosen);
+        _ = LoadArchiveAsync(tag);
     }
+
+    /// <summary>Tanılama / test: kaynağı arşiv klasörü olarak seçer (gerçek seçimle aynı yol).</summary>
+    public Task SelectArchiveAsync(string folder) => LoadArchiveAsync(folder);
 
     private async Task LoadArchiveAsync(string folder)
     {
@@ -619,8 +731,8 @@ public sealed class CourseTrackingWindow : OpsWindow
             _replayKey = key;
             _replayName = data.EventName;
             _cutCache = null;
-            if (ReplayRange() is { } r) _replayClock = r.From;
             FillRaces(data);
+            LoadPlayer();
             StatusText.Text = $"{data.EventName}: yeniden oynatma hazır (bu yarış geçmiş analiz modelinden çıkarıldı).";
             Recompute(true);
         }
