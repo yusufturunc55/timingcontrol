@@ -16,6 +16,10 @@ public sealed partial class EventRuntime
     private TrackingRaceData? _trackData;
     private long _trackVersion;
     private long _trackBuiltVersion = -1;
+    // Revizyon 90: yapı değişikliği (sporcu durumu DQ / DNS / DNF / Normal, mesafe, parkur) saniyede bir sınırını BEKLEMEZ — işaretçi / kart /
+    // ilk üç Yenile olmadan bir sonraki ekran turunda güncellenir. Sınır yalnızca sık gelen canlı okuma sonuçları içindir.
+    private long _trackStructure;
+    private long _trackBuiltStructure = -1;
     private DateTime _trackBuiltUtc;
     private readonly Lock _trackGate = new();
     private bool _trackHooked;
@@ -37,13 +41,20 @@ public sealed partial class EventRuntime
             {
                 _trackHooked = true;
                 ResultsChanged += _ => Interlocked.Increment(ref _trackVersion);
-                StructureChanged += () => Interlocked.Increment(ref _trackVersion);
+                StructureChanged += () =>
+                {
+                    Interlocked.Increment(ref _trackStructure);
+                    Interlocked.Increment(ref _trackVersion);
+                };
                 ReaderChanged += _ => Interlocked.Increment(ref _trackVersion);
             }
             long v = Interlocked.Read(ref _trackVersion);
-            if (!force && _trackData is not null && (v == _trackBuiltVersion || DateTime.UtcNow - _trackBuiltUtc < TimeSpan.FromSeconds(1))) return _trackData;
+            long st = Interlocked.Read(ref _trackStructure);
+            bool structural = st != _trackBuiltStructure;
+            if (!force && !structural && _trackData is not null && (v == _trackBuiltVersion || DateTime.UtcNow - _trackBuiltUtc < TimeSpan.FromSeconds(1))) return _trackData;
             _trackData = TrackingRaceData.FromRuntime(this, v);
             _trackBuiltVersion = v;
+            _trackBuiltStructure = st;
             _trackBuiltUtc = DateTime.UtcNow;
             return _trackData;
         }

@@ -136,6 +136,7 @@ public static class RaceAudit
         var noStart = new List<string>();
         var noTp = new List<string>();
         var order = new List<string>();
+        var speed = new List<string>();
         var suspicious = new List<string>();
         var early = new List<string>();   // Revizyon 42: En Kısa Geçerli Derece dolmadan gelen (finiş sayılmayan) finish okuması
         foreach (var a in athletes)
@@ -150,22 +151,6 @@ public static class RaceAudit
                 var missed = layout.Select((p, i) => (p, i)).Where(x => x.i < role.Count && role[x.i] == PointKind.Checkpoint && x.i < t.Length && t[x.i] is null).Select(x => x.p.Name).ToList();
                 if (missed.Count > 0) noTp.Add($"{a.Bib} {a.DisplayName}: {string.Join(", ", missed)}");
             }
-            if (t is not null)
-            {
-                DateTime? prev = null;
-                string prevName = "";
-                for (int i = 0; i < t.Length && i < layout.Count; i++)
-                {
-                    if (t[i] is not { } x) continue;
-                    if (prev is { } pv && x < pv)
-                    {
-                        order.Add($"{a.Bib}: {layout[i].Name} {T(x)} < {prevName} {T(pv)}");
-                        break;
-                    }
-                    prev = x;
-                    prevName = layout[i].Name;
-                }
-            }
             if (r.LapSuspicious || r.FirstLapSuspicious || (r.SplitSuspicious?.Any(s => s) ?? false)) suspicious.Add($"{a.Bib} {a.DisplayName}");
             if (r.EarlyFinishReads > 0) early.Add($"{a.Bib} {a.DisplayName}: {r.EarlyFinishReads} geçiş");
         }
@@ -179,10 +164,37 @@ public static class RaceAudit
             list.Add(new AuditFinding(AuditLevel.Warning, "Eksik kontrol noktası", $"{noTp.Count:N0} finişer parkurundaki en az bir TP'de okunmadı.", noTp.Count,
                 ["nokta veri göndermedi (bkz. nokta bulguları)", "sporcu parkuru kısalttı (doğrulanmadan söylenemez)", "zayıf okuma"], noTp));
         }
+        // Revizyon 90: derece / geçiş doğrulaması ORTAK kuraldan (YBT Kontrol ve Parkur Takibi ile aynı: Processing.DegreeReview).
+        var review = Processing.DegreeReview.Run(rt);
+        var byBib = athletes.ToDictionary(a => a.Id);
+        string Who(int id) => byBib.TryGetValue(id, out var x) ? $"{x.Bib} {x.DisplayName}" : id.ToString(CultureInfo.InvariantCulture);
+        var invalid = review.Items.Where(i => i.Invalid).Select(i => $"{Who(i.AthleteId)}: {i.Text}").ToList();
+        foreach (var i in review.Items)
+        {
+            foreach (var x in i.Issues.Where(x => !x.Invalid))
+                (x.Kind == CrossingIssueKind.OutOfOrder ? order : speed).Add($"{Who(i.AthleteId)}: {x.Text}");
+        }
+        var contradicted = review.ContradictedFinishes.Select(c => $"{Who(c.AthleteId)}: {c.Reads} okuma").ToList();
+        if (invalid.Count > 0)
+        {
+            list.Add(new AuditFinding(AuditLevel.Problem, "Kesin geçersiz derece", $"{invalid.Count:N0} sporcuda negatif / sıfır derece ya da START FINISH'ten sonra.", invalid.Count,
+                ["reader saatleri farklı", "start halısı okuması yanlış sporcuya / noktaya atanmış"], invalid));
+        }
         if (order.Count > 0)
         {
-            list.Add(new AuditFinding(AuditLevel.Problem, "Hatalı geçiş sırası", $"{order.Count:N0} sporcuda sonraki noktanın zamanı öncekinden erken.", order.Count,
+            list.Add(new AuditFinding(AuditLevel.Problem, "Hatalı geçiş sırası", $"{order.Count:N0} geçişte sonraki noktanın zamanı öncekinden erken (inceleme gerekir; otomatik DQ yok).", order.Count,
                 ["reader saatleri farklı", "nokta yanlış mesafe / sıraya atanmış", "reader yanlış noktaya atanmış"], order));
+        }
+        if (speed.Count > 0)
+        {
+            list.Add(new AuditFinding(AuditLevel.Warning, "Olanaksız etap hızı", $"{speed.Count:N0} geçişte etap hızı mesafenin kendi verisinden hesaplanan sınırın üzerinde (inceleme gerekir; otomatik DQ yok).", speed.Count,
+                ["okuma yanlış sporcuya / noktaya atanmış", "sporcu parkuru kısalttı (doğrulanmadan söylenemez)", "reader saati farklı"], speed));
+        }
+        if (contradicted.Count > 0)
+        {
+            list.Add(new AuditFinding(AuditLevel.Warning, "Finiş sayılmayan finish okuması",
+                $"{contradicted.Count:N0} sporcu Finish okumasından sonra parkurda en az {RaceEngine.ContinuationEvidence} ara noktayı sırasıyla geçti; bu okumalar finiş sayılmadı, silinmedi.", contradicted.Count,
+                ["sporcu finish halısının üzerinden / yakınından geçti", "ortak noktada okuma", "reader yanlış noktaya atanmış"], contradicted));
         }
         if (early.Count > 0)
         {

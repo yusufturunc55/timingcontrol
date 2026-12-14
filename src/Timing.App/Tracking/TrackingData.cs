@@ -12,8 +12,11 @@ public sealed record TrackPass(int Slot, double Meters, DateTime Time);
 
 /// <summary>Revizyon 83: takip için sporcu bilgisi. <see cref="Out"/> = DNS / DNF / DQ (lider takibine girmez).</summary>
 public sealed record TrackAthlete(int Id, string Bib, string Name, string Country, GenderClass Gender, int RaceId, int GroupId,
-    DateTime? OfficialStart, IReadOnlyList<TrackPass> Passes, bool Out, string OutText, DateTime? FinishTime)
+    DateTime? OfficialStart, IReadOnlyList<TrackPass> Passes, bool Out, string OutText, DateTime? FinishTime, string Review = "")
 {
+    /// <summary>Revizyon 90: derece / geçiş incelemesi gerekiyor (<see cref="Processing.DegreeReview"/>); şüpheli geçişler <see cref="Passes"/>'te YOK.</summary>
+    public bool UnderReview => Review.Length > 0;
+
     /// <summary>Gerçek FINISH kaydı var mı (yalnızca reader geçişi; tahmini süre dolması FINISH DEĞİLDİR).</summary>
     public bool Finished => FinishTime is not null;
 }
@@ -37,6 +40,8 @@ public sealed class TrackingRaceData
     /// <summary>Okumaları gelmeyen (bağlantısı olmayan) nokta kimlikleri — o bölgedeki tahmin güvenilirliği düşer.</summary>
     public IReadOnlySet<int> OfflinePoints { get; init; } = new HashSet<int>();
     public DateTime? Cutoff { get; init; }
+    /// <summary>Revizyon 90: derece incelemesi (inceleme listesi). Oynatma görüntüsünde de aynı liste (karar sonradan verilmiş olabilir; konumu etkilemez).</summary>
+    public Processing.DegreeReviewResult? Review { get; init; }
     public long Version { get; init; }
 
     /// <summary>
@@ -52,11 +57,10 @@ public sealed class TrackingRaceData
             OfficialStart = a.OfficialStart is { } s && s <= clock ? s : null,
             Passes = [.. a.Passes.Where(p => p.Time <= clock)],
             FinishTime = a.FinishTime is { } f && f <= clock ? f : null,
-            // DNS / DNF / DQ kararı sonradan verilmiş olabilir: oynatmada önceden bilinmez (FINISH olmayan sporcu koşuyor görünür).
-            Out = false,
-            OutText = "",
+            // Revizyon 90 (kullanıcı kararı): DNS / DNF / DQ sporcular oynatmada da (her an, ileri / geri sarmada) lider takibine girmez.
         })],
         OfflinePoints = OfflinePoints,
+        Review = Review,
         Cutoff = clock,
         Version = Version,
     };
@@ -78,6 +82,9 @@ public sealed class TrackingRaceData
     public static TrackingRaceData FromRuntime(EventRuntime rt, long version = 0)
     {
         var engine = rt.Engine;
+        // Revizyon 90: ortak derece incelemesi (YBT Kontrol ile aynı kurallar). Şüpheli ya da geçersiz geçiş tahmin motoruna VERİLMEZ;
+        // doğrulanmış (tutarlı) gerçek geçişler konumu düzeltmeye devam eder.
+        var review = Processing.DegreeReview.Run(rt);
         var races = new List<TrackRace>();
         var slotMeters = new Dictionary<int, TrackPoint[]>();
         foreach (var race in engine.Races)
@@ -94,11 +101,16 @@ public sealed class TrackingRaceData
             var r = engine.GetResult(a.Id);
             var passes = new List<TrackPass>();
             DateTime? finish = null;
+            review.ByAthlete.TryGetValue(a.Id, out var item);
+            var badSlots = item?.Issues.Select(x => x.Slot).ToHashSet() ?? [];
+            bool invalid = item?.Invalid ?? false;
             if (r?.CourseTimes is { } times)
             {
                 for (int i = 0; i < times.Length && i < pts.Length; i++)
                 {
                     if (times[i] is not { } t) continue;
+                    if (badSlots.Contains(i)) continue;                                      // Revizyon 90: şüpheli / geçersiz geçiş
+                    if (invalid && pts[i].Role == PointKind.Finish) continue;                // kesin geçersiz derece: FINISH verilmez
                     if (r.CourseManual is { } man && i < man.Length && man[i]) continue;   // elle / düzeltilmiş: gerçek ölçüm değil
                     var p = pts[i];
                     if (p.Role == PointKind.Start) continue;                                 // start halısı konum vermez (0 m)
@@ -114,7 +126,7 @@ public sealed class TrackingRaceData
             bool @out = status is AthleteStatus.Dns or AthleteStatus.Dnf or AthleteStatus.Dsq;
             string outText = status switch { AthleteStatus.Dns => "DNS", AthleteStatus.Dnf => "DNF", AthleteStatus.Dsq => "DQ", _ => "" };
             athletes.Add(new TrackAthlete(a.Id, a.Bib, a.DisplayName, a.Country, AwardGuard.GenderOf(a.Gender), a.RaceId, a.GroupId,
-                engine.GetOfficialStart(a.Id), passes, @out, outText, finish));
+                engine.GetOfficialStart(a.Id), passes, @out, outText, finish, item?.Text ?? ""));
         }
         var offline = new HashSet<int>();
         if (rt.DataClass == Timing.Protocol.DataClass.Real)
@@ -124,13 +136,13 @@ public sealed class TrackingRaceData
                 if (g.All(x => x.State != ConnectionState.Connected)) offline.Add(g.Key);
             }
         }
-        return new TrackingRaceData { EventName = rt.Name, Races = races, Athletes = athletes, OfflinePoints = offline, Version = version };
+        return new TrackingRaceData { EventName = rt.Name, Races = races, Athletes = athletes, OfflinePoints = offline, Version = version, Review = review };
     }
 
     private static bool IsFileSource(EventRuntime rt, ReaderRuntime r) => EventRuntime.IsFileReader(r.Config);
 
     /// <summary>Mesafenin parkur noktaları motorun yuva sırasıyla (sonuç dizileriyle aynı düzen) ve resmi metre değerleriyle.</summary>
-    private static TrackPoint[] PointsOf(EventRuntime rt, Race race)
+    public static TrackPoint[] PointsOf(EventRuntime rt, Race race)
     {
         var slots = rt.Engine.GetCourseSlots(race.Id);
         var rows = rt.GetCourseRows(race.Id);

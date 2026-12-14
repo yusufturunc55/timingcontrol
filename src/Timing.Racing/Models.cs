@@ -189,7 +189,10 @@ public sealed record AthleteResult(
     bool[]? CourseManual = null,
     // Revizyon 42: mesafenin Finish noktasında, resmi starttan sonra En Kısa Geçerli Derece (Min Lap Time) dolmadan gelen ve bu yüzden
     // finiş sayılmayan reader geçişi sayısı. Yalnızca uyarıdır (tabloda Gun Time ⚠, "Uyarılar" sıralaması); süre, sıra ve ham okuma değişmez.
-    int EarlyFinishReads = 0);
+    int EarlyFinishReads = 0,
+    // Revizyon 90: mesafenin Finish noktasında, sonrasında sporcunun parkurda en az iki ara noktayı sırasıyla geçtiği (yarışa devam ettiği)
+    // ve bu yüzden finiş sayılmayan reader geçişi sayısı (kesin geçersiz finish). Ham okuma değişmez; YBT Kontrol ve uyarılarda gösterilir.
+    int ContradictedFinishReads = 0);
 
 /// <summary>Revizyon 32: mesafe parkurundaki bir nokta ve bu parkurdaki rolü (Start / Checkpoint (TP) / Finish).</summary>
 public sealed record CourseLayoutSlot(TimingPoint Point, PointKind Role);

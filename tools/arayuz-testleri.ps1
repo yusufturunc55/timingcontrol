@@ -41,6 +41,7 @@ $hizli = @(
     @{ n = 'r80'; demo = $true;  d = 'Geri Al onay penceresi: Vazgec varsayilan, ESC / kapatma, Evet Geri Al, toplu islem, otomatik ara dereceler, kayit degisince yeniden sorma, butun geri alma yollari' }
     @{ n = 'r81'; demo = $true;  d = 'Start hazirligi: START gorevli reader kartinda Start Vermeye Hazir, turuncu kart, START butonu, siyah / kirmizi pasif, iptal, resmi Gun Start, kronometre' }
     @{ n = 'r82'; demo = $true;  d = 'Mesafe secimli YARIS START: Mesafeler paneli secim kutulari, turuncu / yesil cerceve, YARIS START (n), kismi start yok, farkli zamanlarda start' }
+    @{ n = 'r90'; demo = $true;  d = 'DQ / DNS / DNF sporcu Parkur Takibinden aninda cikar: lider DQ, ilk uc guncellenir, gecmis yaris oynatmada ileri / geri, tam ekran kartlari, Normale donus' }
     @{ n = 'r89'; demo = $true;  d = 'Parkur Takibi tam ekran yayin gorunumu: F11 / ESC, gizli menu ve paneller, WR / kronometre / CR, 3 kart, 1366x768-4K sigma, imlec ve oynatma denetimi gizleme' }
     @{ n = 'r86'; demo = $true;  d = 'Parkur Takibi gecmis yaris oynatma: Canli / Gecmis mod, 00:00:00 bekleme, Oynat / Duraklat / Durdur / Bastan, zaman cubugu ileri / geri, 1x-50x' }
     @{ n = 'r84'; demo = $true;  d = 'Fiziksel START (reader zaman damgasi) ve Yarisi Sifirla: kirmizi dugme, koyu onay penceresi, secili mesafe, eski paket reddi, yeniden START' }

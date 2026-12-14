@@ -383,6 +383,41 @@ public static class RaceIntegrity
                 examples: [.. wrongFinish.Take(12).Select(kv => $"#{bib[kv.Key].Bib} ({(races.TryGetValue(bib[kv.Key].RaceId, out var r) ? r.Name : "?")}) → \"{finishPoints[kv.Value]}\"")]);
         }
 
+        // ---- 13) Revizyon 90: derece / geçiş doğrulaması — ORTAK kural (DegreeReview; YBT Asistan denetimi ve Parkur Takibi aynı). Otomatik DQ yok.
+        {
+            var review = DegreeReview.Run(rt);
+            var invalid = review.Items.Where(i => i.Invalid).ToList();
+            var suspect = review.Items.Where(i => !i.Invalid).ToList();
+            static string Ex(DegreeReviewItem i) => $"#{i.Bib}: {i.Text}";
+            if (invalid.Count > 0)
+            {
+                Add(13, IntegrityLevel.Problem, "Kesin geçersiz derece",
+                    $"{invalid.Count:N0} sporcuda negatif / sıfır Gun ya da Mat Time veya START halısı FINISH'ten sonra. Bu dereceler Parkur Takibi'ne verilmez; ham kayıt silinmez.",
+                    examples: [.. invalid.Take(12).Select(Ex)]);
+            }
+            if (suspect.Count > 0)
+            {
+                Add(13, IntegrityLevel.Warning, "İnceleme gereken derece / geçiş",
+                    $"{suspect.Count:N0} sporcuda parkur sırasına ters geçiş ya da mesafenin kendi verisine göre olanaksız etap hızı var. Operatör incelemesi gerekir; " +
+                    "sporcu otomatik DQ yapılmaz, resmi sonuç değişmez. Bu geçişler Parkur Takibi tahmininde kullanılmaz.",
+                    examples: [.. suspect.Take(12).Select(Ex)]);
+            }
+            if (review.MetreSuspects.Count > 0)
+            {
+                Add(7, IntegrityLevel.Warning, "Kontrol noktası metresi şüpheli",
+                    $"{review.MetreSuspects.Count:N0} etapta sporcuların çoğu olanaksız hızlı görünüyor (medyan hız mesafenin genel medyanının {CrossingValidity.MetreSuspectFactor:0.#} katından büyük). " +
+                    "Noktanın parkur metresi yanlış olabilir (Mesafe Düzenle). Bu etaplar hız denetiminde kullanılmadı; sporculara uyarı yazılmadı.",
+                    examples: [.. review.MetreSuspects.Select(x => $"{(races.TryGetValue(x.RaceId, out var rr) ? rr.Name : "?")}: {x.From} → {x.To}")]);
+            }
+            if (review.ContradictedFinishes.Count > 0)
+            {
+                Add(13, IntegrityLevel.Warning, "Finiş sayılmayan finish okuması",
+                    $"{review.ContradictedFinishes.Count:N0} sporcu Finish okumasından sonra parkurda en az {RaceEngine.ContinuationEvidence} ara noktayı sırasıyla geçti (yarışa devam etti). " +
+                    "Bu okumalar finiş sayılmadı; ham kayıt silinmedi.",
+                    examples: [.. review.ContradictedFinishes.Take(12).Select(x => $"#{x.Bib}: {x.Reads} okuma")]);
+            }
+        }
+
         // ---- 12) Mükerrer
         if (c.Duplicates > 0) Add(12, IntegrityLevel.Info, "Mükerrer ham okuma", $"{c.Duplicates:N0} okuma aynı reader / aynı noktada birebir tekrar (silinmez; motor bir kez sayar).");
 

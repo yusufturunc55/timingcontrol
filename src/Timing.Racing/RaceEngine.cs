@@ -218,6 +218,34 @@ public sealed class RaceEngine(TimeSpan crossingGap)
     /// </summary>
     private int StopPoint(int k) => k < _checkIdx.Length ? _checkIdx[k] : _finishIdx[k - _checkIdx.Length];
 
+    /// <summary>Revizyon 90: en az bu kadar ara nokta, finish okumasından sonra parkur sırasıyla ve zaman sırasıyla geçilmişse okuma finiş değildir.</summary>
+    public const int ContinuationEvidence = 2;
+
+    /// <summary>
+    /// Revizyon 90: sporcu <paramref name="after"/> anından sonra parkurundaki ara noktaların en az <see cref="ContinuationEvidence"/> tanesini
+    /// parkur sırasıyla ve artan zamanla (gerçek reader okumasıyla) geçti mi — yani yarışa devam etti mi. Çok turlu mesafede (Finish her turda
+    /// geçilir) uygulanmaz.
+    /// </summary>
+    private bool ContinuedAfter(State s, Race race, DateTime after)
+    {
+        if (race.Laps > 1) return false;
+        int found = 0;
+        var last = after;
+        foreach (var stop in StopsOf(race.Id))
+        {
+            if (stop.IsFinish || stop.CheckIndex < 0 || At(s, StopPoint(stop.CheckIndex)) is not { } list) continue;
+            DateTime? next = null;
+            foreach (var c in list)
+            {
+                if (c.RealReads > 0 && c.First > last && (next is null || c.First < next)) next = c.First;
+            }
+            if (next is not { } t) continue;
+            last = t;
+            if (++found >= ContinuationEvidence) return true;
+        }
+        return false;
+    }
+
     /// <summary>
     /// Revizyon 31: kayıtlı parkurda mesafenin Finish'i — parkur sırasındaki SON Finish türü nokta (yoksa −1). Parkurda ondan önceki Finish
     /// türü noktalar (başka mesafenin Finish'i) bu mesafede ara nokta gibi kullanılır.
@@ -778,7 +806,7 @@ public sealed class RaceEngine(TimeSpan crossingGap)
         DateTime?[]? courseTimes = null;
         TimeSpan?[]? courseSplits = null;
         bool[]? courseManual = null;
-        int earlyFinish = 0;
+        int earlyFinish = 0, contradictedFinish = 0;
 
         // Resmi start yoksa geçerli start/finish geçişi belirlenemez: Gun Time ve Mat Time boş kalır (tahmin edilmez).
         if (_races.TryGetValue(a.RaceId, out var race) && OfficialStartOf(a) is DateTime gun)
@@ -810,6 +838,14 @@ public sealed class RaceEngine(TimeSpan crossingGap)
                     }
                     // Ortak halı: start geçişi ve ondan önceki / içindeki tekrar okumalar finish sayılmaz; finish ilk ara nokta geçişinden sonradır.
                     if (shared && (ReferenceEquals(c, start?.Crossing) || (start is { } st && c.First <= st.Crossing.Last) || (firstTp is DateTime tp && c.First <= tp))) continue;
+                    // Revizyon 90: sporcu bu finish okumasından SONRA parkurda en az iki ara noktayı sırasıyla geçtiyse okuma KESİN olarak finiş
+                    // değildir (yarışa devam etti) — finiş sayılmaz, uyarı olarak sayılır. Ham okuma silinmez; elle girilen geçiş ve çok turlu
+                    // mesafe bu kurala girmez.
+                    if (c.RealReads > 0 && ContinuedAfter(s, race, c.First))
+                    {
+                        contradictedFinish++;
+                        continue;
+                    }
                     (fin ??= []).Add(c.First);
                 }
             }
@@ -909,7 +945,7 @@ public sealed class RaceEngine(TimeSpan crossingGap)
         var status = a.StatusOverride
             ?? (finished ? AthleteStatus.Finished : active ? AthleteStatus.Started : AthleteStatus.Registered);
         return new AthleteResult(a.Id, status, gunTime, matTime, first, last, splits, laps, null, null, startMissing, s.Reads, finishTime,
-            view?.Splits, view?.Suspicious, view?.FirstLap, view?.FirstLapSuspicious ?? false, view?.AnySuspicious ?? false, view?.Course, reached, courseTimes, courseSplits, courseManual, earlyFinish);
+            view?.Splits, view?.Suspicious, view?.FirstLap, view?.FirstLapSuspicious ?? false, view?.AnySuspicious ?? false, view?.Course, reached, courseTimes, courseSplits, courseManual, earlyFinish, contradictedFinish);
     }
 
     /// <summary>

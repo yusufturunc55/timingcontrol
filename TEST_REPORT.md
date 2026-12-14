@@ -191,6 +191,15 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
 
+## T-106 — Revizyon 90: Hatalı derece ve DQ sporcuların Parkur Takibi'nden çıkarılması, sürüm 0.14.9 (2026-12-15)
+
+- **Kalite kapısı GEÇTİ — `dist\YBT-0.14.9.exe`, etiket `v0.14.9`** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261214-235029\rapor.txt`; Revizyon 88 ve 89 kodunu da kapsar): statik 11, birim 511 (72 + 178 + 63 + 15 + 97 + 86), entegrasyon 47, regresyon 654, 31 WPF tanılaması 0 hata (`--r90` 12/0, `--r89` 41/0, `--r86` 22/0, `--r83` 23/0), YBT Client `--diag` 43/43, veri güvenliği 209 (gerçek kopyalar dahil; R88 gerçek kopya testi artık geçiyor), paketleme ve sürüm denetimi.
+- **Önceki iki deneme (kodla ilgisiz):** (1) 8. aşamada sunucu paketi sıkıştırılırken Git Bash'in `tar`'ı çalıştı ("C:" adresini uzak makine sandı) — kapı PowerShell'den yeniden çalıştırıldı (Windows `tar.exe`). (2) `--r57` gece yarısında 1 hata: tanılama yetkili düzeltmeyi günün saati metniyle ("HH:mm:ss") giriyordu, simülasyon gece yarısını geçince tarih kayboluyordu → tanılama resmi starttan Gun Time derecesiyle girer (Revizyon 75 standardı); tek başına gece yarısını geçen çalıştırmada geçti.
+- **Kök nedenler (gerçek kopyalarda, yalnızca geçici kopyada doğrulandı):** oynatma (`Until`) DNS / DNF / DQ'yu sıfırlıyordu; motor yarış ortasındaki Finish halısı okumasını finiş sayıyordu (2024: 3, 2026: 4 Maraton sporcusu). Ham okuma sayıları değişmedi.
+- **`Revizyon90HataliDereceTests`:** 8/8 (ortak kural, motor, YBT Kontrol / Asistan, takip, lider DQ → ilk üç yenilenir, DQ → Normal, DNS / DNF, oynatmada ileri / geri, yeniden açılışta durum korunur, gerçek kopya).
+- **`--r90` (gerçek WPF):** DQ sonrası işaretçi / kart 85 ms'de kalkar, yeni lider eski ikinci, tam ekran kartları, oynatmada ileri / geri sarma, Normal'e dönüş 320 ms, DNS / DNF, resmi startlar ve ham okumalar değişmedi.
+- **Doğrulanmadı:** kullanıcının gerçek yarışında canlı DQ (programın açık kopyası 0.14.5); 2024 Maraton "TP" metresinin (27.000 m, sporcu hızlarına göre ≈ 25,8 km) düzeltilmesi kullanıcıda.
+
 ## T-105 — Revizyon 89: Parkur Takibi tam ekran yayın tasarımı, sürüm 0.14.8 (2026-12-14)
 
 - **Ayrı kalite kapısı çalıştırılmadı** — Revizyon 88 kapısı (T-104) gerçek veri nedeniyle durduğu ve kök neden Revizyon 90'da çözüldüğü için Revizyon 89 kodu Revizyon 90 ile birlikte tek kapıdan geçirilir (T-106). Bu sürüm için ayrı EXE / `v0.14.8` etiketi yok.

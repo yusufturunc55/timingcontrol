@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -55,6 +55,8 @@ public sealed partial class CourseTrackingWindow : OpsWindow
 
     private bool _replay, _computing, _sliderSync;
     private TrackingRaceData? _replayData;
+    /// <summary>Revizyon 90: seçili mesafede derece incelemesi gereken sporcu sayısı (ortak kural; tahmine verilmeyen geçişler).</summary>
+    private volatile int _reviewCount;
     private string? _replayKey, _replayName;
     private DateTime _lastTickUtc = DateTime.UtcNow;
     private TrackingRaceData? _cutCache, _cutSource;
@@ -328,6 +330,7 @@ public sealed partial class CourseTrackingWindow : OpsWindow
             }
             var race = data.Races.FirstOrDefault(r => r.Id == raceId);
             if (race is null) return ((TrackSnapshot?)null, (TrackRace?)null);
+            _reviewCount = data.Athletes.Count(a => a.RaceId == raceId && a.Gender == gender && a.UnderReview && !a.Out);
             var analysis = hist.Analysis;
             if (!Equals(_modelKey, ((object?)analysis, race.Meters, gender, exclude)))
             {
@@ -382,7 +385,8 @@ public sealed partial class CourseTrackingWindow : OpsWindow
         _wrText.Text = RecordText(s.World);
         _crText.Text = RecordText(s.Course);
         _alert.Text = s.Alert.Length > 0 ? s.Alert : s.Message;
-        _info.Text = $"Tahmin yöntemi: {TrackingBacktest.Name(s.Method)}{(s.HasPrior ? " · geçmiş yarış profili var" : " · geçmiş yarış verisi yok")} · tahmini konumlar kaydedilmez, resmi sonuç değildir";
+        _info.Text = $"Tahmin yöntemi: {TrackingBacktest.Name(s.Method)}{(s.HasPrior ? " · geçmiş yarış profili var" : " · geçmiş yarış verisi yok")} · tahmini konumlar kaydedilmez, resmi sonuç değildir"
+            + (_reviewCount > 0 ? $" · {_reviewCount} sporcunun şüpheli derece / geçişi tahminde kullanılmadı (YBT Kontrol → inceleme)" : "");
 
         // işaretçiler
         var markers = new List<CourseMarker>();

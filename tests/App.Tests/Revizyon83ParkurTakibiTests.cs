@@ -303,7 +303,7 @@ public class Revizyon83ParkurTakibiTests(ITestOutputHelper output)
     // ---------------- yeniden oynatma ----------------
 
     [Fact]
-    public void Yeniden_oynatma_yalnizca_o_ana_kadarki_gecisleri_verir_gelecek_veri_sizmaz_durum_kararlari_onceden_bilinmez()
+    public void Yeniden_oynatma_yalnizca_o_ana_kadarki_gecisleri_verir_gelecek_veri_sizmaz_dns_dnf_dq_takibe_girmez()
     {
         var a = A(1, GenderClass.Male, P(1, 5000, 1000), P(2, 10000, 2000), P(5, L, 4300)) with { FinishTime = Gun.AddSeconds(4300) };
         var dnf = A(2, GenderClass.Male, P(1, 5000, 1100)) with { Out = true, OutText = "DNF" };
@@ -313,7 +313,7 @@ public class Revizyon83ParkurTakibiTests(ITestOutputHelper output)
         var ca = cut.Athletes.Single(x => x.Id == 1);
         Assert.Single(ca.Passes);
         Assert.False(ca.Finished);                                        // FINISH henüz yok
-        Assert.False(cut.Athletes.Single(x => x.Id == 2).Out);            // DNF kararı oynatmada önceden bilinmez
+        Assert.True(cut.Athletes.Single(x => x.Id == 2).Out);             // Revizyon 90 (kullanıcı kararı): DNS / DNF / DQ oynatmada da takibe girmez
         Assert.Null(cut.Athletes.Single(x => x.Id == 3).OfficialStart);   // henüz başlamadı
         Assert.Equal(Gun.AddSeconds(1500), cut.Cutoff);
         Assert.Equal(3, data.Athletes.Single(x => x.Id == 1).Passes.Count);   // özgün görüntü değişmedi

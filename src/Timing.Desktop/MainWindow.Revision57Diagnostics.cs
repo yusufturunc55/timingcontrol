@@ -225,7 +225,11 @@ public partial class MainWindow
             DateTime at = cand.Row is not null
                 ? times.Take(gap).Last(x => x is not null)!.Value + (times.Skip(gap + 1).First(x => x is not null)!.Value - times.Take(gap).Last(x => x is not null)!.Value) / 2
                 : times[gap]!.Value.AddSeconds(3);
-            var input = new ManualInput(wSlots[gap].Point.Id, ManualInputMode.Clock, at.ToString("HH:mm:ss"), gap);
+            // Gun Time derecesi (resmi starttan): günün saati metni gece yarısını geçen simülasyonda tarihi kaybediyordu (kalite kapısı 23:3x).
+            var gun = rt.Engine.GetOfficialStart(mr.A.Id);
+            var input = gun is DateTime g0
+                ? new ManualInput(wSlots[gap].Point.Id, ManualInputMode.GunDegree, RaceDegree.Text(at - g0), gap)
+                : new ManualInput(wSlots[gap].Point.Id, ManualInputMode.Clock, at.ToString("HH:mm:ss"), gap);
             var res = cand.Row is not null
                 ? rt.SaveManualPasses(new ManualSaveRequest(mr.Bib, [input], "R57 tanılama", "Revizyon 57 tanılama (simülasyon)", AcceptWarnings: true))
                 : rt.CorrectPass(new ManualCorrectionRequest(mr.Bib, input, "R57 tanılama", "Revizyon 57 tanılama (simülasyon)", "R57 yetkili", AcceptWarnings: true));

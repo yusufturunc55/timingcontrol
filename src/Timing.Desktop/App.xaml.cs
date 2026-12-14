@@ -75,6 +75,7 @@ namespace Timing.Desktop;
 ///   --r81 &lt;klasör&gt;           (--demo ile) Revizyon 81: START görevi olan reader kartında manuel start hazırlığı (turuncu kart, START düğmesi, siyah / kırmızı pasif, iptal, resmi Gun Start)
 ///   --r82 &lt;klasör&gt;           (--demo ile) Revizyon 82: mesafe seçimli YARIŞ START (Mesafeler paneli seçim kutuları, turuncu / yeşil çerçeve, YARIŞ START (n), kısmi start yok, farklı zamanlarda start)
 ///   --r89 &lt;klasör&gt;           (--demo ile) Revizyon 89: Parkur Takibi tam ekran yayın görünümü (F11 / ESC, 1366×768–4K sığma, imleç / oynatma denetimi gizleme)
+///   --r90 &lt;klasör&gt;           (--demo ile) Revizyon 90: DQ / DNS / DNF sporcu Parkur Takibi'nden anında çıkar (canlı, oynatma, tam ekran), Normal'e dönünce geri gelir
 ///   --r86 &lt;klasör&gt;           (--demo ile) Revizyon 86: Parkur Takibi Canlı Yarış / Geçmiş Yarış modu, Oynat / Duraklat / Durdur / Baştan Başlat, zaman çubuğu, hızlar
 ///   --r84 &lt;klasör&gt;           (--demo ile) Revizyon 84: fiziksel START (reader zaman damgası) ve Yarışı Sıfırla (kırmızı düğme, koyu onay penceresi, seçili mesafe, yeniden START)
 ///   --r83 &lt;klasör&gt;           (--demo ile) Revizyon 83: Parkur Takibi (sol menü, ilk üç + WR + CR işaretçileri, kartlar, Erkek / Kadın, GPX, yeniden oynatma, arka plan hesabı)
@@ -567,6 +568,12 @@ public partial class App : Application
             {
                 string report = await window.RunRevision82DiagnosticsAsync(r82Dir);
                 File.WriteAllText(Path.Combine(r82Dir, "sonuc.txt"), report, Encoding.UTF8);
+            }
+
+            if (GetArg(Environment.GetCommandLineArgs(), "--r90") is { } r90Dir)
+            {
+                string report = await window.RunRevision90DiagnosticsAsync(r90Dir);
+                File.WriteAllText(Path.Combine(r90Dir, "sonuc.txt"), report, Encoding.UTF8);
             }
 
             if (GetArg(Environment.GetCommandLineArgs(), "--r89") is { } r89Dir)

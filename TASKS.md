@@ -150,6 +150,16 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 90 — Hatalı derece ve DQ sporcuların Parkur Takibi'nden çıkarılması (sürüm 0.14.9)
+
+- ✅ Kök neden: oynatma DNS / DNF / DQ kararını sıfırlıyordu; motor yarış ortasındaki Finish halısı okumasını finiş sayıyordu (gerçek kopya incelemesi, #4414 / #5743 / #4524)
+- ✅ DQ / DNS / DNF canlıda, oynatmada (ileri / geri), tam ekranda takipte yok; Yenile olmadan kalkar, Normal'e dönünce geri gelir, yeniden açılışta korunur (`Revizyon90HataliDereceTests`, `--r90`)
+- ✅ Sonrasında yarışa devam edilen Finish okuması finiş sayılmaz (ham okuma silinmez); otomatik DQ yok
+- ✅ Ortak doğrulama: YBT Kontrol, YBT Asistan, Parkur Takibi aynı kural (`CrossingValidity`, `DegreeReview`); kronolojiye ters / olanaksız hız → inceleme; metresi şüpheli etap ayrı bulgu
+- ✅ Gerçek kopyalar (2024, 2026) geçici kopyada; ham okuma sayısı değişmedi
+- ⏳ **Kullanıcı:** Istanbul Marathon 2024 Maraton parkurunda "TP" noktası 27.000 m — sporcu hızlarına göre ≈ 25,8 km; Mesafe Düzenle'de kontrol (program değiştirmez)
+- ⏳ **Kullanıcı:** YBT Kontrol'deki inceleme listesindeki sporcular için karar (DQ / düzeltme operatörde)
+
 ## Revizyon 89 — Parkur Takibi tam ekran yayın tasarımı (sürüm 0.14.8)
 
 - ✅ F11 / ESC; menü, araç çubuğu, ayar düğmeleri, sağ sporcu paneli, teknik yazılar, durum satırı ve pencere kenarlığı gizli (`--r89`)
