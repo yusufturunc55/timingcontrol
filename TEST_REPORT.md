@@ -1,14 +1,14 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-13 · Sürüm 0.13.7
+Son güncelleme: 2026-12-14 · Sürüm 0.13.8
 
 ## Özet
 
 | Konu | Durum |
 |---|---|
 | Derleme | 0 hata, 0 uyarı |
-| Otomatik testler | **1227 / 1227 geçti** (son: T-094 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
-| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **21 / 21 geçti** + YBT Client 43 / 43 (T-094) |
+| Otomatik testler | **1244 / 1244 geçti** (son: T-095 kalite kapısı, 9 aşama; gerçek yarışların geçici kopyası dahil) |
+| Arayüz tanılamaları (gerçek WPF pencereleri, programdan üretilen olaylar) | **22 / 22 geçti** + YBT Client 43 / 43 (T-095) |
 | Uçtan uca kalıcılık (ayrı süreçler, normal / zorla kapatma, sürüm geçişi) | **Geçti** (T-028) |
 | Simülasyon senaryoları (EXE içinde, 12 denetim) | **12 / 12 geçti** (T-013) |
 | Ayarlar penceresi öz sınaması (10 denetim, EXE içinde) | **10 / 10 geçti** (T-011) |
@@ -190,6 +190,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-095 — Revizyon 79: Tüm Reader Dashboard, sürüm 0.13.8 (2026-12-14)
+
+- **Kalite kapısı 9/9 GEÇTİ** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261214-094907\rapor.txt`), ilk denemede: 1244 otomatik test (statik 10, birim 485, entegrasyon 47, regresyon 569, veri güvenliği 133), 22 WPF tanılaması 0 hata (yeni `--r79` 28 denetim), YBT Client `--diag` 43/43, Defender taramasında tehdit yok.
+- **`Revizyon79TumReaderDashboardTests` (17):** 1 / 5 / 10 / 20 / 25 reader → kart sayısı yarışın reader kayıtlarıyla aynı; dosya kaynağı ve kaldırılmış reader kart değil (dosya kaynağı yalnızca sayılır); uzak saha (Agent) reader'ı merkez durumuna göre siyah → kırmızı → yeşil, sayaçları bilinmiyor (null, "—"), uzaktan eşitleme yok; canlı TCP reader'da okuma sayısı ve son 1 dakika artar, yeni TCP bağlantısı açılmaz, bağlantı kesilince kart siyah; Zamanı Eşitle yalnızca kırmızı + bu bilgisayara bağlı + NTP + IP varken, resmi start verilince gizlenir; son 1 dakika sayacı; yerleşim 1 / 5 / 10 / 20 / 24 / 40 kart; 20 reader anlık görüntüsü < 50 ms.
+- **`--r79` (gerçek WPF, simülasyon yarışı, 20 sanal reader):** 20 kart, hepsi kırmızı "Bağlı (sanal)"; üst özet kartlarla tutarlı, aktarım bekleyen "—"; simülasyonda eşitleme düğmesi yok; canlı güncelleme (okuma sayısı arttı); bağlantı kesilince siyah, yeniden bağlanınca kırmızı; çift tıklama tekil reader dashboard'unu açar; Genel Dashboard çalışıyor; 1600×980'de 5×4 kaydırmalı, tam ekranda 5×4 kaydırmasız; yenileme ~2,3 ms, motor çalışmaya devam etti, reader'lar bağlı kaldı.
+- **Doğrulanmadı:** gerçek IPICO reader ve gerçek saha Agent'ı ile (yalnızca simülasyon, yerel TCP dinleyicisi ve sentetik merkezi durum); ikinci monitörde tam ekran; gerçek fare / klavye ile elle kullanım. Chip aktarımı olmadığından aktarılan / bekleyen sayılar "—". Sunucu kodu değişmediği için Docker testleri çalıştırılmadı.
 
 ## T-094 — Revizyon 78: Tüm manuel derecelerin düzenlenebilmesi ve otomatik yeniden hesaplama, sürüm 0.13.7 (2026-12-13)
 

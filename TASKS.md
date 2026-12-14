@@ -150,6 +150,17 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 79 — Tüm Reader Dashboard (sürüm 0.13.8)
+
+- ✅ Reader Yönetimi'nde Genel Dashboard'un yanında "Tüm Reader Dashboard"; ayrı, büyütülebilir, ikinci monitöre taşınabilir pencere, tam ekran (`--r79`)
+- ✅ Yarıştaki bütün reader'lar kart olarak, sayı yapılandırmadan; kartlar pencereye göre yerleşir, 20+ reader tek ekranda (testli: 1 / 5 / 10 / 20 / 24 / 25 / 40 + `--r79` 20 reader)
+- ✅ Kart bilgileri (ad, nokta, mesafe, bilgisayar, IP, durum, reader / NTP saati, eşitleme durumu, toplam / son chip, son 1 dakika); kaynağı olmayan bilgi "—" (chip aktarımı yok → aktarım değerleri "—") (testli)
+- ✅ READER RENK STANDARDI kartlarda, canlı güncelleme, bağlantı kesintisinde siyah, uzak Agent reader merkez rengiyle, dosya kaynakları canlı gösterilmez (testli + `--r79`)
+- ✅ Üst özet sayıları (testli + `--r79`)
+- ✅ Çift tıklama tekil Reader Dashboard; Zamanı Eşitle yalnızca kırmızı + bağlı + NTP + yarış güvenliği izin verdiğinde (testli + `--r79`)
+- ✅ Yeni TCP bağlantısı açılmaz, veri toplama / sonuç hesabı sürer, güncelleme 20 reader'da birkaç ms (testli + `--r79`)
+- 🟡 Gerçek IPICO reader, gerçek YBT Agent saha bilgisayarı, gerçek zaman eşitlemesi ve ikinci monitörle elle deneme yapılmadı (simülasyon, sahte TCP sunucusu, sentetik merkezi durum)
+
 ## Revizyon 78 — Tüm manuel derecelerin düzenlenebilmesi ve otomatik yeniden hesaplama (sürüm 0.13.7)
 
 - ✅ Manuel Derece Ekle: START, bütün ara noktalar, FINISH (chip / manuel / düzeltilmiş / tahmini) Saat : Dakika : Saniye kutularıyla düzenlenebilir, mevcut derece önceden dolu; değişmeyen chip milisaniyesi korunur (testli + `--r78`)

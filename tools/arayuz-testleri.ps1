@@ -36,6 +36,7 @@ $hizli = @(
     @{ n = 'r74'; demo = $true;  d = 'Sporcu duzenleme: ulke listesi, e-posta / telefon / sehir / ilce, Manuel Derece Ekle, Geri Al / Ctrl+Z' }
     @{ n = 'r76'; demo = $true;  d = 'Ortak derece bileseni: Saat / Dakika / Saniye kutulari, TAB, harf / eksi engeli; Manuel Derece Girisi / Ekle, toplu derece ariza araligi' }
     @{ n = 'r78'; demo = $true;  d = 'Manuel Derece Ekle: butun dereceler duzenlenebilir, FINISH / ara nokta degisince oranla yeniden hesaplama, tek kayit, Vazgec, Geri Al' }
+    @{ n = 'r79'; demo = $true;  d = 'Tum Reader Dashboard: kartlar, renk standardi, ust ozet, canli guncelleme, baglanti kesintisi, cift tiklama, tam ekran, performans' }
 )
 $ek = @(
     @{ n = 'r26'; demo = $true }, @{ n = 'r32'; demo = $true }, @{ n = 'r36'; demo = $true }, @{ n = 'r38'; demo = $true }, @{ n = 'r39'; demo = $true },

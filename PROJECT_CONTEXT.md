@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 79 (0.13.8): Tüm Reader Dashboard
+
+Reader Yönetimi → "Tüm Reader Dashboard" (`ReaderWallWindow`, `OpsWindows.ShowReaderWall`): yarıştaki bütün reader'lar kart olarak, sayı yapılandırmadan, pencereye göre yerleşim (`ReaderCardLayout`), tam ekran. Veri `EventRuntime.GetReaderDashboard` (salt okunur; mevcut sayaçlar, ortak ışık, saat ölçümü; yeni bağlantı / komut / veritabanı sorgusu yok; son 1 dakika `ReaderRateTracker`). Kaynağı olmayan bilgi "—" (chip aktarımı yok; Agent reader sayacı / saati bu bilgisayara gelmez). Dosya kaynakları canlı kart değildir. Çift tıklama tekil Reader Dashboard; Zamanı Eşitle yalnızca kırmızı + bu bilgisayar bağlı + NTP + `ClockChangeBlocker` yok.
+
 ### Revizyon 78 (0.13.7): Tüm manuel derecelerin düzenlenebilmesi
 
 Manuel Derece Ekle'de START, ara noktalar ve FINISH'in hepsi (chip dahil) Saat : Dakika : Saniye ile değiştirilebilir. START / FINISH ya da elle değiştirilen ara nokta sabit referanstır; aradaki dereceler eski etap oranları korunarak yeniden hesaplanır (turuncu), eski dağılım yoksa mesafeye orantılı. Mevcut ölçümün yerine geçen değer ayrı yetkili düzeltme kaydıdır (ham chip okuması değişmez; otomatik olanlar `ManualInputMode.Recalculated`); tek atomik işlem, tek Geri Al. Çok turlu mesafe ve ortak halının START / FINISH ölçümü kilitli kalır.

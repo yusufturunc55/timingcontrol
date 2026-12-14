@@ -180,6 +180,8 @@ public sealed class ReaderManagerWindow : OpsWindow
 
         var toolbar = new WrapPanel();
         toolbar.Children.Add(ToolbarButton("", L("Genel Dashboard", "Overall Dashboard"), () => OpsWindows.ShowAllDashboard(Main), primary: true));
+        // Revizyon 79: bütün reader'ların ayrıntılı kartları tek pencerede.
+        toolbar.Children.Add(ToolbarButton("", L("Tüm Reader Dashboard", "All Reader Dashboard"), () => OpsWindows.ShowReaderWall(Main), primary: true));
         toolbar.Children.Add(ToolbarButton("", L("Reader Ekle", "Add Reader"), () =>
         {
             if (Rt is not null) Main.EditReader(null, this);

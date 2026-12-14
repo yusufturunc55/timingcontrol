@@ -184,6 +184,10 @@ public static class OpsWindows
         if (main.NeedEvent()) ShowSingle("dash:all", () => new AllReadersDashboardWindow(main));
     }
 
+    /// <summary>Revizyon 79: Tüm Reader Dashboard (tek pencere; bütün reader'lar ayrıntılı kart olarak).</summary>
+    public static ReaderWallWindow? ShowReaderWall(MainWindow main) =>
+        main.NeedEvent() ? ShowSingle("dash:wall", () => new ReaderWallWindow(main)) : null;
+
     /// <summary>Revizyon 61: merkezi envanter penceresi (salt okunur; açık yarış GEREKMEZ, tek pencere).</summary>
     /// <summary>Revizyon 73: yarış hazırlık kontrolü.</summary>
     public static RaceReadinessWindow ShowReadiness(MainWindow main) => ShowSingle("readiness", () => new RaceReadinessWindow(main));
