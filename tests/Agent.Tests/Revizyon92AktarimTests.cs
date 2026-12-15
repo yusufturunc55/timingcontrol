@@ -39,6 +39,8 @@ public sealed class Revizyon92AktarimTests
         public HashSet<(string Reader, string Raw)> Stored { get; } = [];
         public List<string> Points { get; } = [];
         public int ReadRequests { get; private set; }
+        /// <summary>Revizyon 96: son heartbeat'teki aktarım bildirimi (yoksa null).</summary>
+        public JsonObject? LastTransfer { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -74,6 +76,8 @@ public sealed class Revizyon92AktarimTests
             }
             if (path.EndsWith("/device/heartbeat", StringComparison.Ordinal))
             {
+                // Revizyon 96: Agent'ın bildirdiği aktarım sayaçları (Web Admin Canlı Veriler).
+                if (JsonNode.Parse(body)?["transfer"] is JsonObject transfer) lock (Stored) LastTransfer = transfer.DeepClone().AsObject();
                 return Json(HttpStatusCode.OK, new
                 {
                     computerUid = ComputerUid, computerName = "SPOR-COM1", computerEnabled = true, heartbeatSeconds = 10, inventoryRevision = Revision, serverUtc = DateTime.UtcNow,
@@ -239,6 +243,56 @@ public sealed class Revizyon92AktarimTests
             Assert.Equal(5, central.Stored.Count);
         }
         Assert.False(data.ReceivedAnything());   // ham veri bağlantısına hiç yazılmaz
+    }
+
+    /// <summary>
+    /// Revizyon 96: heartbeat aktarım sayaçlarını merkeze bildirir — yerel toplam, gönderilen (yalnızca sunucu onayıyla), gerçekten bekleyen ve
+    /// reddedilen AYRI; görev yokken bildirim yok.
+    /// </summary>
+    [Fact]
+    public async Task Revizyon96_heartbeat_aktarim_sayaclarini_bildirir_bekleyen_ve_reddedilen_ayri()
+    {
+        using var root = new TempRoot();
+        var central = new Central();
+        using var data = new Revizyon71AgentTests.DataPort();
+        central.Readers = [("r-1", "Reader01", "127.0.0.1", data.Port)];
+        await using var control = new FakeIpicoControlServer(TimeSpan.FromHours(3));
+        await using var rig = new Rig(root, central);
+        await rig.StartAsync(control.Port, pair: true);
+        await rig.Wait(x => x.Readers.Count == 1 && x.Readers[0].Connected && x.Task is not null);
+
+        async Task<JsonObject> Report(Func<JsonObject, bool> condition)
+        {
+            var until = DateTime.UtcNow.AddSeconds(30);
+            while (true)
+            {
+                JsonObject? t;
+                lock (central.Stored) t = central.LastTransfer?.DeepClone().AsObject();
+                if (t is not null && condition(t)) return t;
+                Assert.True(DateTime.UtcNow < until, "Beklenen aktarım bildirimi gelmedi: " + t?.ToJsonString());
+                await Task.Delay(60);
+            }
+        }
+        static long N(JsonObject t, string name) => t[name]!.GetValue<long>();
+
+        // Okuma uç noktası kapalı: okuma yerelde, "bekleyen" olarak bildirilir; gönderilen artmaz.
+        central.ReadsOffline = true;
+        data.Send(Line("058003700001", 0));
+        var t1 = await Report(t => N(t, "localTotal") == 1 && N(t, "pending") == 1);
+        Assert.Equal(Race, t1["raceUid"]!.GetValue<string>());
+        Assert.Equal("10K:1", t1["attempt"]!.GetValue<string>());
+        Assert.Equal(0, N(t1, "sent"));
+        Assert.Equal(0, N(t1, "rejected"));
+
+        // Sunucu onayından sonra gönderilen; reddedilen ayrı (bekleyende sayılmaz).
+        central.ReadsOffline = false;
+        central.RejectChip = "058003700009";
+        data.Send(Line("058003700009", 4000));
+        var t2 = await Report(t => N(t, "sent") == 1 && N(t, "rejected") == 1);
+        Assert.Equal(2, N(t2, "localTotal"));
+        Assert.Equal(0, N(t2, "pending"));
+        Assert.NotNull(t2["lastTransferUtc"]);
+        Assert.DoesNotContain("ybtd_", t2.ToJsonString(), StringComparison.Ordinal);   // anahtar bildirime girmez
     }
 
     [Fact]

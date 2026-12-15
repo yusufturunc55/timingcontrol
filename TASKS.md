@@ -150,6 +150,15 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 96 — Web Admin "Canlı Veriler" (sürüm 0.15.5, 1. aşama)
+
+- ✅ Sayaçlar (9), Ham Okumalar / Geçerli Geçişler (13 sütun), süzgeçler, yoğunluk, uyarılar, ekran durdurma, CSV / Excel
+- ✅ Agent heartbeat aktarım sayaçları; YBT.exe canlı anlık görüntüsü (races:write, kişisel bilgi / tahmin yok)
+- ✅ Çevrimdışı bilgisayar sayaçları "son bilinen" (güncel toplama girmez); reader arızası ile "sporcu geçmedi" ayrı
+- ⏳ **Onay bekliyor:** 2. aşama Uzaktan Yönetim (komutlar, Agent yönetimi), 3. aşama toplu yönetim / Yarışa Hazırlık / güncelleme
+- ⏳ **Kullanıcı onayı:** canlı ybt-dev (0.13.2) güncellemesi (önce yedek)
+- ⏳ **Donanım:** gerçek reader + SPOR-COM1 Agent'ıyla canlı akış
+
 ## Revizyon 95 — Manuel Derece Girişi düzeltmesi ve kalıcı özellik koruma sistemi (sürüm 0.15.4)
 
 - ✅ Manuel Derece Girişi: bütün satırlar doğrudan düzenlenir (Düzelt… yok), otomatik yeniden hesaplama (turuncu), tek işlem Kaydet, Geri Al

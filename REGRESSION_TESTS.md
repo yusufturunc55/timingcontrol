@@ -41,6 +41,38 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.15.5 — Revizyon 96
+
+Kapsam: Web Admin "Canlı Veriler" (1. aşama): merkezi sayaçlar, ham okuma / geçerli geçiş tabloları, süzgeçler, yoğunluk, uyarılar, CSV / Excel;
+Agent heartbeat aktarım sayaçları; YBT.exe canlı anlık görüntüsü. Uzaktan Yönetim (2. / 3. aşama) GELİŞTİRİLMEDİ.
+
+Etkilenen özellikler: F-046, F-048, F-050, F-062 (yeni içerik), F-065 (yeni kayıt, pasif).
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| Sayaçlar yalnızca kayıtlı veriden; kaynak yokken "Bilinmiyor"; anlık görüntü yalnızca `races:write` ile, eski revizyon yeniyi ezmez, başka yarışın noktası / tahmin kaynağı reddedilir | `WebAdminTests` |
+| Ham okuma etiketleri (geçerli, bilinmeyen, start öncesi, tekrar), Gun Time derecesi, reader zamanı değişmeden; süzgeçler (durum, göğüs no, ad, tarih, reader), sayfalama | `WebAdminTests` |
+| Geçerli Geçişler sekmesi saha okumasıyla eşleşir; yoğunluk; oturumsuz 401, anahtarla 403; CSV (BOM, formül koruması) / XLSX; işlem kaydı ad içermez | `WebAdminTests` |
+| Çevrimdışı bilgisayar: sayaçlar güncel toplama girmez, "son bilinen" | `WebAdminTests` |
+| Uyarı: reader bağlı değil = arıza; bağlı ve sessiz = bilgi; sonraki noktadan ≥ 3 sporcu geçti = arıza şüphesi; bilgisayar çevrimdışı ayrı | `WebAdminTests` |
+| Menü: Canlı Veriler etkin, Uzaktan Yönetim pasif ve uç noktası yok | `WebAdminTests` |
+| Agent heartbeat'i aktarım sayaçlarını bildirir (bekleyen ve reddedilen ayrı, anahtar yok) | `Revizyon92AktarimTests` |
+| YBT.exe anlık görüntüsü: resmi geçişler kaynaklı, kişisel bilgi / tahmin yok, geçilmeyen nokta uydurulmaz; gönderim ayrı uç nokta, 404'te tanım gönderilmez; yalnızca gerçek ve merkeze gönderilmiş yarış | `Revizyon96CanliVeriTests` |
+| Gerçek PostgreSQL (Docker ybt-test): gerçek Agent kodu + sahte reader okumaları → sayaçlar, sınıflandırma, süzgeçler, yoğunluk, uyarı, dışa aktarma | `Revizyon92DockerTests` |
+
+Kullanıcının uygulayacağı elle sınama (ybt-test ya da onaylanırsa güncellenmiş ybt-dev):
+
+1. YBT.exe'de yarışı aç, merkezi sunucuya gönderilmiş olduğunu gör (Yarışı Sunucuya Gönder).
+2. Web Admin → Canlı Veriler → yarışı seç; sayaçlar ve "YBT'den canlı bilgi" uyarısı olmamalı (YBT açıkken ~10 sn içinde gelir).
+3. Saha bilgisayarında reader okurken Ham Okumalar sekmesinde en yeni okuma üstte belirmeli; göğüs no / ad dolu, durum "Geçerli" ya da nedeni.
+4. "Ekran akışını durdur": tablo donar, saha aktarımı sürer (Client sayaçları artmaya devam eder); "sürdür" ile yeni okumalar gelir.
+5. Saha bilgisayarının ağını kes: 30 sn sonra bilgisayar "Çevrimdışı", sayaçları italik "son bilinen", "Aktarım bekleyen" kartında ayrı yazılır.
+6. CSV ve Excel düğmeleri: dosyalar açılmalı, Log Kayıtları'nda "canli-veri-disa-aktarim" kaydı.
+
+Gerçek donanım gerektiren: gerçek IPICO reader + SPOR-COM1 Agent'ı ile canlı akış (yapılmadı).
+
 ## 0.15.4 — Revizyon 95
 
 Kapsam: Manuel Derece Girişi doğrudan düzenleme, ortak START / FINISH adları ve metreleri, özellik koruma sistemi, EXE kaynak izlenebilirliği.

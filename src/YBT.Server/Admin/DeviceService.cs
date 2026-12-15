@@ -56,7 +56,7 @@ public sealed record CreatedPairingCode(string Code, DateTime ExpiresUtc, Comput
 public sealed record PairingRequest(string? Code, string? AgentId, string? MachineName, string? AgentVersion, IReadOnlyList<string>? LocalIps, string? OsVersion);
 
 public sealed record DeviceHello(string? AgentId, string? MachineName, string? AgentVersion, IReadOnlyList<string>? LocalIps, string? OsVersion,
-    IReadOnlyList<ReaderStatusReport>? Readers = null, TaskAck? TaskAck = null);
+    IReadOnlyList<ReaderStatusReport>? Readers = null, TaskAck? TaskAck = null, DeviceTransferReport? Transfer = null);
 
 public sealed record PairingResult(string ComputerUid, string ComputerName, string AgentId, string DeviceKey, int HeartbeatSeconds);
 
@@ -218,6 +218,11 @@ public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOp
         // Revizyon 71: reader durumları aynı heartbeat ile gelir; yanıtta saha görevi ve saat denetimi ayarı döner.
         await races.ReportFromComputerAsync(cred.ComputerId, hello.Readers, ct).ConfigureAwait(false);
         await races.ReceiveAsync(cred, hello.TaskAck, ct).ConfigureAwait(false);
+        // Revizyon 96: Agent'ın yerel aktarım sayaçları (yalnızca gösterim; eski Agent göndermez).
+        if (hello.Transfer is { } tr && tr.LocalTotal >= 0 && tr.Sent >= 0 && tr.Pending >= 0 && tr.Rejected >= 0)
+            await store.SaveDeviceTransferAsync(new DeviceTransferRecord(cred.ComputerId, cred.Id, now,
+                Guid.TryParse(tr.RaceUid, out var rg) ? rg.ToString("D") : "", Clip(tr.Attempt, 64), tr.LocalTotal, tr.Sent, tr.Pending, tr.Rejected,
+                Utc(tr.LastReadUtc), Utc(tr.LastTransferUtc), Clip(tr.Message, 500)), ct).ConfigureAwait(false);
         var computer = await store.GetComputerAsync(cred.ComputerId, ct).ConfigureAwait(false);
         var (raceState, task) = await races.TaskForAsync(cred.ComputerId, ct).ConfigureAwait(false);
         var clock = await races.ClockSettingsAsync(ct).ConfigureAwait(false);
@@ -235,6 +240,10 @@ public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOp
             serverUtc = now,
         };
     }
+
+    private static string Clip(string? v, int max) => (v ?? "").Trim() is var t && t.Length > max ? t[..max] : (v ?? "").Trim();
+
+    private static DateTime? Utc(DateTime? v) => v is { } d ? (d.Kind == DateTimeKind.Local ? d.ToUniversalTime() : DateTime.SpecifyKind(d, DateTimeKind.Utc)) : null;
 
     /// <summary>Yalnızca bu cihazın bilgisayarına atanmış, etkin reader'lar. Fiziksel bağlantı DOĞRULANMADI (durum her zaman "unknown").</summary>
     public async Task<object> ReadersForAsync(DeviceCredential cred, CancellationToken ct)

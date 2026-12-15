@@ -156,6 +156,46 @@ public sealed class Revizyon92DockerTests
         Assert.Equal(4, reads.Count);
         Assert.Equal(reads.Select(r => r!["seq"]!.GetValue<long>()).Order(), reads.Select(r => r!["seq"]!.GetValue<long>()));
 
+        // ---- Revizyon 96: Web Admin Canlı Veriler — aynı gerçek okumalar PostgreSQL sorgularıyla (sayaç, sınıflandırma, yoğunluk, uyarı, dışa aktarma).
+        using var writer = new Api(url, (await admin.Ok(HttpMethod.Post, "/api/v1/api-keys", new { name = "R96-ybt-" + tag, allowRaces = true }))["secret"]!.GetValue<string>());
+        var live = await writer.Ok(HttpMethod.Put, $"/api/v1/races/{uid}/live", new
+        {
+            revision = 1, crossingGapSeconds = 5, distances = new[] { new { uid = uid + "/d1", name = "10K", minLapSeconds = 0 } },
+            athletes = new object[]
+            {
+                new { key = "1", bib = "101", name = "R96 Bir", distanceUid = uid + "/d1", status = "running", officialStart = "2026-12-15T10:00:00.000",
+                      chips = new[] { "058003700001" }, passes = new[] { new { pointUid = uid + "/p2", gunMs = 1_800_000L, source = "chip" } } },
+                new { key = "2", bib = "102", name = "R96 Iki", distanceUid = uid + "/d1", status = "running", officialStart = "2026-12-15T10:31:00.000",
+                      chips = new[] { "058003700002" }, passes = Array.Empty<object>() },
+            },
+        });
+        Assert.True(live["accepted"]!.GetValue<bool>());
+        long raceId = (await admin.Ok(HttpMethod.Get, "/api/v1/races")).AsArray().Single(r => r!["raceUid"]!.GetValue<string>() == uid)!["id"]!.GetValue<long>();
+        var sum = await Until(() => admin.Ok(HttpMethod.Get, $"/api/v1/live/{raceId}/summary"),
+            x => x["counters"]!["pending"]!["value"] is JsonValue v && v.GetValue<long>() == 0, 30, "Agent aktarım bildirimi", x => x.ToJsonString());
+        var counters = sum["counters"]!;
+        Assert.Equal(4, counters["rawTotal"]!.GetValue<long>());
+        Assert.Equal(1, counters["validPasses"]!.GetValue<long>());
+        Assert.Equal(2, counters["unknownChips"]!.GetValue<long>());
+        Assert.Equal(1, counters["computers"]!["online"]!.GetValue<int>());
+        Assert.Equal(1, counters["readers"]!["connected"]!.GetValue<int>());
+        var rows = (await admin.Ok(HttpMethod.Get, $"/api/v1/live/{raceId}/reads?tab=raw"))["rows"]!.AsArray();
+        Assert.Equal(4, rows.Count);
+        Assert.Equal(rows.Select(r => r!["seq"]!.GetValue<long>()).OrderDescending(), rows.Select(r => r!["seq"]!.GetValue<long>()));   // en yeni önce
+        Assert.Equal(["unknown", "unknown", "prestart", "valid"], rows.Select(r => r!["status"]!.GetValue<string>()));
+        Assert.Equal("101", rows[3]!["bib"]!.GetValue<string>());
+        Assert.Equal("0:30:00.000", rows[3]!["degree"]!.GetValue<string>());
+        Assert.Single((await admin.Ok(HttpMethod.Get, $"/api/v1/live/{raceId}/reads?tab=raw&chip=058003700001&from=2026-12-15T10:29&to=2026-12-15T10:31"))["rows"]!.AsArray());
+        Assert.Equal(2, (await admin.Ok(HttpMethod.Get, $"/api/v1/live/{raceId}/reads?tab=raw&status=unknown&computer={pcId}&reader={rdUid}&point={uid}/p2"))["rows"]!.AsArray().Count);
+        var valid = (await admin.Ok(HttpMethod.Get, $"/api/v1/live/{raceId}/reads?tab=valid"))["rows"]!.AsArray();
+        Assert.Equal("R92-PC-" + tag, Assert.Single(valid)!["computer"]!.GetValue<string>());
+        var density = await admin.Ok(HttpMethod.Get, $"/api/v1/live/{raceId}/density?minutes=60");
+        Assert.Equal(4, density["series"]!.AsArray().Single(x => x!["uid"]!.GetValue<string>() == uid + "/p2")!["total"]!.GetValue<int>());
+        await admin.Ok(HttpMethod.Get, $"/api/v1/live/{raceId}/alerts");
+        Assert.Equal(200, (await admin.Send(HttpMethod.Get, $"/api/v1/live/{raceId}/export?tab=raw&format=csv")).Code);
+        Assert.Equal(200, (await admin.Send(HttpMethod.Get, $"/api/v1/live/{raceId}/export?tab=valid&format=xlsx")).Code);
+        Assert.Equal(403, (await writer.Send(HttpMethod.Get, $"/api/v1/live/{raceId}/summary")).Code);   // yarış anahtarı Web Admin verisini okuyamaz
+
         foreach (var r in (await admin.Ok(HttpMethod.Get, "/api/v1/races")).AsArray().Where(r => r!["raceUid"]!.GetValue<string>() == uid && r["state"]!.GetValue<string>() == "active"))
             await admin.Ok(HttpMethod.Post, $"/api/v1/races/{r!["id"]}/state", new { state = "stored", rowVersion = r["rowVersion"]!.GetValue<int>() });
     }

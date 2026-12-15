@@ -1,6 +1,6 @@
 # YBT — Kalıcı Özellik Envanteri
 
-Sürüm: 0.15.4 (Revizyon 95)
+Sürüm: 0.15.5 (Revizyon 96)
 
 Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
 pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
@@ -665,6 +665,17 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Durum:** Tamamlandı ve doğrulandı
 - **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
 
+### F-062 — Web Admin "Canlı Veriler"
+- **Amaç:** Yarış sırasında saha bilgisayarlarından merkeze gelen chip okumalarını, aktarım durumunu ve YBT'nin resmi geçişlerini Web Admin'de gerçek verilerle izlemek (Revizyon 96, 1. aşama). Revizyon 95'e kadar bu kayıt "Canlı Veriler ve Uzaktan Yönetim" idi; Uzaktan Yönetim F-065'e ayrıldı.
+- **Beklenen davranış:** Menüde etkin. Yarış seçilir; 9 sayaç (toplam ham okuma, sunucuya aktarılan, aktarım bekleyen, geçerli sporcu geçişi, bilinmeyen chip, bağlı bilgisayar / reader, son 1 dakikadaki okuma, aktarım hatası); "Ham Okumalar" / "Geçerli Geçişler" sekmeleri (13 sütun, en yeni önce, 3 sn'de bir yenilenir, "Daha eski kayıtlar"); süzgeçler (mesafe, nokta, bilgisayar, reader, chip, göğüs no, ad, tarih aralığı, durum); nokta başına dakikalık yoğunluk; uyarılar; ekran akışını durdurma (veri toplama sürer); CSV / Excel. Ölçülmeyen değer "Bilinmiyor"; çevrimdışı bilgisayarın sayaçları "son bilinen" olarak ayrı gösterilir, güncel toplama girmez.
+- **Ekranlar:** Web Admin → Canlı Veriler.
+- **Bileşenler:** `Admin/LiveDataService.cs`, `Admin/LiveEndpoints.cs`, `Admin/LiveExport.cs`, `Admin/LiveModels.cs`, `PostgresAdminStore.Live.cs`, geçiş 9 (`ybt_device_transfer`, `ybt_live_snapshots`), `DeviceService` heartbeat `transfer`, Agent `AgentRuntime.CurrentTransfer`, YBT.exe `LiveSnapshotBuilder` + `CentralRaceClient.SendLiveAsync` + `MainViewModel.LiveSnapshotTick`, `wwwroot/app.js` (`live`).
+- **Hesaplama kuralları:** Sunucu sonuç HESAPLAMAZ: geçerli geçiş = YBT.exe'nin canlı anlık görüntüsündeki resmi geçiş (`PUT /api/v1/races/{uid}/live`, yalnızca `races:write`, 10 sn'de bir değişince, 60 sn'de bir canlılık; yalnızca gerçek yarış + merkeze gönderilmiş yarış; telefon / e-posta / doğum tarihi / tahmin YOK). Ham okuma etiketi: resmi geçişle ±500 ms = geçerli; chip listede yok = bilinmeyen; start öncesi; tekrar okuma (geçiş aralığı içinde); En Kısa Geçerli Derece dolmadan (Finish); anlık görüntüden yeni = değerlendiriliyor. Bekleyen = yalnızca çevrimiçi (30 sn) ve bu yarışı bildiren bilgisayarların Agent sayacı. Uyarı: reader bağlı değil = bağlantı arızası; bağlı ama 3 dk okuma yok → ≥ 3 sporcu sonraki noktadan geçtiyse arıza şüphesi, yoksa "henüz sporcu geçmemiş olabilir".
+- **Kabul kriterleri:** Sayılar yalnızca kayıtlı veriden; oturumsuz / anahtarla okunamaz; dışa aktarma işlem kaydına yazılır (ad / chip değil, satır sayısı); CSV formül enjeksiyonu engellenir; eski anlık görüntü yenisini ezmez; ana makine reader'larının okumaları sunucuda yoktur (ekranda yazılır).
+- **Regresyon testleri:** `WebAdminTests`, `Revizyon96CanliVeriTests`, `Revizyon92AktarimTests`, `Revizyon92DockerTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — 0.15.5 otomatik testler (bellek içi sunucu, gerçek Agent kodu + sahte reader, Docker ybt-test PostgreSQL); gerçek reader + SPOR-COM1 ile sınanmadı
+
 ## G. Geliştirilmemiş / eksik (kayıt amaçlı)
 
 ### F-058 — Test modülüne menüden erişim
@@ -711,17 +722,6 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Durum:** Henüz geliştirilmedi
 - **Son doğrulama:** —
 
-### F-062 — Web Admin "Canlı Veriler" ve "Uzaktan Yönetim"
-- **Amaç:** Canlı veri izleme ve uzaktan yönetim bölümleri.
-- **Beklenen davranış:** Menüde pasif ("Henüz yok"); kullanıcı onayı olmadan etkinleştirilmez.
-- **Ekranlar:** Web Admin menüsü.
-- **Bileşenler:** `wwwroot/app.js` (ready: false).
-- **Hesaplama kuralları:** —
-- **Kabul kriterleri:** —
-- **Regresyon testleri:** —
-- **Durum:** Henüz geliştirilmedi
-- **Son doğrulama:** —
-
 ### F-063 — Merkezden uzaktan reader saat eşitleme
 - **Amaç:** Reader saatini merkezden (Web Admin / ana YBT) uzaktan eşitlemek.
 - **Beklenen davranış:** Şu an yalnızca saha Client / Agent'ta yerel; uzaktan yok (onay gerekir).
@@ -743,3 +743,14 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Regresyon testleri:** `Revizyon49TurluDuzeltmeTests`
 - **Durum:** Eksik geliştirildi
 - **Son doğrulama:** 2026-12-15 — reddetme davranışı otomatik testte
+
+### F-065 — Web Admin "Uzaktan Yönetim"
+- **Amaç:** Saha bilgisayarları, reader'lar, Client / Agent için yetkili uzaktan işlemler, toplu yönetim, "Yarışa Hazırlık" denetimi, komut takibi ve imzalı uzaktan güncelleme (Revizyon 96, 2. ve 3. aşama).
+- **Beklenen davranış:** Menüde pasif ("Henüz yok"); 2. aşamaya kullanıcı onayıyla geçilir.
+- **Ekranlar:** Web Admin menüsü.
+- **Bileşenler:** `wwwroot/app.js` (uzaktan, ready: false).
+- **Hesaplama kuralları:** —
+- **Kabul kriterleri:** Kullanıcı onayıyla tanımlanacak (Revizyon 96 talebinin 4–12. bölümleri).
+- **Regresyon testleri:** `WebAdminTests`
+- **Durum:** Henüz geliştirilmedi
+- **Son doğrulama:** 2026-12-15 — menüde pasif olduğu otomatik testte

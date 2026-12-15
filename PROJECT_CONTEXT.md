@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 96 (0.15.5): Web Admin Canlı Veriler
+
+Sunucu `LiveDataService` bağlamı (yarış, bilgisayarlar, reader'lar, durumlar, atamalar, noktalar, anlık görüntü; anlık görüntü revizyonuna göre önbellek) → `SummaryAsync` / `ReadsAsync` (ham: 1000'lik sayfalarla sunucuda durum süzgeci; geçerli: anlık görüntü geçişleri + `MatchReadsAsync`) / `DensityAsync` / `AlertsAsync` / `ExportAsync`. Depo `IAdminStore.QueryChipReadsAsync` / `AggregateChipReadsAsync` / `SaveDeviceTransferAsync` / `ListDeviceTransfersAsync` / `SaveLiveSnapshotAsync` / `GetLiveSnapshotAsync` (Postgres `PostgresAdminStore.Live.cs`, bellek `MemoryAdminStore.Live.cs`). Heartbeat `DeviceHello.Transfer` → `ybt_device_transfer`. YBT.exe `LiveSnapshot.cs`, `CentralRaceClient.Revision96.cs`, `MainViewModel.Revision96.cs`. Web Admin `app.js` `live()`.
+
 ### Revizyon 95 (0.15.4): Manuel Derece Girişi ve özellik koruma
 
 `ManualEntryWindow` Gun Time referansında her satır için `DegreeBoxes` (mevcut tam saniye derece), `UserChanged` → `EventRuntime.PlanManualDegree` önizlemesi (`ManualDegreePlanner`; değiştirilen + otomatik yeniden hesaplanan satırlar turuncu çerçeve), Kaydet → `SaveManualDegree(ManualDegreeRequest(..., Origin))` (tek `AddManualEntries` işlemi). Mat Time referansı `SaveManualPasses` (eski yol). `ManualSheetRow.Name` rolden (START / FINISH), `PhysicalName` fiziksel nokta. `RaceEngine.SetSlotOverride` + `State.SlotOverrides`: ortak halıda yalnızca değiştirilen geçiş (eski zamana göre) yerine konur; `EventRuntime.ApplyCorrection` seçer. Özellik envanteri `YBT_FEATURES.md` + `docs/OZELLIK_DENETIM_RAPORU.md` + `REGRESSION_TESTS.md`, denetim `Revizyon95OzellikEnvanteriTests`. `ProgramVersion.SourceCommit` (AssemblyMetadata `YbtSourceCommit`, `derle.ps1 -p:YbtSourceCommit`).

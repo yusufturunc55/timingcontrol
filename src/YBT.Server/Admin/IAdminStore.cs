@@ -120,6 +120,16 @@ public interface IAdminStore
     Task<int> SaveChipReadsAsync(IReadOnlyList<CentralChipRead> rows, CancellationToken ct);
     /// <summary>Revizyon 92: yarışın sıra numarası <paramref name="after"/>'dan büyük okumaları, artan sırayla.</summary>
     Task<IReadOnlyList<CentralChipRead>> ListChipReadsAsync(string raceUid, long after, int limit, CancellationToken ct);
+    /// <summary>Revizyon 96: yarışın merkezdeki saha okumaları, süzgeçle, sıra numarası azalan (en yeni önce).</summary>
+    Task<IReadOnlyList<CentralChipRead>> QueryChipReadsAsync(ChipReadQuery query, CancellationToken ct);
+    /// <summary>Revizyon 96: okuma özeti — toplam, <paramref name="recentFromUtc"/> sonrası merkeze ulaşan, gruplar, chip sayıları, <paramref name="densityFromUtc"/> sonrası dakika yoğunluğu.</summary>
+    Task<ChipReadAggregate> AggregateChipReadsAsync(string raceUid, DateTime recentFromUtc, DateTime densityFromUtc, CancellationToken ct);
+    /// <summary>Revizyon 96: bilgisayarın son aktarım bildirimini yazar (bilgisayar başına tek satır).</summary>
+    Task SaveDeviceTransferAsync(DeviceTransferRecord record, CancellationToken ct);
+    Task<IReadOnlyList<DeviceTransferRecord>> ListDeviceTransfersAsync(CancellationToken ct);
+    /// <summary>Revizyon 96: canlı anlık görüntüyü yazar; kayıtlı revizyon daha büyük ya da eşitse yazmaz (false).</summary>
+    Task<bool> SaveLiveSnapshotAsync(LiveSnapshotRecord record, CancellationToken ct);
+    Task<LiveSnapshotRecord?> GetLiveSnapshotAsync(long raceId, CancellationToken ct);
     Task<string?> GetMetaAsync(string key, CancellationToken ct);
     Task SetMetaAsync(IReadOnlyList<(string Key, string Value)> values, AuditEntry audit, CancellationToken ct);
 }

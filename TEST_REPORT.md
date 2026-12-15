@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.15.4
+Son güncelleme: 2026-12-15 · Sürüm 0.15.5
 
 ## Özet
 
@@ -190,6 +190,16 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-112 — Revizyon 96: Web Admin "Canlı Veriler" (1. aşama), sürüm 0.15.5 (2026-12-15)
+
+- **Kalite kapısı:** revizyon commit'inden sonra temiz ağaçta çalıştırılır; sonuç ayrı belge commit'iyle buraya yazılır.
+- **Server.Tests:** 106 / 106 (yeni `Revizyon96Tests.cs` 2 test + menü testi: sayaçlar, ham okuma sınıflandırması, süzgeçler, sayfalama, geçerli geçiş eşleşmesi, yoğunluk, yetki 401 / 403, CSV / XLSX, işlem kaydı, çevrimdışı "son bilinen", uyarı türleri; geçiş sayısı sabitlemesi 8 → 9). Çevrimdışı bilgisayar denetimi koddan çıkarılınca 2 / 2 test BAŞARISIZ (hata yakalanıyor).
+- **Agent.Tests:** 91 / 91 (yeni: heartbeat aktarım bildirimi — bekleyen ve reddedilen ayrı, anahtar yok; gerçek Agent kodu + sahte reader).
+- **App.Tests:** 840 testin 839'u ilk çalıştırmada geçti; başarısız olan `Revizyon95OzellikEnvanteriTests` sürüm denetimiydi (envanter 0.15.5'e çekilmiş, csproj henüz değil — çalışma sırasındaki ara durum); yeniden çalıştırmada geçti. `Revizyon96CanliVeriTests` 3 / 3.
+- **Docker ybt-test (0.15.3 → 0.15.5, önce yedek, geçiş 9 uygulandı):** 135 / 135 geçti; R92 testine eklenen R96 denetimleri gerçek PostgreSQL'de: 4 okuma → sayaçlar (ham 4, geçerli 1, bilinmeyen chip 2, bekleyen 0 Agent bildiriminden, bağlı bilgisayar / reader 1), sınıflandırma (bilinmeyen, start öncesi, geçerli), süzgeçler (chip + tarih, durum + bilgisayar + reader + nokta), geçerli sekme, yoğunluk, uyarılar, CSV / XLSX, yarış anahtarıyla okuma 403. ybt-dev'e dokunulmadı.
+- **Arayüz denemesi (tarayıcı, sahte API yanıtları, sunucu / parola yok):** sayfa hatasız çizildi; 9 sayaç, notlar, uyarılar, yoğunluk, bilgisayar tablosu (çevrimdışı italik), 13 sütun, sekme değişimi, süzgeç isteği, "Daha eski kayıtlar", ekran durdurmada 7 sn'de 0 istek. Bulunan ve düzeltilen hata: tarih / saat kutuları beyaz zemin üzerine açık yazı (okunmuyordu).
+- **Doğrulanmadı:** gerçek IPICO reader + SPOR-COM1 Agent'ıyla canlı akış (erişim yok); YBT.exe'nin gerçek ybt-test'e canlı anlık görüntü göndermesi uçtan uca (birim testi sahte HTTP ile); canlı ybt-dev (0.13.2) güncellemesi kullanıcı onayı bekliyor. Uzaktan Yönetim (2. / 3. aşama) geliştirilmedi.
 
 ## T-111 — Revizyon 95: Manuel Derece Girişi ve kalıcı özellik koruma, sürüm 0.15.4 (2026-12-15)
 

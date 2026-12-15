@@ -127,7 +127,7 @@ public sealed partial class WebAdminTests : IDisposable
         }
         // Uygulanmış migration metni değiştirilirse sunucudaki checksum tutmaz: değişiklik YENİ sürümle yapılmalı. Bu liste bilinçli olarak sabittir.
         var pinned = Migrations.All.ToDictionary(m => m.Version, m => m.Checksum);
-        Assert.Equal(8, pinned.Count);
+        Assert.Equal(9, pinned.Count);   // Revizyon 96: geçiş 9 (canlı veriler)
         Assert.Equal(Migrations.All[0].Checksum, new Migration(1, "x", Migrations.All[0].Sql.Replace("\n", "\r\n", StringComparison.Ordinal)).Checksum);
         Assert.Contains("CREATE TABLE IF NOT EXISTS ybt_schema_migrations", Migrations.CreateHistorySql);
     }
@@ -638,10 +638,11 @@ public sealed partial class WebAdminTests : IDisposable
         var items = System.Text.RegularExpressions.Regex.Matches(js, @"\{ id: '(\w+)', label: ""?'?([^,]+?)'?""?, ready: (true|false)")
             .Select(m => (Id: m.Groups[1].Value, Label: m.Groups[2].Value.Trim('\'', '"'), Ready: m.Groups[3].Value == "true")).ToList();
         Assert.Equal(["Dashboard", "Bilgisayarlar", "Reader'lar", "Yarışlar", "Canlı Veriler", "Uzaktan Yönetim", "Kullanıcılar", "Log Kayıtları", "Ayarlar"], items.Select(i => i.Label));
-        Assert.Equal(["canli", "uzaktan"], items.Where(i => !i.Ready).Select(i => i.Id));
+        // Revizyon 96: Canlı Veriler geliştirildi (1. aşama); Uzaktan Yönetim henüz pasif.
+        Assert.Equal(["uzaktan"], items.Where(i => !i.Ready).Select(i => i.Id));
         // Pasif bölümlerin sunucuda uç noktası yok (çalışıyormuş gibi görünmez).
         string endpoints = File.ReadAllText(Path.Combine(ServerDir, "Admin", "AdminEndpoints.cs"));
-        foreach (var path in new[] { "/live", "/remote", "/yarislar" }) Assert.DoesNotContain($"\"{path}", endpoints);
+        foreach (var path in new[] { "/remote", "/yarislar" }) Assert.DoesNotContain($"\"{path}", endpoints);
     }
 
     // ===================================================================== sunucu konsolu

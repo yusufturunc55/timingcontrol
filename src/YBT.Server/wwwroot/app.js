@@ -7,7 +7,7 @@
     { id: 'bilgisayarlar', label: 'Bilgisayarlar', ready: true },
     { id: 'readerlar', label: "Reader'lar", ready: true },
     { id: 'yarislar', label: 'Yarışlar', ready: true },
-    { id: 'canli', label: 'Canlı Veriler', ready: false },
+    { id: 'canli', label: 'Canlı Veriler', ready: true },
     { id: 'uzaktan', label: 'Uzaktan Yönetim', ready: false },
     { id: 'kullanicilar', label: 'Kullanıcılar', ready: true, admin: true },
     { id: 'kayitlar', label: 'Log Kayıtları', ready: true, admin: true },
@@ -213,7 +213,7 @@
     view.textContent = '';
     if (!item.ready) { view.appendChild(el('div', { cls: 'note warn', text: 'Bu bölüm henüz geliştirilmedi.' })); return; }
     if (item.admin && !isAdmin()) { view.appendChild(el('div', { cls: 'note warn', text: 'Bu bölüm yalnızca yönetici rolündeki kullanıcılar içindir.' })); return; }
-    const pages = { dashboard: dashboard, bilgisayarlar: computers, readerlar: readers, yarislar: races, kullanicilar: users, kayitlar: auditLog, ayarlar: settings };
+    const pages = { dashboard: dashboard, bilgisayarlar: computers, readerlar: readers, yarislar: races, canli: live, kullanicilar: users, kayitlar: auditLog, ayarlar: settings };
     pages[item.id]();
   }
 
@@ -281,6 +281,255 @@
     }
     load();
     refreshTimer = setInterval(load, 15000);
+  }
+
+  // ------------------------------------------------------------------ Canli Veriler (Revizyon 96)
+  // Kaynaklar: merkezdeki saha ham okumalari, Agent'larin bildirdigi aktarim sayaclari, YBT'nin resmi gecisleri (anlik goruntu).
+  // Sunucu sonuc hesaplamaz; olculmeyen deger "Bilinmiyor" / "—" gosterilir. Akisi durdurmak yalnizca EKRANI dondurur (veri toplama surer).
+  const LIVE_STATUS = {
+    valid: ['Geçerli', 'ok'], manual: ['Manuel', 'info'], unknown: ['Bilinmeyen chip', 'bad'], prestart: ['Start öncesi', 'warn'],
+    repeat: ['Tekrar okuma', 'warn'], minlap: ['Min. derece dolmadan', 'warn'], notcounted: ['Sayılmadı', 'warn'], nostart: ['Start yok', 'warn'],
+    waiting: ['Değerlendiriliyor', 'muted'], nosnapshot: ['Sporcu listesi yok', 'muted']
+  };
+
+  function liveNum(v) { return v === null || v === undefined ? 'Bilinmiyor' : Number(v).toLocaleString('tr-TR'); }
+
+  function live() {
+    const st = { raceId: null, tab: 'raw', paused: false, rows: [], next: null, densityAt: 0, options: null };
+    const raceSel = el('select', { 'data-live': 'race' });
+    const pauseBtn = el('button', { cls: 'btn', type: 'button', text: 'Ekran akışını durdur', 'data-live': 'pause' });
+    const stamp = el('span', { cls: 'muted', 'data-live': 'stamp' });
+    view.appendChild(el('div', { cls: 'toolbar' }, el('span', { cls: 'muted', text: 'Yarış' }), raceSel, pauseBtn, el('span', { cls: 'grow' }), stamp));
+    const snapNote = el('div');
+    const cards = el('div', { cls: 'cards live-cards', 'data-live': 'cards' });
+    const notesBox = el('div', { cls: 'live-notes muted', 'data-live': 'notes' });
+    const alertsBox = el('div', { 'data-live': 'alerts' });
+    const densityBox = el('div', { cls: 'density', 'data-live': 'density' });
+    const compBox = el('div', { 'data-live': 'computers' });
+    const tabRaw = el('button', { cls: 'btn tab active', type: 'button', text: 'Ham Okumalar', 'data-live': 'tab-raw' });
+    const tabValid = el('button', { cls: 'btn tab', type: 'button', text: 'Geçerli Geçişler', 'data-live': 'tab-valid' });
+    const tableBox = el('div', { 'data-live': 'table' });
+    const moreBtn = el('button', { cls: 'btn hidden', type: 'button', text: 'Daha eski kayıtlar', 'data-live': 'more' });
+    const tableNote = el('div', { cls: 'muted' });
+
+    const f = {
+      distance: el('select', { 'data-filter': 'distance' }), point: el('select', { 'data-filter': 'point' }),
+      computer: el('select', { 'data-filter': 'computer' }), reader: el('select', { 'data-filter': 'reader' }),
+      status: el('select', { 'data-filter': 'status' }),
+      chip: el('input', { type: 'search', placeholder: 'Chip', 'data-filter': 'chip' }),
+      bib: el('input', { type: 'search', placeholder: 'Göğüs no', 'data-filter': 'bib' }),
+      name: el('input', { type: 'search', placeholder: 'Ad soyad', 'data-filter': 'name' }),
+      from: el('input', { type: 'datetime-local', title: 'Başlangıç (reader saati)', 'data-filter': 'from' }),
+      to: el('input', { type: 'datetime-local', title: 'Bitiş (reader saati)', 'data-filter': 'to' })
+    };
+    [['', 'Bütün durumlar'], ['valid', 'Geçerli geçiş'], ['unknown', 'Bilinmeyen chip'], ['notcounted', 'Sonuca sayılmayan (start öncesi, tekrar, min. derece)'],
+      ['waiting', 'YBT değerlendirmesi bekleniyor']].forEach(function (o) { f.status.appendChild(el('option', { value: o[0], text: o[1] })); });
+    const applyBtn = el('button', { cls: 'btn primary', type: 'button', text: 'Süz', 'data-live': 'apply' });
+    const clearBtn = el('button', { cls: 'btn', type: 'button', text: 'Temizle', 'data-live': 'clear' });
+    const csvBtn = el('button', { cls: 'btn', type: 'button', text: 'CSV', 'data-live': 'csv' });
+    const xlsxBtn = el('button', { cls: 'btn', type: 'button', text: 'Excel', 'data-live': 'xlsx' });
+
+    view.appendChild(snapNote);
+    view.appendChild(cards);
+    view.appendChild(notesBox);
+    view.appendChild(el('h2', { cls: 'section-title', text: 'Uyarılar' }));
+    view.appendChild(alertsBox);
+    view.appendChild(el('h2', { cls: 'section-title', text: 'Kontrol noktası yoğunluğu (son 60 dk, dakika başına okuma)' }));
+    view.appendChild(densityBox);
+    view.appendChild(el('h2', { cls: 'section-title', text: 'Saha bilgisayarları ve aktarım' }));
+    view.appendChild(compBox);
+    view.appendChild(el('h2', { cls: 'section-title', text: 'Chip akışı' }));
+    view.appendChild(el('div', { cls: 'toolbar' }, tabRaw, tabValid));
+    view.appendChild(el('div', { cls: 'toolbar live-filters' }, f.distance, f.point, f.computer, f.reader, f.status, f.chip, f.bib, f.name, f.from, f.to,
+      applyBtn, clearBtn, el('span', { cls: 'grow' }), csvBtn, xlsxBtn));
+    view.appendChild(tableBox);
+    view.appendChild(el('div', { cls: 'toolbar' }, moreBtn, tableNote));
+
+    function query(extra) {
+      const q = new URLSearchParams();
+      q.set('tab', st.tab);
+      Object.keys(f).forEach(function (k) {
+        if (k === 'status' && st.tab === 'valid') return;
+        const v = f[k].value.trim();
+        if (v) q.set(k, v);
+      });
+      Object.keys(extra || {}).forEach(function (k) { q.set(k, extra[k]); });
+      return q.toString();
+    }
+
+    function fillSelect(sel, items, all, valueOf, textOf) {
+      const keep = sel.value;
+      sel.textContent = '';
+      sel.appendChild(el('option', { value: '', text: all }));
+      items.forEach(function (i) { sel.appendChild(el('option', { value: String(valueOf(i)), text: textOf(i) })); });
+      sel.value = keep;
+      if (sel.value !== keep) sel.value = '';
+    }
+
+    function card(title, value, sub, kind, key) {
+      return el('div', { cls: 'card', 'data-counter': key }, el('h3', { text: title }),
+        el('div', { cls: 'value' + (kind ? ' ' + kind : ''), text: value }), sub ? el('div', { cls: 'sub', text: sub }) : null);
+    }
+
+    function drawSummary(s) {
+      const c = s.counters;
+      snapNote.textContent = '';
+      if (!s.snapshot) snapNote.appendChild(el('div', { cls: 'note warn', text: 'YBT\'den canlı sporcu / geçiş bilgisi gelmedi: geçerli geçiş ve bilinmeyen chip sayıları hesaplanamaz. '
+        + 'YBT.exe\'de bu yarış açık, merkezi sunucuya gönderilmiş ve sunucuyla eşleştirilmiş olmalı.' }));
+      else if (s.snapshot.stale) snapNote.appendChild(el('div', { cls: 'note warn', text: 'YBT\'nin son canlı bilgisi ' + s.snapshot.ageSeconds + ' sn önce geldi (güncel değil). Geçerli geçiş sayıları son bilinen değerdir.' }));
+      cards.textContent = '';
+      cards.appendChild(card('Toplam ham chip okuması', liveNum(c.rawTotal), 'Saha bilgisayarlarından merkeze gelen', null, 'raw'));
+      cards.appendChild(card('Sunucuya aktarılan', liveNum(c.transferred), 'Merkezde kayıtlı (mükerrersiz)', null, 'transferred'));
+      cards.appendChild(card('Aktarım bekleyen', liveNum(c.pending.value), c.pending.value === null ? 'Çevrimiçi bilgisayar bildirimi yok'
+        : c.pending.reporting + ' bilgisayar bildirdi' + (c.pending.offlineLastKnown ? ' — çevrimdışı (son bilinen): ' + c.pending.offlineLastKnown : ''),
+        c.pending.value > 0 ? 'warn' : null, 'pending'));
+      cards.appendChild(card('Geçerli sporcu geçişi', liveNum(c.validPasses), c.validPasses === null ? 'YBT bilgisi yok' : 'Chip ' + liveNum(c.chipPasses) + ', manuel ' + liveNum(c.manualPasses) + ' (YBT resmi)', null, 'valid'));
+      cards.appendChild(card('Bilinmeyen chip', liveNum(c.unknownChips), c.unknownChips === null ? 'YBT bilgisi yok' : liveNum(c.unknownReads) + ' okuma', c.unknownChips > 0 ? 'bad' : null, 'unknown'));
+      cards.appendChild(card('Bağlı bilgisayar', c.computers.online + ' / ' + c.computers.total, 'Son 30 sn içinde heartbeat', c.computers.online < c.computers.total ? 'bad' : null, 'computers'));
+      cards.appendChild(card('Bağlı reader', c.readers.connected + ' / ' + c.readers.total, 'Güncel durum bildirimi', c.readers.connected < c.readers.total ? 'bad' : null, 'readers'));
+      cards.appendChild(card('Son 1 dakikadaki okuma', liveNum(c.lastMinute), 'Merkeze son 60 sn\'de ulaşan', null, 'lastminute'));
+      cards.appendChild(card('Aktarım hatası', liveNum(c.transferErrors.value), c.transferErrors.value === null ? 'Çevrimiçi bilgisayar bildirimi yok'
+        : c.transferErrors.computers + ' bilgisayarda sorun', c.transferErrors.value > 0 || c.transferErrors.computers > 0 ? 'bad' : null, 'errors'));
+
+      notesBox.textContent = '';
+      (s.notes || []).forEach(function (n) { notesBox.appendChild(el('div', { text: '\u2022 ' + n })); });
+      compBox.textContent = '';
+      compBox.appendChild(table(['Bilgisayar', 'Durum', 'Yerel okuma', 'Gönderilen', 'Bekleyen', 'Reddedilen', 'Merkezdeki okuma', 'Son aktarım', 'Not'],
+        s.computers.map(function (p) {
+          const tr = el('tr', p.current ? null : { cls: 'stale' }, td(p.name), td(badge(p.online ? '\u25CF Çevrimiçi' : '\u25CF Çevrimdışı', p.online ? 'ok' : 'bad')),
+            td(p.localTotal), td(p.sent), td(p.pending), td(p.rejected), td(p.serverReads), td(fmtTime(p.lastTransferUtc)), td((p.message ? p.message + ' ' : '') + (p.note || '')));
+          return tr;
+        }), 'Bu yarışa atanmış ya da okuma göndermiş saha bilgisayarı yok.'));
+      stamp.textContent = 'Son güncelleme: ' + fmtTime(s.generatedUtc) + (st.paused ? ' — EKRAN DURDURULDU (veri toplama sürüyor)' : ' — 3 sn\'de bir');
+    }
+
+    function drawAlerts(a) {
+      alertsBox.textContent = '';
+      if (!a.alerts.length) { alertsBox.appendChild(el('div', { cls: 'muted', text: 'Uyarı yok.' })); return; }
+      alertsBox.appendChild(table(['Nokta', 'Durum', 'Açıklama', 'Son okuma', 'Okuma'], a.alerts.map(function (x) {
+        const kind = x.level === 'bad' ? 'bad' : x.level === 'warn' ? 'warn' : 'info';
+        return el('tr', { 'data-alert': x.kind }, td(x.point), td(badge(x.level === 'bad' ? 'Arıza' : x.level === 'warn' ? 'Uyarı' : 'Bilgi', kind)), td(x.text),
+          td(fmtTime(x.lastReadUtc)), td(x.reads));
+      })));
+    }
+
+    function drawDensity(d) {
+      densityBox.textContent = '';
+      const max = Math.max(1, Math.max.apply(null, d.series.map(function (s) { return Math.max.apply(null, s.counts.concat([0])); })));
+      d.series.forEach(function (s) {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', '0 0 ' + (d.minutes * 6) + ' 40');
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.setAttribute('class', 'spark');
+        s.counts.forEach(function (n, i) {
+          if (!n) return;
+          const h = Math.max(2, Math.round(38 * n / max));
+          const r = document.createElementNS(ns, 'rect');
+          r.setAttribute('x', String(i * 6)); r.setAttribute('y', String(40 - h)); r.setAttribute('width', '5'); r.setAttribute('height', String(h));
+          const t = document.createElementNS(ns, 'title');
+          t.textContent = new Date(new Date(d.startUtc).getTime() + i * 60000).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) + ' — ' + n + ' okuma';
+          r.appendChild(t);
+          svg.appendChild(r);
+        });
+        densityBox.appendChild(el('div', { cls: 'density-row' }, el('span', { cls: 'density-name', text: s.name }), svg, el('span', { cls: 'density-total', text: String(s.total) })));
+      });
+      densityBox.appendChild(el('div', { cls: 'muted', text: d.note }));
+    }
+
+    function statusBadge(r) {
+      const s = LIVE_STATUS[r.status] || [r.status, 'muted'];
+      return el('span', { cls: 'badge ' + s[1], title: r.statusText, text: s[0] });
+    }
+
+    function drawTable() {
+      tableBox.textContent = '';
+      tableBox.appendChild(table(['Sıra No', 'Chip No', 'Göğüs No', 'Ad Soyad', 'Mesafe', 'Kontrol Noktası', 'Bilgisayar', 'Reader', 'Gerçek Geçiş Saati',
+        'Gun Time Geçiş Derecesi', 'Sunucuya Ulaşma Saati', 'Aktarım Gecikmesi', 'Veri Durumu'], st.rows.map(function (r, i) {
+        return el('tr', { 'data-status': r.status }, td(String(i + 1)), td(r.chip, 'mono'), td(r.bib), td(r.name), td(r.distance), td(r.point), td(r.computer), td(r.reader),
+          td(r.readerTime, 'mono'), td(r.degree, 'mono'), td(fmtTime(r.storedUtc)), td(r.delaySeconds === null || r.delaySeconds === undefined ? '' : String(r.delaySeconds).replace('.', ',') + ' sn'),
+          td(statusBadge(r)));
+      }), st.tab === 'valid' ? 'Geçerli geçiş yok.' : 'Okuma yok.'));
+      moreBtn.classList.toggle('hidden', st.next === null || st.next === undefined);
+    }
+
+    function loadTable(append) {
+      if (!st.raceId) return Promise.resolve();
+      const extra = { limit: '200' };
+      if (append && st.next !== null && st.next !== undefined) extra.before = String(st.next);
+      return api('GET', '/api/v1/live/' + st.raceId + '/reads?' + query(extra)).then(function (d) {
+        if (!st.options) {
+          st.options = d.options;
+          fillSelect(f.distance, d.options.distances, 'Bütün mesafeler', function (x) { return x.uid; }, function (x) { return x.name; });
+          fillSelect(f.point, d.options.points, 'Bütün noktalar', function (x) { return x.uid; }, function (x) { return x.name; });
+          fillSelect(f.computer, d.options.computers, 'Bütün bilgisayarlar', function (x) { return x.id; }, function (x) { return x.name; });
+          fillSelect(f.reader, d.options.readers, "Bütün reader'lar", function (x) { return x.uid; }, function (x) { return x.name; });
+        }
+        st.rows = append ? st.rows.concat(d.rows) : d.rows;
+        st.next = d.next;
+        tableNote.textContent = d.note || '';
+        drawTable();
+      });
+    }
+
+    function refresh(force) {
+      if (!st.raceId || (st.paused && !force) || (window.location.hash || '') !== '#canli') return;
+      const jobs = [
+        api('GET', '/api/v1/live/' + st.raceId + '/summary').then(drawSummary),
+        api('GET', '/api/v1/live/' + st.raceId + '/alerts').then(drawAlerts),
+        loadTable(false)
+      ];
+      if (force || Date.now() - st.densityAt > 30000) {
+        st.densityAt = Date.now();
+        jobs.push(api('GET', '/api/v1/live/' + st.raceId + '/density?minutes=60').then(drawDensity));
+      }
+      Promise.all(jobs).catch(function (err) { snapNote.textContent = ''; snapNote.appendChild(errorNote(err)); });
+    }
+
+    function setTab(tab) {
+      st.tab = tab;
+      tabRaw.classList.toggle('active', tab === 'raw');
+      tabValid.classList.toggle('active', tab === 'valid');
+      f.status.disabled = tab === 'valid';
+      st.next = null;
+      loadTable(false).catch(function (err) { tableBox.textContent = ''; tableBox.appendChild(errorNote(err)); });
+    }
+
+    function download(format) {
+      if (!st.raceId) return;
+      const a = el('a', { href: '/api/v1/live/' + st.raceId + '/export?' + query({ format: format, tz: String(new Date().getTimezoneOffset()) }), download: '' });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast((format === 'xlsx' ? 'Excel' : 'CSV') + ' dosyası hazırlanıyor (süzgeçteki bütün kayıtlar).');
+    }
+
+    tabRaw.addEventListener('click', function () { setTab('raw'); });
+    tabValid.addEventListener('click', function () { setTab('valid'); });
+    applyBtn.addEventListener('click', function () { st.next = null; loadTable(false).catch(function (err) { toast(err.message, true); }); });
+    clearBtn.addEventListener('click', function () { Object.keys(f).forEach(function (k) { f[k].value = ''; }); st.next = null; loadTable(false); });
+    moreBtn.addEventListener('click', function () { loadTable(true).catch(function (err) { toast(err.message, true); }); });
+    csvBtn.addEventListener('click', function () { download('csv'); });
+    xlsxBtn.addEventListener('click', function () { download('xlsx'); });
+    pauseBtn.addEventListener('click', function () {
+      st.paused = !st.paused;
+      pauseBtn.textContent = st.paused ? 'Ekran akışını sürdür' : 'Ekran akışını durdur';
+      pauseBtn.classList.toggle('primary', st.paused);
+      if (!st.paused) refresh(true);
+      else stamp.textContent = 'EKRAN DURDURULDU — veri toplama ve aktarım sürüyor.';
+    });
+    raceSel.addEventListener('change', function () { st.raceId = raceSel.value; st.options = null; st.rows = []; st.next = null; refresh(true); });
+
+    api('GET', '/api/v1/races').then(function (list) {
+      if (!list.length) { view.appendChild(el('div', { cls: 'note warn', text: 'Merkezi sunucuda yarış yok. YBT.exe\'den yarışı sunucuya gönderin.' })); return; }
+      const order = { running: 0, active: 1, stored: 2, finished: 3 };
+      list.slice().sort(function (a, b) { return (order[a.state] - order[b.state]) || (b.id - a.id); }).forEach(function (r) {
+        raceSel.appendChild(el('option', { value: String(r.id), text: r.name + ' (' + r.stateName + ')' }));
+      });
+      st.raceId = raceSel.value;
+      refresh(true);
+      refreshTimer = setInterval(refresh, 3000);
+    }).catch(function (err) { view.appendChild(errorNote(err)); });
   }
 
   // ------------------------------------------------------------------ Bilgisayarlar

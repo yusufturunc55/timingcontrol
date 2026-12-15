@@ -110,7 +110,14 @@ public sealed record ReadRejection(long Id, string Reason);
 
 /// <summary>Agent'ın kendini tanıttığı bilgiler (gizli değer yok).</summary>
 public sealed record DeviceHello(string AgentId, string MachineName, string AgentVersion, IReadOnlyList<string> LocalIps, string OsVersion,
-    IReadOnlyList<Readers.ReaderReport>? Readers = null, TaskAck? TaskAck = null);
+    IReadOnlyList<Readers.ReaderReport>? Readers = null, TaskAck? TaskAck = null, TransferReport? Transfer = null);
+
+/// <summary>
+/// Revizyon 96: heartbeat ile bildirilen yerel aktarım sayaçları (o anki yarış görevi + denemesi; yerel veritabanından). Web Admin "Canlı Veriler"
+/// bunları yalnızca gösterir. Chip / ham satır İÇERMEZ.
+/// </summary>
+public sealed record TransferReport(string RaceUid, string Attempt, long LocalTotal, long Sent, long Pending, long Rejected, DateTime? LastReadUtc,
+    DateTime? LastTransferUtc, string Message);
 
 /// <summary>
 /// Revizyon 70: merkezi sunucunun cihaz uç noktaları (<c>/api/v1/device/pair|heartbeat|readers</c>). Adres kuralı <see cref="ServerAddressPolicy"/>

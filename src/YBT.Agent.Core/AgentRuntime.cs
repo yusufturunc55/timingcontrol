@@ -359,6 +359,19 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
         [.. _options.Machine.Addresses().Select(a => a.Address)],
         RuntimeInformation.OSDescription);
 
+    /// <summary>Revizyon 96: heartbeat'e eklenen yerel aktarım sayaçları (görev yoksa null — sunucu eski bildirimi "başka görev" sayar).</summary>
+    private TransferReport? CurrentTransfer()
+    {
+        RaceTask? task;
+        lock (_gate) task = _task;
+        if (task is null || string.IsNullOrEmpty(task.RaceUid)) return null;
+        string attempt = AttemptOf(task);
+        var (total, _) = ReadSummary(task.RaceUid, attempt);
+        var t = TransferSummary(task.RaceUid, attempt);
+        return new TransferReport(task.RaceUid, attempt, total, t.Counts.Sent, t.Counts.Pending, t.Counts.Rejected, t.Counts.LastReceivedUtc,
+            t.LastOkUtc, t.Message ?? "");
+    }
+
     private TimeSpan HeartbeatInterval() =>
         _options.HeartbeatInterval ?? TimeSpan.FromSeconds(Math.Clamp(_pairing?.HeartbeatSeconds ?? 10, 5, 300));
 
@@ -395,7 +408,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
 
     private async Task HeartbeatOnceAsync(AgentConfig config, string key, CancellationToken ct)
     {
-        var r = await CentralDeviceClient.HeartbeatAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, Hello() with { Readers = _manager.Reports(), TaskAck = CurrentAck() }, _options.CentralTimeout, _options.CentralHandler, ct)
+        var r = await CentralDeviceClient.HeartbeatAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, Hello() with { Readers = _manager.Reports(), TaskAck = CurrentAck(), Transfer = CurrentTransfer() }, _options.CentralTimeout, _options.CentralHandler, ct)
             .ConfigureAwait(false);
         var now = DateTime.UtcNow;
         int interval = (int)HeartbeatInterval().TotalSeconds;

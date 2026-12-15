@@ -348,6 +348,35 @@ public static class Migrations
             );
             CREATE INDEX ix_ybt_chip_reads_race ON ybt_chip_reads (race_uid, seq);
             """),
+        new(9, "Canli veriler: saha aktarim sayaclari ve YBT canli sporcu / gecis anlik goruntusu", """
+            -- Revizyon 96: Agent'in heartbeat ile bildirdigi SON yerel aktarim sayaclari (bilgisayar basina tek satir; gecmis degil).
+            -- Cevrimdisi bilgisayarin satiri silinmez ama "son bilinen" olarak gosterilir (guncel toplama katilmaz).
+            CREATE TABLE ybt_device_transfer (
+                computer_id        bigint PRIMARY KEY REFERENCES ybt_computers (id),
+                credential_id      bigint NOT NULL,
+                reported_utc       timestamptz NOT NULL,
+                race_uid           text NOT NULL DEFAULT '',
+                attempt            text NOT NULL DEFAULT '',
+                local_total        bigint NOT NULL,
+                sent               bigint NOT NULL,
+                pending            bigint NOT NULL,
+                rejected           bigint NOT NULL,
+                last_read_utc      timestamptz NULL,
+                last_transfer_utc  timestamptz NULL,
+                message            text NOT NULL DEFAULT ''
+            );
+
+            -- Revizyon 96: YBT.exe'nin gonderdigi canli anlik goruntu (sporcu + chip eslesmesi + resmi gecisler). Yalnizca yetkili Web Admin
+            -- okur; herkese acik sayfaya GIRMEZ. Eski revizyon yeniyi ezmez.
+            CREATE TABLE ybt_live_snapshots (
+                race_id       bigint PRIMARY KEY REFERENCES ybt_races (id),
+                revision      bigint NOT NULL,
+                received_utc  timestamptz NOT NULL,
+                content       text NOT NULL
+            );
+
+            CREATE INDEX ix_ybt_chip_reads_race_time ON ybt_chip_reads (race_uid, received_utc);
+            """),
     ];
 
     public static int Latest => All[^1].Version;

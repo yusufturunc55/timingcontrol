@@ -1,0 +1,67 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Timing.Racing;
+
+namespace Timing.App;
+
+/// <summary>Revizyon 96: Web Admin "Canlı Veriler" için YBT'nin canlı anlık görüntüsü (yalnızca yetkili Web Admin; herkese açık sayfaya girmez).</summary>
+public sealed record LiveSnapshotBody(long Revision, int CrossingGapSeconds, IReadOnlyList<LiveDistanceItem> Distances, IReadOnlyList<LiveAthleteItem> Athletes);
+
+public sealed record LiveDistanceItem(string Uid, string Name, int MinLapSeconds);
+
+/// <summary>Sporcu: anahtar, göğüs no, ad soyad, mesafe, resmi start (yerel saat), chip ve RESMİ geçişler. Telefon / e-posta / doğum tarihi YOK.</summary>
+public sealed record LiveAthleteItem(string Key, string Bib, string Name, string DistanceUid, string Status, string? OfficialStart, IReadOnlyList<string> Chips,
+    IReadOnlyList<LivePassItem> Passes);
+
+/// <summary>Geçiş: nokta, resmi starttan derece (ms), kaynak "chip" / "manual". Tahmini derece YOK.</summary>
+public sealed record LivePassItem(string PointUid, long GunMs, string Source);
+
+/// <summary>
+/// Revizyon 96: anlık görüntüyü motorun mevcut sonuçlarından kurar (yalnızca okur; yeni hesap / kural yok). Geçişler sporcunun kendi parkur
+/// yuvalarından (<see cref="EventRuntime.GetCourseRows"/>, Web sonuçlarıyla aynı nokta kimliği <c>{uid}/p{id}</c>); tahmini geçişler gönderilmez.
+/// </summary>
+public static class LiveSnapshotBuilder
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static LiveSnapshotBody Build(EventRuntime rt, string uid, long revision)
+    {
+        uid = uid.Trim().ToLowerInvariant();
+        var engine = rt.Engine;
+        var rows = new Dictionary<int, IReadOnlyList<CourseRow>>();
+        var distances = new List<LiveDistanceItem>();
+        foreach (var race in engine.Races)
+        {
+            rows[race.Id] = rt.GetCourseRows(race.Id);
+            distances.Add(new LiveDistanceItem($"{uid}/d{race.Id}", race.Name, Math.Max(0, race.MinLapSeconds)));
+        }
+        var athletes = new List<LiveAthleteItem>();
+        foreach (var a in engine.Athletes)
+        {
+            var r = engine.GetResult(a.Id);
+            var status = a.StatusOverride ?? r?.Status ?? AthleteStatus.Registered;
+            var passes = new List<LivePassItem>();
+            if (rows.TryGetValue(a.RaceId, out var course) && r?.CourseSplits is { } cs)
+            {
+                for (int i = 0; i < course.Count && i < cs.Length; i++)
+                {
+                    if (cs[i] is not { } t) continue;
+                    bool manual = r.CourseManual is { } cm && i < cm.Length && cm[i];
+                    passes.Add(new LivePassItem($"{uid}/p{course[i].Point.Id}", (long)Math.Round(t.TotalMilliseconds), manual ? "manual" : "chip"));
+                }
+            }
+            string name = string.Join(' ', new[] { a.FirstName, a.MiddleName, a.LastName }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()));
+            string chip = a.ChipId.Trim();
+            athletes.Add(new LiveAthleteItem(a.Id.ToString(CultureInfo.InvariantCulture), a.Bib, name, rows.ContainsKey(a.RaceId) ? $"{uid}/d{a.RaceId}" : "",
+                WebResultsBuilder.StatusCode(status), engine.GetOfficialStart(a.Id)?.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture),
+                chip.Length > 0 ? [chip] : [], passes));
+        }
+        return new LiveSnapshotBody(revision, (int)Math.Round(engine.CrossingGap.TotalSeconds), distances, athletes);
+    }
+
+    /// <summary>İçerik özeti (revizyon hariç): değişmeyen görüntü yeniden gönderilmez.</summary>
+    public static string Fingerprint(LiveSnapshotBody body) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(body with { Revision = 0 }, Json))));
+}
