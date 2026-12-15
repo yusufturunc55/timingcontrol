@@ -72,7 +72,7 @@ public sealed class Revizyon71DockerTests
         int port = TestPorts.ClosedPort();
         var pc = await admin.Ok(HttpMethod.Post, "/api/v1/computers", new { name = "R71-SAHA-" + tag, address = "", description = "Revizyon 71 Docker testi" });
         long pcId = pc["id"]!.GetValue<long>();
-        var rd = await admin.Ok(HttpMethod.Post, "/api/v1/readers", new { name = "R71-RD-" + tag, ip = "127.0.0.1", tcpPort = port, computerId = pcId, connectionMethod = "field_computer", description = "" });
+        var rd = await admin.Ok(HttpMethod.Post, "/api/v1/readers", new { name = "R71-RD-" + tag, ip = "127.0.0.1", tcpPort = port, controlPort = control.Port, computerId = pcId, connectionMethod = "field_computer", description = "" });   // Revizyon 98: reader'ın kendi kontrol portu (sahte IPICO sunucusu) Web Admin kaydında
         string rdUid = (await admin.Ok(HttpMethod.Get, "/api/v1/readers")).AsArray().Single(r => r!["id"]!.GetValue<long>() == rd["id"]!.GetValue<long>())!["deviceUid"]!.GetValue<string>();
 
         // 1) Yarış aktarımı: yalnız okuma anahtarı reddedilir; yetkili anahtar aktarır. Aktarım etkinleştirmez.
