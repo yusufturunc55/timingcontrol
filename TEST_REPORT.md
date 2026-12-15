@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.15.9
+Son güncelleme: 2026-12-15 · Sürüm 0.16.0
 
 ## Özet
 
@@ -190,6 +190,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-117 — Revizyon 101: "perl server down" zaman eşitleme hatası ve kontrol portu komut yönetimi, sürüm 0.16.0 (2026-12-15)
+
+- **Gerçek günlük analizi (`tcc-20261215.log`, Finish R01):** 20:36–20:38 veri portu reddi / ulaşılamama (reader yeniden başlıyor), 20:38:41 yeniden bağlantı, 20:38:43 ilk ölçümde help ve IP-X'e "Sorry, perl server down, try again later", 20:38:44–45 iki getdate zaman aşımı, 20:38:58'den sonra getdate ölçümleri normal (±46 ms); sonraki her Zamanı Eşitle 0 sorguyla, setdate göndermeden "help setdate: YOK" ile reddedildi → kök neden geçici yanıtın help önbelleğine kalıcı yazılması.
+- **Dashboard incelemesi (IL):** `BTN_SetTime_Click` → `SetDateCmndString = Ipico.GetSetDateCmnd(şimdi + 1 sn)`, `SetTimeTimer` saniye sınırında `SetReaderTime` → tek `Send(SetDateCmndString + "\r\n")` (ReaderType 1 → kontrol portu, diğer → veri portu). Ayrı ses / buzzer komutu yok; perl down işlemesi yok.
+- **App.Tests:** yeni `Revizyon101PerlServerDownTests` 8 / 8 (sahte sunucu `BusyReplies`). `Revizyon54|63|65|79|98|99|100` App 66 / 66; Agent `Revizyon71|96|98|99` 13 / 13.
+- **Doğrulanmamış:** gerçek reader'da geçici hata sonrası davranış, iki kısa bip (IP-X ve metin setdate yollarında; YBT.exe, Client / Agent, Web Admin uzaktan), SPOR-COM1 — kullanıcı adımları `docs/READER_SAAT_DONANIM_TESTI.md` Adım 6.
 
 ## T-116 — Revizyon 100: IPICO Dashboard referansıyla reader zaman eşitleme, sürüm 0.15.9 (2026-12-15)
 

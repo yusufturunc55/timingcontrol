@@ -64,6 +64,26 @@ Start-Process -Wait "dist\YBT-0.15.9.exe" -ArgumentList '--ipico-izle','172.29.7
 2. Reader kartı **ZAMAN EŞİT DEĞİL** ise turuncu **ZAMANI EŞİTLE**'ye basın. Bip sesi? Kart yeşil **ZAMAN EŞİT**
    oldu mu? 30 dk boyunca kart kendiliğinden kırmızıya döndü mü (kaç kez)?
 
+## Adım 6 — Revizyon 101: geçici hata ve iki kısa bip (YBT 0.16.0)
+
+1. Aktif / süren yarış YOKKEN, YBT.exe'de reader bağlıyken reader'ı yeniden başlatın. Veri bağlantısı geri gelir gelmez
+   (yaklaşık 10–20 sn içinde) "Zamanı Eşitle"ye basın. Beklenen: "help setdate'i listelemiyor" hatası ÇIKMAZ; gerekirse
+   birkaç saniye içinde kendiliğinden yeniden dener ve eşitler ya da "kalıcı bir firmware uyumsuzluğu DEĞİLDİR" der —
+   o zaman 10 sn sonra yeniden basın. Günlükte "Revizyon 101: … yeniden denenecek" satırlarını not edin.
+2. Reader saatini Adım 3'teki gibi ≥ 1 sn bozun, "Zamanı Eşitle"ye basın ve reader'ı DİNLEYİN:
+   iki kısa bip duyuldu mu? Günlükte yöntem (IP-X / getdate) satırını not edin.
+3. Fark zaten ±50 ms içindeyken "Zamanı Eşitle"ye basın: YBT saati değiştirmez (çerçeve göndermez) — bip beklenmez.
+4. Aynı denemeyi YBT Client "Zamanı Eşitle" ve Web Admin → Uzaktan Yönetim saat eşitleme komutuyla tekrarlayın (bip?).
+5. Reader kırmızıdan yeşile döndüğünde ve otomatik saat denetimi sırasında bip OLMAMALI.
+
+| Deneme | Sonuç (bip var / yok, ileti) |
+|---|---|
+| Yeniden başlarken Eşitle (YBT.exe) | |
+| Bozulmuş saat — YBT.exe | |
+| ±50 ms içindeyken Eşitle | |
+| YBT Client | |
+| Web Admin uzaktan | |
+
 ## Doldurulacak form
 
 | Ölçüt | Dashboard (Adım 2) | YBT 0.15.9 (Adım 4) |

@@ -84,9 +84,14 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
 
     private readonly Lock _sessionLock = new();
     private readonly Dictionary<string, ControlSession> _controlSessions = [];
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _hostGates = new();
+    /// <summary>
+    /// Revizyon 101: reader (host:kontrol portu) başına TEK komut sırası — SÜREÇ GENELİNDE (statik). Aynı süreçteki bütün bileşenler (otomatik
+    /// saat denetimi, Zamanı Eşitle, uzaktan komut, Dashboard görünümü, karşılaştırma araçları) aynı fiziksel reader'ın 9999 portuna aynı anda komut
+    /// yazamaz; reader yanıtları bütün açık bağlantılara yazdığından eşzamanlı komut yanıtları karıştırır.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> HostGates = new();
     private readonly SemaphoreSlim _parallelClock = new(MaxParallelClockOperations, MaxParallelClockOperations);
-    private readonly ConcurrentDictionary<string, string> _helpCache = new();
+    private readonly ConcurrentDictionary<string, (string Help, bool ListsDate, long Stamp)> _helpCache = new();
     private readonly ConcurrentDictionary<string, TimeSpan> _applyDelays = new();
 
     /// <summary>Son doğrudan ölçüm (aynı kontrol bağlantısında; Eşitle'de "önce" ölçümü olarak yeniden kullanılabilir). Saat değişebilecek her işlemde silinir.</summary>
@@ -103,7 +108,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
 
     private string HostKey(ClockTarget c) => $"{c.Host.Trim()}:{PortOf(c)}";
 
-    private SemaphoreSlim HostGate(string host) => _hostGates.GetOrAdd(host, _ => new SemaphoreSlim(1, 1));
+    private static SemaphoreSlim HostGate(string host) => HostGates.GetOrAdd(host, _ => new SemaphoreSlim(1, 1));
 
     /// <summary>Açık ve canlı bağlantıyı yeniden kullanır; ayar değiştiyse / kapandıysa / uzun süre boştaysa yenisini açar.</summary>
     private async Task<(ControlSession Session, bool Reused)> AcquireControlAsync(ClockTarget c, CancellationToken ct)
@@ -180,13 +185,42 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         foreach (var s in all) await s.Client.DisposeAsync().ConfigureAwait(false);
     }
 
-    /// <summary>"help" yanıtı — aynı bağlantı ayarında önbellekten (komut gönderilmez). Bool: bu çağrıda help gönderildi.</summary>
+    /// <summary>Revizyon 101: saat komutlarını LİSTELEMEYEN (ama geçici hata da olmayan) help yanıtı bu süre sonra yeniden sorulur.</summary>
+    public static readonly TimeSpan NegativeHelpRetry = TimeSpan.FromMinutes(5);
+
+    /// <summary>Revizyon 101: geçici "meşgul" yanıtında (<see cref="ReaderBusyException"/>) en çok bu beklemelerle yeniden denenir (3 deneme).</summary>
+    public static IReadOnlyList<TimeSpan> BusyRetryDelays { get; set; } =
+        [TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)];
+
+    /// <summary>
+    /// "help" yanıtı — Revizyon 101: YALNIZCA doğrulanmış yetenek kalıcı önbelleğe alınır (getdate + setdate listelendi; aynı reader + yerel arayüz
+    /// = aynı cihaz / firmware yanıtı). Listelemeyen yanıt <see cref="NegativeHelpRetry"/> süre tutulur; geçici "meşgul" yanıtı
+    /// (<see cref="IpicoControlProtocol.IsTransientServiceReply"/>) HİÇ tutulmaz — <see cref="ReaderBusyException"/> fırlatılır. Kök neden (2026-12-15):
+    /// reader yeniden başlarken gelen "Sorry, perl server down" yanıtı help önbelleğine yazılıyor, sonraki bütün Eşitle'ler help göndermeden
+    /// "setdate listelenmiyor" diye reddediliyordu. Bool: bu çağrıda help gönderildi.
+    /// </summary>
     private async Task<(string Help, bool Sent)> HelpForAsync(ControlSession s, CancellationToken ct)
     {
-        if (_helpCache.TryGetValue(s.Key, out var cached)) return (cached, false);
+        if (_helpCache.TryGetValue(s.Key, out var cached) && (cached.ListsDate || Stopwatch.GetElapsedTime(cached.Stamp) < NegativeHelpRetry))
+            return (cached.Help, false);
         string help = await s.Client.HelpAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
-        if (help.Trim().Length > 0) _helpCache[s.Key] = help;
+        if (IpicoControlProtocol.IsTransientServiceReply(help))
+        {
+            _helpCache.TryRemove(s.Key, out _);
+            throw new ReaderBusyException($"{s.Key}: help yanıtı geçici hata: {Short(help)}");
+        }
+        if (help.Trim().Length > 0) _helpCache[s.Key] = (help, IpicoControlProtocol.HelpListsDateCommands(help), Stopwatch.GetTimestamp());
         return (help, true);
+    }
+
+    /// <summary>Revizyon 101: geçici hata sonrası bağlantı güvenle kapatılır (sonraki deneme yeni bağlantı açar); veri portuna dokunulmaz.</summary>
+    private async Task BusyBackoffAsync(ClockTarget c, string host, ControlSession? s, int attempt, string what, string message, CancellationToken ct)
+    {
+        var delay = BusyRetryDelays[Math.Min(attempt, BusyRetryDelays.Count - 1)];
+        warn($"Revizyon 101: {c.Name} {what}: reader kontrol servisi geçici olarak hazır değil ({message}) — kontrol bağlantısı yeniden kurulacak, " +
+             $"{delay.TotalMilliseconds:0} ms sonra yeniden denenecek ({attempt + 1}/{BusyRetryDelays.Count}). Chip veri bağlantısına dokunulmadı.");
+        if (s is not null) await DropControlAsync(host, s).ConfigureAwait(false);
+        await Task.Delay(delay, ct).ConfigureAwait(false);
     }
 
     /// <summary>Önceki doğrudan ölçümden beklenen fark aralığı — yalnızca sorgu zamanlaması için (sınır hesabına girmez).</summary>
@@ -338,19 +372,18 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         ControlSession? s = null;
         try
         {
-            (s, _) = await AcquireControlAsync(c, ct).ConfigureAwait(false);
-            var (help, _) = await HelpForAsync(s, ct).ConfigureAwait(false);
-            bool ipx = await IpxUsableAsync(c, s, ct).ConfigureAwait(false);
-            var probe = new ReaderClockProbeSession(s.Client, ipx);
-            await probe.TransitionAsync(PriorFor(c.Id), RoundTripHint(c.Id), ct).ConfigureAwait(false);
-            var m = Remember(c, probe, s, endpoint);
-            _recentProbes[c.Id] = (probe, s, Stopwatch.GetTimestamp());
-            string msg = $"Reader saati doğrudan ölçüldü ({(ipx ? "IP-X Get-Date" : "getdate")}): {c.Name} {endpoint}, yerel arayüz {s.Interface}; son yanıt \"{m.LastReply}\"; " +
-                         $"reader − bilgisayar UTC {ReferenceClock.Ms(m.ReaderMinusPcUtc)} ±{m.HalfWidth.TotalMilliseconds:0} ms, " +
-                         $"{(ipx ? "IP-X" : "getdate")} gidiş-dönüşü {m.RoundTrip.TotalMilliseconds:0} ms (ağ {s.Client.ConnectDuration.TotalMilliseconds:0.0} ms), {m.Queries} sorgu.";
-            info("Revizyon 65: " + msg);
-            ReleaseControl(host, s);
-            return new ReaderControlReport(true, msg, m, help, IpicoControlProtocol.HelpListsDateCommands(help), endpoint, s.Interface);
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    return await MeasureCoreAsync(c, endpoint, host, x => s = x, ct).ConfigureAwait(false);
+                }
+                catch (ReaderBusyException ex) when (attempt < BusyRetryDelays.Count)
+                {
+                    await BusyBackoffAsync(c, host, s, attempt, "saat ölçümü", ex.Message, ct).ConfigureAwait(false);
+                    s = null;
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or SocketException or InvalidDataException)
         {
@@ -364,6 +397,26 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         {
             gate.Release();
             _parallelClock.Release();
+        }
+    }
+
+    private async Task<ReaderControlReport> MeasureCoreAsync(ClockTarget c, string endpoint, string host, Action<ControlSession> opened, CancellationToken ct)
+    {
+        {
+            var (s, _) = await AcquireControlAsync(c, ct).ConfigureAwait(false);
+            opened(s);
+            var (help, _) = await HelpForAsync(s, ct).ConfigureAwait(false);
+            bool ipx = await IpxUsableAsync(c, s, ct).ConfigureAwait(false);
+            var probe = new ReaderClockProbeSession(s.Client, ipx);
+            await probe.TransitionAsync(PriorFor(c.Id), RoundTripHint(c.Id), ct).ConfigureAwait(false);
+            var m = Remember(c, probe, s, endpoint);
+            _recentProbes[c.Id] = (probe, s, Stopwatch.GetTimestamp());
+            string msg = $"Reader saati doğrudan ölçüldü ({(ipx ? "IP-X Get-Date" : "getdate")}): {c.Name} {endpoint}, yerel arayüz {s.Interface}; son yanıt \"{m.LastReply}\"; " +
+                         $"reader − bilgisayar UTC {ReferenceClock.Ms(m.ReaderMinusPcUtc)} ±{m.HalfWidth.TotalMilliseconds:0} ms, " +
+                         $"{(ipx ? "IP-X" : "getdate")} gidiş-dönüşü {m.RoundTrip.TotalMilliseconds:0} ms (ağ {s.Client.ConnectDuration.TotalMilliseconds:0.0} ms), {m.Queries} sorgu.";
+            info("Revizyon 65: " + msg);
+            ReleaseControl(host, s);
+            return new ReaderControlReport(true, msg, m, help, IpicoControlProtocol.HelpListsDateCommands(help), endpoint, s.Interface);
         }
     }
 
@@ -403,40 +456,77 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         {
             // Referans (NTP) eşitlemeyle AYNI ANDA yenilenir: süre eklemez. Yenilenemezse geçerli önceki ölçüm yaş belirsizliğiyle kullanılır.
             var referenceTask = RefreshReferenceForSyncAsync(ct);
-            bool reused;
-            try
-            {
-                (s, reused) = await AcquireControlAsync(c, ct).ConfigureAwait(false);
-            }
-            catch (IOException ex)
-            {
-                await referenceTask.ConfigureAwait(false);
-                return Fail(ex.Message);
-            }
-            var session = s;
-            var (help, helpSent) = await HelpForAsync(session, ct).ConfigureAwait(false);
-            if (helpSent) commands.Add(IpicoControlProtocol.HelpCommand);
-            bool ipx = IpicoControlProtocol.HelpListsDateCommands(help) && await IpxUsableAsync(c, session, ct).ConfigureAwait(false);
-            if (!IpicoControlProtocol.HelpListsDateCommands(help))
-            {
-                await referenceTask.ConfigureAwait(false);
-                ReleaseControl(host, s);
-                return Fail("Reader'ın \"help\" yanıtı getdate / setdate komutlarını listelemiyor; bu cihaz / firmware ile belgelenmiş saat komutu doğrulanamadı, " +
-                            "setdate GÖNDERİLMEDİ. Yanıt: " + Short(help));
-            }
+            ControlSession session = null!;
+            bool reused = false;
+            string help = "";
+            ReaderClockSyncOutcome o = null!;
+            bool ipx = false;
             ReaderClockProbeSession? recent = null;
-            TimeSpan recentAge = TimeSpan.MaxValue;
-            if (_recentProbes.TryRemove(c.Id, out var rp) && ReferenceEquals(rp.Session, session))
+            for (int attempt = 0; ; attempt++)
             {
-                recent = rp.Probe;
-                recentAge = Stopwatch.GetElapsedTime(rp.Stamp);
+                try
+                {
+                    (s, reused) = await AcquireControlAsync(c, ct).ConfigureAwait(false);
+                }
+                catch (IOException ex)
+                {
+                    await referenceTask.ConfigureAwait(false);
+                    return Fail(ex.Message);
+                }
+                session = s;
+                try
+                {
+                    // Revizyon 101: help YALNIZCA doğrulanmış yetenek önbellekte yoksa gönderilir (her Eşitle'de değil).
+                    var (h, helpSent) = await HelpForAsync(session, ct).ConfigureAwait(false);
+                    help = h;
+                    if (helpSent) commands.Add(IpicoControlProtocol.HelpCommand);
+                    ipx = IpicoControlProtocol.HelpListsDateCommands(help) && await IpxUsableAsync(c, session, ct).ConfigureAwait(false);
+                }
+                catch (ReaderBusyException ex) when (attempt < BusyRetryDelays.Count)
+                {
+                    replies.Add(ex.Message);
+                    await BusyBackoffAsync(c, host, s, attempt, "Zamanı Eşitle (help / yöntem denetimi)", ex.Message, ct).ConfigureAwait(false);
+                    s = null;
+                    continue;
+                }
+                catch (ReaderBusyException ex)
+                {
+                    await referenceTask.ConfigureAwait(false);
+                    await DropControlAsync(host, s).ConfigureAwait(false);
+                    s = null;
+                    return Fail($"Reader kontrol servisi {BusyRetryDelays.Count + 1} denemede de geçici olarak hazır değildi ({ex.Message}); " +
+                                "setdate GÖNDERİLMEDİ. Bu kalıcı bir firmware uyumsuzluğu DEĞİLDİR — kısa süre sonra yeniden deneyin.");
+                }
+                // Revizyon 101: yetenek doğrulanmadan (help getdate + setdate listelemeden) saat ayarı GÖNDERİLMEZ.
+                if (!IpicoControlProtocol.HelpListsDateCommands(help))
+                {
+                    await referenceTask.ConfigureAwait(false);
+                    ReleaseControl(host, s);
+                    return Fail("Reader'ın \"help\" yanıtı getdate / setdate komutlarını listelemiyor; bu cihaz / firmware ile belgelenmiş saat komutu doğrulanamadı, " +
+                                "setdate GÖNDERİLMEDİ. Yanıt: " + Short(help));
+                }
+                recent = null;
+                TimeSpan recentAge = TimeSpan.MaxValue;
+                if (attempt == 0 && _recentProbes.TryRemove(c.Id, out var rp) && ReferenceEquals(rp.Session, session))
+                {
+                    recent = rp.Probe;
+                    recentAge = Stopwatch.GetElapsedTime(rp.Stamp);
+                }
+                o = await ReaderClockSynchronizer.SyncAsync(s.Client, referenceTask, usePcReference, Zone().GetUtcOffset(DateTime.UtcNow),
+                    LearnedApplyDelay(c), PriorFor(c.Id), RoundTripHint(c.Id), ReaderClockSyncPolicy.For(Tolerance()), ct, recent, recentAge, ipx).ConfigureAwait(false);
+                commands.AddRange(o.Commands);
+                replies.AddRange(o.Replies);
+                if (o.Busy && attempt < BusyRetryDelays.Count)
+                {
+                    // Geçici yanıt: komut uygulanmamış sayılır; eşitleme baştan (önce ölçüm) yeniden yapılır — saat yalnızca gerekiyorsa ayarlanır.
+                    await BusyBackoffAsync(c, host, s, attempt, "Zamanı Eşitle", o.Failure ?? "", ct).ConfigureAwait(false);
+                    s = null;
+                    continue;
+                }
+                break;
             }
-            var o = await ReaderClockSynchronizer.SyncAsync(s.Client, referenceTask, usePcReference, Zone().GetUtcOffset(DateTime.UtcNow),
-                LearnedApplyDelay(c), PriorFor(c.Id), RoundTripHint(c.Id), ReaderClockSyncPolicy.For(Tolerance()), ct, recent, recentAge, ipx).ConfigureAwait(false);
             if (o.Failure is null && (o.After ?? o.Before) is { Bounds: not null } last && !ReferenceEquals(last, recent))
                 _recentProbes[c.Id] = (last, session, Stopwatch.GetTimestamp());
-            commands.AddRange(o.Commands);
-            replies.AddRange(o.Replies);
             ReaderControlReport? Report(ReaderClockProbeSession? p) =>
                 p is { Bounds: not null } && p.Samples.Count > 0
                     ? new ReaderControlReport(true, "", Remember(c, p, session, endpoint), help, true, endpoint, session.Interface)

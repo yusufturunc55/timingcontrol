@@ -41,6 +41,27 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.16.0 — Revizyon 101
+
+Kapsam: kontrol portu geçici hata ("perl server down") yönetimi, help önbelleği, reader başına süreç genelinde komut sırası, eşitleme sonrası bip (reader'ın kendi tepkisi).
+
+Etkilenen özellikler: F-063, F-065, F-067, F-068, F-069, F-070 (yeni).
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| Geçici yanıt tanınır, firmware yeteneği sayılmaz; 3 artan bekleme; komut kapısı statik | `Revizyon101PerlServerDownTests` |
+| Reader açılırken perl down → ölçüm başarılı, sonraki Eşitle setdate gönderir, yeniden ölçümde EŞİT | `Revizyon101PerlServerDownTests` |
+| Doğrulanmış yetenekte help her Eşitle'de gönderilmez | `Revizyon101PerlServerDownTests` |
+| Eşitleme ortasında geçici yanıt → yeni bağlantı, yeniden deneme | `Revizyon101PerlServerDownTests` |
+| Sürekli perl down → 4 deneme, setdate yok, "kalıcı değil"; hata geçince çalışır | `Revizyon101PerlServerDownTests` |
+| Perl down IP-X'i kapatmaz; tek `ab000701` çerçevesi | `Revizyon101PerlServerDownTests` |
+| help saat komutlarını listelemezse setdate yok; kaynakta bilgisayar sesi yok | `Revizyon101PerlServerDownTests` |
+| Önceki saat davranışı | `Revizyon100DashboardSaatTests`, `Revizyon63ReaderSaatTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon98CiftPortTests`, `Revizyon99SaatKarariTests`, `Revizyon71AgentTests`, `Revizyon98CiftPortAgentTests` |
+
+Elle sınama: `docs/READER_SAAT_DONANIM_TESTI.md` Adım 6 (reader yeniden başlarken Eşitle, iki kısa bip — YBT.exe, Client, Web Admin uzaktan).
+
 ## 0.15.9 — Revizyon 100
 
 Kapsam: IPICO Dashboard yöntemiyle (IP-X) reader saat ölçümü / eşitleme, kırmızı / yeşil kök nedenleri, salt okunur izleme aracı.

@@ -73,6 +73,23 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
         return "ab" + body + Timing.Protocol.Lrc.Compute(body).ToString("x2", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>
+    /// Revizyon 101: gerçek cihazda görülen geçici durum — kalan sayı kadar komuta (help / getdate / IP-X / setdate) saat yerine
+    /// "Sorry, perl server down, try again later" yanıtı verilir; komut UYGULANMAZ. Test sırasında artırılabilir.
+    /// </summary>
+    public int BusyReplies
+    {
+        get => Volatile.Read(ref _busyReplies);
+        set => Volatile.Write(ref _busyReplies, value);
+    }
+
+    private int _busyReplies;
+
+    /// <summary>Revizyon 101: verilen geçici "meşgul" yanıtı sayısı.</summary>
+    public int BusyRepliesSent => Volatile.Read(ref _busySent);
+
+    private int _busySent;
+
     /// <summary>Revizyon 65: gerçek cihaz gibi komut işleme süresi (~42 ms ölçüldü); saat bu sürenin SONUNDA okunur / ayarlanır.</summary>
     public TimeSpan ProcessingDelay { get; init; }
 
@@ -160,7 +177,12 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                         var due = arrived + ProcessingDelay;
                         var wait = due - DateTime.UtcNow;
                         if (wait > TimeSpan.Zero) await Task.Delay(wait, _cts.Token);
-                        if (line == "help")
+                        if (Volatile.Read(ref _busyReplies) > 0 && Interlocked.Decrement(ref _busyReplies) >= 0)
+                        {
+                            Interlocked.Increment(ref _busySent);
+                            await Send("Sorry, perl server down, try again later");
+                        }
+                        else if (line == "help")
                         {
                             await Send(HelpListsDate
                                 ? "Function   Command\r\nSet Date   setdate.yymmddHH:MM:SS\r\nGet Date   getdate\r\nInsert Marker  insert_marker.\r\nClear History  clear_history\r\nReplay  replay_usage"

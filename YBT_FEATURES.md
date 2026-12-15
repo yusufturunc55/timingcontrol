@@ -1,6 +1,6 @@
 # YBT — Kalıcı Özellik Envanteri
 
-Sürüm: 0.15.9 (Revizyon 100)
+Sürüm: 0.16.0 (Revizyon 101)
 
 Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
 pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
@@ -730,6 +730,17 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Regresyon testleri:** `Revizyon100DashboardSaatTests`, `Revizyon63ReaderSaatTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon98CiftPortTests`, `Revizyon99SaatKarariTests`, `Revizyon71AgentTests`
 - **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
 - **Son doğrulama:** 2026-12-15 — 0.15.9 otomatik testler (sahte IPICO kontrol sunucusu IP-X kipiyle); gerçek reader'da IP-X desteği, hassasiyet ve bip sesi sınanmadı (`docs/READER_SAAT_DONANIM_TESTI.md`)
+
+### F-070 — Kontrol portu geçici hata yönetimi ve eşitleme sonrası reader bip sesi
+- **Amaç:** Reader kontrol servisinin geçici "perl server down" yanıtında zaman eşitlemenin kalıcı olarak reddedilmesini önlemek, aynı reader'a 9999 komutlarının çakışmasını engellemek ve başarılı fiziksel zaman eşitlemesinde reader'ın IPICO Dashboard'daki gibi iki kısa bip sesi çıkarmasını sağlamak (Revizyon 101).
+- **Beklenen davranış:** "Sorry, perl server down, try again later" geçici hata sayılır: kontrol bağlantısı (yalnızca 9999) güvenle yeniden kurulur, 0,5 / 1 / 2 sn beklemelerle en çok 3 kez yeniden denenir; başarısızsa setdate gönderilmeden "kalıcı uyumsuzluk değil" iletisi. Doğrulanmış komut desteği (help getdate + setdate) reader + yerel arayüz başına hatırlanır, help her Eşitle'de gönderilmez; geçici yanıt hatırlanmaz, IP-X'i kapatmaz. Destek doğrulanmadan saat ayarı gönderilmez. Aynı reader'a komut sırası süreç genelinde tek. Başarılı eşitlemeden sonra reader saati yeniden ölçülür. Bip: YBT ayrı ses komutu göndermez (Dashboard'da yok); bip yalnızca reader'ın Set-Date çerçevesine kendi tepkisi olarak beklenir — otomatik saat denetiminde, kırmızı → yeşil geçişinde ve başarısız eşitlemede ayar çerçevesi gönderilmediğinden bip olmaz. Bilgisayardan / Windows'tan ses çalınmaz. Veri portu (10000) bağlantısı kesilmez; yarış sürerken saat değiştirme kuralları değişmez.
+- **Ekranlar:** YBT.exe Zamanı Eşitle / Reader Saati, Tüm Reader Dashboard; YBT Client reader kartı (Agent); Web Admin Uzaktan Yönetim saat eşitleme komutu (Agent).
+- **Bileşenler:** `Timing.Reader.IpicoControlProtocol.IsTransientServiceReply`, `ReaderBusyException`, `IpicoControlClient` (okuma sırasında algılama); `Timing.Clock.ReaderClockService` (`HelpForAsync`, `BusyBackoffAsync`, `BusyRetryDelays`, `NegativeHelpRetry`, statik `HostGates`, `MeasureCoreAsync`), `ReaderClockSyncOutcome.Busy`; Agent `AgentReaderManager` ve uzaktan komutlar aynı servisi kullanır.
+- **Hesaplama kuralları:** Yeniden deneme sayısı 3 (toplam 4 deneme), beklemeler 500 / 1000 / 2000 ms; olumsuz help 5 dk; IP-X olumsuz sonucu yalnızca gerçek "desteklenmiyor" / zaman aşımında 10 dk (değişmedi). Saat farkı / karar / tolerans Revizyon 99–100 kuralları (değişmedi; ±50 ms içinde saat değiştirilmez).
+- **Kabul kriterleri:** Reader açılırken iki perl down yanıtından sonra ölçüm başarılı ve sonraki Eşitle setdate gönderir; doğrulanmış yetenekte ikinci Eşitle help göndermez; eşitleme ortasındaki geçici yanıt yeni bağlantıyla yeniden denenip başarılır; sürekli hata 4 denemede durur, setdate gönderilmez, hata geçince hemen çalışır; IP-X reader'da perl down sonrası tek `ab000701` çerçevesiyle eşitlenir; kaynakta bilgisayar sesi yok. Gerçek reader'da: yeniden başlarken Eşitle düzeliyor ve başarılı eşitlemede iki kısa bip duyuluyor.
+- **Regresyon testleri:** `Revizyon101PerlServerDownTests`, `Revizyon100DashboardSaatTests`, `Revizyon63ReaderSaatTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon98CiftPortTests`, `Revizyon99SaatKarariTests`, `Revizyon71AgentTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — 0.16.0 otomatik testler (sahte IPICO kontrol sunucusu `BusyReplies` kipi); gerçek reader'da geçici hata davranışı ve iki kısa bip sesi sınanmadı (`docs/READER_SAAT_DONANIM_TESTI.md` Adım 6)
 
 ## G. Geliştirilmemiş / eksik (kayıt amaçlı)
 

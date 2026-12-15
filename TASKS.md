@@ -150,6 +150,14 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 101 — "perl server down" zaman eşitleme hatası ve kontrol portu komut yönetimi (sürüm 0.16.0)
+
+- ✅ Kök neden gerçek günlükten bulundu: reader yeniden başlarken gelen geçici "perl server down" yanıtı help önbelleğine kalıcı yazılıyordu
+- ✅ Geçici hata tanıma, güvenli yeniden bağlanma ve en çok 3 artan beklemeli tekrar; help önbelleği yalnızca doğrulanmış yetenek; IP-X geçici hatayla kapanmaz
+- ✅ Aynı reader'a 9999 komut sırası süreç genelinde tek (otomatik denetim / Eşitle / uzaktan komut çakışmaz); veri portu kesilmez
+- ✅ Dashboard incelemesi: ayrı bip komutu yok; Set Time = tek IP-X Set-Date çerçevesi (YBT aynısını gönderir)
+- ⏳ **Donanım / saha:** reader yeniden başlarken Zamanı Eşitle; gerçek reader'da iki kısa bip (IP-X ve metin setdate yollarında), Client / Agent ve Web Admin uzaktan eşitleme ile bip; SPOR-COM1; canlı ybt-dev güncellemesi kullanıcı onayıyla
+
 ## Revizyon 100 — IPICO Dashboard referansıyla reader zaman eşitleme (sürüm 0.15.9)
 
 - ✅ Dashboard incelemesi (değiştirilmeden): IP-X Get-Date / Set-Date çerçeveleri, gün / LRC, ACK + 200 ms yeniden okuma; ayrı bip komutu yok

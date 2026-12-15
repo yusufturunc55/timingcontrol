@@ -161,6 +161,9 @@ public sealed class ReaderClockSyncOutcome
     /// <summary>Revizyon 100: IP-X (Dashboard) yöntemi kullanıldı.</summary>
     public bool Ipx { get; set; }
 
+    /// <summary>Revizyon 101: işlem reader'ın geçici "meşgul" yanıtıyla (<see cref="ReaderBusyException"/>) kesildi — yeniden denenebilir.</summary>
+    public bool Busy { get; set; }
+
     /// <summary>Revizyon 100: reader IP-X Set-Date onayını (ab..0001..) gönderdi.</summary>
     public bool AckReceived { get; set; }
     public List<ReaderClockProbeSession> Probes { get; } = [];
@@ -302,6 +305,7 @@ public static class ReaderClockSynchronizer
                     }
                     catch (Exception ex) when (ex is TimeoutException or IOException)
                     {
+                        o.Busy = ex is ReaderBusyException;
                         o.Failure = $"IP-X Set-Date gönderildi ({cmd}) ama reader onayı alınamadı: {ex.Message} Reader saati değişmiş olabilir; yeniden ölçülmeli.";
                         return o;
                     }
@@ -317,6 +321,7 @@ public static class ReaderClockSynchronizer
                     }
                     catch (Exception ex) when (ex is TimeoutException or IOException)
                     {
+                        o.Busy = ex is ReaderBusyException;
                         o.Failure = $"setdate gönderildi ({cmd}) ama reader yanıtı alınamadı: {ex.Message} Reader saati yeniden ölçülmeli.";
                         return o;
                     }
@@ -358,6 +363,7 @@ public static class ReaderClockSynchronizer
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or InvalidDataException)
         {
+            o.Busy = ex is ReaderBusyException;
             o.Failure ??= "Reader saati okunamadı: " + ex.Message;
             return o;
         }

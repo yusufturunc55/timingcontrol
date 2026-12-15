@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -144,6 +144,15 @@ public static partial class IpicoControlProtocol
 
     [GeneratedRegex(@"^ab000701\d{6}0[0-6]\d{6}[0-9a-f]{2}$")]
     private static partial Regex IpxSetDatePattern();
+
+    /// <summary>
+    /// Revizyon 101: reader kontrol servisinin GEÇİCİ "meşgul" yanıtı — gerçek cihazda (Finish R01, 2026-12-15 20:38, reader yeniden
+    /// başladıktan hemen sonra) her komuta <c>Sorry, perl server down, try again later</c> geldi; ~10 sn sonra aynı komutlar başarılıydı.
+    /// Bu yanıt cihaz / firmware yeteneği HAKKINDA BİLGİ DEĞİLDİR: önbelleğe alınmaz, "komut desteklenmiyor" kararı verilmez.
+    /// </summary>
+    public static bool IsTransientServiceReply(string text) =>
+        text.Contains("perl server down", StringComparison.OrdinalIgnoreCase) ||
+        text.Contains("try again later", StringComparison.OrdinalIgnoreCase);
 
     /// <summary><c>help</c> çıktısı bu cihazın <c>getdate</c> ve <c>setdate</c> komutlarını listelediğini gösteriyor mu (firmware uyumluluk denetimi).</summary>
     public static bool HelpListsDateCommands(string helpText) =>
@@ -534,6 +543,7 @@ public sealed class IpicoControlClient : IAsyncDisposable
                 int n = await _stream.ReadAsync(_buffer, cts.Token).ConfigureAwait(false);
                 if (n == 0) throw new IOException($"{Endpoint}: reader kontrol bağlantısını kapattı.");
                 Append(_buffer.AsSpan(0, n));
+                ThrowIfBusy();
             }
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -541,6 +551,18 @@ public sealed class IpicoControlClient : IAsyncDisposable
             if (throwOnTimeout) throw new TimeoutException($"{Endpoint}: reader {timeout.TotalSeconds:0.#} sn içinde yanıt vermedi.");
         }
         return _pending.ToString();
+    }
+
+    /// <summary>
+    /// Revizyon 101: komutun yanıtı yerine reader'ın geçici "meşgul" iletisi geldiyse (<see cref="IpicoControlProtocol.IsTransientServiceReply"/>)
+    /// <see cref="ReaderBusyException"/> — çağıran bağlantıyı güvenle yeniden kurar ve kısa beklemeyle yeniden dener. 
+    /// </summary>
+    private void ThrowIfBusy()
+    {
+        string text = _pending.ToString();
+        if (!IpicoControlProtocol.IsTransientServiceReply(text)) return;   // satır sonu beklenmez: gerçek yanıtın sonunda olup olmadığı doğrulanmadı
+        _pending.Clear();
+        throw new ReaderBusyException($"{Endpoint}: reader kontrol servisi geçici olarak hazır değil (yanıt: \"{Short(text)}\").");
     }
 
     private void Append(ReadOnlySpan<byte> data)
@@ -576,3 +598,9 @@ public sealed class IpicoControlClient : IAsyncDisposable
         }
     }
 }
+
+/// <summary>
+/// Revizyon 101: reader kontrol servisi geçici olarak hazır değil (ör. <c>Sorry, perl server down, try again later</c>). Kalıcı firmware
+/// uyumsuzluğu DEĞİLDİR; komut uygulanmamış sayılır, bağlantı yeniden kurulup kısa beklemeyle yeniden denenir.
+/// </summary>
+public sealed class ReaderBusyException(string message) : IOException(message);

@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 101 (0.16.0): "perl server down" zaman eşitleme hatası
+
+Reader yeniden başlarken kontrol servisinin verdiği geçici "Sorry, perl server down, try again later" yanıtı help önbelleğine kalıcı yazıldığından sonraki bütün Zamanı Eşitle işlemleri setdate göndermeden reddediliyordu. Ortak `Timing.Clock` motoru artık bu yanıtı geçici hata sayar, kontrol bağlantısını yeniden kurup artan beklemeyle en çok 3 kez dener, yalnızca doğrulanmış yeteneği önbelleğe alır; aynı reader'a komut sırası süreç genelinde tektir. Dashboard'da ayrı bip komutu yok; bip, reader'ın Set-Date çerçevesine kendi tepkisi olabilir — gerçek reader'da doğrulanmadı.
+
 ### Revizyon 100 (0.15.9): IPICO Dashboard referansıyla reader zaman eşitleme
 
 Dashboard'un derlenmiş kodu okunarak (değiştirilmeden) Elite reader'ın IP-X saat çerçeveleri doğrulandı; ortak `Timing.Clock` motoru reader destekliyor ve metin getdate ile tutarlıysa yüzde bir saniye çözünürlüklü IP-X ile ölçer / eşitler (ACK zorunlu), aksi halde eski yöntem. Kırmızı / yeşil değişiminin kök nedenleri (getdate belirsizliği, tekdüze çizgi ile duvar saatinin karışması, NTP yaşı) giderildi; tolerans aynı. Salt okunur izleme aracı `--ipico-izle`. Gerçek reader'da doğrulanmadı.
