@@ -341,6 +341,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
         {
             Log.Warn("Yarış görevi önbelleği okunamadı (sunucudan yeniden alınacak): " + ex.Message);
         }
+        LoadPassed();   // Revizyon 99
     }
 
     private PairingStateKind PairingStateOf(AgentConfig config)
@@ -431,6 +432,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
                         PairingStore.Save(Paths, _pairing);
                     }
                     TakeTask(r.Value, now);
+                    TakePassed(r.Value, now);   // Revizyon 99
                     fetchReaders = r.Value.InventoryRevision != _readersRevision;
                     break;
                 case CentralCallState.Revoked:
@@ -470,6 +472,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
         _taskSaved = false;
         _raceState = null;
         _raceStateUtc = null;
+        ClearPassed();   // Revizyon 99
         try
         {
             if (File.Exists(TaskCacheFile)) File.Delete(TaskCacheFile);
@@ -747,6 +750,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
         string attempt = AttemptOf(task);
         var (chipCount, lastChips) = ReadSummary(paired ? task?.RaceUid ?? "" : "", attempt);
         var transfer = TransferSummary(paired ? task?.RaceUid ?? "" : "", attempt);
+        var passedNow = PassedFor(paired ? task : null, attempt, heartbeat?.Online == true);
         return new AgentStatus
         {
             AgentId = id?.Identity?.AgentId.ToString("D") ?? "",
@@ -794,6 +798,10 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
             LastTransferUtc = transfer.LastOkUtc,
             TransferMessage = transfer.Message,
             Attempt = paired ? attempt : "",
+            PassedAthletes = passedNow.Total,
+            PassedItems = passedNow.Items,
+            PassedAsOfUtc = passedNow.AsOfUtc,
+            PassedCurrent = passedNow.Current,
         };
     }
 

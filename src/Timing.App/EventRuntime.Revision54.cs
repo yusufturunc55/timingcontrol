@@ -78,7 +78,14 @@ public sealed partial class EventRuntime
         }
         if (sim) return L(true, false, "Sanal", "Simülasyon reader'ı: gerçek cihaz değil, saat referansla doğrulanmaz.");
         var clock = GetReaderClock(reader);
-        return L(true, clock.Verified, clock.Verified ? "Bağlı · saat doğru" : "Bağlı · saat doğrulanmadı", clock.Reason);
+        // Revizyon 99: Client / Agent ile aynı ayrım — "zaman eşit değil" (gerçek uyuşmazlık) ile "zaman doğrulanamadı" (sınırda / referans yok).
+        string text = clock.Verdict switch
+        {
+            Timing.Clock.ClockVerdict.Equal => "Bağlı · saat doğru",
+            Timing.Clock.ClockVerdict.NotEqual => "Bağlı · zaman eşit değil",
+            _ => "Bağlı · zaman doğrulanamadı",
+        };
+        return L(true, clock.Verified, text, clock.Reason);
     }
 
     /// <summary>Revizyon 71: merkezi sunucunun bildirdiği GÜNCEL reader durumu (DeviceId → ışık; güncel bilgi yoksa null). Masaüstü bağlar.</summary>

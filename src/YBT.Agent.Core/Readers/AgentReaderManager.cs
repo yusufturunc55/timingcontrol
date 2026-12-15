@@ -23,8 +23,13 @@ public sealed record AgentReaderOptions
 }
 
 /// <summary>Client'a gösterilen reader kartı. Renk yalnızca <see cref="ReaderStatusStandard"/> kararıdır.</summary>
+/// <param name="NeedsSync">Revizyon 99: "Zamanı Eşitle" düğmesi GÖRÜNÜR (reader bağlı, saat ölçüldü, zaman eşit değil ya da doğrulanamadı).</param>
+/// <param name="CanSync">Düğme ETKİN (engel yok, NTP var, eşitleme sürmüyor). Görünür ama pasifse neden <paramref name="SyncBlockedReason"/>.</param>
+/// <param name="Verdict">Revizyon 99: <see cref="ClockVerdict"/> adı (Equal / NotEqual / Borderline / Unverified).</param>
+/// <param name="SyncError">Revizyon 99: son "Zamanı Eşitle" denemesinin hata nedeni (kart üzerinde gösterilir; başarı ya da yeşilde temizlenir).</param>
 public sealed record ReaderCard(string DeviceUid, string Name, string Ip, string Color, bool Connected, bool ClockVerified, string ConnectionText, string StatusText,
-    DateTime? ReaderClock, DateTime? NtpClock, double? DriftMs, double? UncertaintyMs, DateTime? MeasuredUtc, bool NeedsSync, bool CanSync, bool Syncing, string Detail);
+    DateTime? ReaderClock, DateTime? NtpClock, double? DriftMs, double? UncertaintyMs, DateTime? MeasuredUtc, bool NeedsSync, bool CanSync, bool Syncing, string Detail,
+    string Verdict = "", string? SyncBlockedReason = null, string? SyncError = null);
 
 /// <summary>Merkeze bildirilen reader durumu (sunucudaki ReaderStatusReport ile aynı alanlar).</summary>
 public sealed record ReaderReport(string DeviceUid, bool Connected, bool ClockVerified, double? OffsetMs, double? DriftMs, double? UncertaintyMs, DateTime? MeasuredUtc, string? Detail);
@@ -49,6 +54,9 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
         public bool Measuring { get; set; }
         public bool Syncing { get; set; }
         public string? LastClockProblem { get; set; }
+
+        /// <summary>Revizyon 99: son eşitleme denemesinin hata nedeni (karta yazılır).</summary>
+        public string? LastSyncError { get; set; }
 
         /// <summary>Revizyon 94: son veri bağlantısı denemesinin sonucu (reddedildi / ulaşılamadı ayrı gösterilir).</summary>
         public DataLinkFailure Failure { get; set; }
@@ -386,12 +394,12 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
             if (_changeBlocker() is { } blocked)
             {
                 _log.Warn($"Zamanı Eşitle reddedildi: {e.Config.Name} ({approvedBy}) — {blocked}");
-                return (false, blocked);
+                return Fail(blocked);
             }
             if (!_reference.IsVerified && !await _reference.RefreshAsync(ct).ConfigureAwait(false))
             {
                 _log.Warn($"Zamanı Eşitle reddedildi: {e.Config.Name} — güvenilir zaman referansı yok. {_reference.StatusText}");
-                return (false, "Güvenilir zaman kaynağına (NTP) ulaşılamıyor. Reader saati değiştirilmedi.");
+                return Fail("Güvenilir zaman kaynağına (NTP) ulaşılamıyor. Reader saati değiştirilmedi.");
             }
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
             var r = await _clock.SyncAsync(e.Target, approvedBy, usePcReference: false, linked.Token).ConfigureAwait(false);
@@ -399,14 +407,26 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
             {
                 e.LastAuditUtc = DateTime.UtcNow;
                 e.LastClockProblem = r.Done ? null : r.Message;
+                e.LastSyncError = r.Done ? null : "Reader saati eşitlenemedi. " + Short(r.Message);
             }
             // Ayrıntı (sapma, komut, yanıt) ortak bileşence günlüğe yazıldı; personele kısa sonuç gider.
             return r.Done ? (true, "Reader saati eşitlendi.") : (false, "Reader saati eşitlenemedi. " + Short(r.Message));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log.Error($"Zamanı Eşitle başarısız: {e.Config.Name}", ex);
+            return Fail("Reader saati eşitlenemedi. " + Short(ex.Message));
         }
         finally
         {
             lock (_gate) e.Syncing = false;
             Changed?.Invoke();
+        }
+
+        (bool, string) Fail(string why)
+        {
+            lock (_gate) e.LastSyncError = why;
+            return (false, why);
         }
 
         static string Short(string s)
@@ -437,6 +457,7 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
     public IReadOnlyList<ReaderCard> Cards()
     {
         string? blocker = _changeBlocker();
+        bool ntpOk = _reference.IsVerified;
         var zone = ReaderClockMath.TurkeyZone();
         var list = new List<ReaderCard>();
         foreach (var e in Entries())
@@ -446,7 +467,7 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
             bool verified = color == ReaderLightColor.Green;
             string? portProblem = DataPortProblem(e.Config);
             bool measuring, syncing;
-            string? problem;
+            string? problem, syncError;
             DataLinkFailure failure;
             DateTime? since, lastLine;
             lock (_gate)
@@ -454,6 +475,8 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
                 measuring = e.Measuring;
                 syncing = e.Syncing;
                 problem = e.LastClockProblem;
+                if (verified) e.LastSyncError = null;   // yeşile dönünce eski eşitleme hatası kalkar
+                syncError = e.LastSyncError;
                 failure = e.Failure;
                 since = e.ConnectedSinceUtc;
                 lastLine = e.LastLineUtc;
@@ -470,26 +493,38 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
                 : failure == DataLinkFailure.Refused ? $"Bağlantı reddedildi ({target})"
                 : failure == DataLinkFailure.Unreachable ? $"Reader'a ulaşılamıyor ({target})"
                 : "Bağlı değil";
+            // Revizyon 99: karar ölçüm belirsizliğiyle (EŞİT / EŞİT DEĞİL / SINIRDA / DOĞRULANAMADI); renk yine yalnızca Verified (tolerans artırılmaz).
+            var verdict = connected ? report?.Verdict ?? ClockVerdict.Unverified : ClockVerdict.Unverified;
             bool measured = report is { Drift: not null };
+            // Düğme: bağlı + ölçülmüş + yeşil değil (eşit değil ya da sınırda). NTP yoksa / yarış sürüyorsa görünür ama PASİF, nedeni yazılır.
             bool needs = connected && measured && !verified;
+            string? syncBlocked = !needs ? null
+                : blocker is not null ? "Zamanı Eşitle kapalı: " + blocker
+                : !ntpOk ? "Zamanı Eşitle kapalı: güvenilir NTP referansı yok."
+                : null;
+            string diff = report?.Drift is TimeSpan dr ? $"fark {ReferenceClock.Ms(dr)} ±{report.Uncertainty.TotalMilliseconds:0} ms" : "";
             string status = paused && !connected ? "BAĞLANTI WEB ADMIN'DEN KESİLDİ"
                 : portProblem is not null ? $"PORT YAPILANDIRMA HATASI (veri portu {e.Config.TcpPort})"
                 : !connected && failure == DataLinkFailure.Refused ? $"VERİ PORTU BAĞLANTIYI REDDETTİ ({target})"
                 : !connected && failure == DataLinkFailure.Unreachable ? $"READER'A ULAŞILAMIYOR ({target})"
                 : !connected ? "BAĞLI DEĞİL"
+                : syncing ? "ZAMAN EŞİTLENİYOR…"
                 : verified ? "ZAMAN EŞİT"
-                : syncing ? "EŞİTLENİYOR…"
-                : needs && blocker is not null ? "READER SAATİ EŞİT DEĞİL — " + blocker
-                : needs ? "READER SAATİ EŞİTLENMELİ"
-                : report is { ReferenceVerified: false } ? "ZAMAN DOĞRULANAMIYOR (güvenilir zaman kaynağına ulaşılamıyor)"
-                : problem is not null ? "READER SAATİ OKUNAMADI"
+                : verdict == ClockVerdict.NotEqual ? (report!.ZoneShift != TimeSpan.Zero
+                    ? $"ZAMAN EŞİT DEĞİL (saat dilimi farkı {ReaderClockMath.ZoneText(report.ZoneShift)})"
+                    : $"ZAMAN EŞİT DEĞİL ({diff})")
+                : verdict == ClockVerdict.Borderline ? $"ZAMAN DOĞRULANAMADI (tolerans sınırında: {diff})"
+                : report is { ReferenceVerified: false } ? "ZAMAN DOĞRULANAMADI (güvenilir NTP referansı yok)"
+                : problem is not null ? "ZAMAN DOĞRULANAMADI (reader saati okunamadı)"
                 : measuring || m is null ? "READER SAATİ DOĞRULANIYOR…"
-                : "ZAMAN DOĞRULANAMIYOR";
-            // NTP saati yalnızca geçerli referans varsa gösterilir (UTC+03); bilgisayar saati NTP yerine gösterilmez.
-            DateTime? ntp = _reference.Current is { } r ? DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow - r.PcOffset, zone), DateTimeKind.Unspecified) : null;
+                : "ZAMAN DOĞRULANAMADI";
+            // Revizyon 99: iki saat AYNI andan (rapor anı) — reader saati ve NTP saati aynı hesapta; NTP yalnızca geçerli referansla (UTC+03).
+            DateTime? ntp = report?.ReferenceNow
+                ?? (_reference.Current is { } r ? DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow - r.PcOffset, zone), DateTimeKind.Unspecified) : null);
             list.Add(new ReaderCard(e.Config.DeviceUid, e.Config.Name, e.Config.Ip, ReaderStatusStandard.Code(color), connected, verified, connection, status,
                 connected ? report?.ReaderClockNow : null, ntp, report?.Drift?.TotalMilliseconds, report?.Uncertainty.TotalMilliseconds, m?.MeasuredUtc,
-                needs, needs && blocker is null && !syncing, syncing, portProblem ?? report?.Reason ?? problem ?? e.LastError ?? ""));
+                needs, needs && syncBlocked is null && !syncing, syncing, portProblem ?? report?.Reason ?? problem ?? e.LastError ?? "",
+                verdict.ToString(), syncBlocked, syncError));
         }
         return list;
     }

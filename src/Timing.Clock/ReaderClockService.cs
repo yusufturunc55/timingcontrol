@@ -54,6 +54,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
     public void Forget(int readerId)
     {
         _directClock.TryRemove(readerId, out _);
+        _decided.TryRemove(readerId, out _);
         _recentProbes.TryRemove(readerId, out _);
     }
 
@@ -208,11 +209,71 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         return m;
     }
 
+    /// <summary>Revizyon 99: sınırda ya da önceki kesin karardan farklı ölçümde en çok bu kadar EK doğrulama ölçümü yapılır.</summary>
+    public const int ConfirmProbes = 2;
+
+    private readonly ConcurrentDictionary<int, ClockVerdict> _decided = new();
+
+    /// <summary>Revizyon 99: reader'ın son KESİN (onaylanmış) kararı — yalnızca Equal / NotEqual tutulur.</summary>
+    public ClockVerdict? DecidedVerdictOf(int readerId) => _decided.TryGetValue(readerId, out var v) ? v : null;
+
+    /// <summary>
+    /// Revizyon 63 / 65 / 99: reader saatini DOĞRUDAN ölçer (bkz. <see cref="MeasureOnceAsync"/>) ve kararı doğrular — gereksiz kırmızı / yeşil
+    /// değişimi önlenir, tolerans ARTIRILMAZ:
+    /// <list type="bullet">
+    /// <item>Başarısız ölçüm hemen bir kez yeniden denenir; ikincisi de başarısızsa önceki ölçüm GEÇERSİZ olur (eski ölçümle yeşil gösterilmez).</item>
+    /// <item>Sonuç sınırdaysa (belirsizlik aralığı toleransı kesiyor) ya da önceki kesin karardan farklıysa en çok <see cref="ConfirmProbes"/> ek
+    /// ölçüm yapılır (sınırda ise NTP referansı da hassas yenilenir); en dar belirsizlikli ölçüm esas alınır. Hâlâ sınırdaysa "doğrulanamadı" kalır.</item>
+    /// </list>
+    /// </summary>
+    public async Task<ReaderControlReport> MeasureAsync(ClockTarget c, CancellationToken ct = default)
+    {
+        var first = await MeasureOnceAsync(c, ct).ConfigureAwait(false);
+        if (!first.Ok)
+        {
+            var retry = await MeasureOnceAsync(c, ct).ConfigureAwait(false);
+            if (!retry.Ok)
+            {
+                Forget(c.Id);
+                _decided.TryRemove(c.Id, out _);
+                return retry;
+            }
+            first = retry;
+        }
+        var best = first;
+        var verdict = ReportFor(best.Measurement!).Verdict;
+        var prev = DecidedVerdictOf(c.Id);
+        int extra = 0;
+        bool preciseReference = false;
+        while (extra < ConfirmProbes && (verdict == ClockVerdict.Borderline || (prev is { } p0 && verdict is ClockVerdict.Equal or ClockVerdict.NotEqual && p0 != verdict)))
+        {
+            if (verdict == ClockVerdict.Borderline && !preciseReference && Reference() is { } rc)
+            {
+                preciseReference = true;
+                await rc.RefreshPreciseAsync(4, ct).ConfigureAwait(false);
+            }
+            var next = await MeasureOnceAsync(c, ct).ConfigureAwait(false);
+            extra++;
+            if (!next.Ok) break;
+            // Karar değişimi iki ölçümle onaylanır: en dar belirsizlikli ölçüm esas alınır (yeni ölçüm eşitse ya da daha hassassa o).
+            if (next.Measurement!.HalfWidth <= best.Measurement!.HalfWidth) best = next;
+            verdict = ReportFor(best.Measurement!).Verdict;
+            if (prev is { } p1 && verdict == p1 && verdict != ClockVerdict.Borderline) break;
+        }
+        _directClock[c.Id] = best.Measurement!;
+        if (verdict is ClockVerdict.Equal or ClockVerdict.NotEqual) _decided[c.Id] = verdict;
+        else _decided.TryRemove(c.Id, out _);
+        if (extra > 0)
+            info($"Revizyon 99: {c.Name} saat kararı {extra} ek ölçümle doğrulandı: {verdict} (belirsizlik ±{best.Measurement!.HalfWidth.TotalMilliseconds:0} ms" +
+                 (preciseReference ? ", NTP hassas yenilendi" : "") + ").");
+        return best;
+    }
+
     /// <summary>
     /// Revizyon 63 / 65: reader saatini DOĞRUDAN ölçer — 9999 kontrol portu (açık bağlantı yeniden kullanılır), "help" (yalnızca ilk kez) ve
     /// saniye geçişine zamanlanmış getdate. Ham chip veri bağlantısına dokunulmaz, reader'a saat AYARLAMA komutu gönderilmez.
     /// </summary>
-    public async Task<ReaderControlReport> MeasureAsync(ClockTarget c, CancellationToken ct = default)
+    public async Task<ReaderControlReport> MeasureOnceAsync(ClockTarget c, CancellationToken ct = default)
     {
         string endpoint = $"{c.Host.Trim()}:{PortOf(c)}";
         string host = HostKey(c);
@@ -396,6 +457,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         await gate.WaitAsync(ct).ConfigureAwait(false);
         ControlSession? s = null;
         _recentProbes.TryRemove(c.Id, out _);   // işlem saati değiştirebilir: önceki ölçüm artık "önce" ölçümü sayılmaz
+        _decided.TryRemove(c.Id, out _);        // Revizyon 99: eşitleme sonrası karar yeniden ölçümle kurulur
         try
         {
             (s, _) = await AcquireControlAsync(c, ct).ConfigureAwait(false);

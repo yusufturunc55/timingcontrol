@@ -154,6 +154,21 @@ public sealed record AgentStatus
 
     /// <summary>Revizyon 92: etkin yarış denemesi imzası (ör. "10K:2"; yoksa boş).</summary>
     public string Attempt { get; init; } = "";
+
+    /// <summary>
+    /// Revizyon 99: GEÇEN SPORCU — merkezin, ana YBT.exe'nin doğrulanmış geçişlerinden saydığı tekil sporcu (okunan chip sayısı DEĞİL).
+    /// Null = henüz doğrulanmış sayı yok (ya da başka yarış / deneme). Agent / Client hesaplamaz.
+    /// </summary>
+    public int? PassedAthletes { get; init; }
+
+    /// <summary>Revizyon 99: mesafe + nokta yuvası başına ayrıntı.</summary>
+    public IReadOnlyList<Pairing.PassedAthleteItemReply> PassedItems { get; init; } = [];
+
+    /// <summary>Revizyon 99: sayının dayandığı YBT.exe anlık görüntüsünün merkeze ulaştığı an (UTC).</summary>
+    public DateTime? PassedAsOfUtc { get; init; }
+
+    /// <summary>Revizyon 99: sayı güncel mi (merkeze bağlı + taze anlık görüntü). False = son doğrulanmış değer, güncel değil.</summary>
+    public bool PassedCurrent { get; init; }
 }
 
 /// <summary>Revizyon 70: <see cref="AgentOps.Pair"/> bağımsız değişkeni (kod; günlüğe yazılmaz).</summary>

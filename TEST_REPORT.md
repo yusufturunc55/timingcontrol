@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.15.7
+Son güncelleme: 2026-12-15 · Sürüm 0.15.8
 
 ## Özet
 
@@ -190,6 +190,16 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-115 — Revizyon 99: YBT Client zaman eşitleme, GEÇEN SPORCU, ekran boyutlandırma, sürüm 0.15.8 (2026-12-15)
+
+- **Geliştirme ağacında tam paket:** Racing 178, Protocol 72, Storage 63, Reader 15, Server 113, App 847, Agent 95 — hepsi geçti. İlk koşuda 3 statik App testi belgeler henüz yazılmadığı için (sürüm başlığı) ve `Revizyon92AktarimTests` yük altında başarısızdı; belgelerden sonra statik testler 11 / 11. R92 kök nedeni testte: Agent'ın "çevrimdışı" sayılması için son başarılı heartbeat'ten 30 sn (OnlineWindow) geçmesi gerekiyor, test de 30 sn bekliyordu → paralel yükte sınırda; test donanımında OnlineWindow 5 sn (ürün davranışı değişmedi), Agent 95 / 95.
+- **App.Tests:** yeni `Revizyon99SaatKarariTests` 3 / 3 — karar ayrımı (eşit / sınırda / eşit değil / referans yok / saat dilimi; tolerans 500 ms değişmedi), karar değişiminde ek ölçüm (getdate sayısı artar), sahte kontrol sunucusu kapanınca ölçüm ve karar silinir (eski ölçümle yeşil yok), canlı anlık görüntü rol + deneme. `Revizyon65` / `Revizyon63` / `Revizyon96` ilgili testler geçti.
+- **Server.Tests:** yeni 2 test — heartbeat `passedAthletes`: anlık görüntü yokken null, 28 okumalı sporcu + çoklu chip'li sporcu = 2 (manuel ve DQ hariç), DQ kaldırılınca 3, sıfırlamada eski deneme null, yeni denemede 0, geçersiz rol 400; ortak START / FINISH rolleri ayrı, rolsüz eski kayıt ortak halıda sayılmaz, tek yuvada sayılır.
+- **Agent.Tests:** `Revizyon71AgentTests` yeni GEÇEN SPORCU testi (merkezden gelir, diske yazılır, kesintide "güncel değil", deneme değişince gizlenir); yarışta düğme pasif + neden, eşitleme hatası kartta; NTP yokken "ZAMAN DOĞRULANAMADI (güvenilir NTP referansı yok)". `Revizyon99KurulumTests` (kaynak taraması: eski Agent süreci denetimi dosyalardan önce, yalnızca kurulum klasörü).
+- **YBT Client tanılaması:** 68 / 68 — düğme göster / gizle ve eşitleme sonrası yeşil, saat metinleri (onda bir saniye + fark), GEÇEN SPORCU "—" / 1 / 2 / sunucu kesilince "Güncel değil", Agent + Client yeniden başlatıldıktan sonra son değer, yarışta pasif düğme ve neden; 1366×768, 1920×1080, 2560×1440, 3840×2160 × %100 / %125 / %150 (12 birleşim): dört kutu eşit, tek satır, kesilmeden, tablo ≥ 80 px. 4K birleşimleri bu bilgisayarın ekranı (daha küçük) nedeniyle pencere yüksekliği kısıtlı ölçüldü — gerçek 4K / %150 monitörde sınanmadı.
+- **IPICO Dashboard incelemesi (yalnızca okuma, çalıştırılmadı):** `Dashboard.exe` saat ayarını reader'ın kontrol portundan (Command_port) tarih komutuyla yapıyor; ayrı bir "bip" komutu metni bulunmadı. Ayrıca SSH (plink / pscp, `root@`) ile firmware / yama yükleme ve yeniden başlatma içeriyor — YBT'de KULLANILMADI (firmware değişikliği yasak). YBT yeni reader komutu göndermiyor.
+- **Doğrulanmamış:** gerçek Reader01 / SPOR-COM1'de saat kararı, ZAMANI EŞİTLE ve bip; gerçek yarışta GEÇEN SPORCU; gerçek kurulumda eski Agent süreci senaryosu (yönetici gerekir); canlı ybt-dev hâlâ 0.15.7.
 
 ## T-114 — Revizyon 98: reader veri ve kontrol portları ayrıldı, sürüm 0.15.7 (2026-12-15)
 

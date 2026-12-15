@@ -1,6 +1,6 @@
 # YBT — Kalıcı Özellik Envanteri
 
-Sürüm: 0.15.7 (Revizyon 98)
+Sürüm: 0.15.8 (Revizyon 99)
 
 Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
 pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
@@ -708,6 +708,17 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Regresyon testleri:** `WebAdminTests`, `Revizyon98CiftPortAgentTests`, `Revizyon98CiftPortTests`, `Revizyon92AktarimTests`
 - **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
 - **Son doğrulama:** 2026-12-15 — 0.15.7 otomatik testler (bellek içi sunucu, gerçek Agent kodu + sahte IPICO kontrol sunucuları, YBT.exe çalışma zamanı); gerçek reader'da özel kontrol portuyla sınanmadı
+
+### F-068 — YBT Client zaman eşitleme, GEÇEN SPORCU sayacı ve ekran boyutlandırma
+- **Amaç:** Saha Client'ında reader saatinin güvenilir ve kararlı gösterilmesi, gerektiğinde güvenli eşitleme, noktadan geçen sporcu sayısının merkezden doğrulanmış olarak görülmesi ve dört sayacın her ekrana sığması (Revizyon 99).
+- **Beklenen davranış:** Saat durumu ZAMAN EŞİT / ZAMAN EŞİT DEĞİL / ZAMAN DOĞRULANAMADI ayrı; sınırdaki ya da değişen karar ek ölçümle doğrulanır, başarısız ölçümde eski ölçümle yeşil gösterilmez; saatler aynı ölçüm anından onda bir saniyeyle ve fark satırıyla. Turuncu ZAMANI EŞİTLE yalnızca bağlı + eşit değil / doğrulanamadı iken görünür; yarış sürerken, durum doğrulanamazken ya da NTP yokken pasif ve nedeni yazılı; eşitleme sonrası yeniden ölçüm, eşitse yeşil + düğme kalkar, değilse kırmızı + neden. Dört sayaç OKUNAN CHIP · AKTARILAN · BEKLEYEN · GEÇEN SPORCU tek satır, eşit genişlik; GEÇEN SPORCU mavi, merkezden; sunucu kesilince son değer "güncel değil"; yeni denemede 0'dan.
+- **Ekranlar:** YBT Client ana ekranı (reader kartı, sayaçlar); YBT.exe reader ışık metni.
+- **Bileşenler:** `Timing.Clock` `ClockVerdict` / `ReaderClockMath.VerdictOf` / `ReaderClockService.MeasureAsync` (`ConfirmProbes`, `DecidedVerdictOf`); Agent `AgentReaderManager.Cards` (`ReaderCard.Verdict` / `SyncBlockedReason` / `SyncError`), `AgentRuntime.Passed.cs`, `AgentStatus.PassedAthletes`; sunucu `Admin/PassedAthletes.cs`, `DeviceService` heartbeat `passedAthletes`, `LivePassUpload.Role`, `LiveDistanceUpload.Attempt`; YBT.exe `LiveSnapshotBuilder.RoleCode`, `EventRuntime.DecidedClockVerdictOf`; Client `ClientMainWindow` (`Counter`, `Rescale`, `ReaderView`); Setup `EnsureOldAgentStopped`.
+- **Hesaplama kuralları:** Tolerans merkezden (500 ms), değişmez. Eşit = |fark| + belirsizlik ≤ tolerans; eşit değil = |fark| − belirsizlik > tolerans ya da saat dilimi farkı; arası sınırda (doğrulanamadı). GEÇEN SPORCU = YBT.exe resmi geçişlerinde (kaynak chip) bu bilgisayarın noktasında, aynı rolde, aynı denemede geçişi olan sporcu sayısı (DQ / DNS hariç); mesafe başına birincil rol FINISH > ara nokta > START toplanır; deneme uyuşmazlığı ya da ortak halıda rolsüz kayıt = sayı yok.
+- **Kabul kriterleri:** Aynı sporcunun 28 okuması = 1; ikinci sporcu = 2; DQ kaldırılınca sayı artar; sıfırlamada eski sayı gösterilmez; sunucu kesilince son değer + "güncel değil"; Client / Agent yeniden başlasa da son değer; yarışta düğme pasif + neden; 12 çözünürlük / ölçek birleşiminde dört kutu tek satır, kesilmeden.
+- **Regresyon testleri:** `Revizyon99SaatKarariTests`, `WebAdminTests`, `Revizyon71AgentTests`, `Revizyon99KurulumTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon96CanliVeriTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — 0.15.8 otomatik testler (sahte IPICO kontrol sunucusu, bellek içi sunucu, gerçek Agent kodu) ve YBT Client tanılaması 68 / 68; gerçek Reader01 / SPOR-COM1 ve gerçek 4K / %150 ekranda sınanmadı
 
 ## G. Geliştirilmemiş / eksik (kayıt amaçlı)
 

@@ -156,8 +156,13 @@ internal static class ClientDiagnostics
             // ---- Bağlı, saat farklı → KIRMIZI + düğme
             var view = main.Views.Single(v => v.Name.Text == "Reader 01");
             await WaitFor(() => view.Sync.IsVisible, 20);
-            Check(IsBrush(view, "ReaderRedBrush") && view.Sync.IsVisible && view.Status.Text == "READER SAATİ EŞİTLENMELİ", "bağlı + saat farklı → KIRMIZI, \"" + view.Status.Text + "\" + ZAMANI EŞİTLE");
+            Check(IsBrush(view, "ReaderRedBrush") && view.Sync.IsVisible && view.Sync.IsEnabled && view.Status.Text.StartsWith("ZAMAN EŞİT DEĞİL", StringComparison.Ordinal),
+                "bağlı + saat farklı → KIRMIZI, \"" + view.Status.Text + "\" + etkin ZAMANI EŞİTLE");
             Check(Equals(view.ClockText.Foreground, Theme.Brush("ReaderRedBrush")) && view.ClockText.Text != "--:--:--" && view.NtpText.Text != "--:--:--", $"reader saati kırmızı {view.ClockText.Text}, NTP {view.NtpText.Text}");
+            // Revizyon 99: iki saat aynı andan, onda bir saniyeyle; gerçek fark (≈ +7 sn) ayrı satırda.
+            Check(view.ClockText.Text.Length == 10 && view.NtpText.Text.Length == 10 && view.Diff.Text.StartsWith("Fark (reader − NTP): +", StringComparison.Ordinal)
+                  && view.Diff.Text.Contains(" sn", StringComparison.Ordinal),
+                $"Revizyon 99: saatler {view.ClockText.Text} / {view.NtpText.Text}, {view.Diff.Text}");
             data.Send(Timing.Protocol.IpicoLineBuilder.BuildTagLine(0, "058003700001", 1, 1, new DateTime(2026, 11, 1, 9, 15, 30, 250)));
             await WaitFor(() => main.Boxes["count:read"].Text == "1", 10);
             Check(main.Boxes["count:read"].Text == "1" && main.Table.Items.Count == 1 && main.Table.Items[0] is ChipRowView { Chip: "058003700001", Time: "09:15:30.250", No: 1 }, "chip okuması kendiliğinden tabloya geldi (orijinal reader zamanı)");
@@ -167,17 +172,32 @@ internal static class ClientDiagnostics
             Check(main.LastTransfer.Text.StartsWith("Son başarılı aktarım: ", StringComparison.Ordinal) && !main.LastTransfer.Text.EndsWith("—", StringComparison.Ordinal), main.LastTransfer.Text);
             Snap(main, Path.Combine(outDir, "ana-ekran-kirmizi.png"));
 
-            // ---- Yarış sürerken eşitleme kapalı
+            // ---- Revizyon 99: GEÇEN SPORCU merkezden (okunan chip sayısından bağımsız; Client hesaplamaz)
+            Check(main.Boxes["count:passed"].Text == "—" && main.PassedNote.Text.Contains("bekleniyor", StringComparison.Ordinal), "GEÇEN SPORCU: merkez bildirmeden sayı yok (" + main.PassedNote.Text + ")");
+            Check(Equals(main.Boxes["count:passed"].Foreground, Theme.Brush("InfoBrush")) && main.Boxes["count:passed"].FontSize >= main.Boxes["count:read"].FontSize, "GEÇEN SPORCU sayısı mavi ve büyük");
+            server.Passed = 1;
+            await WaitFor(() => main.Boxes["count:passed"].Text == "1", 20);
+            Check(main.Boxes["count:passed"].Text == "1" && main.Boxes["count:read"].Text == "1" && !main.PassedNote.IsVisible, "28 okuma ≠ sporcu: okunan 1, GEÇEN SPORCU 1 (merkezden, güncel)");
+            server.Passed = 2;
+            await WaitFor(() => main.Boxes["count:passed"].Text == "2", 20);
+            Check(main.Boxes["count:passed"].Text == "2", "ikinci sporcu geçince GEÇEN SPORCU 2");
+
+            // ---- Revizyon 99: dört kutucuk farklı ekran boyutlarına sığar (Windows ölçeği %100 / %125 / %150 → DIP)
+            await CheckLayoutsAsync(main);
+
+            // ---- Yarış sürerken eşitleme kapalı: uyarı sürer, düğme GÖRÜNÜR ama PASİF ve nedeni yazılı (Revizyon 99)
             server.RaceState = "running";
-            await WaitFor(() => !view.Sync.IsVisible, 15);
-            Check(!view.Sync.IsVisible && IsBrush(view, "ReaderRedBrush") && view.Status.Text.Contains("Yarış sürüyor", StringComparison.Ordinal), "yarış sürerken düğme yok, kırmızı uyarı sürer: " + view.Status.Text);
+            await WaitFor(() => !view.Sync.IsEnabled, 15);
+            Check(view.Sync.IsVisible && !view.Sync.IsEnabled && IsBrush(view, "ReaderRedBrush") && view.SyncNote.Text.Contains("Yarış sürüyor", StringComparison.Ordinal),
+                "yarış sürerken ZAMANI EŞİTLE pasif, neden: " + view.SyncNote.Text);
             server.RaceState = "active";
-            await WaitFor(() => view.Sync.IsVisible, 15);
+            await WaitFor(() => view.Sync.IsEnabled, 15);
 
             // ---- ZAMANI EŞİTLE → YEŞİL, uyarı ve düğme kalkar
             Click(view.Sync);
             await WaitFor(() => IsBrush(view, "ReaderGreenBrush"), 30);
             Check(IsBrush(view, "ReaderGreenBrush") && !view.Sync.IsVisible && view.Status.Text == "ZAMAN EŞİT" && main.LastSyncError is null, "ZAMANI EŞİTLE: YEŞİL, düğme kalktı (" + view.Status.Text + ") " + main.LastSyncError);
+            Check(view.Diff.Text.Length > 0 && view.SyncNote.Text.Length == 0, "yeşilde fark satırı var, hata / neden satırı yok: " + view.Diff.Text);
             Snap(main, Path.Combine(outDir, "ana-ekran-yesil.png"));
             control.Shift(TimeSpan.FromSeconds(4));
             await WaitFor(() => IsBrush(view, "ReaderRedBrush") && view.Sync.IsVisible, 20);
@@ -188,6 +208,8 @@ internal static class ClientDiagnostics
             server = null;
             await WaitFor(() => main.Notice.IsVisible, 60);
             Check(main.Notice.IsVisible && IsBrush(view, "ReaderRedBrush") && main.Race.Text == FakeHealthServer.RaceName, "merkez kesildi: reader bağlantısı ve görev korunuyor — " + main.Notice.Text);
+            Check(main.Boxes["count:passed"].Text == "2" && main.PassedNote.IsVisible && main.PassedNote.Text.StartsWith("Güncel değil", StringComparison.Ordinal),
+                "merkez kesildi: GEÇEN SPORCU son doğrulanmış değer (2) korunur, \"" + main.PassedNote.Text + "\"");
 
             // ---- Reader koptu → SİYAH
             data.Dispose();
@@ -214,6 +236,8 @@ internal static class ClientDiagnostics
             again.Show();
             await Settle();
             Check(App.Agent.Status?.PairingState == "Paired" && !again.PairButton.IsVisible && again.WorkVisible, "program yeniden açıldı: eşleştirme korundu, Cihazı Eşleştir yok");
+            Check(again.Boxes["count:passed"].Text == "2" && again.PassedNote.Text.StartsWith("Güncel değil", StringComparison.Ordinal),
+                "Agent ve Client yeniden açıldı: GEÇEN SPORCU son doğrulanmış değerle (güncel değil işaretli) korundu");
             again.Close();
             code = _fail == 0 ? 0 : 1;
         }
@@ -232,6 +256,44 @@ internal static class ClientDiagnostics
     }
 
     // ------------------------------------------------------------------ yardımcılar
+
+    /// <summary>
+    /// Revizyon 99: 1366x768, 1920x1080, 2560x1440 ve 3840x2160 ekranlarda Windows ölçeği %100 / %125 / %150 ile ekranı kaplayan pencere
+    /// (görev çubuğu 48 piksel düşülür; boyut DIP). Dört kutu aynı satırda, eşit genişlikte, pencere içinde; başlık kesilmez; tablo görünür.
+    /// </summary>
+    private static async Task CheckLayoutsAsync(ClientMainWindow main)
+    {
+        var (w0, h0, state) = (main.Width, main.Height, main.WindowState);
+        main.WindowState = WindowState.Normal;
+        main.MinWidth = 0;
+        main.MinHeight = 0;
+        foreach (var (pw, ph) in new[] { (1366, 768), (1920, 1080), (2560, 1440), (3840, 2160) })
+        foreach (var scale in new[] { 1.0, 1.25, 1.5 })
+        {
+            main.Width = pw / scale;
+            main.Height = (ph - 48) / scale;
+            main.UpdateLayout();
+            main.Rescale();
+            main.UpdateLayout();
+            await Settle();
+            var content = (FrameworkElement)main.Content;
+            var boxes = new[] { "count:read", "count:sent", "count:pending", "count:passed" }.Select(t => main.CounterBorders[t]).ToList();
+            var rects = boxes.Select(b => b.TransformToAncestor(content).TransformBounds(new Rect(0, 0, b.ActualWidth, b.ActualHeight))).ToList();
+            bool oneRow = rects.All(x => Math.Abs(x.Top - rects[0].Top) < 1);
+            bool inside = rects.All(x => x.Left >= -0.5 && x.Right <= content.ActualWidth + 0.5 && x.Bottom <= content.ActualHeight + 0.5);
+            bool equal = rects.Max(x => x.Width) - rects.Min(x => x.Width) < 1;
+            bool titles = boxes.All(b => Find<Viewbox>(b).All(v => v.ActualWidth <= b.ActualWidth && v.Child is FrameworkElement c && c.ActualWidth > 0));
+            bool table = main.Table.ActualHeight >= 80;
+            double numberHeight = main.Boxes["count:passed"].TransformToAncestor(content).TransformBounds(new Rect(0, 0, 1, main.Boxes["count:passed"].ActualHeight)).Height;
+            Check(oneRow && inside && equal && titles && table && numberHeight >= 30,
+                $"Revizyon 99: {pw}x{ph} %{scale * 100:0} ({main.Width:0}x{main.Height:0} DIP): dört kutu tek satır {oneRow}, pencere içinde {inside}, eşit {equal}, " +
+                $"başlıklar sığıyor {titles}, tablo {main.Table.ActualHeight:0} DIP, sayı yüksekliği {numberHeight:0} DIP, ölçek {main.TopScale:0.00}");
+        }
+        (main.Width, main.Height) = (w0, h0);
+        main.WindowState = state;
+        main.UpdateLayout();
+        await Settle();
+    }
 
     private static Ybt.Agent.Core.Readers.AgentReaderOptions ReaderOptions(int controlPort) => new()
     {
@@ -436,6 +498,8 @@ internal static class ClientDiagnostics
         public const string RaceName = "TANILAMA MARATONU";
         public int DataPort { get; init; }
         public volatile string RaceState = "active";
+        /// <summary>Revizyon 99: merkezin GEÇEN SPORCU sayımı (null = anlık görüntü yok, alan gönderilmez).</summary>
+        public volatile object? Passed;
         private const string Key = "ybtd_tanilamaanahtari0000000000000000000000";
         private bool _used;
         public bool SawDeviceKey { get; private set; }
@@ -480,7 +544,8 @@ internal static class ClientDiagnostics
             if (req.Contains(PairCode, StringComparison.Ordinal)) SawCodeOnHeartbeat = true;
             if (line.Contains("/api/v1/device/heartbeat", StringComparison.Ordinal))
                 return ("200 OK", System.Text.Json.JsonSerializer.Serialize(new { computerUid = "d1a90000-0000-4000-8000-000000000070", computerName = ComputerName, computerEnabled = true, heartbeatSeconds = 10, inventoryRevision = 3, serverUtc = DateTime.UtcNow,
-                    raceState = RaceState, task = new { raceUid = "tanilama-yarisi", raceName = RaceName, raceDate = "2026-11-01", distances = new[] { "42K", "15K" }, points = new[] { "10K KONTROL NOKTASI" } }, clockCheckSeconds = 30, clockToleranceMs = 500 }));
+                    raceState = RaceState, task = new { raceUid = "tanilama-yarisi", raceName = RaceName, raceDate = "2026-11-01", distances = new[] { "42K", "15K" }, points = new[] { "10K KONTROL NOKTASI" } }, clockCheckSeconds = 30, clockToleranceMs = 500,
+                    passedAthletes = Passed is int pn ? new { total = pn, items = new[] { new { distance = "42K", point = "10K KONTROL NOKTASI", role = "checkpoint", attempt = 1, count = pn } }, snapshotUtc = DateTime.UtcNow, revision = pn } : null }));
             if (line.Contains("/api/v1/device/reads", StringComparison.Ordinal))
             {
                 // Revizyon 92: kalıcı kayıt onayı (tanılama — gerçek sunucu değil).

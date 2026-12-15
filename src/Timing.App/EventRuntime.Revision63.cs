@@ -22,6 +22,9 @@ public sealed partial class EventRuntime
     /// <summary>Son doğrudan (getdate) ölçüm, süresi dolmadıysa.</summary>
     public DirectClockMeasurement? DirectClockOf(int readerId) => Clock.DirectClockOf(readerId);
 
+    /// <summary>Revizyon 99: reader'ın son KESİN (ek ölçümle doğrulanmış) saat kararı; yoksa null.</summary>
+    public Timing.Clock.ClockVerdict? DecidedClockVerdictOf(int readerId) => Clock.DecidedVerdictOf(readerId);
+
     /// <summary>
     /// Revizyon 63: reader saatini değiştirmeyi engelleyen durum — resmi start verilmiş ve sonuçları kesinleşmemiş yarış (aktif yarış), simülasyon,
     /// salt okunur yarış. Engel yoksa null. Saat ÖLÇMEK her zaman serbesttir.

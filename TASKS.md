@@ -150,6 +150,16 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 99 — YBT Client zaman eşitleme, GEÇEN SPORCU, ekran boyutlandırma (sürüm 0.15.8)
+
+- ✅ Saat kararı: eşit / eşit değil / sınırda / doğrulanamadı ayrı; sınırda ve karar değişiminde ek ölçüm; başarısız ölçümde eski ölçüm silinir; tolerans aynı
+- ✅ Client saatleri aynı ölçüm anına hizalı, onda bir saniye + fark satırı
+- ✅ Turuncu ZAMANI EŞİTLE yalnızca gerektiğinde; yarışta / NTP yokken pasif + neden; hata kartta
+- ✅ GEÇEN SPORCU: YBT.exe anlık görüntüsü (rol + deneme) → sunucu sayımı → heartbeat → Agent (diskte) → Client; sunucu kesilince "güncel değil"
+- ✅ Dört sayaç tek satır, ölçeklenen üst bölüm (12 çözünürlük / ölçek tanılaması)
+- ✅ Kurulumda eski Agent süreci kalırsa durdurulur / kurulum durur
+- ⏳ **Donanım / saha:** gerçek Reader01'de saat kararı ve ZAMANI EŞİTLE (SPOR-COM1), gerçek 4K / %150 ekranda görünüm, gerçek yarışta GEÇEN SPORCU; canlı ybt-dev güncellemesi kullanıcı onayıyla
+
 ## Revizyon 98 — Reader veri ve kontrol portları ayrıldı (sürüm 0.15.7)
 
 - ✅ Web Admin Reader Düzenle: Veri portu (10000) + Kontrol portu (9999) yan yana; listede iki sütun

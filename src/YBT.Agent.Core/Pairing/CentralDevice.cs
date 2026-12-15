@@ -77,7 +77,13 @@ public sealed record CentralCall<T>(CentralCallState State, T? Value, string Mes
 
 public sealed record HeartbeatReply(string? ComputerUid, string? ComputerName, bool? ComputerEnabled, int HeartbeatSeconds, long InventoryRevision, DateTime ServerUtc,
     string? RaceState = null, RaceTask? Task = null, int? ClockCheckSeconds = null, int? ClockToleranceMs = null,
-    IReadOnlyList<RemoteCommandInfo>? Commands = null);
+    IReadOnlyList<RemoteCommandInfo>? Commands = null, PassedAthletesReply? PassedAthletes = null);
+
+/// <summary>Revizyon 99: merkezin GEÇEN SPORCU sayımı (ana YBT.exe'nin doğrulanmış geçişlerinden; Agent hesaplamaz).</summary>
+public sealed record PassedAthletesReply(int? Total, IReadOnlyList<PassedAthleteItemReply>? Items, DateTime SnapshotUtc, long Revision);
+
+/// <summary>Revizyon 99: mesafe + mantıksal nokta yuvası (rol) başına geçen tekil sporcu; Count null = sayılamadı.</summary>
+public sealed record PassedAthleteItemReply(string Distance, string Point, string Role, int Attempt, int? Count);
 
 /// <summary>
 /// Revizyon 96 (2. aşama): Web Admin'den gelen önceden tanımlı YBT komutu (heartbeat yanıtıyla gelir; saha bilgisayarında port açılmaz).

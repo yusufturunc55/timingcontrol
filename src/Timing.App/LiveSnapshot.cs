@@ -16,14 +16,16 @@ public sealed record LiveSnapshotBody(long Revision, int CrossingGapSeconds, IRe
     public IReadOnlyList<string> StartReady { get; init; } = [];
 }
 
-public sealed record LiveDistanceItem(string Uid, string Name, int MinLapSeconds);
+/// <param name="Attempt">Revizyon 99: mesafenin güncel yarış denemesi (Yarışı Sıfırla sonrası artar; merkez GEÇEN SPORCU sayacını yalnızca aynı denemede verir).</param>
+public sealed record LiveDistanceItem(string Uid, string Name, int MinLapSeconds, int Attempt = 0);
 
 /// <summary>Sporcu: anahtar, göğüs no, ad soyad, mesafe, resmi start (yerel saat), chip ve RESMİ geçişler. Telefon / e-posta / doğum tarihi YOK.</summary>
 public sealed record LiveAthleteItem(string Key, string Bib, string Name, string DistanceUid, string Status, string? OfficialStart, IReadOnlyList<string> Chips,
     IReadOnlyList<LivePassItem> Passes);
 
 /// <summary>Geçiş: nokta, resmi starttan derece (ms), kaynak "chip" / "manual". Tahmini derece YOK.</summary>
-public sealed record LivePassItem(string PointUid, long GunMs, string Source);
+/// <param name="Role">Revizyon 99: parkur yuvasındaki rol ("start" / "checkpoint" / "finish") — ortak Start / Finish halısında aynı nokta iki yuvadadır.</param>
+public sealed record LivePassItem(string PointUid, long GunMs, string Source, string? Role = null);
 
 /// <summary>
 /// Revizyon 96: anlık görüntüyü motorun mevcut sonuçlarından kurar (yalnızca okur; yeni hesap / kural yok). Geçişler sporcunun kendi parkur
@@ -42,7 +44,7 @@ public static class LiveSnapshotBuilder
         foreach (var race in engine.Races)
         {
             rows[race.Id] = rt.GetCourseRows(race.Id);
-            distances.Add(new LiveDistanceItem($"{uid}/d{race.Id}", race.Name, Math.Max(0, race.MinLapSeconds)));
+            distances.Add(new LiveDistanceItem($"{uid}/d{race.Id}", race.Name, Math.Max(0, race.MinLapSeconds), rt.AttemptOf(race.Id).Attempt));
         }
         var athletes = new List<LiveAthleteItem>();
         foreach (var a in engine.Athletes)
@@ -56,7 +58,7 @@ public static class LiveSnapshotBuilder
                 {
                     if (cs[i] is not { } t) continue;
                     bool manual = r.CourseManual is { } cm && i < cm.Length && cm[i];
-                    passes.Add(new LivePassItem($"{uid}/p{course[i].Point.Id}", (long)Math.Round(t.TotalMilliseconds), manual ? "manual" : "chip"));
+                    passes.Add(new LivePassItem($"{uid}/p{course[i].Point.Id}", (long)Math.Round(t.TotalMilliseconds), manual ? "manual" : "chip", RoleCode(course[i].Role)));
                 }
             }
             string name = string.Join(' ', new[] { a.FirstName, a.MiddleName, a.LastName }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()));
@@ -77,6 +79,14 @@ public static class LiveSnapshotBuilder
             .OfType<string>()
             .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)];
+
+    /// <summary>Revizyon 99: parkur yuvası rolünün merkezi kodu.</summary>
+    public static string RoleCode(PointKind role) => role switch
+    {
+        PointKind.Start => "start",
+        PointKind.Finish => "finish",
+        _ => "checkpoint",
+    };
 
     /// <summary>İçerik özeti (revizyon hariç): değişmeyen görüntü yeniden gönderilmez.</summary>
     public static string Fingerprint(LiveSnapshotBody body) =>

@@ -258,6 +258,7 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
             bool wasRunning = ServiceControl.Query(_o.ServiceName).State == ServiceRunState.Running;
             StopService();
             CloseClients();
+            EnsureOldAgentStopped();
 
             // 3) Program dosyaları (eski dosyalar ".eski" olarak saklanır; hata olursa geri konur).
             var copies = new List<(string Source, string Target)>(stagedPairs);
@@ -444,6 +445,68 @@ public sealed class SetupEngine(SetupOptions options, Action<string> output)
         ServiceControl.Stop(_o.ServiceName);
         st = ServiceControl.WaitFor(_o.ServiceName, ServiceRunState.Stopped, TimeSpan.FromSeconds(30));
         if (st.State != ServiceRunState.Stopped) throw new SetupException("Servis 30 sn içinde durmadı: " + st.Text);
+    }
+
+    /// <summary>
+    /// Revizyon 99: servis durduktan sonra BU kurulum klasöründen çalışan eski bir YBT.Agent süreci (asılı kalmış servis süreci, elle açılmış
+    /// konsol Agent) kalırsa yeni sürüm kurulmaz / eski süreç boruyu tutmaya devam ederdi. Önce 20 sn kendiliğinden kapanması beklenir, sonra
+    /// yalnızca bu klasördeki Agent süreçleri sonlandırılır; yine kapanmazsa kurulum DURUR (eski Agent yeni sürüm gibi çalışmaz). Başka
+    /// klasördeki / başka servis adındaki Agent'lara (ör. YBTAgentTest) dokunulmaz.
+    /// </summary>
+    private void EnsureOldAgentStopped()
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+        bool killed = false;
+        while (true)
+        {
+            var left = OwnAgentProcesses();
+            if (left.Count == 0) return;
+            if (DateTime.UtcNow >= until)
+            {
+                if (killed) throw new SetupException($"Eski YBT Agent süreci kapanmadı (PID {string.Join(", ", left.Select(p => p.Id))}); yeni sürüm kurulmadı.");
+                foreach (var p in left)
+                {
+                    using (p)
+                    {
+                        Say($"Eski YBT Agent süreci (PID {p.Id}) servis durduktan sonra kapanmadı; sonlandırılıyor.");
+                        try
+                        {
+                            p.Kill();
+                        }
+                        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                        {
+                            Say("Süreç sonlandırılamadı: " + ex.Message);
+                        }
+                    }
+                }
+                killed = true;
+                until = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            }
+            else foreach (var p in left) p.Dispose();
+            Thread.Sleep(500);
+        }
+    }
+
+    private List<Process> OwnAgentProcesses()
+    {
+        string dir = Path.GetFullPath(_o.InstallDir).TrimEnd('\\') + "\\";
+        var own = new List<Process>();
+        foreach (var p in Process.GetProcessesByName("YBT.Agent"))
+        {
+            string? path;
+            try
+            {
+                path = p.MainModule?.FileName;
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                p.Dispose();   // erişilemeyen / çıkmış süreç: bu kurulumun olduğu kanıtlanamaz, dokunulmaz
+                continue;
+            }
+            if (path is not null && path.StartsWith(dir, StringComparison.OrdinalIgnoreCase)) own.Add(p);
+            else p.Dispose();
+        }
+        return own;
     }
 
     private void TryStartService()

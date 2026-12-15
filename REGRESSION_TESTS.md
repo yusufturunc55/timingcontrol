@@ -41,6 +41,27 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.15.8 — Revizyon 99
+
+Kapsam: YBT Client saat kararı ve ZAMANI EŞİTLE, GEÇEN SPORCU sayacı, dört sayaçlı ekran, kurulumda eski Agent.
+
+Etkilenen özellikler: F-063, F-065, F-067, F-068 (yeni).
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| Eşit / sınırda / eşit değil / doğrulanamadı ayrımı, tolerans 500 ms | `Revizyon99SaatKarariTests` |
+| Karar değişiminde ek ölçüm; başarısız ölçümde eski ölçüm ve karar silinir | `Revizyon99SaatKarariTests` |
+| Canlı anlık görüntü geçiş rolü + deneme; ortak halıda START / FINISH ayrı | `Revizyon99SaatKarariTests`, `WebAdminTests` (Revizyon99Tests.cs) |
+| 28 okuma = 1 sporcu, çoklu chip, manuel / DQ hariç, DQ kaldırma, sıfırlama, geçersiz rol | `WebAdminTests` (Revizyon99Tests.cs) |
+| Agent: merkezden gelen sayı, diske yazma, kesintide güncel değil, deneme değişiminde gizleme | `Revizyon71AgentTests` |
+| Yarışta düğme pasif + neden, eşitleme hatası kartta, NTP yokken ZAMAN DOĞRULANAMADI | `Revizyon71AgentTests` |
+| Client: düğme göster / gizle, eşitleme, saat metinleri, GEÇEN SPORCU, 12 çözünürlük / ölçek, yeniden başlatma | `YBT.Client.exe --diag` |
+| Kurulumda eski Agent süreci | `Revizyon99KurulumTests` (kaynak taraması) |
+
+Elle sınama: SPOR-COM1'de Reader01 bağlıyken saat kartı kararlı; fark varken turuncu düğme, basınca eşitleme ve yeşil; yarış sürerken düğme pasif; GEÇEN SPORCU ana YBT'deki geçiş sayısıyla aynı.
+
 ## 0.15.7 — Revizyon 98
 
 Kapsam: reader veri portu ve kontrol portu ayrı alanlar (Web Admin, sunucu, Agent, YBT.exe).

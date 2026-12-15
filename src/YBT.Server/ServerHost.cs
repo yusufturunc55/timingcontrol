@@ -80,6 +80,7 @@ public static class ServerHost
         builder.Services.AddSingleton<RemoteCommandService>(); // Revizyon 96 (2. aşama)
         builder.Services.AddSingleton<RemoteViewService>();
         builder.Services.AddSingleton<LiveDataService>();     // Revizyon 96
+        builder.Services.AddSingleton<PassedAthleteService>(); // Revizyon 99
         builder.Services.AddSingleton<DeviceService>();
         // Revizyon 87: ana YBT.exe tek seferlik yönetim eşleştirmesi.
         builder.Services.AddSingleton<ManagementPairingService>();

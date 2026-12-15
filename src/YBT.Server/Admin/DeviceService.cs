@@ -78,7 +78,8 @@ public sealed class PairingLockedException(string message) : Exception(message);
 /// </list>
 /// Kod / anahtar hiçbir işlem kaydına ya da günlüğe yazılmaz (yalnızca anahtar öneki).
 /// </summary>
-public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOptions options, RaceService races, RemoteCommandService commands, ILogger<DeviceService> log)
+public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOptions options, RaceService races, RemoteCommandService commands,
+    PassedAthleteService passed, ILogger<DeviceService> log)
 {
     public const string KeyPrefix = "ybtd_";
     public const string CodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -228,8 +229,19 @@ public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOp
         var computer = await store.GetComputerAsync(cred.ComputerId, ct).ConfigureAwait(false);
         var (raceState, task) = await races.TaskForAsync(cred.ComputerId, ct).ConfigureAwait(false);
         var clock = await races.ClockSettingsAsync(ct).ConfigureAwait(false);
+        // Revizyon 99: GEÇEN SPORCU — YBT.exe'nin doğrulanmış anlık görüntüsünden (sunucu sonuç hesaplamaz). Hata heartbeat'i bozmaz.
+        PassedAthleteInfo? passedAthletes = null;
+        try
+        {
+            passedAthletes = await passed.ForComputerAsync(cred.ComputerId, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogError(ex, "Geçen sporcu sayısı hesaplanamadı (bilgisayar {Computer}).", cred.ComputerId);
+        }
         return new
         {
+            passedAthletes,
             raceState,
             task,
             clockCheckSeconds = clock.CheckSeconds,

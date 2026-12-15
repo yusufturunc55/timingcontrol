@@ -59,7 +59,7 @@ public sealed class LiveDataService(IAdminStore store, DeviceService devices, Ra
         var distances = new List<LiveDistanceUpload>();
         foreach (var d in req.Distances ?? [])
         {
-            if (!Owned(d.Uid, prefix) || d.MinLapSeconds is < 0 or > 864_000) throw new AdminValidationException("Mesafe bilgisi geçersiz.");
+            if (!Owned(d.Uid, prefix) || d.MinLapSeconds is < 0 or > 864_000 || d.Attempt is < 0 or > 10_000) throw new AdminValidationException("Mesafe bilgisi geçersiz.");
             distances.Add(d with { Uid = d.Uid.Trim().ToLowerInvariant(), Name = Text(d.Name, 200) });
         }
         var list = new List<LiveAthleteUpload>(athletes.Count);
@@ -72,7 +72,8 @@ public sealed class LiveDataService(IAdminStore store, DeviceService devices, Ra
             var passes = a.Passes ?? [];
             if (passes.Count > MaxPassesPerAthlete) throw new AdminValidationException("Sporcunun geçiş sayısı çok fazla.");
             foreach (var p in passes)
-                if (!Owned(p.PointUid, prefix) || p.Source is not ("chip" or "manual")) throw new AdminValidationException("Geçiş bilgisi geçersiz (nokta ya da kaynak).");
+                if (!Owned(p.PointUid, prefix) || p.Source is not ("chip" or "manual") || p.Role is not (null or "start" or "checkpoint" or "finish"))
+                    throw new AdminValidationException("Geçiş bilgisi geçersiz (nokta, kaynak ya da rol).");
             if (a.OfficialStart is { Length: > 0 } s && ParseLocal(s) is null) throw new AdminValidationException("Resmi start zamanı geçersiz.");
             list.Add(new LiveAthleteUpload(a.Key.Trim(), Text(a.Bib, 32), Text(a.Name, 200), (a.DistanceUid ?? "").Trim().ToLowerInvariant(), Text(a.Status, 32),
                 a.OfficialStart is { Length: > 0 } st ? st.Trim() : null, chips,

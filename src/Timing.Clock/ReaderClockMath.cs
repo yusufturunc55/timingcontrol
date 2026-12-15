@@ -10,7 +10,24 @@ namespace Timing.Clock;
 /// <param name="Uncertainty">Ölçüm belirsizliği (NTP gidiş-dönüşünün yarısı + reader zaman çözünürlüğü).</param>
 public sealed record ReaderClockReport(bool ReferenceVerified, string ReferenceText, TimeSpan? ReaderVsPc, int Samples, TimeSpan? PcVsReference,
     TimeSpan? ReaderVsReference, TimeSpan ZoneShift, TimeSpan? Drift, TimeSpan Uncertainty, TimeSpan Tolerance, bool Verified, string Reason,
-    DateTime? ReaderClockNow, DateTime? ReferenceNow, bool Direct = false);
+    DateTime? ReaderClockNow, DateTime? ReferenceNow, bool Direct = false)
+{
+    /// <summary>Revizyon 99: ölçüm belirsizliğiyle birlikte karar (EŞİT / EŞİT DEĞİL / SINIRDA / DOĞRULANAMADI). Renk yalnızca <see cref="Verified"/>'dan.</summary>
+    public ClockVerdict Verdict => ReaderClockMath.VerdictOf(this);
+}
+
+/// <summary>
+/// Revizyon 99: reader saati kararı. <see cref="Equal"/> = |fark| + belirsizlik ≤ tolerans (YEŞİL); <see cref="NotEqual"/> = |fark| − belirsizlik &gt; tolerans
+/// ya da saat dilimi farkı (gerçek uyuşmazlık); <see cref="Borderline"/> = belirsizlik aralığı toleransı kesiyor (ölçüm karar veremiyor);
+/// <see cref="Unverified"/> = referans (NTP) ya da reader ölçümü yok. Eşit olmayan her durum KIRMIZIDIR (tolerans artırılmaz).
+/// </summary>
+public enum ClockVerdict
+{
+    Unverified,
+    Equal,
+    NotEqual,
+    Borderline,
+}
 
 /// <summary>Revizyon 54: reader saat farkı hesabı (saf fonksiyonlar; test edilir).</summary>
 public static class ReaderClockMath
@@ -31,6 +48,15 @@ public static class ReaderClockMath
         long q = (long)Math.Round(total.Ticks / (double)quarter.Ticks, MidpointRounding.AwayFromZero);
         var zone = TimeSpan.FromTicks(q * quarter.Ticks);
         return q != 0 && (total - zone).Duration() <= ZoneSlack ? (zone, total - zone) : (TimeSpan.Zero, total);
+    }
+
+    /// <summary>Revizyon 99: raporun kararı (bkz. <see cref="ClockVerdict"/>).</summary>
+    public static ClockVerdict VerdictOf(ReaderClockReport r)
+    {
+        if (!r.ReferenceVerified || r.Drift is not TimeSpan d) return ClockVerdict.Unverified;
+        if (r.ZoneShift != TimeSpan.Zero) return ClockVerdict.NotEqual;
+        if (r.Verified) return ClockVerdict.Equal;
+        return d.Duration() - r.Uncertainty > r.Tolerance ? ClockVerdict.NotEqual : ClockVerdict.Borderline;
     }
 
     /// <param name="localUtcOffset">Bu bilgisayarın saat dilimi farkı (UTC'ye göre).</param>
@@ -64,7 +90,9 @@ public static class ReaderClockMath
             ? $"Reader saati Türkiye saatinden {ZoneText(zone)} saat dilimi kadar farklı; gerçek sapma ayrıca {ReferenceClock.Ms(drift)}. Reader saat dilimi / saati kontrol edilmeli."
             : ok
                 ? $"Saat farkı {ReferenceClock.Ms(drift)} (belirsizlik ±{uncertainty.TotalMilliseconds:0} ms) — tolerans ±{tolerance.TotalMilliseconds:0} ms içinde."
-                : $"Saat farkı {ReferenceClock.Ms(drift)} (belirsizlik ±{uncertainty.TotalMilliseconds:0} ms) toleransı (±{tolerance.TotalMilliseconds:0} ms) aşıyor ya da doğrulanamıyor.");
+                : drift.Duration() - uncertainty > tolerance
+                    ? $"Saat farkı {ReferenceClock.Ms(drift)} (belirsizlik ±{uncertainty.TotalMilliseconds:0} ms) toleransı (±{tolerance.TotalMilliseconds:0} ms) aşıyor — zaman eşit değil."
+                    : $"Saat farkı {ReferenceClock.Ms(drift)} (belirsizlik ±{uncertainty.TotalMilliseconds:0} ms) tolerans (±{tolerance.TotalMilliseconds:0} ms) sınırında — ölçüm hassasiyetiyle doğrulanamadı.");
         return new ReaderClockReport(true, referenceText, readerPc, samples, reference.PcOffset, total, zone, drift, uncertainty, tolerance, ok, reason, readerNow, referenceNow, direct);
     }
 

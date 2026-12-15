@@ -40,7 +40,8 @@ public sealed record LiveSnapshotUpload(long Revision, int CrossingGapSeconds, I
 // Revizyon 96 (2. aşama): StartReady = YBT.exe'de "Start Vermeye Hazır" (turuncu) durumundaki merkezi reader kimlikleri (yalnızca gösterim; start VERMEZ).
 
 /// <param name="MinLapSeconds">YBT'deki En Kısa Geçerli Derece (0 = kapalı); yalnızca etiket.</param>
-public sealed record LiveDistanceUpload(string Uid, string Name, int MinLapSeconds);
+/// <param name="Attempt">Revizyon 99: mesafenin YBT.exe'deki güncel yarış denemesi (0 = eski YBT.exe, bilinmiyor).</param>
+public sealed record LiveDistanceUpload(string Uid, string Name, int MinLapSeconds, int Attempt = 0);
 
 /// <summary>
 /// Sporcu: anahtar (YBT sporcu kimliği), göğüs no, ad, mesafe, resmi start (yerel saat metni, yoksa null), chip(ler) ve resmi geçişler.
@@ -50,4 +51,5 @@ public sealed record LiveAthleteUpload(string Key, string Bib, string Name, stri
     IReadOnlyList<LivePassUpload>? Passes);
 
 /// <summary>Resmi geçiş: nokta, resmi starttan derece (ms) ve kaynak ("chip" / "manual"). Tahmini derece GÖNDERİLMEZ.</summary>
-public sealed record LivePassUpload(string PointUid, long GunMs, string Source);
+/// <param name="Role">Revizyon 99: parkur yuvasının rolü ("start" / "checkpoint" / "finish"; ortak Start / Finish halısında aynı nokta iki yuvadadır). Eski YBT.exe null.</param>
+public sealed record LivePassUpload(string PointUid, long GunMs, string Source, string? Role = null);

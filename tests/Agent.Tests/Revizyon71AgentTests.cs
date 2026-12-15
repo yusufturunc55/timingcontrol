@@ -35,6 +35,8 @@ public sealed class Revizyon71AgentTests
         public int ToleranceMs { get; set; } = 500;
         public List<(string Uid, string Name, string Ip, int Port)> Readers { get; set; } = [];
         public JsonArray? LastReports { get; private set; }
+        /// <summary>Revizyon 99: merkezin GEÇEN SPORCU yanıtı (null = alan gönderilmez).</summary>
+        public object? Passed { get; set; }
         /// <summary>Revizyon 73: son heartbeat'teki görev alındı onayı.</summary>
         public JsonNode? LastAck { get; private set; }
 
@@ -53,7 +55,7 @@ public sealed class Revizyon71AgentTests
                 return Json(HttpStatusCode.OK, new
                 {
                     computerUid = Uid, computerName = "SPOR-COM1", computerEnabled = true, heartbeatSeconds = 10, inventoryRevision = Revision, serverUtc = DateTime.UtcNow,
-                    raceState = RaceState, task = Task, clockCheckSeconds = 30, clockToleranceMs = ToleranceMs,
+                    raceState = RaceState, task = Task, clockCheckSeconds = 30, clockToleranceMs = ToleranceMs, passedAthletes = Passed,
                 });
             }
             return Json(HttpStatusCode.OK, new
@@ -176,6 +178,39 @@ public sealed class Revizyon71AgentTests
         }
     }
 
+    [Fact]
+    public async Task Revizyon99_gecen_sporcu_merkezden_gelir_diske_yazilir_baglanti_kesilince_guncel_degil_deneme_degisince_gosterilmez()
+    {
+        await using var control = new FakeIpicoControlServer(Turkey);
+        await using var rig = new Rig();
+        rig.Central.Task = new { raceUid = "yaris-1", raceName = "İSTANBUL MARATONU", raceDate = "2026-11-01", distances = new[] { "42K" }, points = new[] { "10K" },
+            attempts = new[] { new { distance = "42K", attempt = 1 } } };
+        await rig.StartAsync(control.Port);
+        var s = await rig.Wait(x => x.Task is not null);
+        Assert.Null(s.PassedAthletes);   // merkez bildirmedi: sayı uydurulmaz
+
+        rig.Central.Passed = new { total = 2, items = new[] { new { distance = "42K", point = "10K", role = "checkpoint", attempt = 1, count = 2 } }, snapshotUtc = DateTime.UtcNow, revision = 5 };
+        s = await rig.Wait(x => x.PassedAthletes == 2 && x.PassedCurrent);
+        Assert.Equal(0, s.ChipCount);   // geçen sporcu okunan chip sayısından bağımsız
+        Assert.Single(s.PassedItems);
+
+        // Merkez kesildi: son doğrulanmış değer korunur, güncel değil.
+        rig.Central.Offline = true;
+        s = await rig.Wait(x => !x.PassedCurrent, 60);
+        Assert.Equal(2, s.PassedAthletes);
+        Assert.True(File.Exists(Path.Combine(rig.Root.Path, "Data", "gecen-sporcu.json")));
+
+        // Bağlantı geri geldi, yarış sıfırlandı (deneme 2) ve merkez henüz yeni sayıyı vermedi → eski denemenin sayısı GÖSTERİLMEZ.
+        rig.Central.Passed = null;
+        rig.Central.Task = new { raceUid = "yaris-1", raceName = "İSTANBUL MARATONU", raceDate = "2026-11-01", distances = new[] { "42K" }, points = new[] { "10K" },
+            attempts = new[] { new { distance = "42K", attempt = 2 } } };
+        rig.Central.Offline = false;
+        s = await rig.Wait(x => x.Attempt == "42K:2");
+        Assert.Null(s.PassedAthletes);
+        rig.Central.Passed = new { total = 0, items = new[] { new { distance = "42K", point = "10K", role = "checkpoint", attempt = 2, count = 0 } }, snapshotUtc = DateTime.UtcNow, revision = 6 };
+        s = await rig.Wait(x => x.PassedAthletes == 0 && x.PassedCurrent);
+    }
+
     private static string Line(string chip) => IpicoLineBuilder.BuildTagLine(0, chip, 1, 1, new DateTime(2026, 11, 1, 9, 15, 30, 250));
 
     [Fact]
@@ -197,7 +232,7 @@ public sealed class Revizyon71AgentTests
         s = await rig.Wait(x => x.Readers[0].NeedsSync);
         Assert.Equal("red", s.Readers[0].Color);
         Assert.True(s.Readers[0].CanSync);
-        Assert.Contains("EŞİTLENMELİ", s.Readers[0].StatusText, StringComparison.Ordinal);
+        Assert.StartsWith("ZAMAN EŞİT DEĞİL", s.Readers[0].StatusText, StringComparison.Ordinal);   // Revizyon 99 metni
         Assert.InRange(s.Readers[0].DriftMs!.Value, 6500, 7500);
         Assert.Equal(7.0, (s.Readers[0].ReaderClock!.Value - s.Readers[0].NtpClock!.Value).TotalSeconds, 0.6);
         Assert.DoesNotContain(control.Commands, c => c.StartsWith("setdate", StringComparison.Ordinal)); // ölçüm saati değiştirmez
@@ -248,10 +283,14 @@ public sealed class Revizyon71AgentTests
 
         var s = await rig.Wait(x => x.Readers.Count == 1 && x.Readers[0].NeedsSync);
         Assert.False(s.Readers[0].CanSync);
-        Assert.Contains("Yarış sürüyor", s.Readers[0].StatusText, StringComparison.Ordinal);
+        // Revizyon 99: uyarı (zaman eşit değil) sürer; düğme görünür ama pasif, nedeni ayrı alanda.
+        Assert.StartsWith("ZAMAN EŞİT DEĞİL", s.Readers[0].StatusText, StringComparison.Ordinal);
+        Assert.Contains("Yarış sürüyor", s.Readers[0].SyncBlockedReason, StringComparison.Ordinal);
         var r = await rig.Client.SendAsync(AgentOps.SyncReader, new SyncReaderArgs("r-1"));
         Assert.False(r.Ok);
         Assert.Contains("Yarış sürüyor", r.Error, StringComparison.Ordinal);
+        s = await rig.Wait(x => x.Readers[0].SyncError is not null);
+        Assert.Contains("Yarış sürüyor", s.Readers[0].SyncError, StringComparison.Ordinal);   // hata kartta (Client beyaz pencere açmaz)
 
         // Durum bilinmiyor (tanınmayan değer) → engelli.
         rig.Central.RaceState = "baska";
@@ -287,7 +326,7 @@ public sealed class Revizyon71AgentTests
         var s = await rig.Wait(x => x.Readers.Count == 1 && x.Readers[0].MeasuredUtc is not null);
         Assert.Equal("red", s.Readers[0].Color);
         Assert.Null(s.Readers[0].NtpClock); // bilgisayar saati NTP diye gösterilmez
-        Assert.Contains("DOĞRULANAMIYOR", s.Readers[0].StatusText, StringComparison.Ordinal);
+        Assert.Equal("ZAMAN DOĞRULANAMADI (güvenilir NTP referansı yok)", s.Readers[0].StatusText);   // Revizyon 99: EŞİT DEĞİL ile ayrı
         Assert.False(s.Readers[0].CanSync);
         var r = await rig.Client.SendAsync(AgentOps.SyncReader, new SyncReaderArgs("r-1"));
         Assert.False(r.Ok);

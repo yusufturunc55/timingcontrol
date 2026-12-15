@@ -113,6 +113,7 @@ public sealed class Revizyon92AktarimTests
             {
                 Root = root.Path, PipeName = pipe, ConsoleMode = true, Machine = new FakeMachine(), HealthTimeout = TimeSpan.FromSeconds(1), CentralHandler = central,
                 HeartbeatInterval = TimeSpan.FromMilliseconds(150), CentralTimeout = TimeSpan.FromSeconds(2),
+                OnlineWindow = TimeSpan.FromSeconds(5),   // Revizyon 99: varsayılan 30 sn = Wait süresi → yük altında sınırda kalıyordu
                 Readers = new AgentReaderOptions
                 {
                     ControlPort = controlPort, TimeSource = new Revizyon71AgentTests.Ntp(), LocalAddresses = () => [], ClockCheckInterval = TimeSpan.FromSeconds(1),

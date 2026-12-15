@@ -41,6 +41,11 @@ public sealed class ClientMainWindow : Window
     private readonly Button _pair = UiKit.Button("Cihazı Eşleştir", "client:pair", primary: true);
     private readonly WrapPanel _readers = new() { Margin = new Thickness(0, 14, 0, 0) };
     private readonly Dictionary<string, TextBlock> _boxes = [];
+    private readonly Dictionary<string, Border> _counterBorders = [];
+    // Revizyon 99: GEÇEN SPORCU açıklaması (güncel değil / bekleniyor) ve üst bölüm ölçeği (pencere boyutuna göre; sabit piksel yok).
+    private readonly TextBlock _passedNote = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Tag = "count:passed:note", Visibility = Visibility.Collapsed };
+    private readonly ScaleTransform _topScale = new(1, 1);
+    private readonly UniformGrid _counters = new() { Columns = 4, Rows = 1, Margin = new Thickness(-4, 2, -4, 8) };
     private readonly DataGrid _table;
     private readonly DataGridTextColumn _readerColumn;
     private readonly Grid _work;
@@ -51,10 +56,12 @@ public sealed class ClientMainWindow : Window
     public ClientMainWindow()
     {
         Title = "YBT Client";
-        Width = 1180;
-        Height = 860;
-        MinWidth = 860;
-        MinHeight = 620;
+        // Revizyon 99: pencere çalışma alanına sığar (1366x768 %150 ölçekte 910x480 DIP); içerik pencere boyutuyla ölçeklenir.
+        var work = SystemParameters.WorkArea;
+        Width = Math.Min(1180, work.Width);
+        Height = Math.Min(860, work.Height);
+        MinWidth = Math.Min(640, work.Width);
+        MinHeight = Math.Min(460, work.Height);
         Background = B("BgBrush");
         Foreground = B("TextBrush");
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -74,11 +81,12 @@ public sealed class ClientMainWindow : Window
         foreach (var t in new[] { _race, _distances, _points, _computer, _server, _lastTransfer, _notice }) task.Children.Add(t);
         head.Children.Add(task);
 
-        // ---- üç sayaç
-        var counters = new UniformGrid { Columns = 3, Margin = new Thickness(0, 4, 0, 12) };
-        counters.Children.Add(Counter("OKUNAN CHİP", "count:read", ""));
-        counters.Children.Add(Counter("AKTARILAN", "count:sent", ""));
-        counters.Children.Add(Counter("BEKLEYEN", "count:pending", ""));
+        // ---- dört sayaç (Revizyon 99): aynı satırda eşit genişlik; başlık ve sayı kutuya sığacak kadar küçülür (kesilmez, kaydırma çubuğu yok).
+        var counters = _counters;
+        counters.Children.Add(Counter("OKUNAN CHİP", "count:read", "TextBrush"));
+        counters.Children.Add(Counter("AKTARILAN", "count:sent", "TextBrush"));
+        counters.Children.Add(Counter("BEKLEYEN", "count:pending", "TextBrush"));
+        counters.Children.Add(Counter("GEÇEN SPORCU", "count:passed", "InfoBrush", _passedNote));
 
         // ---- son chip okumaları
         _table = new DataGrid
@@ -116,9 +124,15 @@ public sealed class ClientMainWindow : Window
         }
         Put(head, 0);
         // Çok reader'da kartlar ekranı doldurmasın: kendi içinde kayar, tablo görünür kalır.
-        Put(new ScrollViewer { Content = _readers, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = 430 }, 1);
+        var readersScroll = new ScrollViewer { Content = _readers, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, MaxHeight = 430 };
+        Put(readersScroll, 1);
         Put(counters, 2);
         Put(_table, 3);
+        // Revizyon 99: üst bölüm (görev, reader kartları, sayaçlar) pencere boyutuna göre ölçeklenir; canlı chip tablosu kalan bütün alanı kullanır.
+        head.LayoutTransform = _topScale;
+        readersScroll.LayoutTransform = _topScale;
+        counters.LayoutTransform = _topScale;
+        SizeChanged += (_, _) => Rescale();
         _work = body;
 
         var root = new Grid();
@@ -169,25 +183,50 @@ public sealed class ClientMainWindow : Window
     internal Button PairButton => _pair;
     internal bool WorkVisible => _work.Visibility == Visibility.Visible;
     internal IReadOnlyDictionary<string, TextBlock> Boxes => _boxes;
+    internal IReadOnlyDictionary<string, Border> CounterBorders => _counterBorders;
+    internal TextBlock PassedNote => _passedNote;
+    internal double TopScale => _topScale.ScaleX;
     internal IReadOnlyList<ReaderView> Views => _views;
     internal DataGrid Table => _table;
 
     /// <summary>Son "Zamanı Eşitle" hatası (tanılamada pencere açılmaz).</summary>
     internal string? LastSyncError { get; private set; }
 
-    private Border Counter(string title, string tag, string note)
+    /// <summary>
+    /// Revizyon 99: sayaç kutusu — başlık ve sayı <see cref="Viewbox"/> içinde (yalnızca KÜÇÜLÜR: dar pencerede kesilmez, geniş ekranda büyük kalır).
+    /// Genişlik sabit değil: dört kutu <see cref="UniformGrid"/> ile eşit paylaşır.
+    /// </summary>
+    private Border Counter(string title, string tag, string valueBrush, TextBlock? note = null)
     {
-        var value = new TextBlock { Text = "—", FontSize = 46, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Foreground = B("TextBrush"), Tag = tag };
+        var value = new TextBlock { Text = "—", FontSize = 58, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, Foreground = B(valueBrush), Tag = tag };
         _boxes[tag] = value;
         var p = new StackPanel();
-        p.Children.Add(new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.Bold, Foreground = B("AccentBrush"), HorizontalAlignment = HorizontalAlignment.Center });
-        p.Children.Add(value);
-        if (note.Length > 0) p.Children.Add(new TextBlock { Text = note, FontSize = 12, Foreground = B("MutedBrush"), HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap });
-        return new Border
+        p.Children.Add(new Viewbox
+        {
+            StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Center,
+            Child = new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.Bold, Foreground = B("AccentBrush") },
+        });
+        p.Children.Add(new Viewbox { StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Center, Child = value });
+        if (note is not null)
+        {
+            note.Foreground = B("MutedBrush");
+            p.Children.Add(note);
+        }
+        var border = new Border
         {
             Background = B("PanelBrush"), BorderBrush = B("BorderBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 12, 0), Child = p,
+            Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(4, 0, 4, 0), Child = p, Tag = "counter:" + tag,
         };
+        _counterBorders[tag] = border;
+        return border;
+    }
+
+    /// <summary>Revizyon 99: üst bölüm ölçeği — pencere yüksekliği ve genişliğiyle (küçük ekranda küçülür, büyük ekranda uzaktan okunur).</summary>
+    internal void Rescale()
+    {
+        if (ActualWidth <= 0 || ActualHeight <= 0) return;
+        double k = Math.Clamp(Math.Min(ActualHeight / 860.0, ActualWidth / 1180.0), 0.55, 1.6);
+        _topScale.ScaleX = _topScale.ScaleY = k;
     }
 
     private async Task SafeRefreshAsync()
@@ -261,6 +300,17 @@ public sealed class ClientMainWindow : Window
         _boxes["count:sent"].Text = s.TransferImplemented ? s.SentCount.ToString("N0") : "—";
         _boxes["count:pending"].Text = s.TransferImplemented ? s.PendingCount.ToString("N0") : "—";
         _boxes["count:pending"].Foreground = B(s.TransferImplemented && s.RejectedCount > 0 ? "RedBrush" : s.TransferImplemented && s.PendingCount > 0 ? "AmberBrush" : "TextBrush");
+        // Revizyon 99: GEÇEN SPORCU — merkezin ana YBT.exe'nin doğrulanmış geçişlerinden saydığı tekil sporcu (okunan chip değil; burada hesaplanmaz).
+        _boxes["count:passed"].Text = s.PassedAthletes is int pa ? pa.ToString("N0") : "—";
+        string passedNote = s.Task is null ? ""
+            : s.PassedAthletes is null ? "Merkezden doğrulanmış sayı bekleniyor"
+            : !s.PassedCurrent ? "Güncel değil — son doğrulama " + (s.PassedAsOfUtc is { } pt ? pt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) : "—")
+            : "";
+        _passedNote.Text = passedNote;
+        _passedNote.Visibility = passedNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _passedNote.Foreground = B(s.PassedAthletes is not null && !s.PassedCurrent ? "AmberBrush" : "MutedBrush");
+        _counterBorders["count:passed"].ToolTip = s.PassedItems.Count == 0 ? null
+            : string.Join(Environment.NewLine, s.PassedItems.Select(i => $"{i.Distance} · {i.Point} ({RoleText(i.Role)}) · deneme {i.Attempt}: {(i.Count is int c ? c.ToString("N0") : "sayılamadı")}"));
 
         _readerColumn.Visibility = s.Readers.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         string key = $"{s.Task?.RaceUid}|{s.Attempt}|{s.ChipCount}|{s.SentCount}|{s.RejectedCount}|{s.LastChips.FirstOrDefault()?.Chip}|{string.Join(",", s.Readers.Select(r => r.Name))}";
@@ -276,10 +326,13 @@ public sealed class ClientMainWindow : Window
         }
     }
 
+    private static string RoleText(string role) => role switch { "start" => "START", "finish" => "FINISH", _ => "ara nokta" };
+
     private static ReaderCard Unknown(ReaderCard r) => r with
     {
         Color = ReaderStatusStandard.Code(ReaderLightColor.Black), Connected = false, ClockVerified = false, ConnectionText = "Durum alınamıyor",
-        StatusText = "DURUM ALINAMIYOR", ReaderClock = null, NtpClock = null, NeedsSync = false, CanSync = false, Syncing = false,
+        StatusText = "DURUM ALINAMIYOR", ReaderClock = null, NtpClock = null, NeedsSync = false, CanSync = false, Syncing = false, DriftMs = null,
+        SyncBlockedReason = null, SyncError = null,
     };
 
     /// <summary>Reader'ın ürettiği orijinal zamanın saat kısmı (değiştirilmez).</summary>
@@ -289,33 +342,34 @@ public sealed class ClientMainWindow : Window
         return space >= 0 ? readerTime[(space + 1)..] : readerTime;
     }
 
-    private async Task SyncAsync(string uid, Button button)
+    private async Task SyncAsync(ReaderView view)
     {
-        button.IsEnabled = false;
+        view.BeginSync();
         LastSyncError = null;
         try
         {
-            var r = await App.Agent.SyncReaderAsync(uid);
-            if (!r.Ok) ShowSyncError(r.Error ?? "Reader saati eşitlenemedi.");
+            var r = await App.Agent.SyncReaderAsync(view.Uid);
+            if (!r.Ok) ShowSyncError(view, r.Error ?? "Reader saati eşitlenemedi.");
             await App.Agent.RefreshAsync();
         }
         catch (Exception ex)
         {
             App.Log.Error("Zamanı Eşitle", ex);
-            ShowSyncError("Reader saati eşitlenemedi.");
+            ShowSyncError(view, "Reader saati eşitlenemedi (YBT Agent'a ulaşılamadı).");
         }
         finally
         {
-            button.IsEnabled = true;
+            view.EndSync();
+            Render();   // eşitleme bitince kart hemen güncel durumu gösterir (yeşilse düğme kalkar)
         }
     }
 
-    private void ShowSyncError(string message)
+    /// <summary>Revizyon 99: eşitleme hatası reader KARTINDA gösterilir (standart beyaz Windows penceresi açılmaz); kart kırmızı kalır, yeniden denenebilir.</summary>
+    private void ShowSyncError(ReaderView view, string message)
     {
         App.Log.Warn("Zamanı Eşitle: " + message);
         LastSyncError = message;
-        if (App.Options.Diagnose is not null) return;
-        MessageBox.Show(this, message, "Zamanı Eşitle", MessageBoxButton.OK, MessageBoxImage.Error);
+        view.LocalError = message;
     }
 
     /// <summary>İlk kurulum / eşleştirme sihirbazı (tek pencere). <paramref name="pairing"/>: doğrudan eşleştirme adımı.</summary>
@@ -386,28 +440,35 @@ public sealed class ClientMainWindow : Window
 /// <summary>Son chip okumaları satırı. Revizyon 92: aktarım durumu rengiyle.</summary>
 internal sealed record ChipRowView(long No, string Chip, string Time, string Reader, string Transfer, Brush? TransferBrush = null);
 
-/// <summary>Tek reader kartı (yeniden kurulmadan güncellenir; düğme odağı kaybolmaz).</summary>
+/// <summary>
+/// Tek reader kartı (yeniden kurulmadan güncellenir; düğme odağı kaybolmaz). Revizyon 99: iki saat AYNI andan ve onda bir saniyeyle, aralarındaki
+/// gerçek fark (ölçüm belirsizliğiyle) ayrı satırda; "ZAMANI EŞİTLE" yalnızca zaman eşit değil / doğrulanamadıysa görünür, engel varsa PASİF ve nedeni
+/// yazılı, eşitleme sürerken "ZAMAN EŞİTLENİYOR…", hata kartın üzerinde.
+/// </summary>
 internal sealed class ReaderView
 {
     private readonly Ellipse _light = new() { Width = 26, Height = 26, StrokeThickness = 1.5, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _name = new() { FontSize = 24, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _ip = new() { FontSize = 17 };
-    private readonly TextBlock _connection = new() { FontSize = 17, FontWeight = FontWeights.SemiBold };
-    private readonly TextBlock _clock = new() { FontSize = 30, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Consolas") };
-    private readonly TextBlock _ntp = new() { FontSize = 30, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Consolas") };
+    private readonly TextBlock _connection = new() { FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _clock = new() { FontSize = 28, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Consolas") };
+    private readonly TextBlock _ntp = new() { FontSize = 28, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Consolas") };
+    private readonly TextBlock _diff = new() { FontSize = 15, Margin = new Thickness(0, 4, 0, 0), Tag = "clock:diff" };
     private readonly TextBlock _status = new() { FontSize = 18, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TextBlock _syncNote = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Tag = "sync:note", Visibility = Visibility.Collapsed };
     private readonly Button _sync;
+    private bool _localSyncing;
 
-    public ReaderView(string uid, Func<string, Button, Task> sync)
+    public ReaderView(string uid, Func<ReaderView, Task> sync)
     {
         Uid = uid;
-        _sync = UiKit.Button("ZAMANI EŞİTLE", "sync:" + uid, primary: true);
+        _sync = UiKit.Button(SyncText, "sync:" + uid, primary: true);
         _sync.FontSize = 24;
         _sync.FontWeight = FontWeights.Bold;
         _sync.Padding = new Thickness(18, 10, 18, 10);
         _sync.Margin = new Thickness(0, 10, 0, 0);
         _sync.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _sync.Click += async (_, _) => await sync(uid, _sync);
+        _sync.Click += async (_, _) => await sync(this);
 
         var top = new StackPanel { Orientation = Orientation.Horizontal };
         top.Children.Add(_light);
@@ -420,8 +481,10 @@ internal sealed class ReaderView
         p.Children.Add(_ip);
         p.Children.Add(_connection);
         p.Children.Add(clocks);
+        p.Children.Add(_diff);
         p.Children.Add(_status);
         p.Children.Add(_sync);
+        p.Children.Add(_syncNote);
         Root = new Border
         {
             Background = B("PanelBrush"), BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(10), Padding = new Thickness(18, 14, 18, 14),
@@ -429,15 +492,33 @@ internal sealed class ReaderView
         };
     }
 
+    public const string SyncText = "ZAMANI EŞİTLE";
+    public const string SyncingText = "ZAMAN EŞİTLENİYOR…";
+
     public string Uid { get; }
     public Border Root { get; }
     internal Ellipse Light => _light;
     internal TextBlock ClockText => _clock;
     internal TextBlock NtpText => _ntp;
+    internal TextBlock Diff => _diff;
     internal TextBlock Status => _status;
+    internal TextBlock SyncNote => _syncNote;
     internal TextBlock Connection => _connection;
     internal TextBlock Name => _name;
     internal Button Sync => _sync;
+
+    /// <summary>Agent'a ulaşılamadığı için Agent'ın kaydedemediği eşitleme hatası (kart yeşile dönünce silinir).</summary>
+    internal string? LocalError { get; set; }
+
+    internal void BeginSync()
+    {
+        _localSyncing = true;
+        LocalError = null;
+        _sync.IsEnabled = false;
+        _sync.Content = SyncingText;
+    }
+
+    internal void EndSync() => _localSyncing = false;
 
     private static StackPanel Clock(string label, TextBlock value)
     {
@@ -446,6 +527,17 @@ internal sealed class ReaderView
         p.Children.Add(value);
         return p;
     }
+
+    /// <summary>Saat gösterimi: onda bir saniye KESİLEREK (yuvarlanmaz) — iki saat aynı andan hesaplandığından fark satırıyla tutarlıdır.</summary>
+    internal static string ClockShown(DateTime? t) => t is DateTime v
+        ? v.ToString("HH:mm:ss", CultureInfo.InvariantCulture) + "." + (v.Millisecond / 100).ToString(CultureInfo.InvariantCulture)
+        : "--:--:--.-";
+
+    /// <summary>Gerçek fark metni (reader − NTP, ölçüm belirsizliğiyle).</summary>
+    internal static string DiffShown(double? driftMs, double? uncertaintyMs) => driftMs is double d
+        ? "Fark (reader − NTP): " + (d >= 0 ? "+" : "−") + Math.Abs(d / 1000.0).ToString("0.000", CultureInfo.GetCultureInfo("tr-TR")) + " sn"
+          + (uncertaintyMs is double u ? " (±" + (u / 1000.0).ToString("0.000", CultureInfo.GetCultureInfo("tr-TR")) + " sn)" : "")
+        : "";
 
     public void Update(ReaderCard r)
     {
@@ -463,12 +555,23 @@ internal sealed class ReaderView
         _ip.Foreground = B("MutedBrush");
         _connection.Text = r.ConnectionText;
         _connection.Foreground = text;
-        _clock.Text = r.ReaderClock?.ToString("HH:mm:ss") ?? "--:--:--";
+        _clock.Text = r.ReaderClock is null ? "--:--:--" : ClockShown(r.ReaderClock);
         _clock.Foreground = text;
-        _ntp.Text = r.NtpClock?.ToString("HH:mm:ss") ?? "--:--:--";
+        _ntp.Text = r.NtpClock is null ? "--:--:--" : ClockShown(r.NtpClock);
         _ntp.Foreground = B("TextBrush");
+        _diff.Text = r.Connected ? DiffShown(r.DriftMs, r.UncertaintyMs) : "";
+        _diff.Foreground = B("MutedBrush");
+        _diff.Visibility = _diff.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _status.Text = r.StatusText;
         _status.Foreground = text;
-        _sync.Visibility = r.CanSync ? Visibility.Visible : Visibility.Collapsed;
+        if (r.ClockVerified) LocalError = null;
+        bool syncing = r.Syncing || _localSyncing;
+        _sync.Visibility = r.NeedsSync || syncing ? Visibility.Visible : Visibility.Collapsed;
+        _sync.IsEnabled = r.CanSync && !syncing;
+        _sync.Content = syncing ? SyncingText : SyncText;
+        string note = syncing ? "" : r.SyncBlockedReason ?? r.SyncError ?? LocalError ?? "";
+        _syncNote.Text = r.NeedsSync || note.Length > 0 && !r.ClockVerified ? note : "";
+        _syncNote.Visibility = _syncNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _syncNote.Foreground = B(r.SyncBlockedReason is not null ? "AmberBrush" : "RedBrush");
     }
 }

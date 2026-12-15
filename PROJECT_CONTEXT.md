@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 99 (0.15.8): Client zaman eşitleme, GEÇEN SPORCU, ekran boyutlandırma
+
+Saat kararı ortak `Timing.Clock` (`ClockVerdict`; sınırda / değişen kararda ek ölçüm, başarısızlıkta eski ölçüm silinir). Agent kartı karar, pasif düğme nedeni ve eşitleme hatasını taşır; Client saatleri aynı ölçüm anından onda bir saniyeyle gösterir. GEÇEN SPORCU zinciri: YBT.exe `LiveSnapshotBuilder` (geçiş rolü + mesafe denemesi) → sunucu `PassedAthleteService` (bilgisayarın atandığı noktalar) → heartbeat `passedAthletes` → Agent `AgentRuntime.Passed.cs` (diskte, deneme imzası) → Client mavi sayaç. Client ekranı dört eşit sayaç ve ölçeklenen üst bölüm. Kurulum eski Agent sürecini durdurur.
+
 ### Revizyon 98 (0.15.7): Reader çift port standardı
 
 Önceki tek port alanı (`tcp_port`) kaynak koddan doğrulandığı üzere ham chip VERİ portudur (Revizyon 92 9999'u veri portu olarak reddeder); kontrol portu genel sabit 9999 idi. Geçiş 11 kontrol portunu ayrı tabloya (`ybt_reader_ports`) koyar; satırı olmayan reader 9999. Sunucu `dataPort` / `controlPort` gönderir; Agent `AssignedReader.ControlPort` ile saat ölçümünü reader'ın kendi kontrol portuna yapar, envanter revizyonu artınca yeni değeri alır; YBT.exe `EventRuntime.ControlPortFor` (merkezi envanter haritası) — yarış reader kaydı değişmez. Veri = kontrol portu her katmanda yapılandırma hatası.
