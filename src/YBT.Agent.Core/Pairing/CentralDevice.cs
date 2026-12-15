@@ -54,7 +54,11 @@ public static class PairingStore
 }
 
 /// <summary>Merkezin bu bilgisayara atadığı reader (gerçek bağlantı durumu <see cref="Readers.ReaderCard"/>).</summary>
-public sealed record AssignedReader(string DeviceUid, string Name, string Ip, int? TcpPort, string ConnectionMethod, string Description, string ConnectionStateName);
+/// <param name="TcpPort">Ham chip VERİ portu (boş = IPICO varsayılanı 10000).</param>
+/// <param name="ControlPort">Revizyon 98: IPICO kontrol (saat) portu — saat okuma, NTP eşitleme, cihaz komutları. Boş (eski sunucu) = Agent varsayılanı 9999.</param>
+/// <param name="DataPort">Revizyon 98: sunucunun varsayılanla doldurduğu veri portu (bilgi; karar <paramref name="TcpPort"/> ile).</param>
+public sealed record AssignedReader(string DeviceUid, string Name, string Ip, int? TcpPort, string ConnectionMethod, string Description, string ConnectionStateName,
+    int? ControlPort = null, int? DataPort = null);
 
 public sealed record PairingResponse(string ComputerUid, string ComputerName, string AgentId, string DeviceKey, int HeartbeatSeconds);
 

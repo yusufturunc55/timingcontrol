@@ -188,3 +188,7 @@ svg.spark rect { fill: var(--blue-2); }
 .remote-reader-actions { display: inline-flex; gap: 6px; }
 .remote-reader-actions select { width: auto; min-width: 220px; }
 pre.log-lines { background: #15181c; border: 1px solid var(--line); border-radius: 6px; padding: 8px; max-height: 50vh; overflow: auto; font-size: 11px; white-space: pre-wrap; }
+/* Revizyon 98: yan yana iki giriş alanı (Veri portu / Kontrol portu) */
+.field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field-pair .field-cell { display: flex; flex-direction: column; }
+.field-pair input { width: 100%; box-sizing: border-box; }

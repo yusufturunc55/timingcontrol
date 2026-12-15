@@ -286,6 +286,8 @@ public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOp
                 name = r.Name,
                 ip = r.Ip,
                 tcpPort = r.TcpPort,
+                dataPort = r.DataPort,
+                controlPort = r.ControlPort,
                 connectionMethod = AdminCodes.Code(r.Method),
                 description = r.Description,
                 connectionState = "unknown",

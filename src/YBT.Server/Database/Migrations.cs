@@ -412,6 +412,16 @@ public static class Migrations
                 content       text NOT NULL
             );
             """),
+        new(11, "Reader cift port: ham chip veri portu ve IPICO kontrol (saat) portu ayri alanlarda", """
+            -- Revizyon 98: ybt_readers.tcp_port Revizyon 92'den beri HAM CHIP VERI portudur ve DEGISMEZ (ozel degerler korunur, bos = IPICO 10000).
+            -- IPICO kontrol portu (saat okuma / NTP esitleme / cihaz komutlari) ayri tabloda (eski tablonun yapisi degismez). Satiri olmayan reader =
+            -- IPICO belgelenmis kontrol portu 9999 (mevcut reader'lar bu degerle tasinmis sayilir; Agent'in varsayilaniyla ayni).
+            CREATE TABLE ybt_reader_ports (
+                reader_id     bigint PRIMARY KEY REFERENCES ybt_readers (id),
+                control_port  integer NOT NULL CHECK (control_port BETWEEN 1 AND 65535),
+                updated_utc   timestamptz NOT NULL
+            );
+            """),
     ];
 
     public static int Latest => All[^1].Version;

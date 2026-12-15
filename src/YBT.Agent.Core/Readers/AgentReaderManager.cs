@@ -60,7 +60,8 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
         /// <summary>Bağlantı nesli: her bağlanma / kopmada artar; önceki neslin ölçümü geçersizdir.</summary>
         public int Generation { get; set; }
 
-        public ClockTarget Target => new(Id, Config.Name, Config.Ip.Trim());
+        // Revizyon 98: saat / cihaz komutları reader'ın KENDİ kontrol portuna (merkezi envanter); boşsa genel varsayılan.
+        public ClockTarget Target => new(Id, Config.Name, Config.Ip.Trim(), Config.ControlPort);
         public bool HasAddress => IPAddress.TryParse(Config.Ip.Trim(), out var ip) && !ip.Equals(IPAddress.Any);
     }
 
@@ -218,7 +219,7 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
         }
 
         static bool Same(AssignedReader a, AssignedReader b) =>
-            a.Name == b.Name && a.Ip.Trim() == b.Ip.Trim() && (a.TcpPort ?? DefaultReaderPort) == (b.TcpPort ?? DefaultReaderPort);
+            a.Name == b.Name && a.Ip.Trim() == b.Ip.Trim() && (a.TcpPort ?? DefaultReaderPort) == (b.TcpPort ?? DefaultReaderPort) && a.ControlPort == b.ControlPort;
     }
 
     /// <summary>Revizyon 92: yeni okumalar yerel depoya YAZILDIKTAN sonra (merkeze aktarım döngüsünü uyandırır).</summary>
@@ -231,12 +232,18 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
     /// </summary>
     public string? DataPortProblem(AssignedReader r) => r.TcpPort switch
     {
+        // Revizyon 98: reader'ın kendi kontrol portuyla aynı veri portu da aynı hata (kontrol portuna veri bağlantısı açılmaz).
+        int p when p == ControlPortOf(r) && p != _options.ControlPort =>
+            $"Port yapılandırma hatası: merkezi envanterde {r.Name} için veri portu ile kontrol portu aynı ({p}). Chip okuması veri portundan gelir. Web Admin → Reader'lar → {r.Name} → \"Veri portu\" alanını düzeltin (IPICO varsayılanı {DefaultReaderPort}); Agent yeni değeri kendiliğinden alır.",
         int p when p == _options.ControlPort =>
-            $"Port yapılandırma hatası: merkezi envanterde {r.Name} için veri portu {p} kayıtlı. {p} IPICO kontrol (saat) portudur, chip okuması bu porttan gelmez. Web Admin → Envanter → {r.Name} → \"Ham chip veri portu\" alanını {DefaultReaderPort} yapın (ya da boş bırakın); Agent yeni değeri kendiliğinden alır.",
+            $"Port yapılandırma hatası: merkezi envanterde {r.Name} için veri portu {p} kayıtlı. {p} IPICO kontrol (saat) portudur, chip okuması bu porttan gelmez. Web Admin → Reader'lar → {r.Name} → \"Veri portu\" alanını {DefaultReaderPort} yapın (ya da boş bırakın); Agent yeni değeri kendiliğinden alır.",
         int p when p is < 1 or > 65535 =>
-            $"Port yapılandırma hatası: merkezi envanterden {r.Name} için geçersiz veri portu ({p}) geldi. Web Admin'de \"Ham chip veri portu\" alanını düzeltin (IPICO varsayılanı {DefaultReaderPort}).",
+            $"Port yapılandırma hatası: merkezi envanterden {r.Name} için geçersiz veri portu ({p}) geldi. Web Admin'de \"Veri portu\" alanını düzeltin (IPICO varsayılanı {DefaultReaderPort}).",
         _ => null,
     };
+
+    /// <summary>Revizyon 98: reader'ın kontrol (saat) portu — merkezi envanterdeki değer, yoksa genel varsayılan (eski sunucu).</summary>
+    public int ControlPortOf(AssignedReader r) => r.ControlPort is int p and >= 1 and <= 65535 ? p : _options.ControlPort;
 
     /// <summary>Revizyon 94: kartta gösterilen veri portu (boş = varsayılan).</summary>
     public static int DataPortOf(AssignedReader r) => r.TcpPort ?? DefaultReaderPort;

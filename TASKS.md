@@ -150,6 +150,14 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 98 — Reader veri ve kontrol portları ayrıldı (sürüm 0.15.7)
+
+- ✅ Web Admin Reader Düzenle: Veri portu (10000) + Kontrol portu (9999) yan yana; listede iki sütun
+- ✅ Sunucu geçiş 11 (ayrı tablo, mevcut kayıtlar korunur), API'de `dataPort` / `controlPort`
+- ✅ Agent: saat / kontrol testi reader'ın kendi kontrol portundan; veri = kontrol portu → yapılandırma hatası; yalnız kontrol portu = hazır değil
+- ✅ YBT.exe: kontrol portu merkezi envanterden (yarış kaydı değişmez)
+- ⏳ **Donanım / saha:** gerçek IPICO reader'da özel kontrol portuyla saat okuma (SPOR-COM1); canlı ybt-dev güncellemesi kullanıcı onayıyla
+
 ## Revizyon 97 — Web Admin "Uzaktan Yönetim" (sürüm 0.15.6, Revizyon 96 talebinin 2. aşaması)
 
 - ✅ Bilgisayar kartları (20 + 20), yönetim paneli, 21 tanımlı komut, onay penceresi (uyarılar), komut geçmişi ve sonuç ayrıntısı

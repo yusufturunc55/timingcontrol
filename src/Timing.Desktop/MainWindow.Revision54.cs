@@ -337,7 +337,7 @@ public partial class MainWindow
     internal void ShowSyncClock(int readerId)
     {
         if (Rt is not { } rt || rt.Readers.FirstOrDefault(r => r.Config.Id == readerId) is not { } reader) return;
-        rt.LogInfo($"Zamanı Eşitle penceresi açıldı: {reader.Config.Name} ({reader.Config.Host}) — reader saati doğrudan sorgulanıyor (getdate, port {rt.IpicoControlPort}).");
+        rt.LogInfo($"Zamanı Eşitle penceresi açıldı: {reader.Config.Name} ({reader.Config.Host}) — reader saati doğrudan sorgulanıyor (getdate, kontrol portu {rt.ControlPortFor(reader.Config)}).");
         if (_skipReaderQuestions)
         {
             // Tanılama: gerçek akış; sonuç asla uydurulmaz.

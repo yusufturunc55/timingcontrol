@@ -1,6 +1,6 @@
 # YBT — Kalıcı Özellik Envanteri
 
-Sürüm: 0.15.6 (Revizyon 97)
+Sürüm: 0.15.7 (Revizyon 98)
 
 Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
 pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
@@ -697,6 +697,17 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Regresyon testleri:** `WebAdminTests`, `Revizyon96UzaktanAgentTests`, `Revizyon96StartHazirTests`, `Revizyon92DockerTests`
 - **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
 - **Son doğrulama:** 2026-12-15 — 0.15.6 otomatik testler (bellek içi sunucu, gerçek Agent kodu + sahte merkez / reader, Docker ybt-test PostgreSQL); SPOR-COM1'de servis kipi ve gerçek reader ile sınanmadı
+
+### F-067 — Reader çift port standardı (veri portu / kontrol portu)
+- **Amaç:** Ham chip okumalarının geldiği VERİ portu ile saat okuma, NTP eşitleme ve cihaz komutlarının gittiği KONTROL portunu her katmanda ayrı tutmak (Revizyon 98; kalıcı standart).
+- **Beklenen davranış:** Web Admin Reader Düzenle'de iki alan yan yana: Veri portu (varsayılan 10000) ve Kontrol portu (varsayılan 9999), ikisi de düzenlenebilir, aynı olamaz. Reader listesinde iki sütun. Sunucu iki portu ayrı saklar ve ayrı gönderir. Agent ve YBT.exe iki portu merkezden kendiliğinden alır; chip okuması yalnızca veri portundan, saat / komut yalnızca kontrol portundan. Her port için ayrı test (Uzaktan Yönetim "Veri portunu test et" / "Kontrol portunu test et"). Yalnızca kontrol portu çalışan reader hazır gösterilmez. Mevcut yarışlar yeniden oluşturulmaz, cihazlar yeniden eşleştirilmez.
+- **Ekranlar:** Web Admin → Reader'lar (liste, Reader Düzenle); Web Admin → Uzaktan Yönetim; YBT Client reader kartı; YBT.exe Zamanı Eşitle.
+- **Bileşenler:** Sunucu geçiş 11 `ybt_reader_ports`, `Reader.ControlPort` / `DataPort`, `InventoryService.ValidReader`, `AdminEndpoints.ReaderDto`, `DeviceService` reader listesi; Agent `AssignedReader.ControlPort`, `AgentReaderManager.ControlPortOf` / `DataPortProblem`, `ReaderClockService.PortOf`; YBT.exe `CentralReader.ControlPort`, `InventoryReader.ControlPort`, `EventRuntime.ControlPortFor` / `DataPortConflict`, `MainViewModel.RefreshControlPorts`.
+- **Hesaplama kuralları:** Kontrol portu tanımsızsa 9999 (IPICO belgelenmiş). Veri portu boşsa 10000. Veri = kontrol portu ve veri = 9999 yapılandırma hatasıdır (bağlanılmaz). Yarış reader kaydındaki veri portu değiştirilmez; kontrol portu envanterden canlı okunur.
+- **Kabul kriterleri:** İki alan ayrı kaydedilir; eski kayıtlar 9999 ile gelir; saat komutu genel porta değil reader'ın kendi kontrol portuna gider; veri portuna komut yazılmaz; yalnızca kontrol portu yanıt verirken reader siyah.
+- **Regresyon testleri:** `WebAdminTests`, `Revizyon98CiftPortAgentTests`, `Revizyon98CiftPortTests`, `Revizyon92AktarimTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — 0.15.7 otomatik testler (bellek içi sunucu, gerçek Agent kodu + sahte IPICO kontrol sunucuları, YBT.exe çalışma zamanı); gerçek reader'da özel kontrol portuyla sınanmadı
 
 ## G. Geliştirilmemiş / eksik (kayıt amaçlı)
 

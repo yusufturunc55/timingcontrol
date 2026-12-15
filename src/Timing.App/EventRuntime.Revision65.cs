@@ -29,7 +29,8 @@ public sealed partial class EventRuntime
         Recorded = RecordClockOperation,
     });
 
-    private static ClockTarget TargetOf(ReaderConfig c) => new(c.Id, c.Name, c.Host);
+    // Revizyon 98: saat komutları reader'ın kendi kontrol portuna (merkezi envanter; yoksa genel varsayılan).
+    private ClockTarget TargetOf(ReaderConfig c) => new(c.Id, c.Name, c.Host, InventoryControlPortOf(c));
 
     /// <summary>Tanılama / test: açık kontrol bağlantısı sayısı.</summary>
     public int OpenControlSessionCount => Clock.OpenControlSessionCount;
@@ -71,7 +72,7 @@ public sealed partial class EventRuntime
         var (reader, problem) = ControlTarget(readerId);
         var c = reader.Config;
         return problem is not null
-            ? new ReaderControlReport(false, problem, null, "", false, $"{c.Host.Trim()}:{IpicoControlPort}", "")
+            ? new ReaderControlReport(false, problem, null, "", false, $"{c.Host.Trim()}:{ControlPortFor(c)}", "")
             : await Clock.MeasureAsync(TargetOf(c), ct).ConfigureAwait(false);
     }
 

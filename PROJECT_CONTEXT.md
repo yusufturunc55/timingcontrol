@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 98 (0.15.7): Reader çift port standardı
+
+Önceki tek port alanı (`tcp_port`) kaynak koddan doğrulandığı üzere ham chip VERİ portudur (Revizyon 92 9999'u veri portu olarak reddeder); kontrol portu genel sabit 9999 idi. Geçiş 11 kontrol portunu ayrı tabloya (`ybt_reader_ports`) koyar; satırı olmayan reader 9999. Sunucu `dataPort` / `controlPort` gönderir; Agent `AssignedReader.ControlPort` ile saat ölçümünü reader'ın kendi kontrol portuna yapar, envanter revizyonu artınca yeni değeri alır; YBT.exe `EventRuntime.ControlPortFor` (merkezi envanter haritası) — yarış reader kaydı değişmez. Veri = kontrol portu her katmanda yapılandırma hatası.
+
 ### Revizyon 97 (0.15.6): Web Admin Uzaktan Yönetim
 
 Sunucu `RemoteCommandService` (komut yaşam döngüsü: pending → delivered → running → succeeded / failed; timeout / cancelled) + `RemoteViewService` (bilgisayar kartları, sağlık, sayaçlar, turuncu) + `RemoteEndpoints`; depo `IAdminStore.CreateCommandAsync` / `GetCommandAsync` / `ListCommandsAsync` / `ListActiveCommandsAsync` / `UpdateCommandAsync(beklenen durum)` / `SaveDeviceHealthAsync` / `ListDeviceHealthAsync` (Postgres `PostgresAdminStore.Remote.cs`, bellek `MemoryAdminStore.Remote.cs`), geçiş 10. Heartbeat: `DeviceHello.Health` → `ybt_device_health`, yanıt `commands`. Agent `AgentRuntime.Commands.cs` (komut döngüsü, defter, sonuç kutusu, Client köprüsü), `MachineHealth.cs`, `AgentReaderManager.Remote.cs`, `LocalStore.LastReadsOf`. Client `ClientBridge.cs`, `--restarted`. YBT.exe `LiveSnapshotBuilder.StartReadyOf`. Web Admin `app.js` `remote()`.

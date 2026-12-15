@@ -55,6 +55,7 @@ public sealed partial class MainViewModel
                 CentralStateChanged?.Invoke(st);
                 if (!changed) return;
                 CentralInventoryVersion++;
+                if (Runtime is { } rt) RefreshControlPorts(rt);   // Revizyon 98: açık yarışın reader kontrol portları yenilenir (kayıt değişmez)
                 _log.Info($"Merkezi envanter güncellendi (revizyon {st.Revision?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—"}, {st.Computers} bilgisayar, {st.Readers} reader); açık cihaz seçim listeleri yenileniyor. Yarışların atanmış cihazları değişmez.");
                 CentralInventoryUpdated?.Invoke();
             }

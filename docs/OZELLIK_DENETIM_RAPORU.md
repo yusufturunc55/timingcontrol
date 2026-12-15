@@ -1,6 +1,6 @@
 # YBT — Özellik Denetim Raporu (eksik, bekleyen ve bozuk özellikler)
 
-Son güncelleme: 2026-12-15 — Sürüm 0.15.6 (Revizyon 97)
+Son güncelleme: 2026-12-15 — Sürüm 0.15.7 (Revizyon 98)
 
 Bu rapor `YBT_FEATURES.md` envanterinde durumu "Tamamlandı ve doğrulandı" OLMAYAN her özelliği listeler
 (`Revizyon95OzellikEnvanteriTests` denetler: listede olmayan eksik / bekleyen özellik kalite kapısını durdurur).
@@ -61,6 +61,7 @@ Sorular kullanıcının istediği sırayla; her yanıt git geçmişi, kaynak kod
 | F-062 | Web Admin "Canlı Veriler" | Gerçek reader + SPOR-COM1 Agent'ının gerçek yarışta canlı akışı; canlı ybt-dev 0.13.2'de (güncelleme kullanıcı onayı + yedekle) |
 | F-063 | Merkezden uzaktan reader saat eşitleme | Gerçek IPICO reader'da Web Admin'den saat okuma / eşitleme (yarış yokken) |
 | F-065 | Web Admin "Uzaktan Yönetim" | SPOR-COM1'de servis olarak Agent yeniden başlatma, Client aç / yeniden başlat (gerçek kullanıcı oturumu), gerçek reader'da bağlantı kesme / bağlanma; canlı ybt-dev 0.13.2'de |
+| F-067 | Reader çift port standardı | Gerçek IPICO reader'da özel kontrol portuyla saat okuma / eşitleme (SPOR-COM1 Agent'ı ve YBT.exe); canlı ybt-dev 0.13.2'de (güncelleme kullanıcı onayı + yedekle) |
 | F-055 | Kod imzalama ve Windows güvenlik uyumluluğu | Geçerli ticari (OV) sertifika yok; SAC açık bilgisayarda engel sürer |
 
 ## 4. Eksik geliştirilen özellikler

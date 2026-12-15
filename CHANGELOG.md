@@ -1,5 +1,15 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-15 — Sürüm 0.15.7: Revizyon 98 — Reader veri ve kontrol portları ayrıldı
+
+- **Web Admin → Reader'lar → Reader Düzenle:** tek "TCP portu" alanı yerine yan yana iki alan: **Veri portu** (varsayılan 10000, ham chip okumaları) ve **Kontrol portu** (varsayılan 9999, saat okuma / NTP eşitleme / cihaz komutları). İkisi de değiştirilebilir; aynı olamaz; 1–65535. Reader listesinde "Veri Portu" ve "Kontrol Portu" sütunları; Uzaktan Yönetim reader satırında "IP · veri X · kontrol Y".
+- **Kaynak koddan doğrulandı:** önceki tek alan (`tcp_port`) Revizyon 92'den beri ham chip VERİ portuydu (9999 veri portu olarak reddediliyordu); kontrol portu her yerde sabit 9999 idi. Mevcut veri portu değerleri DEĞİŞMEDİ (özel yapılandırmalar korunur).
+- **Sunucu geçiş 11 (yalnızca ekleme):** ayrı tablo `ybt_reader_ports` (eski tablonun yapısı değişmez). Satırı olmayan mevcut reader = kontrol portu 9999 (önceki davranışla aynı). Alanı göndermeyen eski istemci kayıtlı kontrol portunu silmez. İşlem kaydı iki portu ayrı yazar.
+- **API:** envanter anlık görüntüsü, cihaz reader listesi ve Web Admin reader yanıtı `dataPort` ve `controlPort`'u ayrı gönderir; `tcpPort` eski istemciler için korunur. Kontrol portu değişince envanter revizyonu artar.
+- **Agent:** iki portu merkezden kendiliğinden alır (yeniden eşleştirme yok); chip okuması veri portundan, saat okuma / eşitleme / "Kontrol portunu test et" reader'ın kendi kontrol portundan. Veri portu = kontrol portu ise "PORT YAPILANDIRMA HATASI", bağlanılmaz. Yalnızca kontrol portu çalışan reader hazır GÖSTERİLMEZ (veri bağlantısı yok → siyah).
+- **YBT.exe:** merkezi envanterden kontrol portunu okur (açılışta ve envanter yenilenince); mevcut yarışın reader kaydı DEĞİŞMEZ, yarışı yeniden oluşturmak gerekmez. Saat ölçümü / eşitlemesi reader'ın kendi kontrol portuna; envanterde değer yoksa (yerel reader, eski sunucu) 9999. Gerçek yarışta veri portu reader'ın kontrol portuyla aynıysa veri bağlantısı açılmaz. Client portları Agent üzerinden alır (kod değişikliği yok).
+- Yeni testler: `WebAdminTests` (Revizyon98CiftPortTests.cs, 3), `Revizyon98CiftPortAgentTests` (gerçek Agent kodu, iki sahte kontrol sunucusu), `Revizyon98CiftPortTests` (App, 3). Geçiş sayısı testi 10 → 11.
+
 ## 2026-12-15 — Sürüm 0.15.6: Revizyon 97 — Web Admin "Uzaktan Yönetim" (Revizyon 96 talebinin 2. aşaması)
 
 - **Web Admin → Uzaktan Yönetim artık etkin.** 20 bilgisayar + 20 reader tek ekranda kartlarla: bilgisayar adı, IP, çevrimiçi / çevrimdışı, son bağlantı, atanmış yarış / mesafe / kontrol noktası, reader ışıkları, Agent / Client sürümü ve durumu, işlemci / bellek / boş disk, chip sayaçları (okunan / aktarılan / bekleyen), süren komut sayısı. Karta tıklayınca yönetim paneli: ayrıntılar, Agent / Client işlemleri, reader başına işlem seçimi ve son komutlar (gönderilme, cihaza ulaşma, başlama, tamamlanma zamanları ve sonuç ayrıntısı).

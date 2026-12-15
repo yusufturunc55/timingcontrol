@@ -128,6 +128,8 @@ public sealed class RemoteViewService(IAdminStore store, TimeProvider time, Devi
                 name = r.Name,
                 ip = r.Ip,
                 port = r.TcpPort,
+                dataPort = r.DataPort,
+                controlPort = r.ControlPort,
                 enabled = r.Enabled,
                 color = startReady ? "orange" : ReaderStatusStandard.Code(color),
                 colorName = startReady ? "START vermeye hazır" : ReaderStatusStandard.Name(color),

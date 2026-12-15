@@ -10,7 +10,8 @@ public sealed record UserCreateRequest(string? UserName, string? DisplayName, st
 public sealed record UserUpdateRequest(string? DisplayName, string? Role, bool Enabled);
 public sealed record PasswordResetRequest(string? Password);
 public sealed record ComputerRequest(string? Name, string? Address, string? Description, int RowVersion);
-public sealed record ReaderRequest(string? Name, string? Ip, int? TcpPort, long? ComputerId, string? ConnectionMethod, string? Description, int RowVersion);
+/// <param name="ControlPort">Revizyon 98: IPICO kontrol (saat) portu (boş = yeni reader'da 9999, düzenlemede mevcut değer).</param>
+public sealed record ReaderRequest(string? Name, string? Ip, int? TcpPort, long? ComputerId, string? ConnectionMethod, string? Description, int RowVersion, int? ControlPort = null);
 public sealed record EnabledRequest(bool Enabled, int RowVersion);
 public sealed record ApiKeyRequest(string? Name, bool AllowRaces = false, bool PublishOnly = false);
 public sealed record RaceStateRequest(string? State, int RowVersion);
@@ -549,7 +550,7 @@ public static class AdminEndpoints
         {
             throw new AdminValidationException("Bağlantı yöntemi geçersiz.");
         }
-        return new ReaderInput(r.Name, r.Ip, r.TcpPort, r.ComputerId, method, r.Description);
+        return new ReaderInput(r.Name, r.Ip, r.TcpPort, r.ComputerId, method, r.Description, r.ControlPort);
     }
 
     private static object UserDto(AdminUser u) => UserDto(u, null, null);
@@ -620,6 +621,8 @@ public static class AdminEndpoints
         deviceUid = v.Reader.DeviceUid,
         ip = v.Reader.Ip,
         tcpPort = v.Reader.TcpPort,
+        dataPort = v.Reader.DataPort,
+        controlPort = v.Reader.ControlPort,
         computerId = v.Reader.ComputerId,
         computerName = v.Computer?.Name,
         computerEnabled = v.Computer?.Enabled,

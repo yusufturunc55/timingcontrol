@@ -293,9 +293,11 @@ public sealed class CentralInventorySync(string appRoot, AppLog? log = null, Fun
         foreach (var r in rds.EnumerateArray())
         {
             int? port = r.TryGetProperty("tcpPort", out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt32() : null;
+            // Revizyon 98: kontrol (saat) portu ayrı alan; eski sunucu göndermez → boş (varsayılan 9999).
+            int? control = r.TryGetProperty("controlPort", out var cp) && cp.ValueKind == JsonValueKind.Number ? cp.GetInt32() : null;
             string pc = Str(r, "computerUid");
             cache.Readers.Add(new CentralReader(Str(r, "deviceUid"), Str(r, "name"), Str(r, "ip"), port, pc.Length > 0 ? pc : null,
-                Str(r, "connectionMethod"), Bool(r, "enabled"), Str(r, "description")));
+                Str(r, "connectionMethod"), Bool(r, "enabled"), Str(r, "description"), control));
         }
         return cache;
     }

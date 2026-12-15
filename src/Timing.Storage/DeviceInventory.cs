@@ -24,8 +24,10 @@ public sealed record InventoryComputer(string Key, string Name, string Address =
 /// <param name="Key">Kalıcı cihaz kimliği (ör. "RD03"); yarıştaki reader kaydının DeviceId'sinde "envanter:RD03" olarak tutulur.</param>
 /// <param name="Computer">Reader'ın bağlı olduğu bilgisayar: envanter bilgisayar kimliği (ör. "PC03"), <see cref="DeviceInventory.MainOwnerKey"/> (ana makine) ya da boş
 /// (henüz tanımlanmadı — her bilgisayarın listesinde görünür). Program bu bağı uydurmaz; merkezi sunucu / dosya belirler.</param>
+/// <param name="Port">Ham chip VERİ portu (0 = tanımlanmadı).</param>
+/// <param name="ControlPort">Revizyon 98: IPICO kontrol (saat) portu (0 = tanımlanmadı → 9999).</param>
 public sealed record InventoryReader(string Key, string Name, string Ip = "", int Port = 0, DeviceLink Link = DeviceLink.ViaComputer, string ConnectionMethod = "",
-    string Computer = "");
+    string Computer = "", int ControlPort = 0);
 
 /// <summary>
 /// Revizyon 45: yarışlardan bağımsız merkezi cihaz envanteri (bilgisayarlar ve reader'lar). Merkezi sunucu hazır olana kadar yerel JSON dosyasında
@@ -250,7 +252,7 @@ public sealed class DeviceInventory
             string computer = r.ComputerUid is { Length: > 0 } pc ? CentralPrefix + pc.Trim().ToLowerInvariant()
                 : method == "direct_ethernet" ? MainOwnerKey : CentralUnassignedKey;
             var link = method == "sim_vpn" ? DeviceLink.DirectNetwork : DeviceLink.ViaComputer;
-            merged.Readers.Add(new InventoryReader(key, UniqueName(r.Name, readerNames), r.Ip?.Trim() ?? "", r.TcpPort ?? 0, link, method, computer));
+            merged.Readers.Add(new InventoryReader(key, UniqueName(r.Name, readerNames), r.Ip?.Trim() ?? "", r.TcpPort ?? 0, link, method, computer, r.ControlPort ?? 0));
             merged._origins[key] = new DeviceOrigin(true, r.Enabled, r.Uid, r.Description ?? "");
         }
         return merged;

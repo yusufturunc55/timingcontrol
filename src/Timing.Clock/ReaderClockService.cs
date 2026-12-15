@@ -7,7 +7,8 @@ using Timing.Reader;
 namespace Timing.Clock;
 
 /// <summary>Saat işlemi yapılacak reader (kimlik sahibine ait: YBT.exe'de reader kaydı, Agent'ta yerel sıra no).</summary>
-public sealed record ClockTarget(int Id, string Name, string Host);
+/// <param name="ControlPort">Revizyon 98: reader'ın kendi IPICO kontrol (saat) portu (merkezi envanterden). Boş = <see cref="ReaderClockService.ControlPort"/>.</param>
+public sealed record ClockTarget(int Id, string Name, string Host, int? ControlPort = null);
 
 /// <summary>Tamamlanan (başarılı / başarısız) bir eşitleme denemesi — sahibi kayda geçirir.</summary>
 public sealed record ReaderClockOperation(ClockTarget Reader, string ApprovedBy, bool Done, string Detail, TimeSpan? DriftBefore, TimeSpan? DriftAfter,
@@ -96,7 +97,10 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         get { lock (_sessionLock) return _controlSessions.Count; }
     }
 
-    private string HostKey(ClockTarget c) => $"{c.Host.Trim()}:{ControlPort}";
+    /// <summary>Revizyon 98: hedefin kontrol portu — reader'a özel değer (1–65535) varsa o, yoksa genel <see cref="ControlPort"/>.</summary>
+    public int PortOf(ClockTarget c) => c.ControlPort is int p and >= 1 and <= 65535 ? p : ControlPort;
+
+    private string HostKey(ClockTarget c) => $"{c.Host.Trim()}:{PortOf(c)}";
 
     private SemaphoreSlim HostGate(string host) => _hostGates.GetOrAdd(host, _ => new SemaphoreSlim(1, 1));
 
@@ -105,7 +109,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
     {
         var target = IPAddress.Parse(c.Host.Trim());
         var local = LocalRoute.SameSubnet(LocalAddresses(), target).FirstOrDefault()?.Address;
-        string key = $"{target}:{ControlPort}|{local}";
+        string key = $"{target}:{PortOf(c)}|{local}";
         string host = HostKey(c);
         ControlSession? old;
         lock (_sessionLock) _controlSessions.TryGetValue(host, out old);
@@ -210,7 +214,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
     /// </summary>
     public async Task<ReaderControlReport> MeasureAsync(ClockTarget c, CancellationToken ct = default)
     {
-        string endpoint = $"{c.Host.Trim()}:{ControlPort}";
+        string endpoint = $"{c.Host.Trim()}:{PortOf(c)}";
         string host = HostKey(c);
         var gate = HostGate(host);
         await _parallelClock.WaitAsync(ct).ConfigureAwait(false);
@@ -271,7 +275,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         if (Reference() is null && !usePcReference)
             return Fail("Referans saat (NTP) doğrulanmadı. İnternet yoksa bilgisayar saatini referans almayı ayrıca onaylayın (bilgisayar saati NTP ile doğrulanmamış olur).");
 
-        string endpoint = $"{c.Host.Trim()}:{ControlPort}";
+        string endpoint = $"{c.Host.Trim()}:{PortOf(c)}";
         string host = HostKey(c);
         var gate = HostGate(host);
         await _parallelClock.WaitAsync(ct).ConfigureAwait(false);
@@ -432,12 +436,12 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         string iface = ReaderClockProbe.Describe(local, same);
         try
         {
-            var client = await IpicoControlClient.ConnectAsync(target.ToString(), ControlPort, local, TimeSpan.FromSeconds(4), ct).ConfigureAwait(false);
+            var client = await IpicoControlClient.ConnectAsync(target.ToString(), PortOf(c), local, TimeSpan.FromSeconds(4), ct).ConfigureAwait(false);
             return (client, iface);
         }
         catch (Exception ex) when (ex is SocketException or TimeoutException or IOException)
         {
-            throw new IOException($"Reader kontrol portuna ({target}:{ControlPort}) ulaşılamadı — yerel arayüz: {iface}. {ex.Message} " +
+            throw new IOException($"Reader kontrol portuna ({target}:{PortOf(c)}) ulaşılamadı — yerel arayüz: {iface}. {ex.Message} " +
                                   "Reader açık mı, Ethernet kablosu takılı mı, IP adresi doğru mu? (Windows ağ ayarları değiştirilmedi.)", ex);
         }
     }

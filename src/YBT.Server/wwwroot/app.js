@@ -119,6 +119,23 @@
     fields.forEach(function (f) {
       if (f.type === 'info') { modalForm.appendChild(el('div', { cls: 'note' + (f.kind ? ' ' + f.kind : ''), text: f.text })); return; }
       if (f.type === 'node') { modalForm.appendChild(f.node); return; }
+      // Revizyon 98: yan yana iki giriş alanı (ör. Veri portu / Kontrol portu).
+      if (f.type === 'pair') {
+        const row = el('div', { cls: 'field-pair' });
+        f.fields.forEach(function (g) {
+          const cell = el('div', { cls: 'field-cell' });
+          cell.appendChild(el('label', { for: 'f-' + g.name, text: g.label }));
+          const box = el('input', { id: 'f-' + g.name, name: g.name, type: g.type || 'text', autocomplete: 'off', min: g.min || null, max: g.max || null,
+            placeholder: g.placeholder || null });
+          box.value = g.value === null || g.value === undefined ? '' : String(g.value);
+          inputs[g.name] = box;
+          cell.appendChild(box);
+          row.appendChild(cell);
+        });
+        modalForm.appendChild(row);
+        if (f.help) modalForm.appendChild(el('div', { cls: 'muted', text: f.help }));
+        return;
+      }
       const id = 'f-' + f.name;
       modalForm.appendChild(el('label', { for: id, text: f.label }));
       let input;
@@ -754,12 +771,12 @@
 
       detailBox.appendChild(el('h3', { cls: 'section-title', text: 'Reader\'lar' }));
       const readerCmds = st.catalog.filter(function (s) { return s.group === 'reader'; });
-      detailBox.appendChild(table(['Reader', 'IP:port', 'Durum', 'İşlem'], pc.readers.map(function (r) {
+      detailBox.appendChild(table(['Reader', 'IP · veri / kontrol portu', 'Durum', 'İşlem'], pc.readers.map(function (r) {
         const sel = el('select', { 'data-reader-cmd': r.uid });
         readerCmds.forEach(function (s) { sel.appendChild(el('option', { value: s.code, text: s.name + (s.risky ? ' (onay ister)' : '') })); });
         const go = el('button', { cls: 'btn small primary', type: 'button', text: 'Uygula', disabled: !isAdmin() || !pc.supportsCommands,
           onclick: function () { send(pc, r.uid, sel.value, r.name); } });
-        return el('tr', null, td(remoteLight(r)), td((r.ip || '—') + ':' + (r.port || 10000), 'mono'),
+        return el('tr', null, td(remoteLight(r)), td((r.ip || '—') + ' · veri ' + (r.dataPort || r.port || 10000) + ' · kontrol ' + (r.controlPort || 9999), 'mono'),
           td(r.colorName + (r.paused ? ' · bağlantı Web Admin\'den kesildi' : '') + (r.status && r.status.text ? ' · ' + r.status.text : '')),
           td(el('span', { cls: 'remote-reader-actions' }, sel, go), 'actions'));
       }), 'Bu bilgisayara atanmış reader yok.'));
@@ -1023,12 +1040,15 @@
         const comp = r.computerName ? el('span', null, r.computerName, r.computerEnabled === false ? el('span', { cls: 'muted', text: ' (devre dışı)' }) : null) : '—';
         return el('tr', { cls: r.enabled ? null : 'disabled' },
           td(el('span', null, r.name, r.enabled ? null : el('span', null, ' ', badge('Devre dışı')))),
-          td(shortUid(r.deviceUid)), td(r.ip, 'mono'), td(r.tcpPort === 9999 ? el('span', null, '9999 ', badge('Kontrol portu — veri portu değil; 10000 yapın', 'bad')) : (r.tcpPort === null ? '10000 (varsayılan)' : r.tcpPort), 'mono'), td(comp),
+          td(shortUid(r.deviceUid)), td(r.ip, 'mono'),
+          td(r.tcpPort === r.controlPort ? el('span', null, String(r.tcpPort) + ' ', badge('Kontrol portuyla aynı — chip verisi gelmez', 'bad'))
+            : (r.tcpPort === null ? '10000 (varsayılan)' : r.tcpPort), 'mono'),
+          td(r.controlPort === undefined || r.controlPort === null ? '—' : r.controlPort, 'mono'), td(comp),
           td(r.connectionMethod === 'unset' ? el('span', { cls: 'muted', text: r.connectionMethodName }) : r.connectionMethodName),
           td(readerLight(r.status)), td(r.status && r.status.driftMs !== null ? (r.status.driftMs > 0 ? '+' : '') + Math.round(r.status.driftMs) + ' ms ± ' + Math.round(r.status.uncertaintyMs || 0) : ''),
           td(fmtTime(r.lastSeenUtc)), td(r.description), actions);
       });
-      holder.appendChild(table(['Reader adı', 'Cihaz kimliği', 'IP adresi', 'TCP portu', 'Bağlı bilgisayar', 'Bağlantı yöntemi', 'Durum', 'Saat farkı', 'Son bağlantı', 'Açıklama', ''], rows,
+      holder.appendChild(table(['Reader adı', 'Cihaz kimliği', 'IP adresi', 'Veri Portu', 'Kontrol Portu', 'Bağlı bilgisayar', 'Bağlantı yöntemi', 'Durum', 'Saat farkı', 'Son bağlantı', 'Açıklama', ''], rows,
         'Gösterilecek reader yok.'));
       holder.appendChild(el('div', { cls: 'muted', text: list.length + ' kayıt (' + list.filter(function (r) { return r.enabled; }).length + ' etkin).' }));
     }
@@ -1046,7 +1066,10 @@
       openForm(r ? 'Reader\'ı düzenle: ' + r.name : 'Reader ekle', [
         { name: 'name', label: 'Reader adı', value: r ? r.name : '', maxlength: 64 },
         { name: 'ip', label: 'IP adresi (henüz bilinmiyorsa boş bırakın)', value: r ? r.ip : '', maxlength: 45, placeholder: 'ör. 10.0.0.101' },
-        { name: 'port', label: 'Ham chip veri portu (boş = 10000; 9999 kontrol portudur)', type: 'number', value: r && r.tcpPort !== null ? r.tcpPort : '', min: '1', max: '65535' },
+        { type: 'pair', fields: [
+          { name: 'port', label: 'Veri portu', type: 'number', value: r ? (r.tcpPort !== null ? r.tcpPort : 10000) : 10000, min: '1', max: '65535' },
+          { name: 'controlPort', label: 'Kontrol portu', type: 'number', value: r && r.controlPort ? r.controlPort : 9999, min: '1', max: '65535' }],
+          help: 'Veri portu: ham chip okumaları (IPICO varsayılanı 10000). Kontrol portu: saat okuma, NTP eşitleme ve cihaz komutları (IPICO varsayılanı 9999). İkisi aynı olamaz.' },
         { name: 'computer', label: 'Bağlı olduğu bilgisayar', type: 'select', value: r && r.computerId !== null ? r.computerId : '', options: compOptions },
         { name: 'method', label: 'Bağlantı yöntemi', type: 'select', value: r ? r.connectionMethod : 'unset',
           options: methods.map(function (m) { return { value: m.code, text: m.name }; }),
@@ -1055,8 +1078,11 @@
         r ? { type: 'info', text: 'Cihaz kimliği: ' + r.deviceUid + ' (değiştirilemez).' } : { type: 'info', text: 'Benzersiz cihaz kimliği sunucu tarafından otomatik oluşturulur.' }
       ], function (v) {
         const port = v.port.trim();
-        if (port && !/^\d+$/.test(port)) throw new Error('TCP portu sayı olmalı.');
-        const body = { name: v.name, ip: v.ip, tcpPort: port ? Number(port) : null, computerId: v.computer ? Number(v.computer) : null,
+        const controlPort = v.controlPort.trim();
+        if (port && !/^\d+$/.test(port)) throw new Error('Veri portu sayı olmalı.');
+        if (!/^\d+$/.test(controlPort)) throw new Error('Kontrol portu sayı olmalı (IPICO varsayılanı 9999).');
+        if (port && Number(port) === Number(controlPort)) throw new Error('Veri portu ile kontrol portu aynı olamaz.');
+        const body = { name: v.name, ip: v.ip, tcpPort: port ? Number(port) : null, controlPort: Number(controlPort), computerId: v.computer ? Number(v.computer) : null,
           connectionMethod: v.method, description: v.description, rowVersion: r ? r.rowVersion : 0 };
         return (r ? api('PUT', '/api/v1/readers/' + r.id, body) : api('POST', '/api/v1/readers', body)).then(function () {
           toast(r ? 'Reader güncellendi.' : 'Reader eklendi.');

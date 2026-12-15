@@ -536,6 +536,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Runtime = runtime;
         if (runtime.DataClass == DataClass.Real) runtime.RemoteReaderStatus = RemoteReaderLight;   // Revizyon 71
+        RefreshControlPorts(runtime);   // Revizyon 98: reader kontrol portları merkezi envanterden
         runtime.ResultsChanged += changed =>
         {
             foreach (var r in changed) _resultQueue.Enqueue(r);

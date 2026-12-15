@@ -192,7 +192,7 @@ public sealed partial class MemoryAdminStore : IAdminStore
             var old = _readers[i];
             saved = old with
             {
-                Name = reader.Name, Ip = reader.Ip, TcpPort = reader.TcpPort, ComputerId = reader.ComputerId, Method = reader.Method, Description = reader.Description,
+                Name = reader.Name, Ip = reader.Ip, TcpPort = reader.TcpPort, ControlPort = reader.ControlPort, ComputerId = reader.ComputerId, Method = reader.Method, Description = reader.Description,
                 Enabled = reader.Enabled, RowVersion = old.RowVersion + 1, UpdatedUtc = reader.UpdatedUtc,
             };
             _readers[i] = saved;

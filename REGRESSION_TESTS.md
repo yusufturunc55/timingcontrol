@@ -41,6 +41,24 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.15.7 — Revizyon 98
+
+Kapsam: reader veri portu ve kontrol portu ayrı alanlar (Web Admin, sunucu, Agent, YBT.exe).
+
+Etkilenen özellikler: F-049, F-063, F-065, F-067 (yeni).
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| Varsayılan 10000 / 9999, iki port değiştirilebilir, eski istemci kontrol portunu silmez, API iki portu ayrı gönderir | `WebAdminTests` (Revizyon98CiftPortTests.cs) |
+| Aynı port / geçersiz port / veri 9999 reddi; geçiş 11 yalnızca ekler | `WebAdminTests` |
+| Agent saat ölçümü reader'ın kendi kontrol portundan; yalnız kontrol portu = hazır değil; veri = kontrol = yapılandırma hatası; değişiklik kendiliğinden alınır | `Revizyon98CiftPortAgentTests` |
+| YBT.exe envanter ayrıştırma; mevcut yarış kaydı değişmeden kendi kontrol portu; çakışma reddi | `Revizyon98CiftPortTests` |
+| Gerçek PostgreSQL geçiş 11 | `tools\docker-testleri.ps1` |
+
+Elle sınama: Web Admin → Reader'lar → bir reader'ı düzenle → iki alan; listede iki sütun; aynı değer girilince hata. Client'ta saat okuma kontrol portundan.
+
 ## 0.15.6 — Revizyon 97
 
 Kapsam: Web Admin "Uzaktan Yönetim" (Revizyon 96 talebinin 2. aşaması): bilgisayar / reader kartları, yönetim paneli, 21 tanımlı komut, heartbeat ile

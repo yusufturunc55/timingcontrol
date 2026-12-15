@@ -39,6 +39,24 @@ public sealed partial class MainViewModel
     /// Kurulum seçimlerinde kullanılan envanter: yerel envanter + (sunucu adresi tanımlıysa) bu sunucunun son SAĞLAM merkezi önbelleği. Merkezi
     /// kayıtlar salt okunur, kaynakları ayrı ("merkezi"), yerel kayıtlarla ad / IP benzerliğinden birleştirilmez. Ağ isteği yapılmaz.
     /// </summary>
+    /// <summary>
+    /// Revizyon 98: açık yarışın reader kontrol (saat) portlarını merkezi envanterden yeniler — yarış kaydı / reader kaydı DEĞİŞMEZ, eşleştirme
+    /// gerekmez. Hata olursa önceki değerler kalır (yoksa IPICO varsayılanı 9999).
+    /// </summary>
+    public void RefreshControlPorts(EventRuntime runtime)
+    {
+        try
+        {
+            var ports = EventRuntime.ControlPortsOf(LoadInventory());
+            runtime.InventoryControlPorts = ports;
+            _log.Info($"Reader kontrol portları merkezi envanterden alındı ({ports.Count} reader).");
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("Reader kontrol portları envanterden alınamadı (önceki değerler / IPICO varsayılanı 9999 kullanılır): " + ex.Message);
+        }
+    }
+
     public DeviceInventory LoadInventory()
     {
         var local = LoadLocalInventory();

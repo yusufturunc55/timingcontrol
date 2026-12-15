@@ -358,6 +358,8 @@ public sealed partial class PostgresAdminStore : IAdminStore, IAsyncDisposable
     public Task DeleteReaderAsync(long id, int rowVersion, AuditEntry audit, CancellationToken ct) => Run(async c =>
     {
         await using var tx = await c.BeginTransactionAsync(ct).ConfigureAwait(false);
+        // Revizyon 98: kontrol portu satırı (varsa) aynı işlemde; reader silinemezse işlem geri alınır.
+        await Exec(c, tx, "DELETE FROM ybt_reader_ports WHERE reader_id = @id", ct, ("id", id)).ConfigureAwait(false);
         int n = await Exec(c, tx, "DELETE FROM ybt_readers WHERE id = @id AND row_version = @v AND last_seen_utc IS NULL", ct, ("id", id), ("v", rowVersion)).ConfigureAwait(false);
         if (n == 0) throw new StoreConflictException("Reader silinemedi: bu sırada değiştirildi ya da bağlantı kurdu. Sayfayı yenileyin.");
         await BumpInventory(c, tx, ct).ConfigureAwait(false);
@@ -366,12 +368,14 @@ public sealed partial class PostgresAdminStore : IAdminStore, IAsyncDisposable
         return true;
     }, ct);
 
-    private const string ReaderColumns = "id, name, device_uid, ip, tcp_port, computer_id, connection_method, connection_state, clock_sync, last_seen_utc, description, enabled, row_version, created_utc, updated_utc";
+    // Revizyon 98: kontrol portu ayrı tablodan (ybt_reader_ports); satır yoksa IPICO varsayılanı.
+    private const string ReaderColumns = "id, name, device_uid, ip, tcp_port, computer_id, connection_method, connection_state, clock_sync, last_seen_utc, description, enabled, row_version, created_utc, updated_utc, "
+        + "COALESCE((SELECT p.control_port FROM ybt_reader_ports p WHERE p.reader_id = ybt_readers.id), 9999)";
 
     private static Reader MapReader(NpgsqlDataReader r) => new(
         r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.IsDBNull(4) ? null : r.GetInt32(4), r.IsDBNull(5) ? null : r.GetInt64(5),
         AdminCodes.ParseMethod(r.GetString(6)), AdminCodes.ParseState(r.GetString(7)), AdminCodes.ParseClock(r.GetString(8)), Utc(r, 9), r.GetString(10),
-        r.GetBoolean(11), r.GetInt32(12), UtcReq(r, 13), UtcReq(r, 14));
+        r.GetBoolean(11), r.GetInt32(12), UtcReq(r, 13), UtcReq(r, 14)) { ControlPort = r.GetInt32(15) };
 
     public Task<IReadOnlyList<Reader>> ListReadersAsync(CancellationToken ct) => Run<IReadOnlyList<Reader>>(async c =>
         await Query(c, null, $"SELECT {ReaderColumns} FROM ybt_readers ORDER BY lower(name)", MapReader, ct).ConfigureAwait(false), ct);
@@ -394,10 +398,15 @@ public sealed partial class PostgresAdminStore : IAdminStore, IAsyncDisposable
                 WHERE id = @id AND row_version = @v RETURNING {ReaderColumns}
                 """, MapReader, ct, [.. common, ("id", x.Id), ("v", x.RowVersion)]).ConfigureAwait(false);
         if (rows.Count == 0) throw new StoreConflictException("Kayıt bu sırada başka bir kullanıcı tarafından değiştirildi ya da bulunamadı. Sayfayı yenileyip yeniden deneyin.");
+        // Revizyon 98: kontrol portu aynı işlemde ayrı tabloya.
+        await Exec(c, tx, """
+            INSERT INTO ybt_reader_ports (reader_id, control_port, updated_utc) VALUES (@id, @cp, @t)
+            ON CONFLICT (reader_id) DO UPDATE SET control_port = EXCLUDED.control_port, updated_utc = EXCLUDED.updated_utc
+            """, ct, ("id", rows[0].Id), ("cp", x.ControlPort), ("t", x.UpdatedUtc)).ConfigureAwait(false);
         await BumpInventory(c, tx, ct).ConfigureAwait(false);
         await InsertAudit(c, tx, audit with { Target = audit.Target.Length > 0 ? audit.Target : rows[0].Name }, ct).ConfigureAwait(false);
         await tx.CommitAsync(ct).ConfigureAwait(false);
-        return rows[0];
+        return rows[0] with { ControlPort = x.ControlPort };
     }, ct);
 
     public Task<long> GetInventoryRevisionAsync(CancellationToken ct) => Run(async c =>

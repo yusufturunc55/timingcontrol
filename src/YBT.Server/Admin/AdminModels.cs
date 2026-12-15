@@ -109,7 +109,17 @@ public sealed record Reader(
     bool Enabled,
     int RowVersion,
     DateTime CreatedUtc,
-    DateTime UpdatedUtc);
+    DateTime UpdatedUtc)
+{
+    /// <summary>
+    /// Revizyon 98: IPICO kontrol (saat) portu — saat okuma, NTP eşitleme ve cihaz komutları. <see cref="TcpPort"/> HAM CHIP VERİ portudur
+    /// (boş = IPICO varsayılanı 10000). İkisi aynı olamaz.
+    /// </summary>
+    public int ControlPort { get; init; } = InventoryService.IpicoControlPort;
+
+    /// <summary>Revizyon 98: chip okumasının bağlandığı veri portu (boş kayıt = IPICO varsayılanı).</summary>
+    public int DataPort => TcpPort ?? InventoryService.IpicoDataPort;
+}
 
 /// <summary>
 /// Revizyon 58: YBT (Windows) entegrasyon anahtarı. Anahtarın kendisi yalnızca oluşturulduğunda bir kez gösterilir; veritabanında SHA-256 özeti

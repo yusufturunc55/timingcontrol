@@ -10,7 +10,10 @@ public sealed record CentralComputer(string Uid, string Name, string Address, bo
 /// Revizyon 60: merkezi envanterdeki reader. <paramref name="ComputerUid"/>: bağlı olduğu bilgisayarın kimliği (yoksa null). IP yerel ağ adresidir,
 /// kimlik değildir — farklı bilgisayarların arkasındaki reader'lar aynı IP'yi kullanabilir.
 /// </summary>
-public sealed record CentralReader(string Uid, string Name, string Ip, int? TcpPort, string? ComputerUid, string ConnectionMethod, bool Enabled, string Description);
+/// <param name="TcpPort">Ham chip VERİ portu (boş = IPICO varsayılanı).</param>
+/// <param name="ControlPort">Revizyon 98: IPICO kontrol (saat) portu; boş = alanı göndermeyen eski sunucu (varsayılan 9999 kullanılır).</param>
+public sealed record CentralReader(string Uid, string Name, string Ip, int? TcpPort, string? ComputerUid, string ConnectionMethod, bool Enabled, string Description,
+    int? ControlPort = null);
 
 /// <summary>
 /// Revizyon 60: merkezi sunucudan alınan son SAĞLAM envanterin yerel önbelleği. Her sunucu adresi ayrı dosyada
@@ -94,6 +97,7 @@ public sealed class CentralInventoryCache
             else if (!readerIds.Add(r.Uid)) problems.Add($"tekrar eden reader kimliği: {r.Uid}");
             if (string.IsNullOrWhiteSpace(r.Name)) problems.Add($"adsız reader: {r.Uid}");
             if (r.TcpPort is < 1 or > 65535) problems.Add($"{r.Name}: geçersiz port {r.TcpPort}");
+            if (r.ControlPort is < 1 or > 65535) problems.Add($"{r.Name}: geçersiz kontrol portu {r.ControlPort}");
             if (r.ComputerUid is { Length: > 0 } pc && !pcIds.Contains(pc)) problems.Add($"{r.Name}: bilinmeyen bilgisayar kimliği {pc}");
         }
         if (string.IsNullOrWhiteSpace(cache.ServerUrl)) problems.Add("sunucu adresi yok");

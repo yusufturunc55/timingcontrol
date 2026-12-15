@@ -11,7 +11,8 @@ namespace Ybt.Server.Admin;
 public sealed record ComputerInput(string? Name, string? Address, string? Description);
 
 /// <summary>Reader formu. <paramref name="TcpPort"/> null = girilmedi; <paramref name="ComputerId"/> null = atanmadı.</summary>
-public sealed record ReaderInput(string? Name, string? Ip, int? TcpPort, long? ComputerId, ConnectionMethod Method, string? Description);
+/// <param name="ControlPort">Revizyon 98: IPICO kontrol (saat) portu. Yeni reader'da boş = 9999; düzenlemede boş = mevcut değer korunur (eski istemciler).</param>
+public sealed record ReaderInput(string? Name, string? Ip, int? TcpPort, long? ComputerId, ConnectionMethod Method, string? Description, int? ControlPort = null);
 
 /// <summary>Bilgisayar + ona atanmış reader'lar (liste görünümü).</summary>
 public sealed record ComputerView(Computer Computer, IReadOnlyList<Reader> Readers);
@@ -29,7 +30,11 @@ public sealed record InventorySnapshot(int Schema, long Revision, DateTime Gener
 
 public sealed record SnapshotComputer(string DeviceUid, string Name, string Address, bool Enabled, string Description);
 
-public sealed record SnapshotReader(string DeviceUid, string Name, string Ip, int? TcpPort, string? ComputerUid, string ConnectionMethod, bool Enabled, string Description);
+/// <param name="TcpPort">Ham chip veri portu (eski ad; eski istemciler için korunur). Boş = IPICO varsayılanı.</param>
+/// <param name="DataPort">Revizyon 98: ham chip veri portu (boş kayıtta varsayılan 10000 yazılır).</param>
+/// <param name="ControlPort">Revizyon 98: IPICO kontrol (saat) portu.</param>
+public sealed record SnapshotReader(string DeviceUid, string Name, string Ip, int? TcpPort, string? ComputerUid, string ConnectionMethod, bool Enabled, string Description,
+    int DataPort, int ControlPort);
 
 /// <summary>
 /// Revizyon 58: merkezi cihaz envanteri (bilgisayarlar, reader'lar) — doğrulama, işlem kaydı, iyimser eşzamanlılık (satır sürümü). Silme YOKTUR
@@ -142,9 +147,9 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
         await RaceService.EnsureNotRunningAsync(store, [input.ComputerId], ct).ConfigureAwait(false);
         var now = Now;
         var r = new Reader(0, v.Name, NewDeviceUid(), v.Ip, input.TcpPort, input.ComputerId, input.Method, DeviceState.Unknown, ClockSyncState.Unknown, null,
-            v.Description, true, 1, now, now);
+            v.Description, true, 1, now, now) { ControlPort = v.ControlPort };
         return await store.SaveReaderAsync(r, Audit(actor, "reader-eklendi", v.Name,
-            $"IP: {Show(v.Ip)}; port: {Show(input.TcpPort)}; bilgisayar: {Show(v.ComputerName)}; yöntem: {AdminCodes.MethodName(input.Method)}", now), ct).ConfigureAwait(false);
+            $"IP: {Show(v.Ip)}; veri portu: {Show(input.TcpPort)}; kontrol portu: {v.ControlPort}; bilgisayar: {Show(v.ComputerName)}; yöntem: {AdminCodes.MethodName(input.Method)}", now), ct).ConfigureAwait(false);
     }
 
     public async Task<Reader> UpdateReaderAsync(Actor actor, long id, ReaderInput input, int rowVersion, CancellationToken ct)
@@ -154,15 +159,16 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
         var v = await ValidateReaderAsync(input, old, old.Enabled, ct).ConfigureAwait(false);
         var computers = (await store.ListComputersAsync(ct).ConfigureAwait(false)).ToDictionary(c => c.Id);
         string oldComputer = old.ComputerId is { } oc && computers.TryGetValue(oc, out var o) ? o.Name : "";
-        if (old.ComputerId != input.ComputerId || old.Ip != v.Ip || old.TcpPort != input.TcpPort || old.Method != input.Method)
+        if (old.ComputerId != input.ComputerId || old.Ip != v.Ip || old.TcpPort != input.TcpPort || old.ControlPort != v.ControlPort || old.Method != input.Method)
             await RaceService.EnsureNotRunningAsync(store, [old.ComputerId, input.ComputerId], ct).ConfigureAwait(false);
-        var changes = Changes(("Ad", old.Name, v.Name), ("IP", old.Ip, v.Ip), ("Port", Show(old.TcpPort), Show(input.TcpPort)), ("Bilgisayar", oldComputer, v.ComputerName),
+        var changes = Changes(("Ad", old.Name, v.Name), ("IP", old.Ip, v.Ip), ("Veri portu", Show(old.TcpPort), Show(input.TcpPort)),
+            ("Kontrol portu", old.ControlPort.ToString(CultureInfo.InvariantCulture), v.ControlPort.ToString(CultureInfo.InvariantCulture)), ("Bilgisayar", oldComputer, v.ComputerName),
             ("Yöntem", AdminCodes.MethodName(old.Method), AdminCodes.MethodName(input.Method)), ("Açıklama", old.Description, v.Description));
         if (changes.Length == 0 && old.RowVersion == rowVersion) return old;
         var now = Now;
         return await store.SaveReaderAsync(old with
         {
-            Name = v.Name, Ip = v.Ip, TcpPort = input.TcpPort, ComputerId = input.ComputerId, Method = input.Method, Description = v.Description,
+            Name = v.Name, Ip = v.Ip, TcpPort = input.TcpPort, ControlPort = v.ControlPort, ComputerId = input.ComputerId, Method = input.Method, Description = v.Description,
             RowVersion = rowVersion, UpdatedUtc = now,
         }, Audit(actor, "reader-guncellendi", old.Name, changes.Length == 0 ? "Değişiklik yok." : changes, now), ct).ConfigureAwait(false);
     }
@@ -176,7 +182,7 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
         if (enabled)
         {
             // Etkinleştirilen reader'ın adresi başka etkin reader'la çakışmamalı.
-            await ValidateReaderAsync(new ReaderInput(old.Name, old.Ip, old.TcpPort, old.ComputerId, old.Method, old.Description), old, enabled: true, ct, checkComputer: false).ConfigureAwait(false);
+            await ValidateReaderAsync(new ReaderInput(old.Name, old.Ip, old.TcpPort, old.ComputerId, old.Method, old.Description, old.ControlPort), old, enabled: true, ct, checkComputer: false).ConfigureAwait(false);
         }
         var now = Now;
         return await store.SaveReaderAsync(old with { Enabled = enabled, RowVersion = rowVersion, UpdatedUtc = now },
@@ -192,10 +198,10 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
         string computer = old.ComputerId is { } cid ? (await store.GetComputerAsync(cid, ct).ConfigureAwait(false))?.Name ?? "" : "";
         var now = Now;
         await store.DeleteReaderAsync(id, rowVersion, Audit(actor, "reader-silindi", old.Name,
-            $"Cihaz kimliği: {old.DeviceUid}; IP: {Show(old.Ip)}; port: {Show(old.TcpPort)}; bilgisayar: {Show(computer)}; yöntem: {AdminCodes.MethodName(old.Method)}", now), ct).ConfigureAwait(false);
+            $"Cihaz kimliği: {old.DeviceUid}; IP: {Show(old.Ip)}; veri portu: {Show(old.TcpPort)}; kontrol portu: {old.ControlPort}; bilgisayar: {Show(computer)}; yöntem: {AdminCodes.MethodName(old.Method)}", now), ct).ConfigureAwait(false);
     }
 
-    private sealed record ValidReader(string Name, string Ip, string Description, string ComputerName);
+    private sealed record ValidReader(string Name, string Ip, string Description, string ComputerName, int ControlPort);
 
     private async Task<ValidReader> ValidateReaderAsync(ReaderInput input, Reader? old, bool enabled, CancellationToken ct, bool checkComputer = true)
     {
@@ -210,7 +216,12 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
                 throw new AdminValidationException("Bu IP adresi bir cihaz adresi olamaz (0.0.0.0, yayın ya da çoklu yayın adresi).");
             }
         }
-        if (input.TcpPort is { } port && port is < 1 or > 65535) throw new AdminValidationException("TCP portu 1–65535 arasında olmalı (boş bırakılabilir).");
+        if (input.TcpPort is { } port && port is < 1 or > 65535) throw new AdminValidationException("Veri portu 1–65535 arasında olmalı (boş = IPICO varsayılanı 10000).");
+        // Revizyon 98: kontrol (saat) portu ayrı alan. Yeni reader'da boş = IPICO varsayılanı; düzenlemede boş = mevcut değer (alanı bilmeyen eski istemci).
+        int controlPort = input.ControlPort ?? old?.ControlPort ?? IpicoControlPort;
+        if (controlPort is < 1 or > 65535) throw new AdminValidationException("Kontrol portu 1–65535 arasında olmalı (IPICO varsayılanı 9999).");
+        if ((input.TcpPort ?? IpicoDataPort) == controlPort)
+            throw new AdminValidationException($"Veri portu ile kontrol portu aynı olamaz ({controlPort}). Chip okumaları veri portundan (IPICO {IpicoDataPort}), saat komutları kontrol portundan (IPICO {IpicoControlPort}) yapılır.");
         // Revizyon 92: bu alan HAM CHIP VERİ portudur. 9999 IPICO kontrol (saat) portudur — oraya bağlanan Agent "bağlı" görünür ama chip okuması hiç gelmez.
         if (input.TcpPort == IpicoControlPort)
             throw new AdminValidationException($"{IpicoControlPort} IPICO kontrol (saat) portudur; chip verisi bu porttan gelmez. Ham veri portunu girin (IPICO varsayılanı {IpicoDataPort}) ya da boş bırakın.");
@@ -242,7 +253,7 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
                     : $"{ip}:{p} adresi aynı bilgisayardaki \"{clash.Name}\" reader'ında kullanılıyor.");
             }
         }
-        return new ValidReader(name, ip, description, computerName);
+        return new ValidReader(name, ip, description, computerName, controlPort);
     }
 
     // ===================================================================== YBT entegrasyonu
@@ -256,7 +267,7 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
         var uid = computers.ToDictionary(c => c.Id, c => c.DeviceUid);
         var sc = computers.OrderBy(c => c.Id).Select(c => new SnapshotComputer(c.DeviceUid, c.Name, c.Address, c.Enabled, c.Description)).ToList();
         var sr = readers.OrderBy(r => r.Id).Select(r => new SnapshotReader(r.DeviceUid, r.Name, r.Ip, r.TcpPort,
-            r.ComputerId is { } id && uid.TryGetValue(id, out var u) ? u : null, AdminCodes.Code(r.Method), r.Enabled, r.Description)).ToList();
+            r.ComputerId is { } id && uid.TryGetValue(id, out var u) ? u : null, AdminCodes.Code(r.Method), r.Enabled, r.Description, r.DataPort, r.ControlPort)).ToList();
         return new InventorySnapshot(SnapshotSchema, revision, Now, ContentHash(revision, sc, sr), sc, sr);
     }
 

@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.15.6
+Son güncelleme: 2026-12-15 · Sürüm 0.15.7
 
 ## Özet
 
@@ -190,6 +190,14 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-114 — Revizyon 98: reader veri ve kontrol portları ayrıldı, sürüm 0.15.7 (2026-12-15)
+
+- **Kalite kapısı:** revizyon commit'inden sonra temiz ağaçta çalıştırılır; sonuç ayrı belge commit'iyle buraya yazılır.
+- **Server.Tests:** 111 / 111 — yeni 3 test: yeni reader 10000 / 9999, geçiş öncesi reader 9999, iki port değiştirilebilir, alanı göndermeyen istemci kontrol portunu silmez, Agent ve envanter anlık görüntüsü iki portu ayrı alır, işlem kaydı; aynı port / geçersiz port / veri 9999 reddi, reddedilen istek kaydı değiştirmez; geçiş 11 yalnızca ekler, veri portuna dokunmaz; Web Admin formu iki alan. Geçiş sayısı testi 11'e güncellendi.
+- **Agent.Tests:** yeni `Revizyon98CiftPortAgentTests` 1 / 1 (gerçek Agent kodu, sahte merkez, sahte veri portu, üç sahte IPICO kontrol sunucusu): saat reader'ın kendi kontrol portundan (genel porta komut yok), veri portuna yazılmaz; yalnızca kontrol portu çalışan reader siyah / bağlı değil; veri = kontrol portu → "PORT YAPILANDIRMA HATASI"; kontrol portu Web Admin'de değişince yeniden eşleştirmesiz yeni porttan ölçüm.
+- **App.Tests:** yeni `Revizyon98CiftPortTests` 3 / 3: envanter `controlPort` ayrı okunur, eski sunucuda varsayılan, geçersiz değer doğrulamadan geçmez; mevcut yarışın merkezi reader kaydı değişmeden saat kendi kontrol portundan ölçülür; veri = kontrol portu çakışması.
+- **Doğrulanmadı:** gerçek IPICO reader'da özel kontrol portuyla saat okuma; SPOR-COM1 Agent'ı; canlı ybt-dev (0.13.2) güncellenmedi.
 
 ## T-113 — Revizyon 97: Web Admin "Uzaktan Yönetim" (Revizyon 96 talebinin 2. aşaması), sürüm 0.15.6 (2026-12-15)
 
