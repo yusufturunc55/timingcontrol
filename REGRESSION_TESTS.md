@@ -41,6 +41,38 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.15.6 — Revizyon 97
+
+Kapsam: Web Admin "Uzaktan Yönetim" (Revizyon 96 talebinin 2. aşaması): bilgisayar / reader kartları, yönetim paneli, 21 tanımlı komut, heartbeat ile
+teslim, süre / mükerrer / iptal / işlem kaydı, yarış güvenliği, Agent sağlık bildirimi, Client köprüsü, turuncu START hazır. 3. aşama GELİŞTİRİLMEDİ.
+
+Etkilenen özellikler: F-013, F-045, F-046, F-047, F-062, F-063, F-065 (yeni içerik), F-066 (yeni kayıt, geliştirilmedi).
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| Sağlık bildirmeyen Agent'a komut verilmez; sağlık bildirimi ve çevrimdışı "son bilinen" | `WebAdminTests` |
+| Yetki: oturumsuz 401, cihaz anahtarı ve izleyici komut gönderemez / iptal edemez | `WebAdminTests` |
+| Yalnızca tanımlı komut; reader gereksinimi; riskli işlem onaysız reddedilir, reddedilen istek kayıt açmaz | `WebAdminTests` |
+| Aynı istek kimliği tek komut; aynı işlem etkinken 409; iptal yalnızca Bekliyor | `WebAdminTests` |
+| Alındı → uygulanıyor → başarılı; "başarılı" yalnızca Agent bildirince; bitmiş komut değişmez; süresi dolan / iptal edilen uygulanmaz; sonuçsuz komut zaman aşımı | `WebAdminTests` |
+| Yarış sürerken saat eşitleme onayla da reddedilir; riskli işlemde "YARIŞ SÜRÜYOR"; turuncu yalnızca yeşil + taze START hazır | `WebAdminTests` |
+| Gerçek Agent kodu: bir kez uygulama, sunucu izni, ret, kalıcı kesme, yeniden başlatmada yineleme yok, konsol kipinde yeniden başlatma reddi | `Revizyon96UzaktanAgentTests` |
+| YBT.exe canlı anlık görüntüsünde START hazır yalnızca merkezi reader kimliği | `Revizyon96StartHazirTests` |
+| Gerçek PostgreSQL (geçiş 10) + gerçek Agent kodu: aynı istek, 409, reader durumu, onaylı kesme / bağlan, yeniden başlatma reddi, son okumalar, işlem kaydı | `Revizyon92DockerTests` |
+
+Kullanıcının uygulayacağı elle sınama (ybt-test ya da onaylanırsa güncellenmiş ybt-dev; yarış YOKKEN):
+
+1. Web Admin → Uzaktan Yönetim: bütün bilgisayarlar kart olarak; eşleşmiş ve Agent'ı güncel olan kartta işlemci / bellek / disk ve sürümler.
+2. Karta tıkla → "Agent durumu" → birkaç saniyede "Başarılı", Ayrıntı'da sürüm ve servis bilgisi.
+3. Reader satırında "Bağlantıyı kes (onay ister)" → uyarıları oku, onay kutusu, Gönder → Client'ta reader "BAĞLANTI WEB ADMIN'DEN KESİLDİ"; "Bağlan" ile geri gelir.
+4. Saha bilgisayarının ağını kes, bir komut gönder; 2–5 dk sonra "Zaman aşımı"; ağ gelince komut UYGULANMAMALI.
+5. Log Kayıtları'nda "uzaktan-komut" ve "uzaktan-komut-sonuc" kayıtları.
+6. YBT.exe'de START görevli merkezi reader için "Start Vermeye Hazır" → Web Admin'de o reader turuncu (yeşilse).
+
+Gerçek donanım / saha gerektiren: SPOR-COM1'de servis yeniden başlatma, Client aç / yeniden başlat, gerçek reader'da saat okuma / eşitleme (yapılmadı).
+
 ## 0.15.5 — Revizyon 96
 
 Kapsam: Web Admin "Canlı Veriler" (1. aşama): merkezi sayaçlar, ham okuma / geçerli geçiş tabloları, süzgeçler, yoğunluk, uyarılar, CSV / Excel;

@@ -196,6 +196,40 @@ public sealed class Revizyon92DockerTests
         Assert.Equal(200, (await admin.Send(HttpMethod.Get, $"/api/v1/live/{raceId}/export?tab=valid&format=xlsx")).Code);
         Assert.Equal(403, (await writer.Send(HttpMethod.Get, $"/api/v1/live/{raceId}/summary")).Code);   // yarış anahtarı Web Admin verisini okuyamaz
 
+        // ---- Revizyon 96 (2. aşama): Uzaktan Yönetim — gerçek PostgreSQL (geçiş 10) + gerçek Agent kodu (heartbeat ile teslim). Reader SAHTE.
+        var pcRow = await Until(() => admin.Ok(HttpMethod.Get, $"/api/v1/remote/computers/{pcId}"),
+            x => x["computer"]!["health"] is JsonObject h && h["current"]!.GetValue<bool>(), 30, "sağlık bildirimi", x => x.ToJsonString());
+        Assert.True(pcRow["computer"]!["supportsCommands"]!.GetValue<bool>());
+        Assert.Equal("online", pcRow["computer"]!["connection"]!.GetValue<string>());
+        async Task<JsonNode> Command(string command, string? reader, bool confirm = false, string? requestId = null) =>
+            await admin.Ok(HttpMethod.Post, "/api/v1/remote/commands", new { requestId = requestId ?? Guid.NewGuid().ToString("D"), computerId = pcId, readerUid = reader, command, confirm });
+        async Task<JsonNode> Finished(string cmdUid) => await Until(() => admin.Ok(HttpMethod.Get, $"/api/v1/remote/commands/{cmdUid}"),
+            x => x["final"]!.GetValue<bool>(), 60, "komut sonucu", x => x.ToJsonString());
+        string req96 = Guid.NewGuid().ToString("D");
+        string st96 = (await Command("reader.status", rdUid, requestId: req96))["uid"]!.GetValue<string>();
+        Assert.Equal(st96, (await Command("reader.status", rdUid, requestId: req96))["uid"]!.GetValue<string>());   // aynı istek tek komut (PostgreSQL)
+        Assert.Equal(409, (await admin.Send(HttpMethod.Post, "/api/v1/remote/commands",
+            new { requestId = Guid.NewGuid().ToString("D"), computerId = pcId, readerUid = rdUid, command = "reader.status", confirm = false })).Code);
+        var stDone = await Finished(st96);
+        Assert.Equal("succeeded", stDone["state"]!.GetValue<string>());
+        Assert.NotNull(stDone["deliveredUtc"]);
+        Assert.NotNull(stDone["completedUtc"]);
+        Assert.True(stDone["result"]!["connected"]!.GetValue<bool>());
+        Assert.Equal(400, (await admin.Send(HttpMethod.Post, "/api/v1/remote/commands",
+            new { requestId = Guid.NewGuid().ToString("D"), computerId = pcId, readerUid = rdUid, command = "reader.disconnect", confirm = false })).Code);
+        Assert.Equal("succeeded", (await Finished((await Command("reader.disconnect", rdUid, confirm: true))["uid"]!.GetValue<string>()))["state"]!.GetValue<string>());
+        await Until(root.Status, x => !x.Readers[0].Connected, 30, "Web Admin'den bağlantı kesme", Show);
+        Assert.Equal("succeeded", (await Finished((await Command("reader.connect", rdUid))["uid"]!.GetValue<string>()))["state"]!.GetValue<string>());
+        await Until(root.Status, x => x.Readers[0].Connected, 30, "Web Admin'den yeniden bağlanma", Show);
+        Assert.Equal("failed", (await Finished((await Command("agent.restart", null, confirm: true))["uid"]!.GetValue<string>()))["state"]!.GetValue<string>());   // konsol kipi
+        var lastReads = await Finished((await Command("reader.last-reads", rdUid))["uid"]!.GetValue<string>());
+        var lr = lastReads["result"]!["reads"]!.AsArray();
+        Assert.Contains(lr, r => r!["chip"]!.GetValue<string>() == "058003700004");
+        Assert.DoesNotContain("rawLine", lastReads.ToJsonString(), StringComparison.OrdinalIgnoreCase);   // ham satır Web Admin'e gitmez
+        var audit = (await admin.Ok(HttpMethod.Get, "/api/v1/audit?limit=200")).ToJsonString();
+        Assert.Contains("uzaktan-komut-sonuc", audit, StringComparison.Ordinal);
+        Assert.Contains("R92-RD-" + tag, audit, StringComparison.Ordinal);
+
         foreach (var r in (await admin.Ok(HttpMethod.Get, "/api/v1/races")).AsArray().Where(r => r!["raceUid"]!.GetValue<string>() == uid && r["state"]!.GetValue<string>() == "active"))
             await admin.Ok(HttpMethod.Post, $"/api/v1/races/{r!["id"]}/state", new { state = "stored", rowVersion = r["rowVersion"]!.GetValue<int>() });
     }

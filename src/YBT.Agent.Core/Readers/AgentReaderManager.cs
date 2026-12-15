@@ -34,7 +34,7 @@ public sealed record ReaderReport(string DeviceUid, bool Connected, bool ClockVe
 /// reader saatini YBT.exe ile aynı ortak bileşenle (<see cref="ReaderClockService"/>) düzenli ölçer. Reader'lar birbirinden ve merkezi sunucudan
 /// bağımsızdır: sunucu kesilse de bağlantı, okuma ve saat denetimi sürer. Reader hafızası silinmez, reader yeniden başlatılmaz, Windows saati değişmez.
 /// </summary>
-public sealed class AgentReaderManager : IAsyncDisposable
+public sealed partial class AgentReaderManager : IAsyncDisposable
 {
     public const int DefaultReaderPort = 10000;
 
@@ -201,7 +201,7 @@ public sealed class AgentReaderManager : IAsyncDisposable
                     if (_entries.ContainsKey(r.DeviceUid)) continue;
                     var e = new Entry(++_nextId, r);
                     _entries[r.DeviceUid] = e;
-                    if (e.HasAddress) start.Add(e);
+                    if (e.HasAddress && !IsPaused(r.DeviceUid)) start.Add(e); // Revizyon 96: Web Admin'den kesilen reader'a bağlanılmaz
                 }
             }
             foreach (var e in stop)
@@ -453,7 +453,9 @@ public sealed class AgentReaderManager : IAsyncDisposable
             }
             string target = $"{e.Config.Ip.Trim()}:{DataPortOf(e.Config)}";
             // Revizyon 94: yapılandırma hatası, bağlantı reddi, ulaşılamama ve veri gelmemesi AYRI metinler.
-            string connection = !e.HasAddress ? "IP adresi tanımlı değil"
+            bool paused = IsPaused(e.Config.DeviceUid);
+            string connection = paused ? "Bağlantı Web Admin'den kesildi (\"Reader'a bağlan\" ile açılır)"
+                : !e.HasAddress ? "IP adresi tanımlı değil"
                 : portProblem is not null ? "Port yapılandırma hatası"
                 : connected && lastLine is null && since is { } s0 && DateTime.UtcNow - s0 >= NoDataNotice
                     ? $"Chip veri bağlantısı var ({target}) — bağlantıdan beri chip okuması gelmedi"
@@ -463,7 +465,8 @@ public sealed class AgentReaderManager : IAsyncDisposable
                 : "Bağlı değil";
             bool measured = report is { Drift: not null };
             bool needs = connected && measured && !verified;
-            string status = portProblem is not null ? $"PORT YAPILANDIRMA HATASI (veri portu {e.Config.TcpPort})"
+            string status = paused && !connected ? "BAĞLANTI WEB ADMIN'DEN KESİLDİ"
+                : portProblem is not null ? $"PORT YAPILANDIRMA HATASI (veri portu {e.Config.TcpPort})"
                 : !connected && failure == DataLinkFailure.Refused ? $"VERİ PORTU BAĞLANTIYI REDDETTİ ({target})"
                 : !connected && failure == DataLinkFailure.Unreachable ? $"READER'A ULAŞILAMIYOR ({target})"
                 : !connected ? "BAĞLI DEĞİL"

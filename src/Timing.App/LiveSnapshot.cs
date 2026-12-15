@@ -7,7 +7,14 @@ using Timing.Racing;
 namespace Timing.App;
 
 /// <summary>Revizyon 96: Web Admin "Canlı Veriler" için YBT'nin canlı anlık görüntüsü (yalnızca yetkili Web Admin; herkese açık sayfaya girmez).</summary>
-public sealed record LiveSnapshotBody(long Revision, int CrossingGapSeconds, IReadOnlyList<LiveDistanceItem> Distances, IReadOnlyList<LiveAthleteItem> Athletes);
+public sealed record LiveSnapshotBody(long Revision, int CrossingGapSeconds, IReadOnlyList<LiveDistanceItem> Distances, IReadOnlyList<LiveAthleteItem> Athletes)
+{
+    /// <summary>
+    /// Revizyon 96 (2. aşama): bu yarışta "Start Vermeye Hazır" (turuncu) durumundaki SAHA reader'larının merkezi kimlikleri (GUID). Yalnızca Web Admin
+    /// gösterimi; start VERMEZ, hazırlığı merkeze taşımaz. Ana makine reader'ı merkezde olmadığından yazılmaz.
+    /// </summary>
+    public IReadOnlyList<string> StartReady { get; init; } = [];
+}
 
 public sealed record LiveDistanceItem(string Uid, string Name, int MinLapSeconds);
 
@@ -58,8 +65,18 @@ public static class LiveSnapshotBuilder
                 WebResultsBuilder.StatusCode(status), engine.GetOfficialStart(a.Id)?.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture),
                 chip.Length > 0 ? [chip] : [], passes));
         }
-        return new LiveSnapshotBody(revision, (int)Math.Round(engine.CrossingGap.TotalSeconds), distances, athletes);
+        return new LiveSnapshotBody(revision, (int)Math.Round(engine.CrossingGap.TotalSeconds), distances, athletes) { StartReady = StartReadyOf(rt) };
     }
+
+    /// <summary>Revizyon 96 (2. aşama): START hazırlığı etkin merkezi reader'ların GUID'leri (sıralı; hazırlık yalnızca bellekte).</summary>
+    public static IReadOnlyList<string> StartReadyOf(EventRuntime rt) =>
+        [.. rt.Readers.Where(r => rt.GetStartPrep(r.Config.Id) is not null)
+            .Select(r => r.Config.DeviceId ?? "")
+            .Where(Timing.Storage.DeviceInventory.IsCentralKey)
+            .Select(k => Guid.TryParse(k[Timing.Storage.DeviceInventory.CentralPrefix.Length..], out var g) ? g.ToString("D") : null)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)];
 
     /// <summary>İçerik özeti (revizyon hariç): değişmeyen görüntü yeniden gönderilmez.</summary>
     public static string Fingerprint(LiveSnapshotBody body) =>

@@ -8,7 +8,8 @@ namespace Ybt.Client;
 
 /// <summary>Komut satırı seçenekleri.</summary>
 public sealed record ClientOptions(string PipeName, string ServiceName, bool Wizard, bool Tray, string? Diagnose, string? ServiceAction,
-    string? SetServer = null, bool AllowHttp = false, bool CompleteSetup = false, bool NoElevation = false, bool SetupWizardOnly = false, string? Pair = null)
+    string? SetServer = null, bool AllowHttp = false, bool CompleteSetup = false, bool NoElevation = false, bool SetupWizardOnly = false, string? Pair = null,
+    string? Restarted = null)
 {
     public static ClientOptions Parse(string[] args)
     {
@@ -20,7 +21,7 @@ public sealed record ClientOptions(string PipeName, string ServiceName, bool Wiz
         return new(Arg("--pipe") ?? AgentOps.DefaultPipeName, Arg("--service-name") ?? ServiceControl.DefaultName,
             args.Contains("--wizard") || args.Contains("--kurulum"), args.Contains("--tray"), Arg("--diag"), Arg("--service"),
             Arg("--set-server"), args.Contains("--allow-http"), args.Contains("--complete-setup"),
-            args.Contains("--diag"), args.Contains("--setup-wizard"), Arg("--pair"));
+            args.Contains("--diag"), args.Contains("--setup-wizard"), Arg("--pair"), Arg("--restarted"));
     }
 }
 
@@ -75,6 +76,8 @@ public partial class App : Application
 
         string suffix = Options.PipeName;
         _single = new Mutex(initiallyOwned: true, @"Local\YBT.Client." + suffix, out bool first);
+        // Revizyon 96 (2. aşama): Web Admin "Client'ı yeniden başlat" — önceki örnek kapanıp kilidi bırakana kadar (en çok 20 sn) beklenir.
+        if (!first && Options.Restarted is not null) first = WaitForPrevious(_single);
         _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\YBT.Client.Show." + suffix);
         if (!first && Options.Diagnose is null)
         {
@@ -107,6 +110,25 @@ public partial class App : Application
         if (!Options.Tray) MainView.Show();
         ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(ShowMain), null, Timeout.Infinite, executeOnlyOnce: false);
         _ = StartAsync();
+        Bridge = new ClientBridge(this, Agent, Options.Restarted);
+        Bridge.Start();
+        if (Options.Restarted is not null) Log.Info("Client Web Admin isteğiyle yeniden başlatıldı.");
+    }
+
+    /// <summary>Revizyon 96 (2. aşama): Agent köprüsü (Web Admin "Client aç / yeniden başlat").</summary>
+    internal ClientBridge? Bridge { get; private set; }
+
+    private static bool WaitForPrevious(Mutex single)
+    {
+        try
+        {
+            return single.WaitOne(TimeSpan.FromSeconds(20));
+        }
+        catch (AbandonedMutexException)
+        {
+            // Önceki örnek kilidi bırakmadan kapandı: kilit bu örneğe geçti.
+            return true;
+        }
     }
 
     private bool _exiting;

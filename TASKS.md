@@ -150,6 +150,16 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 97 — Web Admin "Uzaktan Yönetim" (sürüm 0.15.6, Revizyon 96 talebinin 2. aşaması)
+
+- ✅ Bilgisayar kartları (20 + 20), yönetim paneli, 21 tanımlı komut, onay penceresi (uyarılar), komut geçmişi ve sonuç ayrıntısı
+- ✅ Heartbeat ile teslim, alındı → sunucu izni → uygulama → sonuç; süre, zaman aşımı, mükerrer önleme, iptal, işlem kaydı
+- ✅ Yarış sürerken saat eşitleme reddi; riskli işlemlerde ayrıntılı uyarı + onay; kalıcı bağlantı kesme; servis kipinde güvenli Agent yeniden başlatma
+- ✅ Client aç / yeniden başlat (Client'ın kendi oturumunda, yerel boru üzerinden); sağlık bildirimi; turuncu START hazır
+- ⏳ **Onay bekliyor:** 3. aşama (toplu işlemler, Yarışa Hazırlık, imzalı uzaktan güncelleme)
+- ⏳ **Kullanıcı onayı:** canlı ybt-dev (0.13.2) güncellemesi (önce yedek)
+- ⏳ **Donanım / saha:** SPOR-COM1'de servis olarak Agent yeniden başlatma, Client aç / yeniden başlat, gerçek reader'da bağlantı kesme / saat okuma / eşitleme
+
 ## Revizyon 96 — Web Admin "Canlı Veriler" (sürüm 0.15.5, 1. aşama)
 
 - ✅ Sayaçlar (9), Ham Okumalar / Geçerli Geçişler (13 sütun), süzgeçler, yoğunluk, uyarılar, ekran durdurma, CSV / Excel

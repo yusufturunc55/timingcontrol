@@ -72,7 +72,25 @@ public enum CentralCallState
 public sealed record CentralCall<T>(CentralCallState State, T? Value, string Message, int? HttpStatus, long ElapsedMs);
 
 public sealed record HeartbeatReply(string? ComputerUid, string? ComputerName, bool? ComputerEnabled, int HeartbeatSeconds, long InventoryRevision, DateTime ServerUtc,
-    string? RaceState = null, RaceTask? Task = null, int? ClockCheckSeconds = null, int? ClockToleranceMs = null);
+    string? RaceState = null, RaceTask? Task = null, int? ClockCheckSeconds = null, int? ClockToleranceMs = null,
+    IReadOnlyList<RemoteCommandInfo>? Commands = null);
+
+/// <summary>
+/// Revizyon 96 (2. aşama): Web Admin'den gelen önceden tanımlı YBT komutu (heartbeat yanıtıyla gelir; saha bilgisayarında port açılmaz).
+/// Agent komutu yalnızca kendi izin listesindeyse ve sunucu "alındı" bildiriminde <c>execute: true</c> dönerse uygular.
+/// </summary>
+public sealed record RemoteCommandInfo(string Uid, string Command, string? ReaderUid, DateTime IssuedUtc, DateTime ExpiresUtc, bool Confirmed, string? RequestedBy);
+
+/// <summary>Komut durum bildiriminin yanıtı: <see cref="Execute"/> yalnızca "received" için anlamlıdır.</summary>
+public sealed record CommandReportReply(bool? Execute, bool? Ok, string? State);
+
+/// <summary>
+/// Revizyon 96 (2. aşama): heartbeat ile bildirilen sağlık bilgisi (sunucudaki DeviceHealthReport ile aynı alanlar). Ölçülemeyen değer null.
+/// Gizli değer, chip ya da sporcu bilgisi İÇERMEZ.
+/// </summary>
+public sealed record HealthReport(string? OsVersion, string? AgentVersion, string? AgentRevision, string? ClientVersion, bool? ClientRunning, DateTime? ClientSeenUtc,
+    string? ClientUser, bool ConsoleMode, string? ServiceName, double? CpuPercent, long? MemoryTotalMb, long? MemoryUsedMb, long? DiskTotalMb, long? DiskFreeMb,
+    string? DiskDrive, DateTime? AgentStartedUtc, double? UptimeSeconds, IReadOnlyList<string>? PausedReaders);
 
 /// <summary>Revizyon 71: Web Admin'de ETKİNLEŞTİRİLEN yarışta bu bilgisayara atanan saha görevi.</summary>
 public sealed record RaceTask(string RaceUid, string RaceName, string? RaceDate, IReadOnlyList<string> Distances, IReadOnlyList<string> Points)
@@ -110,7 +128,7 @@ public sealed record ReadRejection(long Id, string Reason);
 
 /// <summary>Agent'ın kendini tanıttığı bilgiler (gizli değer yok).</summary>
 public sealed record DeviceHello(string AgentId, string MachineName, string AgentVersion, IReadOnlyList<string> LocalIps, string OsVersion,
-    IReadOnlyList<Readers.ReaderReport>? Readers = null, TaskAck? TaskAck = null, TransferReport? Transfer = null);
+    IReadOnlyList<Readers.ReaderReport>? Readers = null, TaskAck? TaskAck = null, TransferReport? Transfer = null, HealthReport? Health = null);
 
 /// <summary>
 /// Revizyon 96: heartbeat ile bildirilen yerel aktarım sayaçları (o anki yarış görevi + denemesi; yerel veritabanından). Web Admin "Canlı Veriler"
@@ -155,6 +173,12 @@ public static class CentralDeviceClient
                     receivedUtc = r.ReceivedUtc,
                 }),
             }, timeout, handler, ct);
+
+    /// <summary>Revizyon 96 (2. aşama): uzaktan komutun durumunu / sonucunu bildirir (received / running / succeeded / failed).</summary>
+    public static Task<CentralCall<CommandReportReply>> ReportCommandAsync(string serverUrl, bool allowDevelopmentHttp, string deviceKey, string uid, string state,
+        string message, System.Text.Json.Nodes.JsonNode? result, TimeSpan timeout, HttpMessageHandler? handler = null, CancellationToken ct = default) =>
+        SendAsync<CommandReportReply>(serverUrl, allowDevelopmentHttp, HttpMethod.Post, "api/v1/device/commands/" + Uri.EscapeDataString(uid), deviceKey,
+            new { state, message, result }, timeout, handler, ct);
 
     private static async Task<CentralCall<T>> SendAsync<T>(string serverUrl, bool allowDevelopmentHttp, HttpMethod method, string path, string? bearer, object? body,
         TimeSpan timeout, HttpMessageHandler? handler, CancellationToken ct)

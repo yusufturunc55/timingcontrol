@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 97 (0.15.6): Web Admin Uzaktan Yönetim
+
+Sunucu `RemoteCommandService` (komut yaşam döngüsü: pending → delivered → running → succeeded / failed; timeout / cancelled) + `RemoteViewService` (bilgisayar kartları, sağlık, sayaçlar, turuncu) + `RemoteEndpoints`; depo `IAdminStore.CreateCommandAsync` / `GetCommandAsync` / `ListCommandsAsync` / `ListActiveCommandsAsync` / `UpdateCommandAsync(beklenen durum)` / `SaveDeviceHealthAsync` / `ListDeviceHealthAsync` (Postgres `PostgresAdminStore.Remote.cs`, bellek `MemoryAdminStore.Remote.cs`), geçiş 10. Heartbeat: `DeviceHello.Health` → `ybt_device_health`, yanıt `commands`. Agent `AgentRuntime.Commands.cs` (komut döngüsü, defter, sonuç kutusu, Client köprüsü), `MachineHealth.cs`, `AgentReaderManager.Remote.cs`, `LocalStore.LastReadsOf`. Client `ClientBridge.cs`, `--restarted`. YBT.exe `LiveSnapshotBuilder.StartReadyOf`. Web Admin `app.js` `remote()`.
+
 ### Revizyon 96 (0.15.5): Web Admin Canlı Veriler
 
 Sunucu `LiveDataService` bağlamı (yarış, bilgisayarlar, reader'lar, durumlar, atamalar, noktalar, anlık görüntü; anlık görüntü revizyonuna göre önbellek) → `SummaryAsync` / `ReadsAsync` (ham: 1000'lik sayfalarla sunucuda durum süzgeci; geçerli: anlık görüntü geçişleri + `MatchReadsAsync`) / `DensityAsync` / `AlertsAsync` / `ExportAsync`. Depo `IAdminStore.QueryChipReadsAsync` / `AggregateChipReadsAsync` / `SaveDeviceTransferAsync` / `ListDeviceTransfersAsync` / `SaveLiveSnapshotAsync` / `GetLiveSnapshotAsync` (Postgres `PostgresAdminStore.Live.cs`, bellek `MemoryAdminStore.Live.cs`). Heartbeat `DeviceHello.Transfer` → `ybt_device_transfer`. YBT.exe `LiveSnapshot.cs`, `CentralRaceClient.Revision96.cs`, `MainViewModel.Revision96.cs`. Web Admin `app.js` `live()`.

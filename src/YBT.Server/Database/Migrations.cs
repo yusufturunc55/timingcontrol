@@ -377,6 +377,41 @@ public static class Migrations
 
             CREATE INDEX ix_ybt_chip_reads_race_time ON ybt_chip_reads (race_uid, received_utc);
             """),
+        new(10, "Uzaktan yonetim: cihaz komutlari ve saha bilgisayari saglik bildirimi", """
+            -- Revizyon 96 (2. asama): Web Admin'den saha Agent'ina gonderilen YALNIZCA onceden tanimli YBT komutlari (serbest komut / betik YOK).
+            -- Komut mevcut guvenli heartbeat baglantisiyla teslim edilir; Agent "alindi / uygulaniyor / sonuc" bildirir. Kayitlar silinmez.
+            CREATE TABLE ybt_device_commands (
+                id             bigserial PRIMARY KEY,
+                uid            text NOT NULL UNIQUE,
+                request_id     text NOT NULL DEFAULT '',
+                computer_id    bigint NOT NULL REFERENCES ybt_computers (id),
+                reader_uid     text NOT NULL DEFAULT '',
+                command        text NOT NULL,
+                args           text NOT NULL DEFAULT '{}',
+                state          text NOT NULL,
+                created_utc    timestamptz NOT NULL,
+                created_by     text NOT NULL,
+                client_ip      text NOT NULL DEFAULT '',
+                expires_utc    timestamptz NOT NULL,
+                delivered_utc  timestamptz NULL,
+                started_utc    timestamptz NULL,
+                completed_utc  timestamptz NULL,
+                message        text NOT NULL DEFAULT '',
+                result         text NOT NULL DEFAULT '',
+                race_state     text NOT NULL DEFAULT '',
+                confirmed      boolean NOT NULL DEFAULT false
+            );
+            CREATE INDEX ix_ybt_device_commands_pc ON ybt_device_commands (computer_id, id);
+            CREATE INDEX ix_ybt_device_commands_state ON ybt_device_commands (state);
+            CREATE UNIQUE INDEX ux_ybt_device_commands_request ON ybt_device_commands (request_id) WHERE request_id <> '';
+
+            -- Agent'in heartbeat ile bildirdigi SON saglik bilgisi (isletim sistemi, CPU, RAM, disk, surumler, Client durumu). Bilgisayar basina tek satir.
+            CREATE TABLE ybt_device_health (
+                computer_id   bigint PRIMARY KEY REFERENCES ybt_computers (id),
+                reported_utc  timestamptz NOT NULL,
+                content       text NOT NULL
+            );
+            """),
     ];
 
     public static int Latest => All[^1].Version;

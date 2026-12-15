@@ -235,6 +235,7 @@ public sealed partial class WebAdminTests
         Assert.DoesNotContain("stateBadge", js);
         Assert.DoesNotContain("clockSync", js);   // reader durumu başka rozetle gösterilmez
         var classes = System.Text.RegularExpressions.Regex.Matches(css, @"\.reader-light\.(\w+)").Select(m => m.Groups[1].Value).Distinct().Order();
-        Assert.Equal(["green", "red"], classes);
+        // Revizyon 97 (kullanıcı kuralı, Revizyon 96 talebi): turuncu = START vermeye hazır (yalnızca yeşil reader'da).
+        Assert.Equal(["green", "orange", "red"], classes);
     }
 }

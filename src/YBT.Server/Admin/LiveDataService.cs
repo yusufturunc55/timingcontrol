@@ -78,7 +78,9 @@ public sealed class LiveDataService(IAdminStore store, DeviceService devices, Ra
                 a.OfficialStart is { Length: > 0 } st ? st.Trim() : null, chips,
                 [.. passes.Select(p => p with { PointUid = p.PointUid.Trim().ToLowerInvariant() })]));
         }
-        return new LiveSnapshotUpload(req.Revision, req.CrossingGapSeconds, distances, list);
+        var ready = (req.StartReady ?? []).Take(500).Select(x => Guid.TryParse(x, out var g) ? g.ToString("D") : null).OfType<string>()
+            .Distinct(StringComparer.Ordinal).ToList();
+        return new LiveSnapshotUpload(req.Revision, req.CrossingGapSeconds, distances, list, ready);
 
         static bool Owned(string? v, string prefix) => v is { Length: > 0 and <= 200 } && v.Trim().StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
         static string Text(string? v, int max) => (v ?? "").Trim() is var t && t.Length > max ? t[..max] : (v ?? "").Trim();

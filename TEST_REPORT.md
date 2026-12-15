@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.15.5
+Son güncelleme: 2026-12-15 · Sürüm 0.15.6
 
 ## Özet
 
@@ -190,6 +190,19 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-113 — Revizyon 97: Web Admin "Uzaktan Yönetim" (Revizyon 96 talebinin 2. aşaması), sürüm 0.15.6 (2026-12-15)
+
+- **Kalite kapısı:** revizyon commit'inden sonra temiz ağaçta çalıştırılır; sonuç ayrı belge commit'iyle buraya yazılır.
+- **Server.Tests (Revizyon 96 süzgeci):** 5 / 5 — yeni `Revizyon96UzaktanTests.cs` 2 test: eski Agent'a komut verilmez; sağlık bildirimi; yetki (oturumsuz 401, cihaz anahtarı / izleyici 403, izleyici görüntüler); tanımsız komut / reader eksik / gereksiz reader / onaysız riskli → 400 ve kayıt açılmaz; aynı istek kimliği tek komut; aynı işlem etkinken 409; heartbeat'te görmek "ulaştı" sayılmaz; alındı / uygulanıyor / başarılı; bitmiş komut değişmez; iptal yalnızca Bekliyor; iptal edilen ve süresi dolan komut uygulanmaz; sonuç bildirilmeyen komut zaman aşımı + geç sonuç notu; çevrimdışı "son bilinen"; işlem kaydı; yarış sürerken saat eşitleme reddi, "YARIŞ SÜRÜYOR" uyarısı; turuncu yalnızca yeşil + taze START hazır; kesilen reader bayrağı. Menü testi güncellendi (pasif bölüm yok).
+- **Geliştirmede bulunan hata:** aynı istek kimliğiyle yinelenen istek 409 alıyordu (test yakaladı, düzeltildi).
+- **Agent.Tests:** yeni `Revizyon96UzaktanAgentTests` 1 / 1 (gerçek Agent kodu + sahte merkez + sahte reader): sağlık bildirimi, bir kez uygulama, sunucu izin vermezse uygulamama, tanımsız / onaysız riskli ret, konsol kipinde yeniden başlatma reddi, son okumalarda ham satır yok, kalıcı kesme, yeniden başlatmada komutların yinelenmemesi ve kesik reader'ın kapalı kalması, "Bağlan".
+- **App.Tests:** yeni `Revizyon96StartHazirTests` 1 / 1 (yalnızca merkezi reader kimliği, hazırlık start vermez, iptal içerik değişikliği); Revizyon 96 süzgeci 4 / 4.
+- **Docker ybt-test** (`tools\docker-testleri.ps1`, önce `YBT-Guncelle.ps1 -Ortam Test` ile yedek alınıp imaj yenilendi): **135 geçti, 0 hata**; `Revizyon92DockerTests` gerçek PostgreSQL (geçiş 10) + gerçek Agent koduyla uzaktan komutları sınadı (aynı istek kimliği, 409, reader durumu, onaylı kesme / bağlan, konsol kipinde yeniden başlatma reddi, son okumalarda ham satır yok, işlem kaydı). Canlı ybt-dev'e dokunulmadı.
+- **Web Admin ekranı:** sahte API yanıtlarıyla tarayıcıda denendi (20 kart tek ekranda, yönetim paneli, yarış sürerken saat eşitleme engeli, onay kutusu işaretlenmeden riskli komut gönderilmiyor). Gerçek sunucuyla elle denenmedi.
+- **Tam test paketi** (`dotnet test TimingControlCenter.slnx`): **1369 / 1369 geçti** (Racing 178, Protocol 72, Storage 63, Reader 15, Server 108, App 841, Agent 92).
+- **Değişen eski test:** `Revizyon71Tests` reader ışık sınıfları artık yeşil / kırmızı / turuncu (kullanıcının Revizyon 96 renk kuralı: turuncu = START vermeye hazır).
+- **Doğrulanmadı:** SPOR-COM1'de Windows servisi olarak Agent yeniden başlatma (servis kurtarma ayarıyla), Client aç / yeniden başlat (gerçek kullanıcı oturumu), gerçek IPICO reader'da uzaktan bağlantı kesme / saat okuma / eşitleme; Web Admin ekranı tarayıcıda gerçek sunucuyla elle; canlı ybt-dev güncellemesi kullanıcı onayı bekliyor.
 
 ## T-112 — Revizyon 96: Web Admin "Canlı Veriler" (1. aşama), sürüm 0.15.5 (2026-12-15)
 

@@ -173,3 +173,18 @@ svg.spark { width: 100%; height: 34px; background: #15181c; border-radius: 4px; 
 svg.spark rect { fill: var(--blue-2); }
 .live-notes { margin: 8px 0 0; font-size: 12px; line-height: 1.6; }
 .live-filters input[type=datetime-local] { color-scheme: dark; }
+
+/* Revizyon 96 (2. asama): Uzaktan Yonetim. Turuncu = START vermeye hazir (YBT.exe hazirligi + yesil reader). */
+.reader-light.orange i { background: #f28c28; border-color: #f28c28; }
+.remote-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 8px; }
+.remote-card { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; line-height: 1.3; }
+.remote-card:hover { border-color: var(--blue); }
+.remote-card.selected { border-color: var(--blue-2); box-shadow: 0 0 0 1px var(--blue-2) inset; }
+.remote-card.stale { opacity: .62; }
+.remote-card .muted, .remote-line { font-size: 11.5px; }
+.remote-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.remote-readers { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+.remote-buttons .btn { margin: 0; }
+.remote-reader-actions { display: inline-flex; gap: 6px; }
+.remote-reader-actions select { width: auto; min-width: 220px; }
+pre.log-lines { background: #15181c; border: 1px solid var(--line); border-radius: 6px; padding: 8px; max-height: 50vh; overflow: auto; font-size: 11px; white-space: pre-wrap; }

@@ -237,6 +237,8 @@ public static class AdminEndpoints
             Results.Ok(await devices.ReadersForAsync(SessionAuthHandler.CredentialOf(http)!, ct).ConfigureAwait(false)))
             .RequireAuthorization(SessionAuthHandler.DevicePolicy);
 
+        RemoteEndpoints.Map(api, device);   // Revizyon 96 (2. aşama): Uzaktan Yönetim
+
         // ---- reader'lar
         // Revizyon 59: silme (yalnızca hiç bağlanmamış cihaz; satır sürümü sorgu dizgisinde).
         api.MapDelete("/computers/{id:long}", async (long id, int rowVersion, HttpContext http, InventoryService inv, CancellationToken ct) =>

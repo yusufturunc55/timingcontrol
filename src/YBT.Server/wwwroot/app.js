@@ -8,7 +8,7 @@
     { id: 'readerlar', label: "Reader'lar", ready: true },
     { id: 'yarislar', label: 'Yarışlar', ready: true },
     { id: 'canli', label: 'Canlı Veriler', ready: true },
-    { id: 'uzaktan', label: 'Uzaktan Yönetim', ready: false },
+    { id: 'uzaktan', label: 'Uzaktan Yönetim', ready: true },
     { id: 'kullanicilar', label: 'Kullanıcılar', ready: true, admin: true },
     { id: 'kayitlar', label: 'Log Kayıtları', ready: true, admin: true },
     { id: 'ayarlar', label: 'Ayarlar', ready: true, admin: true }
@@ -213,7 +213,7 @@
     view.textContent = '';
     if (!item.ready) { view.appendChild(el('div', { cls: 'note warn', text: 'Bu bölüm henüz geliştirilmedi.' })); return; }
     if (item.admin && !isAdmin()) { view.appendChild(el('div', { cls: 'note warn', text: 'Bu bölüm yalnızca yönetici rolündeki kullanıcılar içindir.' })); return; }
-    const pages = { dashboard: dashboard, bilgisayarlar: computers, readerlar: readers, yarislar: races, canli: live, kullanicilar: users, kayitlar: auditLog, ayarlar: settings };
+    const pages = { dashboard: dashboard, bilgisayarlar: computers, readerlar: readers, yarislar: races, canli: live, uzaktan: remote, kullanicilar: users, kayitlar: auditLog, ayarlar: settings };
     pages[item.id]();
   }
 
@@ -530,6 +530,267 @@
       refresh(true);
       refreshTimer = setInterval(refresh, 3000);
     }).catch(function (err) { view.appendChild(errorNote(err)); });
+  }
+
+  // ------------------------------------------------------------------ Uzaktan Yönetim (Revizyon 96, 2. aşama)
+  // Komutlar YALNIZCA sunucunun tanımlı listesinden; Agent'a heartbeat ile gider (saha bilgisayarında port açılmaz). "Başarılı" yalnızca Agent
+  // işlemi tamamlayıp bildirdiğinde yazılır. Riskli işlemler uyarı + açık onay ister; yarış sırasında yasak işlemi sunucu reddeder.
+  function newRequestId() {
+    if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
+    const b = new Uint8Array(16);
+    window.crypto.getRandomValues(b);
+    return Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
+
+  function remoteLight(r) {
+    // Turuncu yalnızca sunucu "startReady" dediğinde (reader yeşil + YBT.exe'de START hazırlığı etkin). Diğer renkler ortak standarttan.
+    const color = r.color === 'orange' ? 'orange' : r.color === 'green' ? 'green' : r.color === 'red' ? 'red' : 'black';
+    return el('span', { cls: 'reader-light ' + color, title: r.colorName + (r.status && r.status.detail ? ' — ' + r.status.detail : '') }, el('i'), r.name);
+  }
+
+  function pctText(v) { return v === null || v === undefined ? '—' : String(v).replace('.', ',') + ' %'; }
+  function mbText(used, total) {
+    if (used === null || used === undefined || !total) return '—';
+    return (used / 1024).toFixed(1).replace('.', ',') + ' / ' + (total / 1024).toFixed(1).replace('.', ',') + ' GB';
+  }
+  function gbText(mb) { return mb === null || mb === undefined ? '—' : (mb / 1024).toFixed(1).replace('.', ',') + ' GB'; }
+  function numText(v) { return v === null || v === undefined ? '—' : Number(v).toLocaleString('tr-TR'); }
+  // Kart için kısa zaman: bugünse yalnızca saat, değilse tarih + saat.
+  function fmtShort(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d)) return '—';
+    return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString('tr-TR') : d.toLocaleString('tr-TR');
+  }
+
+  function commandBadge(c) {
+    const kind = c.state === 'succeeded' ? 'ok' : c.state === 'failed' || c.state === 'timeout' ? 'bad' : c.state === 'cancelled' ? 'muted' : 'info';
+    return badge(c.stateName, kind);
+  }
+
+  function resultNode(c) {
+    const box = el('div');
+    box.appendChild(el('div', { text: c.message || '—' }));
+    const r = c.result;
+    if (!r || typeof r !== 'object') return box;
+    if (Array.isArray(r.lines)) {
+      box.appendChild(el('pre', { cls: 'log-lines', text: r.lines.join('\n') }));
+      return box;
+    }
+    if (Array.isArray(r.reads)) {
+      box.appendChild(table(['No', 'Chip', 'Reader saati', 'Alınma', 'Aktarım'], r.reads.map(function (x) {
+        return el('tr', null, td(String(x.no)), td(x.chip, 'mono'), td(x.readerTime, 'mono'), td(fmtTime(x.receivedUtc)),
+          td(x.transfer === 'sent' ? 'Aktarıldı' : x.transfer === 'rejected' ? 'Reddedildi' : 'Bekliyor'));
+      }), 'Okuma yok.'));
+      return box;
+    }
+    const kv = el('div', { cls: 'kv' });
+    Object.keys(r).forEach(function (k) {
+      const v = r[k];
+      kv.appendChild(el('div', { text: k }));
+      kv.appendChild(el('div', { cls: 'mono', text: v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v) }));
+    });
+    box.appendChild(kv);
+    return box;
+  }
+
+  function showResult(c) {
+    openForm(c.commandName + ' — ' + c.computer + (c.reader ? ' / ' + c.reader : ''), [
+      { type: 'node', node: el('div', { cls: 'kv' },
+        el('div', { text: 'Durum' }), el('div', null, commandBadge(c)),
+        el('div', { text: 'Gönderen' }), el('div', { text: c.createdBy }),
+        el('div', { text: 'Gönderilme' }), el('div', { text: fmtTime(c.createdUtc) }),
+        el('div', { text: 'Cihaza ulaşma' }), el('div', { text: fmtTime(c.deliveredUtc) }),
+        el('div', { text: 'Başlama' }), el('div', { text: fmtTime(c.startedUtc) }),
+        el('div', { text: 'Tamamlanma' }), el('div', { text: fmtTime(c.completedUtc) }),
+        el('div', { text: 'Geçerlilik sonu' }), el('div', { text: fmtTime(c.expiresUtc) })) },
+      { type: 'node', node: el('h3', { cls: 'section-title', text: 'Sonuç' }) },
+      { type: 'node', node: resultNode(c) }
+    ], null, { cancelText: 'Kapat' });
+  }
+
+  function remote() {
+    const st = { data: null, selected: null, detail: null, catalog: [], filter: '', busy: false };
+    const search = el('input', { type: 'search', placeholder: 'Ara (bilgisayar, reader, yarış)…', 'data-remote': 'search' });
+    const stamp = el('span', { cls: 'muted', 'data-remote': 'stamp' });
+    view.appendChild(el('div', { cls: 'toolbar' }, search, el('span', { cls: 'grow' }), stamp));
+    view.appendChild(el('div', { cls: 'note', text: 'Komutlar saha bilgisayarındaki YBT Agent\'a mevcut güvenli sunucu bağlantısıyla (heartbeat) iletilir; saha bilgisayarında yeni port açılmaz. '
+      + 'Yalnızca tanımlı YBT komutları gönderilebilir. Bir işlem yalnızca Agent onu tamamlayıp sonucunu bildirdiğinde "Başarılı" görünür. '
+      + 'Çevrimdışı bilgisayarın bilgileri "son bilinen" olarak soluk gösterilir ve güncel değildir.' }));
+    if (!isAdmin()) view.appendChild(el('div', { cls: 'note warn', text: 'Komut göndermek yalnızca yönetici rolündeki kullanıcılara açıktır. Bu ekranı yalnızca görüntüleyebilirsiniz.' }));
+    const grid = el('div', { cls: 'remote-grid', 'data-remote': 'grid' });
+    const detailBox = el('div', { 'data-remote': 'detail' });
+    view.appendChild(grid);
+    view.appendChild(detailBox);
+    search.addEventListener('input', function () { st.filter = search.value.trim().toLocaleLowerCase('tr-TR'); renderGrid(); });
+
+    function computerCard(c) {
+      const h = c.health;
+      const stale = c.connection !== 'online';
+      const card = el('button', { type: 'button', cls: 'remote-card' + (stale ? ' stale' : '') + (st.selected === c.id ? ' selected' : ''), 'data-pc': String(c.id),
+        onclick: function () { st.selected = c.id; renderGrid(); loadDetail(); } });
+      card.appendChild(el('div', { cls: 'remote-card-head' }, el('b', { text: c.name }),
+        badge(c.connectionName, c.connection === 'online' ? 'ok' : c.connection === 'offline' ? 'bad' : 'muted')));
+      card.appendChild(el('div', { cls: 'muted', text: (c.ip || 'IP bilinmiyor') + ' · son bağlantı ' + fmtShort(c.lastSeenUtc) }));
+      card.appendChild(el('div', { cls: 'remote-line', text: c.race ? c.race.name + ' (' + c.race.stateName + ')' + (c.points.length ? ' · ' + c.points.join(', ') : '') : 'Atanmış etkin yarış yok' }));
+      const lights = el('div', { cls: 'remote-readers' });
+      c.readers.forEach(function (r) { lights.appendChild(remoteLight(r)); });
+      if (!c.readers.length) lights.appendChild(el('span', { cls: 'muted', text: 'Atanmış reader yok' }));
+      card.appendChild(lights);
+      if (h) {
+        card.appendChild(el('div', { cls: 'remote-line muted', text: 'CPU ' + pctText(h.cpuPercent) + ' · RAM ' + mbText(h.memoryUsedMb, h.memoryTotalMb) + ' · Disk ' + gbText(h.diskFreeMb) + ' boş' }));
+        card.appendChild(el('div', { cls: 'remote-line muted', text: 'Agent ' + (h.agentVersion || '—') + ' · Client ' + (h.clientVersion || '—')
+          + ' (' + (h.clientRunning === true ? 'açık' : h.clientRunning === false ? 'kapalı' : 'bilinmiyor') + ')' }));
+      } else {
+        card.appendChild(el('div', { cls: 'remote-line muted', text: 'Sağlık bilgisi yok (Agent uzaktan yönetimi desteklemiyor ya da hiç bağlanmadı).' }));
+      }
+      if (c.counters) {
+        card.appendChild(el('div', { cls: 'remote-line' + (c.counters.current ? '' : ' muted'),
+          text: (c.counters.current ? '' : 'Son bilinen: ') + 'okunan ' + numText(c.counters.localTotal) + ' · aktarılan ' + numText(c.counters.sent) + ' · bekleyen ' + numText(c.counters.pending) }));
+      }
+      if (c.activeCommands) card.appendChild(badge(c.activeCommands + ' komut sürüyor', 'info'));
+      return card;
+    }
+
+    function renderGrid() {
+      grid.textContent = '';
+      if (!st.data) return;
+      const list = st.data.computers.filter(function (c) {
+        if (!st.filter) return true;
+        return [c.name, c.ip, c.race ? c.race.name : '', c.readers.map(function (r) { return r.name; }).join(' ')].join(' ').toLocaleLowerCase('tr-TR').indexOf(st.filter) >= 0;
+      });
+      if (!list.length) grid.appendChild(el('div', { cls: 'note', text: 'Bilgisayar yok.' }));
+      list.forEach(function (c) { grid.appendChild(computerCard(c)); });
+    }
+
+    function load() {
+      return api('GET', '/api/v1/remote/computers').then(function (d) {
+        st.data = d;
+        st.catalog = d.catalog;
+        stamp.textContent = 'Güncellendi: ' + fmtTime(d.generatedUtc);
+        renderGrid();
+      }).catch(function (err) { grid.textContent = ''; grid.appendChild(errorNote(err)); });
+    }
+
+    function spec(code) { return st.catalog.find(function (s) { return s.code === code; }); }
+
+    function send(pc, readerUid, code, readerName) {
+      const s = spec(code);
+      const body = { requestId: newRequestId(), computerId: pc.id, readerUid: readerUid || null, command: code, confirm: false };
+      return api('POST', '/api/v1/remote/commands/check', body).then(function (chk) {
+        const needModal = chk.needsConfirm || !chk.allowed || chk.warnings.length > 0;
+        if (!needModal) return post(body);
+        const fields = [
+          { type: 'info', text: 'Hedef: ' + (chk.target || pc.name) + (readerName ? '' : '') },
+          { type: 'info', text: 'Yarış durumu: ' + ({ running: 'yarış sürüyor', active: 'yarış etkin (start bekliyor)', stored: 'etkin yarış yok', finished: 'yarış bitti' }[chk.raceState] || chk.raceState) }
+        ];
+        if (chk.blocker) fields.push({ type: 'info', kind: 'bad', text: chk.blocker });
+        chk.warnings.forEach(function (w) { fields.push({ type: 'info', kind: 'warn', text: w }); });
+        let confirmBox = null;
+        if (chk.allowed && chk.needsConfirm) {
+          confirmBox = el('input', { type: 'checkbox', 'data-remote': 'confirm' });
+          fields.push({ type: 'node', node: el('label', { cls: 'check' }, confirmBox, 'Uyarıları okudum; bu işlemi onaylıyorum.') });
+        }
+        fields.push({ type: 'info', text: 'Geçerlilik: ' + Math.round(chk.expiresSeconds / 60 * 10) / 10 + ' dk. Bilgisayar bu sürede almazsa komut zaman aşımına uğrar ve SONRADAN UYGULANMAZ.' });
+        openForm((s ? s.name : chk.commandName), fields, chk.allowed ? function () {
+          if (confirmBox && !confirmBox.checked) throw new Error('Riskli işlem için onay kutusunu işaretleyin.');
+          body.confirm = !!confirmBox;
+          return post(body);
+        } : null, { submitText: chk.needsConfirm ? 'Onayla ve Gönder' : 'Gönder', cancelText: chk.allowed ? 'Vazgeç' : 'Kapat' });
+      }).catch(function (err) { toast(err.message, true); });
+    }
+
+    function post(body) {
+      return api('POST', '/api/v1/remote/commands', body).then(function (c) {
+        toast('"' + c.commandName + '" gönderildi (' + c.stateName + ').');
+        loadDetail();
+      });
+    }
+
+    function cancel(c) {
+      api('POST', '/api/v1/remote/commands/' + c.uid + '/cancel').then(function () { toast('Komut iptal edildi.'); loadDetail(); })
+        .catch(function (err) { toast(err.message, true); });
+    }
+
+    function cmdButton(pc, code, readerUid, readerName) {
+      const s = spec(code);
+      if (!s) return null;
+      return el('button', { cls: 'btn small' + (s.risky ? ' danger' : ''), type: 'button', text: s.name, 'data-cmd': code, title: s.risky ? 'Riskli işlem: onay ister' : null,
+        disabled: !isAdmin() || !pc.supportsCommands, onclick: function () { send(pc, readerUid, code, readerName); } });
+    }
+
+    function renderDetail() {
+      detailBox.textContent = '';
+      const d = st.detail;
+      if (!d) return;
+      const pc = d.computer;
+      const h = pc.health;
+      detailBox.appendChild(el('h2', { cls: 'section-title', text: pc.name + ' — yönetim paneli' }));
+      if (!pc.supportsCommands) detailBox.appendChild(el('div', { cls: 'note warn', text: 'Bu bilgisayardaki Agent uzaktan komutu desteklemiyor (eski sürüm) ya da henüz bağlanmadı. Komut gönderilemez.' }));
+      if (pc.connection !== 'online') detailBox.appendChild(el('div', { cls: 'note warn', text: 'Bilgisayar çevrimdışı: aşağıdaki bilgiler son bilinen değerlerdir. Gönderilen komut yalnızca geçerlilik süresi içinde bağlanırsa uygulanır.' }));
+      const kv = el('div', { cls: 'kv' });
+      function row(k, v) { kv.appendChild(el('div', { text: k })); kv.appendChild(el('div', { text: v === null || v === undefined || v === '' ? '—' : String(v) })); }
+      row('Bağlantı', pc.connectionName + ' (son ' + fmtTime(pc.lastSeenUtc) + ')');
+      row('IP / Windows adı', (pc.ip || '—') + ' / ' + (pc.machineName || '—'));
+      row('Yarış', pc.race ? pc.race.name + ' (' + pc.race.stateName + ')' : null);
+      row('Mesafe / kontrol noktası', (pc.distances.join(', ') || '—') + ' / ' + (pc.points.join(', ') || '—'));
+      if (h) {
+        row('İşletim sistemi', h.os);
+        row('Agent', (h.agentVersion || '—') + ' · ' + h.serviceState + (h.agentStartedUtc ? ' · başlangıç ' + fmtTime(h.agentStartedUtc) : ''));
+        row('Client', (h.clientVersion || '—') + ' · ' + (h.clientRunning === true ? 'çalışıyor' : h.clientRunning === false ? 'çalışmıyor' : 'bilinmiyor')
+          + (h.clientSeenUtc ? ' (son bildirim ' + fmtTime(h.clientSeenUtc) + ')' : ''));
+        row('İşlemci / bellek', pctText(h.cpuPercent) + ' · ' + mbText(h.memoryUsedMb, h.memoryTotalMb));
+        row('Disk (' + (h.diskDrive || '—') + ')', gbText(h.diskFreeMb) + ' boş / ' + gbText(h.diskTotalMb));
+        row('Sağlık bildirimi', fmtTime(h.reportedUtc) + (h.current ? '' : ' (güncel değil)'));
+      }
+      if (pc.counters) row((pc.counters.current ? '' : 'Son bilinen ') + 'chip sayaçları', 'okunan ' + numText(pc.counters.localTotal) + ' · aktarılan ' + numText(pc.counters.sent)
+        + ' · bekleyen ' + numText(pc.counters.pending) + ' · reddedilen ' + numText(pc.counters.rejected) + ' · son aktarım ' + fmtTime(pc.counters.lastTransferUtc));
+      detailBox.appendChild(kv);
+
+      detailBox.appendChild(el('h3', { cls: 'section-title', text: 'Agent ve Client' }));
+      const bar = el('div', { cls: 'toolbar remote-buttons' });
+      st.catalog.filter(function (s) { return s.group !== 'reader'; }).forEach(function (s) { bar.appendChild(cmdButton(pc, s.code, null, null)); });
+      detailBox.appendChild(bar);
+
+      detailBox.appendChild(el('h3', { cls: 'section-title', text: 'Reader\'lar' }));
+      const readerCmds = st.catalog.filter(function (s) { return s.group === 'reader'; });
+      detailBox.appendChild(table(['Reader', 'IP:port', 'Durum', 'İşlem'], pc.readers.map(function (r) {
+        const sel = el('select', { 'data-reader-cmd': r.uid });
+        readerCmds.forEach(function (s) { sel.appendChild(el('option', { value: s.code, text: s.name + (s.risky ? ' (onay ister)' : '') })); });
+        const go = el('button', { cls: 'btn small primary', type: 'button', text: 'Uygula', disabled: !isAdmin() || !pc.supportsCommands,
+          onclick: function () { send(pc, r.uid, sel.value, r.name); } });
+        return el('tr', null, td(remoteLight(r)), td((r.ip || '—') + ':' + (r.port || 10000), 'mono'),
+          td(r.colorName + (r.paused ? ' · bağlantı Web Admin\'den kesildi' : '') + (r.status && r.status.text ? ' · ' + r.status.text : '')),
+          td(el('span', { cls: 'remote-reader-actions' }, sel, go), 'actions'));
+      }), 'Bu bilgisayara atanmış reader yok.'));
+
+      detailBox.appendChild(el('h3', { cls: 'section-title', text: 'Son komutlar' }));
+      detailBox.appendChild(table(['Komut', 'Hedef', 'Durum', 'Gönderen', 'Gönderilme', 'Tamamlanma', 'Sonuç', ''], d.commands.map(function (c) {
+        return el('tr', null, td(c.commandName), td(c.reader || 'Bilgisayar'), td(commandBadge(c)), td(c.createdBy), td(fmtTime(c.createdUtc)), td(fmtTime(c.completedUtc)),
+          td(c.message), td(el('span', null,
+            el('button', { cls: 'btn small', type: 'button', text: 'Ayrıntı', onclick: function () { showResult(c); } }),
+            c.state === 'pending' && isAdmin() ? el('button', { cls: 'btn small danger', type: 'button', text: 'İptal', onclick: function () { cancel(c); } }) : null), 'actions'));
+      }), 'Bu bilgisayara henüz komut gönderilmedi.'));
+    }
+
+    function loadDetail() {
+      if (!st.selected) return Promise.resolve();
+      return api('GET', '/api/v1/remote/computers/' + st.selected).then(function (d) {
+        st.detail = d;
+        renderDetail();
+      }).catch(function (err) { detailBox.textContent = ''; detailBox.appendChild(errorNote(err)); });
+    }
+
+    load();
+    let tick = 0;
+    refreshTimer = setInterval(function () {
+      tick++;
+      // Etkin komut varken ayrıntı 3 sn'de, liste 9 sn'de bir yenilenir; açık pencere (onay) varken ekran yeniden çizilmez.
+      if (!modal.classList.contains('hidden')) return;
+      const active = st.detail && st.detail.commands.some(function (c) { return !c.final; });
+      if (active || tick % 3 === 0) loadDetail();
+      if (tick % 3 === 0) load();
+    }, 3000);
   }
 
   // ------------------------------------------------------------------ Bilgisayarlar

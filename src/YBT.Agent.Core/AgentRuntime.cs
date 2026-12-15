@@ -170,11 +170,13 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
         {
             throw new AgentAlreadyRunningException($"IPC borusu \"{_options.PipeName}\" açılamadı (başka bir süreç aynı adı kullanıyor olabilir): {ex.Message}");
         }
+        InitRemote(); // Revizyon 96 (2. aşama): kesilen reader'lar, komut kaydı, yeniden başlatma sonucu (reader'lar uygulanmadan önce)
         _manager.Start();
         ApplyReaders();
         _healthLoop = Task.Run(() => HealthLoopAsync(_cts.Token));
         _heartbeatLoop = Task.Run(() => HeartbeatLoopAsync(_cts.Token));
         _transferLoop = Task.Run(() => TransferLoopAsync(_cts.Token)); // Revizyon 92
+        _commandLoop = Task.Run(() => CommandLoopAsync(_cts.Token)); // Revizyon 96 (2. aşama)
     }
 
     // ===================================================================== Revizyon 70: eşleştirme ve heartbeat
@@ -408,7 +410,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
 
     private async Task HeartbeatOnceAsync(AgentConfig config, string key, CancellationToken ct)
     {
-        var r = await CentralDeviceClient.HeartbeatAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, Hello() with { Readers = _manager.Reports(), TaskAck = CurrentAck(), Transfer = CurrentTransfer() }, _options.CentralTimeout, _options.CentralHandler, ct)
+        var r = await CentralDeviceClient.HeartbeatAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, Hello() with { Readers = _manager.Reports(), TaskAck = CurrentAck(), Transfer = CurrentTransfer(), Health = CurrentHealth() }, _options.CentralTimeout, _options.CentralHandler, ct)
             .ConfigureAwait(false);
         var now = DateTime.UtcNow;
         int interval = (int)HeartbeatInterval().TotalSeconds;
@@ -441,6 +443,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
             }
         }
         if (fetchReaders) await RefreshReadersAsync(config, key, r.Value!.InventoryRevision, ct).ConfigureAwait(false);
+        if (r.State == CentralCallState.Ok) TakeCommands(r.Value!.Commands); // Revizyon 96 (2. aşama)
     }
 
     private void RevokeLocally(DateTime now, string reason)
@@ -680,6 +683,10 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
             }
             case AgentOps.Pair:
                 return await PairAsync(request, caller, ct).ConfigureAwait(false);
+            case AgentOps.ClientPoll:
+                return ClientPoll(request.Args); // Revizyon 96 (2. aşama)
+            case AgentOps.ClientAck:
+                return ClientAck(request.Args);
             case AgentOps.CompleteSetup:
             {
                 lock (_gate)
@@ -813,6 +820,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
             _healthLoop?.Wait(TimeSpan.FromSeconds(6));
             _heartbeatLoop?.Wait(TimeSpan.FromSeconds(10));
             _transferLoop?.Wait(TimeSpan.FromSeconds(10));
+            _commandLoop?.Wait(TimeSpan.FromSeconds(10));
             if (!_managerStopped)
             {
                 _managerStopped = true;

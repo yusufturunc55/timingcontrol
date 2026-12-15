@@ -1,6 +1,6 @@
 # YBT — Kalıcı Özellik Envanteri
 
-Sürüm: 0.15.5 (Revizyon 96)
+Sürüm: 0.15.6 (Revizyon 97)
 
 Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
 pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
@@ -676,6 +676,28 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
 - **Son doğrulama:** 2026-12-15 — 0.15.5 otomatik testler (bellek içi sunucu, gerçek Agent kodu + sahte reader, Docker ybt-test PostgreSQL); gerçek reader + SPOR-COM1 ile sınanmadı
 
+### F-063 — Merkezden uzaktan reader saat eşitleme
+- **Amaç:** Reader saatini merkezden (Web Admin) uzaktan okumak ve eşitlemek.
+- **Beklenen davranış:** Revizyon 97: Web Admin → Uzaktan Yönetim → reader "Saati oku" / "Saati eşitle (onay ister)". Agent mevcut güvenli yolu kullanır (belgelenmiş `getdate` / `setdate`, `ClockChangeBlocker`). Yarış sürerken sunucu reddeder (onayla da), Agent'taki engel de durur. Ana YBT.exe'den uzaktan eşitleme yok.
+- **Ekranlar:** Web Admin → Uzaktan Yönetim (reader işlemleri).
+- **Bileşenler:** `RemoteCommands` (`reader.read-clock`, `reader.sync-clock`), Agent `AgentRuntime.Commands.cs` → `AgentReaderManager.SyncAsync` / `ReadClockAsync`.
+- **Hesaplama kuralları:** Saat algoritması ortak `Timing.Clock` (değişmedi).
+- **Kabul kriterleri:** Yarış sürerken eşitleme reddedilir; riskli işlem onay ister; sonuç yalnızca Agent ölçüp bildirince.
+- **Regresyon testleri:** `WebAdminTests`, `Revizyon71AgentTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — 0.15.6 otomatik testler (yarış sürerken red; Agent eşitleme sahte IPICO sunucusuyla R71'den); gerçek reader'da uzaktan sınanmadı
+
+### F-065 — Web Admin "Uzaktan Yönetim"
+- **Amaç:** Saha bilgisayarlarını, reader'ları, Client / Agent'ı yetkili Web Admin kullanıcısıyla uzaktan izlemek ve tanımlı güvenli işlemlerle yönetmek (Revizyon 96 talebinin 2. aşaması, Revizyon 97). 3. aşama F-066.
+- **Beklenen davranış:** Menüde etkin. Kartlar (20 + 20 tek ekran): bilgisayar, IP, çevrimiçi / çevrimdışı, son bağlantı, yarış / mesafe / nokta, reader ışıkları (siyah / kırmızı / yeşil; turuncu = START vermeye hazır), Agent / Client sürüm ve durumu, işlemci / bellek / disk, chip sayaçları. Panel: ayrıntı, 21 tanımlı işlem, onay penceresi (uyarılar, yarış durumu, geçerlilik), son komutlar ve sonuç ayrıntısı, Bekliyor komutu iptal.
+- **Ekranlar:** Web Admin → Uzaktan Yönetim; YBT Client (bağlantı kesildi metni); Log Kayıtları.
+- **Bileşenler:** `Admin/RemoteModels.cs`, `Admin/RemoteCommandService.cs`, `Admin/RemoteViewService.cs`, `Admin/RemoteEndpoints.cs`, `PostgresAdminStore.Remote.cs`, geçiş 10 (`ybt_device_commands`, `ybt_device_health`), `DeviceService` heartbeat (`health`, `commands`), Agent `AgentRuntime.Commands.cs` + `MachineHealth.cs` + `AgentReaderManager.Remote.cs` + `LocalStore.LastReadsOf`, Client `ClientBridge.cs`, YBT.exe `LiveSnapshotBuilder.StartReadyOf`, `wwwroot/app.js` (`remote`).
+- **Hesaplama kuralları:** Teslim yalnızca heartbeat yanıtı (yeni port yok). Durumlar: Bekliyor → Cihaza ulaştı → Uygulanıyor → Başarılı / Başarısız; Zaman aşımı; İptal. "Cihaza ulaştı" yalnızca Agent "alındı" deyince; sunucu o anda süre / iptal denetler, izin yoksa Agent uygulamaz. Geçerlilik: riskli / bağlantı / Client açma 2 dk, diğer 5 dk (30 sn–15 dk); ulaşıp sonuç bildirmeyen komut süre + 3 dk sonra zaman aşımı. Aynı istek kimliği = aynı komut; aynı bilgisayar + reader + komut etkinken yenisi 409. Yarış sürerken saat eşitleme yasak; riskli = açık onay. Turuncu = reader YEŞİL + YBT.exe canlı bildiriminde START hazır (≤ 90 sn). Çevrimdışı bilgisayarın sağlık / sayaçları "son bilinen".
+- **Kabul kriterleri:** Serbest komut / betik yok; "başarılı" yalnızca Agent bildirince; süresi dolan komut sonradan uygulanmaz; aynı komut iki kez uygulanmaz (yeniden başlatmada da); komut / sonuç işlem kaydında; yalnızca yönetici gönderir; Agent servis yeniden başlatmada yerel kayıtlar korunur; Client kapalıyken Agent okumaya devam eder; servis kullanıcı oturumunda program başlatmaz.
+- **Regresyon testleri:** `WebAdminTests`, `Revizyon96UzaktanAgentTests`, `Revizyon96StartHazirTests`, `Revizyon92DockerTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — 0.15.6 otomatik testler (bellek içi sunucu, gerçek Agent kodu + sahte merkez / reader, Docker ybt-test PostgreSQL); SPOR-COM1'de servis kipi ve gerçek reader ile sınanmadı
+
 ## G. Geliştirilmemiş / eksik (kayıt amaçlı)
 
 ### F-058 — Test modülüne menüden erişim
@@ -722,17 +744,6 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Durum:** Henüz geliştirilmedi
 - **Son doğrulama:** —
 
-### F-063 — Merkezden uzaktan reader saat eşitleme
-- **Amaç:** Reader saatini merkezden (Web Admin / ana YBT) uzaktan eşitlemek.
-- **Beklenen davranış:** Şu an yalnızca saha Client / Agent'ta yerel; uzaktan yok (onay gerekir).
-- **Ekranlar:** —
-- **Bileşenler:** —
-- **Hesaplama kuralları:** —
-- **Kabul kriterleri:** —
-- **Regresyon testleri:** —
-- **Durum:** Henüz geliştirilmedi
-- **Son doğrulama:** —
-
 ### F-064 — Çok turlu mesafede yetkili derece düzeltmesi
 - **Amaç:** Çok turlu mesafede belirli bir turun derecesini düzeltmek.
 - **Beklenen davranış:** Tur seçimi olmadığından düzeltme reddedilir (satır kilitli, neden yazılır).
@@ -744,13 +755,13 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Durum:** Eksik geliştirildi
 - **Son doğrulama:** 2026-12-15 — reddetme davranışı otomatik testte
 
-### F-065 — Web Admin "Uzaktan Yönetim"
-- **Amaç:** Saha bilgisayarları, reader'lar, Client / Agent için yetkili uzaktan işlemler, toplu yönetim, "Yarışa Hazırlık" denetimi, komut takibi ve imzalı uzaktan güncelleme (Revizyon 96, 2. ve 3. aşama).
-- **Beklenen davranış:** Menüde pasif ("Henüz yok"); 2. aşamaya kullanıcı onayıyla geçilir.
-- **Ekranlar:** Web Admin menüsü.
-- **Bileşenler:** `wwwroot/app.js` (uzaktan, ready: false).
+### F-066 — Web Admin toplu yönetim, "Yarışa Hazırlık" ve imzalı uzaktan güncelleme
+- **Amaç:** Revizyon 96 talebinin 3. aşaması: birden çok bilgisayar / reader'a toplu işlem, yarış öncesi hazırlık denetimi, imzalı Client / Agent uzaktan güncelleme.
+- **Beklenen davranış:** Geliştirilmedi; kullanıcı onayıyla başlanır.
+- **Ekranlar:** Web Admin → Uzaktan Yönetim (ileride).
+- **Bileşenler:** —
 - **Hesaplama kuralları:** —
-- **Kabul kriterleri:** Kullanıcı onayıyla tanımlanacak (Revizyon 96 talebinin 4–12. bölümleri).
-- **Regresyon testleri:** `WebAdminTests`
+- **Kabul kriterleri:** Kullanıcı onayıyla tanımlanacak.
+- **Regresyon testleri:** —
 - **Durum:** Henüz geliştirilmedi
-- **Son doğrulama:** 2026-12-15 — menüde pasif olduğu otomatik testte
+- **Son doğrulama:** —

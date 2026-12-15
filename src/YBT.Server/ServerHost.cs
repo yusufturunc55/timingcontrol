@@ -77,6 +77,8 @@ public static class ServerHost
         builder.Services.AddSingleton<RaceService>();
         builder.Services.AddSingleton<WebResultsService>();   // Revizyon 91
         builder.Services.AddSingleton<ChipReadService>();     // Revizyon 92
+        builder.Services.AddSingleton<RemoteCommandService>(); // Revizyon 96 (2. aşama)
+        builder.Services.AddSingleton<RemoteViewService>();
         builder.Services.AddSingleton<LiveDataService>();     // Revizyon 96
         builder.Services.AddSingleton<DeviceService>();
         // Revizyon 87: ana YBT.exe tek seferlik yönetim eşleştirmesi.

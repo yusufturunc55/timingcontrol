@@ -23,6 +23,15 @@ public static class AgentOps
     /// <summary>Revizyon 71: saha personelinin TEK işlemi — atanmış reader'ın saatini eşitler (yarış güvenliğini Agent denetler).</summary>
     public const string SyncReader = "sync-reader";
 
+    /// <summary>
+    /// Revizyon 96 (2. aşama): Client köprüsü. Client (kullanıcı oturumunda) Agent'a düzenli bildirir ve bekleyen "aç / yeniden başlat" isteğini alır;
+    /// Agent Windows servisi olduğundan kullanıcı oturumunda program BAŞLATMAZ. Yönetici yetkisi istemez (yalnızca durum bildirimi).
+    /// </summary>
+    public const string ClientPoll = "client-poll";
+
+    /// <summary>Revizyon 96 (2. aşama): Client isteği yerine getirdi (ya da getiremedi).</summary>
+    public const string ClientAck = "client-ack";
+
     public static bool IsAdministrative(string op) => op is SetServer or CompleteSetup or Pair;
 
     /// <summary>Yönetim işlemi yetkisiz çağırandan geldiğinde Agent'ın yanıtı (Client bu metne göre Windows izni ister).</summary>

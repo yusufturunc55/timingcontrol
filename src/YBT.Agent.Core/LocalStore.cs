@@ -15,6 +15,9 @@ public sealed record ChipView(long No, string Chip, string ReaderTime, string Re
 /// <summary>Revizyon 92: merkeze gönderilecek okuma (Agent'ın yerel numarası ile).</summary>
 public sealed record PendingRead(long Id, string RaceUid, string PointUid, string ReaderKey, string Chip, string ReaderTime, string RawLine, DateTime ReceivedUtc);
 
+/// <summary>Revizyon 96 (2. aşama): Web Admin "son chip okumaları" satırı (ham satır içermez).</summary>
+public sealed record ReaderReadView(long No, string Chip, string ReaderTime, DateTime? ReceivedUtc, string Transfer);
+
 /// <summary>Revizyon 92: etkin yarışın aktarım sayaçları (gerçek veritabanı sayımı).</summary>
 public sealed record TransferCounts(long Sent, long Pending, long Rejected, DateTime? LastReceivedUtc);
 
@@ -256,6 +259,25 @@ public sealed class LocalStore(AgentPaths paths)
             using var rd = cmd.ExecuteReader();
             rd.Read();
             return new TransferCounts(rd.GetInt64(0), rd.GetInt64(1), rd.GetInt64(2), rd.IsDBNull(3) ? null : ParseUtc(rd.GetString(3)));
+        }
+    }
+
+    /// <summary>Revizyon 96 (2. aşama): bir reader'ın son chip okumaları (en yeni önce; yalnızca okur). Ham satır döndürülmez.</summary>
+    public IReadOnlyList<ReaderReadView> LastReadsOf(string readerKey, int max)
+    {
+        lock (_readsGate)
+        {
+            using var c = new SqliteConnection(ConnectionString);
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT r.id, r.chip, r.reader_time, r.received_utc, COALESCE(t.state, '') FROM chip_reads r "
+                + "LEFT JOIN transfer_state t ON t.read_id = r.id WHERE r.reader_key = $k AND r.chip <> '' ORDER BY r.id DESC LIMIT $max;";
+            cmd.Parameters.AddWithValue("$k", readerKey);
+            cmd.Parameters.AddWithValue("$max", Math.Clamp(max, 1, 200));
+            var list = new List<ReaderReadView>();
+            using var rd = cmd.ExecuteReader();
+            while (rd.Read()) list.Add(new ReaderReadView(rd.GetInt64(0), rd.GetString(1), rd.GetString(2), ParseUtc(rd.GetString(3)), rd.GetString(4)));
+            return list;
         }
     }
 

@@ -1,6 +1,6 @@
 # YBT — Özellik Denetim Raporu (eksik, bekleyen ve bozuk özellikler)
 
-Son güncelleme: 2026-12-15 — Sürüm 0.15.5 (Revizyon 96)
+Son güncelleme: 2026-12-15 — Sürüm 0.15.6 (Revizyon 97)
 
 Bu rapor `YBT_FEATURES.md` envanterinde durumu "Tamamlandı ve doğrulandı" OLMAYAN her özelliği listeler
 (`Revizyon95OzellikEnvanteriTests` denetler: listede olmayan eksik / bekleyen özellik kalite kapısını durdurur).
@@ -59,6 +59,8 @@ Sorular kullanıcının istediği sırayla; her yanıt git geçmişi, kaynak kod
 | F-048 | Merkezi chip aktarımı ve internet kesintisi | Gerçek reader + saha bilgisayarı + gerçek ağ kesintisi |
 | F-049 | Reader veri portu hata ayrımı | Reader01 / Reader02 veri portu Web Admin'de 9999 → 10000 düzeltilmeli (kullanıcı); canlı ybt-dev 0.13.2 olduğundan 9999'u hâlâ kabul ediyor |
 | F-062 | Web Admin "Canlı Veriler" | Gerçek reader + SPOR-COM1 Agent'ının gerçek yarışta canlı akışı; canlı ybt-dev 0.13.2'de (güncelleme kullanıcı onayı + yedekle) |
+| F-063 | Merkezden uzaktan reader saat eşitleme | Gerçek IPICO reader'da Web Admin'den saat okuma / eşitleme (yarış yokken) |
+| F-065 | Web Admin "Uzaktan Yönetim" | SPOR-COM1'de servis olarak Agent yeniden başlatma, Client aç / yeniden başlat (gerçek kullanıcı oturumu), gerçek reader'da bağlantı kesme / bağlanma; canlı ybt-dev 0.13.2'de |
 | F-055 | Kod imzalama ve Windows güvenlik uyumluluğu | Geçerli ticari (OV) sertifika yok; SAC açık bilgisayarda engel sürer |
 
 ## 4. Eksik geliştirilen özellikler
@@ -75,11 +77,10 @@ Sorular kullanıcının istediği sırayla; her yanıt git geçmişi, kaynak kod
 | F-058 | Test modülüne menüden erişim | Kullanıcı tercihine bağlı (şu an Ctrl+Shift+T) |
 | F-060 | Reader hafızasını temizleme | Doğrulanmış IPICO komutu yok — geliştirilmez |
 | F-061 | Web sonuçlarının canlı otomatik güncellenmesi / çevrimdışı kuyruk | Kullanıcı onayı gerekir |
-| F-065 | Web Admin "Uzaktan Yönetim" | Revizyon 96 2. ve 3. aşama; kullanıcı onayı bekleniyor |
-| F-063 | Merkezden uzaktan reader saat eşitleme | Onay gerekir |
+| F-066 | Web Admin toplu yönetim / Yarışa Hazırlık / imzalı uzaktan güncelleme | Revizyon 96 talebinin 3. aşaması; kullanıcı onayı bekleniyor |
 
 ## 6. Bilinen riskler (özellik değil)
 
 - Canlı geliştirme sunucusu (ybt-dev) 0.13.2'de; 0.13.3 sonrası sunucu değişiklikleri (yarış gönderme, resmi start, sıfırlama, web servisleri,
-  saha chip aktarımı, 9999 port reddi, Canlı Veriler) yalnızca ybt-test'te doğrulandı. ybt-dev güncellemesi kullanıcı onayı ve önce yedekle yapılır.
+  saha chip aktarımı, 9999 port reddi, Canlı Veriler, Uzaktan Yönetim) yalnızca ybt-test'te doğrulandı. ybt-dev güncellemesi kullanıcı onayı ve önce yedekle yapılır.
 - Ana `YBT.exe` hâlâ tek dosya (self-extract) — Smart App Control açık bilgisayarlarda risk (Client / Agent'ta giderildi).

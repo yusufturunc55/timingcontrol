@@ -130,6 +130,18 @@ public interface IAdminStore
     /// <summary>Revizyon 96: canlı anlık görüntüyü yazar; kayıtlı revizyon daha büyük ya da eşitse yazmaz (false).</summary>
     Task<bool> SaveLiveSnapshotAsync(LiveSnapshotRecord record, CancellationToken ct);
     Task<LiveSnapshotRecord?> GetLiveSnapshotAsync(long raceId, CancellationToken ct);
+    // ---- uzaktan yönetim (Revizyon 96, 2. aşama)
+    /// <summary>Komutu ve işlem kaydını TEK işlemde ekler. Aynı dolu istek kimliği varsa yenisi eklenmez, var olan döner.</summary>
+    Task<DeviceCommand> CreateCommandAsync(DeviceCommand command, AuditEntry audit, CancellationToken ct);
+    Task<DeviceCommand?> GetCommandAsync(string uid, CancellationToken ct);
+    /// <summary>En yeni önce; <paramref name="computerId"/> null = bütün bilgisayarlar.</summary>
+    Task<IReadOnlyList<DeviceCommand>> ListCommandsAsync(long? computerId, int limit, CancellationToken ct);
+    /// <summary>Bekleyen / cihaza ulaşmış / uygulanan komutlar.</summary>
+    Task<IReadOnlyList<DeviceCommand>> ListActiveCommandsAsync(CancellationToken ct);
+    /// <summary>Koşullu güncelleme: kayıtlı durum <paramref name="expectedState"/> değilse hiçbir şey yazılmaz (false). İşlem kaydı aynı işlemde.</summary>
+    Task<bool> UpdateCommandAsync(DeviceCommand command, string expectedState, AuditEntry? audit, CancellationToken ct);
+    Task SaveDeviceHealthAsync(DeviceHealthRecord record, CancellationToken ct);
+    Task<IReadOnlyList<DeviceHealthRecord>> ListDeviceHealthAsync(CancellationToken ct);
     Task<string?> GetMetaAsync(string key, CancellationToken ct);
     Task SetMetaAsync(IReadOnlyList<(string Key, string Value)> values, AuditEntry audit, CancellationToken ct);
 }

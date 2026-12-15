@@ -56,7 +56,7 @@ public sealed record CreatedPairingCode(string Code, DateTime ExpiresUtc, Comput
 public sealed record PairingRequest(string? Code, string? AgentId, string? MachineName, string? AgentVersion, IReadOnlyList<string>? LocalIps, string? OsVersion);
 
 public sealed record DeviceHello(string? AgentId, string? MachineName, string? AgentVersion, IReadOnlyList<string>? LocalIps, string? OsVersion,
-    IReadOnlyList<ReaderStatusReport>? Readers = null, TaskAck? TaskAck = null, DeviceTransferReport? Transfer = null);
+    IReadOnlyList<ReaderStatusReport>? Readers = null, TaskAck? TaskAck = null, DeviceTransferReport? Transfer = null, DeviceHealthReport? Health = null);
 
 public sealed record PairingResult(string ComputerUid, string ComputerName, string AgentId, string DeviceKey, int HeartbeatSeconds);
 
@@ -78,7 +78,7 @@ public sealed class PairingLockedException(string message) : Exception(message);
 /// </list>
 /// Kod / anahtar hiçbir işlem kaydına ya da günlüğe yazılmaz (yalnızca anahtar öneki).
 /// </summary>
-public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOptions options, RaceService races, ILogger<DeviceService> log)
+public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOptions options, RaceService races, RemoteCommandService commands, ILogger<DeviceService> log)
 {
     public const string KeyPrefix = "ybtd_";
     public const string CodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -223,6 +223,8 @@ public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOp
             await store.SaveDeviceTransferAsync(new DeviceTransferRecord(cred.ComputerId, cred.Id, now,
                 Guid.TryParse(tr.RaceUid, out var rg) ? rg.ToString("D") : "", Clip(tr.Attempt, 64), tr.LocalTotal, tr.Sent, tr.Pending, tr.Rejected,
                 Utc(tr.LastReadUtc), Utc(tr.LastTransferUtc), Clip(tr.Message, 500)), ct).ConfigureAwait(false);
+        // Revizyon 96 (2. aşama): sağlık bildirimi (yalnızca gösterim; eski Agent göndermez → Uzaktan Yönetim "komut desteklenmiyor").
+        if (hello.Health is { } health) await store.SaveDeviceHealthAsync(new DeviceHealthRecord(cred.ComputerId, now, HealthJson(health)), ct).ConfigureAwait(false);
         var computer = await store.GetComputerAsync(cred.ComputerId, ct).ConfigureAwait(false);
         var (raceState, task) = await races.TaskForAsync(cred.ComputerId, ct).ConfigureAwait(false);
         var clock = await races.ClockSettingsAsync(ct).ConfigureAwait(false);
@@ -238,8 +240,31 @@ public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOp
             heartbeatSeconds = options.HeartbeatSeconds,
             inventoryRevision = await store.GetInventoryRevisionAsync(ct).ConfigureAwait(false),
             serverUtc = now,
+            // Revizyon 96 (2. aşama): yalnızca önceden tanımlı YBT komutları (Agent kendi izin listesiyle yeniden denetler). Sağlık bildirmeyen
+            // (eski) Agent uzaktan komut desteklemez: ona komut verilmez, komutun süresi dolunca "zaman aşımı" olur.
+            commands = hello.Health is null ? Array.Empty<object>() : await commands.ForDeviceAsync(cred.ComputerId, ct).ConfigureAwait(false),
         };
     }
+
+    /// <summary>Sağlık bildirimini sınırlayıp JSON'a çevirir (metinler kısaltılır, sayılar makul aralıkta; gizli değer yoktur).</summary>
+    private static string HealthJson(DeviceHealthReport h)
+    {
+        static double? Pct(double? v) => v is { } d && double.IsFinite(d) ? Math.Clamp(Math.Round(d, 1), 0, 100) : null;
+        static long? Pos(long? v) => v is { } n && n >= 0 ? n : null;
+        static string? C(string? v, int max) => v is null ? null : Clip(v, max);
+        var clean = h with
+        {
+            OsVersion = C(h.OsVersion, 200), AgentVersion = C(h.AgentVersion, 40), AgentRevision = C(h.AgentRevision, 40), ClientVersion = C(h.ClientVersion, 40),
+            ClientUser = C(h.ClientUser, 100), ServiceName = C(h.ServiceName, 100), DiskDrive = C(h.DiskDrive, 10), CpuPercent = Pct(h.CpuPercent),
+            MemoryTotalMb = Pos(h.MemoryTotalMb), MemoryUsedMb = Pos(h.MemoryUsedMb), DiskTotalMb = Pos(h.DiskTotalMb), DiskFreeMb = Pos(h.DiskFreeMb),
+            ClientSeenUtc = Utc(h.ClientSeenUtc), AgentStartedUtc = Utc(h.AgentStartedUtc),
+            UptimeSeconds = h.UptimeSeconds is { } u && double.IsFinite(u) && u >= 0 ? Math.Round(u) : null,
+            PausedReaders = [.. (h.PausedReaders ?? []).Take(64).Select(x => Guid.TryParse(x, out var g) ? g.ToString("D") : null).OfType<string>()],
+        };
+        return System.Text.Json.JsonSerializer.Serialize(clean, HealthJsonOptions);
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions HealthJsonOptions = new(System.Text.Json.JsonSerializerDefaults.Web);
 
     private static string Clip(string? v, int max) => (v ?? "").Trim() is var t && t.Length > max ? t[..max] : (v ?? "").Trim();
 

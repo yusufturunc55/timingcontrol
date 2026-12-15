@@ -35,7 +35,9 @@ public sealed record LiveSnapshotRecord(long RaceId, long Revision, DateTime Rec
 /// Resmi sonuç YBT.exe'de hesaplanır; sunucu bu geçişleri yeniden hesaplamaz, yalnızca ham okumaları bunlarla etiketler.
 /// <paramref name="CrossingGapSeconds"/>: YBT'nin aynı geçişi birleştirdiği süre (tekrar okuma etiketi için).
 /// </summary>
-public sealed record LiveSnapshotUpload(long Revision, int CrossingGapSeconds, IReadOnlyList<LiveDistanceUpload>? Distances, IReadOnlyList<LiveAthleteUpload>? Athletes);
+public sealed record LiveSnapshotUpload(long Revision, int CrossingGapSeconds, IReadOnlyList<LiveDistanceUpload>? Distances, IReadOnlyList<LiveAthleteUpload>? Athletes,
+    IReadOnlyList<string>? StartReady = null);
+// Revizyon 96 (2. aşama): StartReady = YBT.exe'de "Start Vermeye Hazır" (turuncu) durumundaki merkezi reader kimlikleri (yalnızca gösterim; start VERMEZ).
 
 /// <param name="MinLapSeconds">YBT'deki En Kısa Geçerli Derece (0 = kapalı); yalnızca etiket.</param>
 public sealed record LiveDistanceUpload(string Uid, string Name, int MinLapSeconds);
