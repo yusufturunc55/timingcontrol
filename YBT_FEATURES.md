@@ -1,6 +1,6 @@
 # YBT — Kalıcı Özellik Envanteri
 
-Sürüm: 0.16.0 (Revizyon 101)
+Sürüm: 0.16.1 (Revizyon 102)
 
 Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
 pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
@@ -741,6 +741,17 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Regresyon testleri:** `Revizyon101PerlServerDownTests`, `Revizyon100DashboardSaatTests`, `Revizyon63ReaderSaatTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon98CiftPortTests`, `Revizyon99SaatKarariTests`, `Revizyon71AgentTests`
 - **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
 - **Son doğrulama:** 2026-12-15 — 0.16.0 otomatik testler (sahte IPICO kontrol sunucusu `BusyReplies` kipi); gerçek reader'da geçici hata davranışı ve iki kısa bip sesi sınanmadı (`docs/READER_SAAT_DONANIM_TESTI.md` Adım 6)
+
+### F-071 — Evrensel reader veri bağlantısı standardı (kalıcı TCP bağlantısı)
+- **Amaç:** Bütün reader'ların chip veri bağlantısını, chip gelmese bile gerçek bir kopma olmadıkça açık tutmak; gereksiz kopma / yeniden bağlanma döngülerini ve bunların yol açabileceği okuma kaybını önlemek (Revizyon 102).
+- **Beklenen davranış:** Mevcut ve sonradan eklenen bütün reader'lar (YBT.exe doğrudan, Agent saha; Start / TP / Finish / ortak Start-Finish) aynı ortak taşıyıcı ve politikayı kullanır. Okuma zaman aşımı yok; reader'a veri portundan bayt yazılmaz. Gerçek kopma = reader kapatma / sıfırlama ya da ~60 sn boyunca ağ düzeyinde hiç TCP yanıtı olmaması; o zaman otomatik yeniden bağlanılır. Kopma türü günlükte ayrı yazılır. Bir reader'ın sorunu diğerlerini etkilemez. Saat ölçümü / eşitleme kontrol portundan, veri bağlantısını kesmeden. Merkeze bağlı yarışta saha bilgisayarına atanmış merkezi reader'a ana YBT.exe toplu bağlantıda ikinci bağlantı açmaz. Renk standardı değişmez (chip gelmemesi rengi değiştirmez).
+- **Ekranlar:** YBT.exe reader kartları / Reader Yönetimi / Tüm Reader Dashboard ışıkları ve olayları; YBT Client reader kartları (Agent); Web Admin cihaz durumu (Agent heartbeat'inden).
+- **Bileşenler:** `Timing.Reader.ReaderLinkPolicy`, `ReaderLinkDrop`, `PeerClosedException`, `TcpLineTransport`, `ReaderSession`; `EventRuntime.PlanConnectAll` (`AgentOwned`); Agent `AgentReaderManager` (aynı taşıyıcı).
+- **Hesaplama kuralları:** Canlılık yoklaması 20 sn boşta sonra başlar, 4 sn arayla 10 yoklama; hepsi yanıtsızsa (≈ 60 sn tam sessizlik) kopma. Herhangi bir TCP yanıtı sayacı sıfırlar. Yeniden bağlanma beklemeleri değişmedi.
+- **Kabul kriterleri:** Chip'siz 5 / 15 / 30 / 60 dk boyunca bağlantı tek oturumda kalır, sonra ilk chip alınır; gerçek Ethernet kesintisinde ~1 dk içinde kopma anlaşılır ve kablo takılınca kendiliğinden bağlanır; biri koparken diğer reader'lar etkilenmez; 20 reader eş zamanlı; saat sorgusu / eşitleme sırasında veri bağlantısı kesilmez; sonradan eklenen reader aynı standarda uyar.
+- **Regresyon testleri:** `Revizyon102ReaderBaglantiTests`, `Revizyon102SaatVeriAyrimiTests`, `Revizyon49TumunuBaglaTests`, `Revizyon49CanliKayitTests`, `Revizyon101PerlServerDownTests`, `Revizyon71AgentTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — 0.16.1 otomatik testler (yerel sahte reader'lar, 20 reader); gerçek reader'da 0.16.0 ile 30 dk salt dinleme karşılaştırması (aşağıdaki TEST_REPORT T-118); 5 / 15 / 30 / 60 dk chip'siz bekleme (0.16.1), Ethernet kesintisi, çoklu gerçek reader / saha bilgisayarı sınanmadı (`docs/READER_SAAT_DONANIM_TESTI.md` Adım 7)
 
 ## G. Geliştirilmemiş / eksik (kayıt amaçlı)
 

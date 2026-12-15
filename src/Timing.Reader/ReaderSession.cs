@@ -86,7 +86,7 @@ public sealed class ReaderSession(Func<ILineTransport> transportFactory, ReaderS
                     var lines = await transport.ReadLinesAsync(ct).ConfigureAwait(false);
                     if (lines is null)
                     {
-                        throw new IOException("Karşı taraf bağlantıyı kapattı.");
+                        throw new PeerClosedException();
                     }
                     var nowUtc = DateTime.UtcNow;
                     long ticks = Stopwatch.GetTimestamp();
@@ -102,7 +102,8 @@ public sealed class ReaderSession(Func<ILineTransport> transportFactory, ReaderS
             }
             catch (Exception ex)
             {
-                RaiseError($"{transport.Source}: {ex.Message}");
+                // Revizyon 102: kopmanın türü (reader kapattı / sıfırladı / ağ sessiz / yerel) açıkça yazılır.
+                RaiseError($"{transport.Source}: {(ex is IOException or System.Net.Sockets.SocketException ? ReaderLinkPolicy.Describe(ex) : ex.Message)}");
             }
             finally
             {

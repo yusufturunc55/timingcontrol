@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 102 (0.16.1): Evrensel reader veri bağlantısı standardı
+
+Reader veri bağlantısının ~dakikalık kopmalarının kökü ortak taşıyıcıdaki sert TCP canlılık ayarıydı (reader canlıyken 25 sn'lik yanıtsız pencerede Windows bağlantıyı kesiyordu). Bütün reader'lar için ortak `ReaderLinkPolicy`: chip gelmemesi kopma değil, gerçek kopma ~60 sn tam ağ sessizliği ya da reader'ın kapatması; kopma türü günlükte. Merkeze bağlı yarışta Agent'a ait uzak reader'a ana YBT.exe ikinci bağlantı açmaz.
+
 ### Revizyon 101 (0.16.0): "perl server down" zaman eşitleme hatası
 
 Reader yeniden başlarken kontrol servisinin verdiği geçici "Sorry, perl server down, try again later" yanıtı help önbelleğine kalıcı yazıldığından sonraki bütün Zamanı Eşitle işlemleri setdate göndermeden reddediliyordu. Ortak `Timing.Clock` motoru artık bu yanıtı geçici hata sayar, kontrol bağlantısını yeniden kurup artan beklemeyle en çok 3 kez dener, yalnızca doğrulanmış yeteneği önbelleğe alır; aynı reader'a komut sırası süreç genelinde tektir. Dashboard'da ayrı bip komutu yok; bip, reader'ın Set-Date çerçevesine kendi tepkisi olabilir — gerçek reader'da doğrulanmadı.

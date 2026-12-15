@@ -386,6 +386,10 @@ public sealed partial class EventRuntime
             var pc = computers.FirstOrDefault(c => SameName(c.Name, r.Config.ComputerName));
             return IsThisComputer(r.Config.ComputerName.Trim(), pc?.Ip ?? "");
         }
+        bool central = CentralRaceUid is not null;
+        bool AgentOwned(ReaderRuntime r) =>
+            central && ComputerKey(r.Config).Length > 0 && !Local(r) &&
+            r.Config.DeviceId.StartsWith(Timing.Storage.DeviceInventory.CentralPrefix, StringComparison.OrdinalIgnoreCase);
         foreach (var group in enabled.GroupBy(r => IsFileReader(r.Config) || HasNoAddress(r.Config)
                      ? "#" + r.Config.Id // dosya / adressiz kayıt: kendi başına (Connect kendi kuralını uygular)
                      : r.Config.Host.Trim().ToLowerInvariant() + ":" + r.Config.Port))
@@ -393,7 +397,15 @@ public sealed partial class EventRuntime
             var list = group.ToList();
             if (list.Count == 1 || list.Select(r => ComputerKey(r.Config)).Distinct().Count() == 1)
             {
-                connect.AddRange(list); // eski davranış (aynı bilgisayardaki ikinci kaydı Connect zaten engeller)
+                // Revizyon 102: yarış merkeze bağlıyken başka bir saha bilgisayarına atanmış MERKEZİ envanter reader'ının veri bağlantısının sahibi
+                // o bilgisayardaki YBT Agent'tır (okumalar merkez üzerinden gelir). Toplu bağlantıda bu bilgisayardan ikinci bir TCP bağlantısı
+                // AÇILMAZ; reader satırından tek tek bilinçli bağlanma (Connect) ve merkezsiz kurulumdaki eski davranış korunur.
+                foreach (var r in list)
+                {
+                    if (!AgentOwned(r)) connect.Add(r);
+                    else skipped.Add((r, $"Bu reader \"{r.Config.ComputerName.Trim()}\" saha bilgisayarına atanmış; veri bağlantısının sahibi o bilgisayardaki " +
+                                         "YBT Agent (okumalar merkezi sunucu üzerinden gelir). Toplu bağlantıda bu bilgisayardan ikinci bağlantı açılmadı."));
+                }
                 continue;
             }
             var local = list.Where(Local).ToList();

@@ -41,6 +41,27 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.16.1 — Revizyon 102
+
+Kapsam: evrensel reader veri bağlantısı standardı (ortak TCP canlılık politikası, kopma türü, Agent sahipliği).
+
+Etkilenen özellikler: F-063, F-065, F-070, F-071 (yeni) ve reader bağlantısı kullanan bütün ekranlar.
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| Politika değerleri, sokete uygulanması, okuma zaman aşımı yok, kopma türleri | `Revizyon102ReaderBaglantiTests` |
+| Bütün gerçek reader bağlantıları ortak taşıyıcıdan; kaynakta başka keepalive ayarı yok | `Revizyon102ReaderBaglantiTests` |
+| 30 sn sessizlik → bağlantı korunur, ilk chip alınır | `Revizyon102ReaderBaglantiTests` |
+| 20 reader eş zamanlı; biri sıfırlanınca yalnızca o yeniden bağlanır | `Revizyon102ReaderBaglantiTests` |
+| Kapalı reader açılınca kendiliğinden bağlanma | `Revizyon102ReaderBaglantiTests` |
+| Merkezde Agent'a ait reader'a ikinci bağlantı yok; merkezsizde eski davranış | `Revizyon102ReaderBaglantiTests`, `Revizyon49TumunuBaglaTests` |
+| Chip akarken saat ölçümü + eşitleme veri bağlantısını kesmez | `Revizyon102SaatVeriAyrimiTests` |
+| Canlı kayıt, Agent reader yönetimi, saat motoru | `Revizyon49CanliKayitTests`, `Revizyon71AgentTests`, `Revizyon94*`, `Revizyon101PerlServerDownTests` |
+
+Elle sınama: `docs/READER_SAAT_DONANIM_TESTI.md` Adım 7 (chip'siz 5 / 15 / 30 / 60 dk, Ethernet kesintisi, çoklu reader, saha bilgisayarı).
+
 ## 0.16.0 — Revizyon 101
 
 Kapsam: kontrol portu geçici hata ("perl server down") yönetimi, help önbelleği, reader başına süreç genelinde komut sırası, eşitleme sonrası bip (reader'ın kendi tepkisi).

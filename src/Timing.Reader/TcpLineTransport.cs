@@ -35,20 +35,8 @@ public sealed class TcpLineTransport(string host, int port, TimeSpan connectTime
             throw new TimeoutException($"{Source} adresine {connectTimeout.TotalSeconds:0.#} sn içinde bağlanılamadı.");
         }
 
-        client.NoDelay = true;
-        try
-        {
-            // TCP düzeyinde canlılık denetimi: reader'a uygulama verisi göndermez,
-            // kablo çekilmesi gibi sessiz kopmaları işletim sisteminin fark etmesini sağlar.
-            client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
-            client.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 10);
-            client.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 5);
-            client.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 3);
-        }
-        catch (SocketException)
-        {
-            // Bazı sistemlerde ayrıntılı keepalive ayarı desteklenmez; bağlantı yine de kullanılabilir.
-        }
+        // Revizyon 102: evrensel reader bağlantı standardı (bütün reader'lar; okuma zaman aşımı YOK, chip gelmemesi kopma değildir).
+        ReaderLinkPolicy.Apply(client.Client);
         _stream = client.GetStream();
     }
 

@@ -150,6 +150,15 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 102 — Evrensel reader veri bağlantısı standardı (sürüm 0.16.1)
+
+- ✅ Kök neden gerçek günlükten: sert TCP canlılık ayarı (10 sn + 3 × 5 sn) reader canlıyken veri bağlantısını kesiyordu
+- ✅ Dashboard incelemesi: veri soketinde keepalive / okuma zaman aşımı yok, 40 sn uygulama düzeyi canlılık
+- ✅ Ortak `ReaderLinkPolicy` (YBT.exe + Agent, bütün reader'lar), kopma türü günlükte, chip gelmemesi kopma değil
+- ✅ Merkezde Agent'a ait uzak reader'a ana YBT.exe toplu bağlantıda ikinci bağlantı açmaz
+- ✅ 20 reader / bağımsız kopma / sessizlik / yeniden bağlanma / saat-veri ayrımı otomatik testleri; gerçek reader 30 dk salt dinleme ölçümü
+- ⏳ **Donanım / saha:** 5 / 15 / 30 / 60 dk chip'siz bekleme (0.16.1 ile), gerçek Ethernet kesintisi, bip, birden çok gerçek reader / saha bilgisayarı, SPOR-COM1 Agent; canlı ybt-dev güncellemesi kullanıcı onayıyla
+
 ## Revizyon 101 — "perl server down" zaman eşitleme hatası ve kontrol portu komut yönetimi (sürüm 0.16.0)
 
 - ✅ Kök neden gerçek günlükten bulundu: reader yeniden başlarken gelen geçici "perl server down" yanıtı help önbelleğine kalıcı yazılıyordu

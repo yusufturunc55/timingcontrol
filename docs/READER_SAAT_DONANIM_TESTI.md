@@ -84,6 +84,25 @@ Start-Process -Wait "dist\YBT-0.15.9.exe" -ArgumentList '--ipico-izle','172.29.7
 | YBT Client | |
 | Web Admin uzaktan | |
 
+## Adım 7 — Revizyon 102: kalıcı veri bağlantısı (YBT 0.16.1)
+
+Her denemede günlükte (`%LOCALAPPDATA%\YBT\kayitlar\tcc-YYYYMMDD.log`) "Reader bağlantı sorunu" satırlarını sayın.
+
+1. Reader bağlı, hiç chip okutmadan bekleyin: 5., 15., 30., 60. dakikalarda kopma sayısını yazın (beklenen 0). Sonra bir chip okutun: tabloda görünmeli.
+2. Reader'ın Ethernet kablosunu çekin: yaklaşık 1 dk içinde reader SİYAH olmalı, günlükte "ağ düzeyinde … hiçbir TCP yanıtı alınamadı". Kabloyu takın: kendiliğinden bağlanmalı.
+3. Chip okutulurken "Zamanı Eşitle" / otomatik saat ölçümü: veri bağlantısı kopmamalı.
+4. Birden çok reader varsa birinin kablosunu çekin: diğerleri bağlı ve chip almaya devam etmeli.
+5. Saha bilgisayarında (YBT Client / Agent) aynı 1–4 adımları; yarış merkeze bağlıyken ana YBT.exe'de "Tümünü Bağla" saha reader'ına ikinci bağlantı açmamalı (reader olaylarında neden yazar).
+
+| Deneme | 0.16.1 sonucu |
+|---|---|
+| 5 / 15 / 30 / 60 dk chip'siz kopma sayısı | |
+| Uzun bekleme sonrası ilk chip | |
+| Ethernet çekildi → SİYAH süresi / yeniden bağlanma | |
+| Chip okunurken saat eşitleme | |
+| Bir reader koparken diğerleri | |
+| Saha bilgisayarı / Agent | |
+
 ## Doldurulacak form
 
 | Ölçüt | Dashboard (Adım 2) | YBT 0.15.9 (Adım 4) |

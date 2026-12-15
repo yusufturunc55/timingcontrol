@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.16.0
+Son güncelleme: 2026-12-15 · Sürüm 0.16.1
 
 ## Özet
 
@@ -190,6 +190,15 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-118 — Revizyon 102: evrensel reader veri bağlantısı standardı, sürüm 0.16.1 (2026-12-15)
+
+- **Gerçek günlük (`tcc-20261215.log`):** 20:40–21:30 arasında 13 kopma, hepsi "Unable to read data from the transport connection" + WSAETIMEDOUT (ilki WSAECONNABORTED), aralıklar 26 sn – 12 dk, her biri ~1 sn'de yeniden bağlandı; kopma anlarında 9999 saat ölçümleri başarılı.
+- **Gerçek reader salt dinleme ölçümü (172.29.7.10:10000, reader'a bayt yazılmadı, kontrol portuna bağlanılmadı, 30 dk, aynı anda kullanıcının YBT.exe'si de bağlıydı):**
+- 21:32:50–22:02:50: eski ayar (10 sn + 3 × 5 sn), yeni ayar (20 sn + 10 × 4 sn) ve keepalive'sız bağlantının HİÇBİRİ kopmadı (0 / 0 / 0; chip okutulmadı, 0 satır). Aynı pencerede kullanıcının YBT.exe'si de kendiliğinden kopmadı (21:46:48'deki tek olay elle bağlantı kesme). Sorun bu 30 dk'da TEKRARLANMADI; bu ölçüm yeni ayarın kopmaları önlediğini KANITLAMAZ, yalnızca yeni ayarın bağlantıyı bozmadığını gösterir.
+  - Neden çıkarımı (kanıta dayalı): YBT veri portuna hiç veri yazmadığından Windows'un gönderdiği tek paket canlılık yoklamasıdır; okuma zaman aşımı da tanımlı değildi. Bu durumda okumanın WSAETIMEDOUT ile bitmesinin tek yolu canlılık yoklamalarının yanıtsız kalmasıdır → kesen, sert keepalive ayarıydı. Yoklamaların zaman zaman neden yanıtsız kaldığı (reader TCP yığını / ağ) paket yakalama olmadan bilinmiyor.
+- **App.Tests:** `Revizyon102ReaderBaglantiTests` 6 / 6, `Revizyon102SaatVeriAyrimiTests` 1 / 1; bağlantı regresyonu (`EventRuntimeTests`, `Revizyon04`, `Revizyon33Spiker`, `Revizyon44`, `Revizyon49CanliKayit`, `Revizyon49TumunuBagla`, `Revizyon50`, `Revizyon94`, `SettingsRuntimeTests`) geçti; Agent.Tests 95 / 95.
+- **Doğrulanmamış:** 0.16.1 ile gerçek reader'da 5 / 15 / 30 / 60 dk chip'siz bekleme, gerçek Ethernet kesintisi ve kablo takılınca yeniden bağlanma, birden çok gerçek reader / saha bilgisayarı / SPOR-COM1 Agent, 20 bilgisayar + 20 gerçek reader, bip — `docs/READER_SAAT_DONANIM_TESTI.md` Adım 7.
 
 ## T-117 — Revizyon 101: "perl server down" zaman eşitleme hatası ve kontrol portu komut yönetimi, sürüm 0.16.0 (2026-12-15)
 
