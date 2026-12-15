@@ -146,7 +146,10 @@ internal static class ClientDiagnostics
                 $"yarış görevi: {main.Race.Text} · {main.Distances.Text} · {main.Points.Text} · {main.Computer.Text}");
             Check(main.Race.FontSize >= 30 && main.Points.FontSize >= 24, "yarış adı ve kontrol noktası büyük yazı");
             Check(!Visible<ComboBox>(main).Any() && !Visible<TextBox>(main).Any(), "Client'ta seçim / giriş kutusu yok");
-            Check(main.Boxes["count:sent"].Text == "—" && main.Boxes["count:pending"].Text == "—" && main.Boxes["count:read"].Text == "0", "sayaçlar: okunan 0, aktarım geliştirilmediği için \"—\" (sahte sayı yok)");
+            Check(main.Boxes["count:sent"].Text == "0" && main.Boxes["count:pending"].Text == "0" && main.Boxes["count:read"].Text == "0", "sayaçlar gerçek: okunan 0, aktarılan 0, bekleyen 0");
+            Check(!AllText(main).Any(t => t.Contains("henüz geliştirilmedi", StringComparison.Ordinal)), "\"Merkeze aktarım henüz geliştirilmedi\" yazısı yok (Revizyon 92)");
+            await WaitFor(() => main.Server.Text == "Merkezi sunucu: BAĞLI", 15);
+            Check(main.Server.Text == "Merkezi sunucu: BAĞLI" && Equals(main.Server.Foreground, Theme.Brush("GreenBrush")), "merkezi sunucu durumu ayrı: " + main.Server.Text);
             var other = main.Views.Single(v => v.Name.Text == "Reader 02");
             Check(IsBrush(other, "ReaderBlackBrush") && !other.Sync.IsVisible, "bağlanamayan reader SİYAH, düğme yok");
 
@@ -158,6 +161,10 @@ internal static class ClientDiagnostics
             data.Send(Timing.Protocol.IpicoLineBuilder.BuildTagLine(0, "058003700001", 1, 1, new DateTime(2026, 11, 1, 9, 15, 30, 250)));
             await WaitFor(() => main.Boxes["count:read"].Text == "1", 10);
             Check(main.Boxes["count:read"].Text == "1" && main.Table.Items.Count == 1 && main.Table.Items[0] is ChipRowView { Chip: "058003700001", Time: "09:15:30.250", No: 1 }, "chip okuması kendiliğinden tabloya geldi (orijinal reader zamanı)");
+            await WaitFor(() => main.Boxes["count:sent"].Text == "1", 20);
+            Check(main.Boxes["count:sent"].Text == "1" && main.Boxes["count:pending"].Text == "0" && server.ReadsReceived == 1, $"Revizyon 92: okuma merkeze kendiliğinden aktarıldı (aktarılan {main.Boxes["count:sent"].Text}, sunucu {server.ReadsReceived})");
+            Check(main.Table.Items[0] is ChipRowView { Transfer: "Aktarıldı" } row && Equals(row.TransferBrush, Theme.Brush("GreenBrush")), "tabloda aktarım durumu yeşil \"Aktarıldı\"");
+            Check(main.LastTransfer.Text.StartsWith("Son başarılı aktarım: ", StringComparison.Ordinal) && !main.LastTransfer.Text.EndsWith("—", StringComparison.Ordinal), main.LastTransfer.Text);
             Snap(main, Path.Combine(outDir, "ana-ekran-kirmizi.png"));
 
             // ---- Yarış sürerken eşitleme kapalı
@@ -433,6 +440,8 @@ internal static class ClientDiagnostics
         private bool _used;
         public bool SawDeviceKey { get; private set; }
         public bool SawCodeOnHeartbeat { get; private set; }
+        private int _reads;
+        public int ReadsReceived => Volatile.Read(ref _reads);
 
         private static async Task<string> ReadRequestAsync(NetworkStream s)
         {
@@ -472,6 +481,14 @@ internal static class ClientDiagnostics
             if (line.Contains("/api/v1/device/heartbeat", StringComparison.Ordinal))
                 return ("200 OK", System.Text.Json.JsonSerializer.Serialize(new { computerUid = "d1a90000-0000-4000-8000-000000000070", computerName = ComputerName, computerEnabled = true, heartbeatSeconds = 10, inventoryRevision = 3, serverUtc = DateTime.UtcNow,
                     raceState = RaceState, task = new { raceUid = "tanilama-yarisi", raceName = RaceName, raceDate = "2026-11-01", distances = new[] { "42K", "15K" }, points = new[] { "10K KONTROL NOKTASI" } }, clockCheckSeconds = 30, clockToleranceMs = 500 }));
+            if (line.Contains("/api/v1/device/reads", StringComparison.Ordinal))
+            {
+                // Revizyon 92: kalıcı kayıt onayı (tanılama — gerçek sunucu değil).
+                var reads = System.Text.Json.Nodes.JsonNode.Parse(req[(req.IndexOf("\r\n\r\n", StringComparison.Ordinal) + 4)..])!["reads"]!.AsArray();
+                var ids = reads.Select(r => r!["id"]!.GetValue<long>()).ToList();
+                Interlocked.Add(ref _reads, ids.Count);
+                return ("200 OK", System.Text.Json.JsonSerializer.Serialize(new { accepted = ids, stored = ids.Count, rejected = Array.Empty<object>() }));
+            }
             if (line.Contains("/api/v1/device/readers", StringComparison.Ordinal))
                 return ("200 OK", System.Text.Json.JsonSerializer.Serialize(new { computerUid = "d1a90000-0000-4000-8000-000000000070", computerName = ComputerName, inventoryRevision = 3,
                     readers = new[]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -23,12 +24,14 @@ namespace Ybt.Client;
 public sealed class ClientMainWindow : Window
 {
     public const string WaitingText = "Merkezi cihaz ataması bekleniyor";
-    private const string TransferNote = "Merkeze aktarım henüz geliştirilmedi";
 
     private readonly TextBlock _race = new() { FontSize = 38, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Tag = "task:race" };
     private readonly TextBlock _distances = new() { FontSize = 24, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Tag = "task:distances" };
     private readonly TextBlock _points = new() { FontSize = 30, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Tag = "task:points" };
     private readonly TextBlock _computer = new() { FontSize = 22, TextWrapping = TextWrapping.Wrap, Tag = "task:computer" };
+    // Revizyon 92: merkezi sunucu durumu reader kartlarından BAĞIMSIZ (yeşil = bağlı, kırmızı = ulaşılamıyor) ve son başarılı aktarım.
+    private readonly TextBlock _server = new() { FontSize = 20, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Tag = "client:server" };
+    private readonly TextBlock _lastTransfer = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap, Tag = "client:lasttransfer" };
     private readonly TextBlock _notice = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Tag = "client:notice", Visibility = Visibility.Collapsed };
     private readonly TextBlock _waiting = new()
     {
@@ -68,14 +71,14 @@ public sealed class ClientMainWindow : Window
         DockPanel.SetDock(logo, Dock.Left);
         head.Children.Add(logo);
         var task = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        foreach (var t in new[] { _race, _distances, _points, _computer, _notice }) task.Children.Add(t);
+        foreach (var t in new[] { _race, _distances, _points, _computer, _server, _lastTransfer, _notice }) task.Children.Add(t);
         head.Children.Add(task);
 
         // ---- üç sayaç
         var counters = new UniformGrid { Columns = 3, Margin = new Thickness(0, 4, 0, 12) };
         counters.Children.Add(Counter("OKUNAN CHİP", "count:read", ""));
-        counters.Children.Add(Counter("AKTARILAN", "count:sent", TransferNote));
-        counters.Children.Add(Counter("BEKLEYEN", "count:pending", TransferNote));
+        counters.Children.Add(Counter("AKTARILAN", "count:sent", ""));
+        counters.Children.Add(Counter("BEKLEYEN", "count:pending", ""));
 
         // ---- son chip okumaları
         _table = new DataGrid
@@ -93,7 +96,12 @@ public sealed class ClientMainWindow : Window
         Col("Chip no", nameof(ChipRowView.Chip), 1.8);
         Col("Geçiş saati", nameof(ChipRowView.Time), 1.4);
         _readerColumn = Col("Reader", nameof(ChipRowView.Reader), 1.3);
-        Col("Aktarım durumu", nameof(ChipRowView.Transfer), 1.5);
+        var transfer = Col("Aktarım durumu", nameof(ChipRowView.Transfer), 1.5);
+        // Revizyon 92: yeşil = aktarıldı, turuncu = bekliyor, kırmızı = aktarım hatası.
+        var transferStyle = new Style(typeof(TextBlock));
+        transferStyle.Setters.Add(new Setter(TextBlock.ForegroundProperty, new System.Windows.Data.Binding(nameof(ChipRowView.TransferBrush))));
+        transferStyle.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.Bold));
+        transfer.ElementStyle = transferStyle;
         GridLook.Apply(_table);
 
         var body = new Grid { Margin = new Thickness(22, 16, 22, 16) };
@@ -155,6 +163,8 @@ public sealed class ClientMainWindow : Window
     internal TextBlock Points => _points;
     internal TextBlock Computer => _computer;
     internal TextBlock Notice => _notice;
+    internal TextBlock Server => _server;
+    internal TextBlock LastTransfer => _lastTransfer;
     internal TextBlock Waiting => _waiting;
     internal Button PairButton => _pair;
     internal bool WorkVisible => _work.Visibility == Visibility.Visible;
@@ -215,9 +225,18 @@ public sealed class ClientMainWindow : Window
         _distances.Visibility = _distances.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _points.Visibility = _points.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _computer.Text = s.CentralComputerName ?? "";
+        _computer.Foreground = B("MutedBrush");
+        bool serverOnline = live && s.Heartbeat is { Online: true };
+        _server.Text = serverOnline ? "Merkezi sunucu: BAĞLI" : "Merkezi sunucuya ulaşılamıyor";
+        _server.Foreground = B(serverOnline ? "GreenBrush" : "RedBrush");
+        _lastTransfer.Text = "Son başarılı aktarım: " + (s.LastTransferUtc is { } lt ? lt.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.InvariantCulture) : "—")
+            + (s.TransferMessage is { Length: > 0 } tm && !serverOnline ? "  ·  " + tm : "");
+        _lastTransfer.Foreground = B("MutedBrush");
 
+        bool anyReader = s.Readers.Any(r => r.Connected);
         string notice = !live ? "YBT Agent'a ulaşılamıyor — güncel durum alınamıyor."
-            : s.Heartbeat is { Online: false } ? "Merkezi sunucuya ulaşılamıyor — okumalar bu bilgisayarda kaydedilmeye devam ediyor."
+            : !serverOnline && anyReader ? "Reader bağlı ancak merkezi sunucuya ulaşılamıyor — okumalar bu bilgisayarda kaydediliyor, bağlantı gelince kendiliğinden aktarılacak."
+            : !serverOnline ? "Merkezi sunucuya ulaşılamıyor — okumalar bu bilgisayarda kaydedilmeye devam ediyor."
             : "";
         _notice.Text = notice;
         _notice.Visibility = notice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -237,18 +256,23 @@ public sealed class ClientMainWindow : Window
         }
         for (int i = 0; i < cards.Count; i++) _views[i].Update(cards[i]);
 
+        // Revizyon 92: gerçek yerel veritabanı sayımı (etkin yarış + deneme): okunan = aktarılan + bekleyen.
         _boxes["count:read"].Text = s.ChipCount.ToString("N0");
-        // Merkeze aktarım geliştirilmedi: uydurma sayı yok.
-        _boxes["count:sent"].Text = "—";
-        _boxes["count:pending"].Text = "—";
+        _boxes["count:sent"].Text = s.TransferImplemented ? s.SentCount.ToString("N0") : "—";
+        _boxes["count:pending"].Text = s.TransferImplemented ? s.PendingCount.ToString("N0") : "—";
+        _boxes["count:pending"].Foreground = B(s.TransferImplemented && s.RejectedCount > 0 ? "RedBrush" : s.TransferImplemented && s.PendingCount > 0 ? "AmberBrush" : "TextBrush");
 
         _readerColumn.Visibility = s.Readers.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        string key = $"{s.Task?.RaceUid}|{s.ChipCount}|{s.LastChips.FirstOrDefault()?.Chip}|{string.Join(",", s.Readers.Select(r => r.Name))}";
+        string key = $"{s.Task?.RaceUid}|{s.Attempt}|{s.ChipCount}|{s.SentCount}|{s.RejectedCount}|{s.LastChips.FirstOrDefault()?.Chip}|{string.Join(",", s.Readers.Select(r => r.Name))}";
         if (key != _chipKey)
         {
             _chipKey = key;
             var names = s.Readers.ToDictionary(r => r.DeviceUid, r => r.Name, StringComparer.OrdinalIgnoreCase);
-            _table.ItemsSource = s.LastChips.Select(x => new ChipRowView(x.No, x.Chip, TimeOf(x.ReaderTime), names.GetValueOrDefault(x.ReaderKey, "—"), "Bu bilgisayarda kayıtlı")).ToList();
+            _table.ItemsSource = s.LastChips.Select(x =>
+            {
+                var (text, brush) = TransferText(x.Transfer);
+                return new ChipRowView(x.No, x.Chip, TimeOf(x.ReaderTime), names.GetValueOrDefault(x.ReaderKey, "—"), text, B(brush));
+            }).ToList();
         }
     }
 
@@ -337,6 +361,14 @@ public sealed class ClientMainWindow : Window
     }
 
     /// <summary>Eşleştirme durumu metni (Agent'ın gerçek durumundan; eşleştirilmemişte HER ZAMAN "Eşleştirilmedi" ile başlar).</summary>
+    /// <summary>Revizyon 92: okumanın merkeze aktarım durumu (yerel <c>transfer_state</c>).</summary>
+    internal static (string Text, string Brush) TransferText(string state) => state switch
+    {
+        TransferStates.Sent => ("Aktarıldı", "GreenBrush"),
+        TransferStates.Rejected => ("Aktarım hatası", "RedBrush"),
+        _ => ("Bekliyor", "AmberBrush"),
+    };
+
     internal static (string Text, string Brush) PairingText(AgentStatus? s)
     {
         if (s is null) return ("Bilinmiyor (Agent'a bağlanılamadı)", "MutedBrush");
@@ -351,8 +383,8 @@ public sealed class ClientMainWindow : Window
     }
 }
 
-/// <summary>Son chip okumaları satırı.</summary>
-internal sealed record ChipRowView(long No, string Chip, string Time, string Reader, string Transfer);
+/// <summary>Son chip okumaları satırı. Revizyon 92: aktarım durumu rengiyle.</summary>
+internal sealed record ChipRowView(long No, string Chip, string Time, string Reader, string Transfer, Brush? TransferBrush = null);
 
 /// <summary>Tek reader kartı (yeniden kurulmadan güncellenir; düğme odağı kaybolmaz).</summary>
 internal sealed class ReaderView

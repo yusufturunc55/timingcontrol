@@ -309,6 +309,20 @@ if ($r61Exe -and (Test-Path $r61Exe)) {
     Write-Sonuc (Wait-YbtHazir $o 120) 'R73: Nginx acik, servis hazir' ''
 }
 
+# ---- 5i) Revizyon 92: SAHA CHIP OKUMALARI -> gercek PostgreSQL. Gercek Agent kodu + SAHTE reader veri portu; gercek sunucu kesintisi (Nginx durdurulur),
+#          bekleyenlerin kendiliginden aktarimi, mukerrer yok, 9999 kontrol portu veri portu olarak reddedilir, YBT.exe yaris anahtariyla okur.
+if (-not (Test-Path $dotnet)) { Write-Sonuc $false 'R92: saha okumalari Docker testi denenemedi (.NET SDK yok)' $dotnet }
+else {
+    $env:YBT_R92_URL = "http://127.0.0.1:$($o.Port)"; $env:YBT_R92_ADMIN_USER = $adminAd; $env:YBT_R92_ADMIN_PASS_FILE = $parolaDosyasi; $env:YBT_R92_NGINX = $o.Nginx
+    $cikti92 = & $dotnet test (Join-Path $repo 'tests\Agent.Tests\Agent.Tests.csproj') -c Debug --filter 'FullyQualifiedName~Revizyon92DockerTests' 2>&1
+    $ok92 = ($LASTEXITCODE -eq 0) -and (($cikti92 -join ' ') -match 'Ba\S{1,3}ar\S{1,3}l\S{1,3}!|Passed!')
+    Remove-Item Env:YBT_R92_URL, Env:YBT_R92_ADMIN_USER, Env:YBT_R92_ADMIN_PASS_FILE, Env:YBT_R92_NGINX -ErrorAction SilentlyContinue
+    & docker start $o.Nginx | Out-Null
+    if (-not $ok92) { $cikti92 | Select-Object -Last 25 | ForEach-Object { Write-Host "      $_" -ForegroundColor Red } }
+    Write-Sonuc $ok92 'R92: saha okumasi -> Agent yerel kayit -> PostgreSQL -> YBT.exe okumasi; kesintide bekleme ve otomatik aktarim' 'reader SAHTE (gercek donanim degil)'
+    Write-Sonuc (Wait-YbtHazir $o 120) 'R92: Nginx acik, servis hazir' ''
+}
+
 # ---- 5g) Revizyon 87: ana YBT.exe TEK SEFERLIK yonetim eslestirmesi (Web Admin'de anahtar olusturmadan) -> envanter guncelleme -> yaris gonderme.
 #          GERCEK YBT.exe WPF penceresi (--r87); eski anahtardan gecis, hatali parola (eski yetki korunur), yeniden eslestirme (eski kimlik iptal).
 if ($r61Exe -and (Test-Path $r61Exe)) {

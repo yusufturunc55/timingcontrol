@@ -103,6 +103,11 @@ public sealed record TaskAck(string RaceUid, int Revision);
 
 public sealed record ReadersReply(string? ComputerUid, string? ComputerName, long InventoryRevision, IReadOnlyList<AssignedReader> Readers);
 
+/// <summary>Revizyon 92: okuma gönderiminin yanıtı — kabul edilen (yeni ya da zaten kayıtlı) yerel numaralar ve reddedilenler (yeniden gönderilmez).</summary>
+public sealed record ReadsReply(IReadOnlyList<long> Accepted, int Stored, IReadOnlyList<ReadRejection> Rejected);
+
+public sealed record ReadRejection(long Id, string Reason);
+
 /// <summary>Agent'ın kendini tanıttığı bilgiler (gizli değer yok).</summary>
 public sealed record DeviceHello(string AgentId, string MachineName, string AgentVersion, IReadOnlyList<string> LocalIps, string OsVersion,
     IReadOnlyList<Readers.ReaderReport>? Readers = null, TaskAck? TaskAck = null);
@@ -130,6 +135,19 @@ public static class CentralDeviceClient
     public static Task<CentralCall<ReadersReply>> ReadersAsync(string serverUrl, bool allowDevelopmentHttp, string deviceKey, TimeSpan timeout,
         HttpMessageHandler? handler = null, CancellationToken ct = default) =>
         SendAsync<ReadersReply>(serverUrl, allowDevelopmentHttp, HttpMethod.Get, "api/v1/device/readers", deviceKey, null, timeout, handler, ct);
+
+    /// <summary>Revizyon 92: ham chip okumalarını merkeze gönderir (aynı reader + aynı ham satır sunucuda tek kayıttır; yeniden gönderim güvenlidir).</summary>
+    public static Task<CentralCall<ReadsReply>> SendReadsAsync(string serverUrl, bool allowDevelopmentHttp, string deviceKey, IReadOnlyList<PendingRead> reads, TimeSpan timeout,
+        HttpMessageHandler? handler = null, CancellationToken ct = default) =>
+        SendAsync<ReadsReply>(serverUrl, allowDevelopmentHttp, HttpMethod.Post, "api/v1/device/reads", deviceKey,
+            new
+            {
+                reads = reads.Select(r => new
+                {
+                    id = r.Id, raceUid = r.RaceUid, pointUid = r.PointUid, readerUid = r.ReaderKey, chip = r.Chip, readerTime = r.ReaderTime, rawLine = r.RawLine,
+                    receivedUtc = r.ReceivedUtc,
+                }),
+            }, timeout, handler, ct);
 
     private static async Task<CentralCall<T>> SendAsync<T>(string serverUrl, bool allowDevelopmentHttp, HttpMethod method, string path, string? bearer, object? body,
         TimeSpan timeout, HttpMessageHandler? handler, CancellationToken ct)

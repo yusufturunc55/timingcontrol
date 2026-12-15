@@ -116,6 +116,10 @@ public interface IAdminStore
     Task<WebResultsUpload?> GetWebResultsAsync(long raceId, CancellationToken ct);
     /// <summary>Yayın durumunu değiştirir; kayıtlar silinmez.</summary>
     Task<WebRace> SetWebPublicationAsync(long webId, WebPublication publication, DateTime utc, AuditEntry audit, CancellationToken ct);
+    /// <summary>Revizyon 92: saha chip okumalarını ekler (aynı reader + aynı ham satır zaten varsa atlanır). Yeni eklenen sayısını döner.</summary>
+    Task<int> SaveChipReadsAsync(IReadOnlyList<CentralChipRead> rows, CancellationToken ct);
+    /// <summary>Revizyon 92: yarışın sıra numarası <paramref name="after"/>'dan büyük okumaları, artan sırayla.</summary>
+    Task<IReadOnlyList<CentralChipRead>> ListChipReadsAsync(string raceUid, long after, int limit, CancellationToken ct);
     Task<string?> GetMetaAsync(string key, CancellationToken ct);
     Task SetMetaAsync(IReadOnlyList<(string Key, string Value)> values, AuditEntry audit, CancellationToken ct);
 }

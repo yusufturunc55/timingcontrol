@@ -51,7 +51,7 @@ public static class IpcJson
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 }
 
-/// <summary>Agent'ın gerçek durumu. Geliştirilmemiş alan (merkeze chip aktarımı): <see cref="TransferImplemented"/> false.</summary>
+/// <summary>Agent'ın gerçek durumu. Revizyon 92: merkeze chip aktarımı gerçekleştirildi (<see cref="TransferImplemented"/> true; sayaçlar yerel veritabanından).</summary>
 public sealed record AgentStatus
 {
     public string AgentId { get; init; } = "";
@@ -125,6 +125,26 @@ public sealed record AgentStatus
 
     public bool ReadersImplemented { get; init; }
     public bool TransferImplemented { get; init; }
+
+    /// <summary>Revizyon 92: etkin yarış + denemede merkezin KALICI kaydettiğini doğruladığı okuma sayısı.</summary>
+    public long SentCount { get; init; }
+
+    /// <summary>Revizyon 92: henüz merkeze aktarılamamış okuma sayısı (reddedilenler dahil): <see cref="ChipCount"/> = <see cref="SentCount"/> + bu değer.</summary>
+    public long PendingCount { get; init; }
+
+    /// <summary>Revizyon 92: sunucunun reddettiği (aktarım hatası) okuma sayısı; <see cref="PendingCount"/> içindedir.</summary>
+    public long RejectedCount { get; init; }
+
+    public DateTime? LastReadUtc { get; init; }
+
+    /// <summary>Revizyon 92: son başarılı aktarım (sunucu kaydı onayladı) zamanı.</summary>
+    public DateTime? LastTransferUtc { get; init; }
+
+    /// <summary>Revizyon 92: son aktarım denemesinin sonucu (hata nedeni dahil).</summary>
+    public string? TransferMessage { get; init; }
+
+    /// <summary>Revizyon 92: etkin yarış denemesi imzası (ör. "10K:2"; yoksa boş).</summary>
+    public string Attempt { get; init; } = "";
 }
 
 /// <summary>Revizyon 70: <see cref="AgentOps.Pair"/> bağımsız değişkeni (kod; günlüğe yazılmaz).</summary>

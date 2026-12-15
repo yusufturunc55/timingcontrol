@@ -150,6 +150,18 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 92 — Saha chip okumalarının merkeze aktarımı ve ana YBT'de ara derece (sürüm 0.15.1)
+
+- ✅ Kök nedenler: Reader01 veri portu 9999 (kontrol portu); aktarım geliştirilmemişti; SPOR-COM1 sunucu adresi artık olmayan 192.168.0.133; ybt-dev eski sürüm (0.13.2)
+- ✅ 9999 veri portu olarak reddedilir (sunucu + Agent); kart "Chip veri bağlantısı var" yalnızca veri portunda
+- ✅ Agent yerel kayıt + otomatik aktarım, kesintide bekleme, yeniden başlatmada kalıcılık, mükerrer yok, geçersiz okuma silinmez (`Revizyon92AktarimTests`, Docker 5i gerçek PostgreSQL + gerçek Nginx kesintisi)
+- ✅ Sunucu geçiş 8 `ybt_chip_reads`, `/device/reads`, `/races/{uid}/reads` (`Revizyon92Tests`)
+- ✅ Client gerçek sayaçlar, sunucu durumu, son aktarım, renkli aktarım sütunu (`--diag`)
+- ✅ Ana YBT.exe otomatik alım → doğru nokta + chip eşleştirmesi → resmi Gun Start'a göre ara derece (`Revizyon92SahaOkumaTests`)
+- ⏳ **Kullanıcı:** Web Admin'de Reader01 portu 10000 (ya da boş); ybt-dev güncellemesi (önce yedek) ve sunucuya yerel ağdan erişim (onay gerekir); SPOR-COM1 yeniden eşleştirme ve yeni Client Setup; saha test adımları
+- ⏳ Gerçek Reader01 / SPOR-COM1 ile uçtan uca deneme — bu bilgisayardan erişilemiyor, doğrulanmadı
+- ⏸ Web sonuçlarının canlı otomatik güncellemesi — kullanıcı onayı bekliyor
+
 ## Revizyon 91 — Web Servisleri, sayısal yarış ID ve merkezi sonuç veritabanı (sürüm 0.15.0)
 
 - ✅ Sayısal web ID 1001'den, tekrar gönderimde aynı, silinen numara yeniden kullanılmaz (`Revizyon91Tests`, Docker 5h gerçek PostgreSQL)

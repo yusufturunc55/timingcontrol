@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.15.0
+Son güncelleme: 2026-12-15 · Sürüm 0.15.1
 
 ## Özet
 
@@ -190,6 +190,16 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-108 — Revizyon 92: saha chip okumalarının merkeze aktarımı ve ana YBT'de ara derece, sürüm 0.15.1 (2026-12-15)
+
+- **Kalite kapısı:** **GEÇTİ — `dist\YBT-0.15.1.exe`, etiket `v0.15.1`** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261215-112607\rapor.txt`): statik 11, birim 521 (72 + 178 + 63 + 15 + 104 + 89), entegrasyon 47, regresyon 662, 32 WPF tanılaması 0 hata, YBT Client `--diag` 48/48, veri güvenliği 217, paketleme (Defender taraması tehditsiz; Client Setup 0.15.1 kurum içi sertifikayla imzalı — bu bilgisayar sertifikaya güvenmiyor, güvenilir yayıncı DEĞİL) ve sürüm denetimi.
+- **Sunucu `Revizyon92Tests` (bellek içi):** 2/2 — kayıt, mükerrer (aynı reader + ham satır), geçersiz okuma reddi (nedeniyle), yetkisiz 401, paket sınırı 400, sayfalı liste, cihaz anahtarıyla liste 403; veri portu 9999 reddi. Sunucu toplamı 104/104.
+- **Agent `Revizyon92AktarimTests` (gerçek Agent kodu, sahte reader + sahte sunucu):** 2/2 — sunucu kapalıyken okuma ve bekleme, açılınca kendiliğinden aktarım, mükerrer yok, reddedilen okuma silinmez, Agent yeniden başlatmada bekleyenler korunur, deneme ayrımı; 9999'a veri bağlantısı açılmaz. Agent toplamı 88/88.
+- **YBT.exe `Revizyon92SahaOkumaTests`:** 3/3 — 4K okuması doğru noktaya ve merkezi reader kaydına, derece = reader zamanı − resmi Gun Start (milisaniye korunur), ikinci kez gelen okuma eklenmez, bilinmeyen merkezi reader için bağlanılmayan kayıt (sahte IP yok), başka yarış / yanlış nokta işlenmez, imleç yeniden açılışta korunur, simülasyon reddi; HTTP sayfalama, yarış anahtarı, geri giden sıra reddi, eski sunucu (404) açık iletisi.
+- **YBT Client `--diag`:** 48/48 — sayaçlar gerçek (0 / 0 / 0 → 1 / 1 / 0), "henüz geliştirilmedi" yok, sunucu durumu ayrı, okuma kendiliğinden aktarıldı, Aktarıldı yeşil, son aktarım zamanı, merkez kesilince reader ve görev korunur.
+- **Docker ybt-test (gerçek PostgreSQL, 5i):** 135 / 135 geçti (ybt-test önce 0.15.0 → 0.15.1 güncellendi, geri dönüş imajı saklandı); R92: sahte veri portundan okunan 4 farklı chip satırı gerçek Agent kodundan PostgreSQL'e aktarıldı (milisaniye ve ham satır değişmeden), Nginx gerçekten durdurulunca okumalar beklemede kaldı ve reader bağlı kaldı, Nginx açılınca kendiliğinden gitti, aynı satırın yeniden okunması sunucuda ikinci kayıt oluşturmadı (`ybt_chip_reads` 4 satır), 9999 veri portu reddedildi, yarış anahtarıyla liste okundu. ybt-dev'e dokunulmadı.
+- **Doğrulanmadı:** gerçek Reader01 (172.29.7.11) ve SPOR-COM1 ile chip okuma, kesinti, yeniden başlatma ve sıfırlama — bu bilgisayardan erişilemiyor; ybt-dev güncellenmedi (kullanıcı onayı gerekir); 20 bilgisayar / 20 reader eşzamanlı yük gerçek ağda.
 
 ## T-107 — Revizyon 91: Web Servisleri, sayısal yarış ID ve merkezi sonuç veritabanı, sürüm 0.15.0 (2026-12-15)
 

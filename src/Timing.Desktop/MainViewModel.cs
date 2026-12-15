@@ -717,6 +717,7 @@ public sealed partial class MainViewModel : ObservableObject
         CentralStatusTick();   // Revizyon 71
         RaceSendTick();        // Revizyon 73
         UndoTick();            // Revizyon 74
+        FieldReadsTick();      // Revizyon 92
         var runtime = Runtime;
         if (runtime is null)
         {

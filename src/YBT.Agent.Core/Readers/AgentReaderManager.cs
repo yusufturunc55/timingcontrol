@@ -57,7 +57,7 @@ public sealed class AgentReaderManager : IAsyncDisposable
         public bool HasAddress => IPAddress.TryParse(Config.Ip.Trim(), out var ip) && !ip.Equals(IPAddress.Any);
     }
 
-    private sealed record Pending(string ReaderKey, string Raw, DateTime ReceivedUtc, string RaceUid, string PointUid);
+    private sealed record Pending(string ReaderKey, string Raw, DateTime ReceivedUtc, string RaceUid, string PointUid, string Attempt);
 
     private readonly AgentReaderOptions _options;
     private readonly AgentLog _log;
@@ -65,6 +65,7 @@ public sealed class AgentReaderManager : IAsyncDisposable
     private readonly Func<string?> _changeBlocker;
     private readonly Func<string> _raceUid;
     private readonly Func<string, string> _pointUid;
+    private readonly Func<string> _attempt;
     private readonly CancellationTokenSource _cts = new();
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _applyGate = new(1, 1);
@@ -80,7 +81,9 @@ public sealed class AgentReaderManager : IAsyncDisposable
 
     /// <param name="changeBlocker">Saat DEĞİŞTİRMEYİ engelleyen neden (yarış sürüyor / durum güncel değil); yoksa null.</param>
     /// <param name="raceUid">Okumanın ait olduğu etkin yarışın kimliği (yoksa boş).</param>
-    public AgentReaderManager(AgentReaderOptions options, LocalStore store, AgentLog log, Func<string?> changeBlocker, Func<string> raceUid, Func<string, string>? pointUid = null)
+    /// <param name="attempt">Revizyon 92: etkin yarış denemesi imzası (yoksa boş).</param>
+    public AgentReaderManager(AgentReaderOptions options, LocalStore store, AgentLog log, Func<string?> changeBlocker, Func<string> raceUid, Func<string, string>? pointUid = null,
+        Func<string>? attempt = null)
     {
         _options = options;
         _store = store;
@@ -88,6 +91,7 @@ public sealed class AgentReaderManager : IAsyncDisposable
         _changeBlocker = changeBlocker;
         _raceUid = raceUid;
         _pointUid = pointUid ?? (_ => "");
+        _attempt = attempt ?? (() => "");
         _reference = new ReferenceClock(options.TimeSource ?? new SntpTimeSource(), ReferenceClock.DefaultServers);
         _clock = new ReaderClockService(log.Info, log.Warn, _cts.Token)
         {
@@ -172,10 +176,26 @@ public sealed class AgentReaderManager : IAsyncDisposable
             a.Name == b.Name && a.Ip.Trim() == b.Ip.Trim() && (a.TcpPort ?? DefaultReaderPort) == (b.TcpPort ?? DefaultReaderPort);
     }
 
+    /// <summary>Revizyon 92: yeni okumalar yerel depoya YAZILDIKTAN sonra (merkeze aktarım döngüsünü uyandırır).</summary>
+    public event Action? ReadsStored;
+
+    /// <summary>Revizyon 92: veri portu IPICO kontrol portuysa neden (bu porta veri bağlantısı AÇILMAZ — saat yanıt verir ama chip okuması gelmez).</summary>
+    public string? DataPortProblem(AssignedReader r) =>
+        (r.TcpPort ?? DefaultReaderPort) == _options.ControlPort
+            ? $"Veri portu hatalı: {_options.ControlPort} IPICO kontrol (saat) portudur, chip okuması bu porttan gelmez. Web Admin'de reader'ın ham veri portunu düzeltin (varsayılan {DefaultReaderPort})."
+            : null;
+
     private void StartSession(Entry e)
     {
         string host = e.Config.Ip.Trim();
         int port = e.Config.TcpPort ?? DefaultReaderPort;
+        if (DataPortProblem(e.Config) is { } wrongPort)
+        {
+            // Kontrol portuna "veri" bağlantısı kurmak reader'ı bağlı / yeşil gösterir ama hiçbir chip gelmez (Revizyon 92 kök neden). Bağlanılmaz.
+            e.LastError = wrongPort;
+            _log.Warn($"Reader veri bağlantısı AÇILMADI: {e.Config.Name} ({host}:{port}) — {wrongPort}");
+            return;
+        }
         var session = new ReaderSession(() =>
         {
             // Reader ile aynı alt ağdaki yerel adres (YBT.exe ile aynı kural; Windows ağ ayarı değiştirilmez).
@@ -183,7 +203,7 @@ public sealed class AgentReaderManager : IAsyncDisposable
             return new TcpLineTransport(host, port, _options.ConnectTimeout, local);
         }, _options.ReconnectBackoff is { } b ? new ReaderSessionOptions { Backoff = b } : null);
         session.StatusChanged += st => OnStatus(e, st);
-        session.LineReceived += l => _lines.Writer.TryWrite(new Pending(e.Config.DeviceUid, l.Raw, l.PcReceivedUtc, _raceUid(), _pointUid(e.Config.DeviceUid)));
+        session.LineReceived += l => _lines.Writer.TryWrite(new Pending(e.Config.DeviceUid, l.Raw, l.PcReceivedUtc, _raceUid(), _pointUid(e.Config.DeviceUid), _attempt()));
         session.ErrorOccurred += m => e.LastError = m;
         e.Session = session;
         session.Start();
@@ -356,7 +376,8 @@ public sealed class AgentReaderManager : IAsyncDisposable
             var (color, report, m) = Evaluate(e);
             bool connected = color != ReaderLightColor.Black;
             bool verified = color == ReaderLightColor.Green;
-            string connection = !e.HasAddress ? "IP adresi tanımlı değil" : connected ? "Bağlı" : "Bağlı değil";
+            string? portProblem = DataPortProblem(e.Config);
+            string connection = !e.HasAddress ? "IP adresi tanımlı değil" : portProblem is not null ? "Veri portu hatalı" : connected ? "Chip veri bağlantısı var" : "Bağlı değil";
             bool measuring, syncing;
             string? problem;
             lock (_gate)
@@ -367,7 +388,8 @@ public sealed class AgentReaderManager : IAsyncDisposable
             }
             bool measured = report is { Drift: not null };
             bool needs = connected && measured && !verified;
-            string status = !connected ? "BAĞLI DEĞİL"
+            string status = portProblem is not null ? $"VERİ PORTU HATALI ({e.Config.TcpPort})"
+                : !connected ? "BAĞLI DEĞİL"
                 : verified ? "ZAMAN EŞİT"
                 : syncing ? "EŞİTLENİYOR…"
                 : needs && blocker is not null ? "READER SAATİ EŞİT DEĞİL — " + blocker
@@ -407,6 +429,7 @@ public sealed class AgentReaderManager : IAsyncDisposable
                 try
                 {
                     _store.AppendReads(rows);
+                    ReadsStored?.Invoke();
                     break;
                 }
                 catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException)
@@ -430,7 +453,7 @@ public sealed class AgentReaderManager : IAsyncDisposable
         var parsed = IpicoLineParser.Parse(p.Raw);
         bool tag = parsed is { Kind: RecordKind.TagRead, LrcOk: true, Tag: not null };
         return new ChipRow(p.ReaderKey, p.Raw, tag ? parsed.Tag!.TagId : "",
-            tag ? parsed.Tag!.ReaderTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) : "", p.ReceivedUtc, p.RaceUid, p.PointUid);
+            tag ? parsed.Tag!.ReaderTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture) : "", p.ReceivedUtc, p.RaceUid, p.PointUid, p.Attempt);
     }
 
     public async ValueTask DisposeAsync()

@@ -50,7 +50,7 @@ public sealed class AgentAlreadyRunningException(string message) : Exception(mes
 /// Revizyon 71: merkezden gelen yarış görevi, atanmış reader bağlantıları, ham chip kaydı ve saat denetimi
 /// (<see cref="Readers.AgentReaderManager"/>). Geliştirilmeyen (merkeze chip aktarımı) durumda açıkça bildirilir. Client kapansa da, internet kesilse de Agent çalışmayı sürdürür (Client'a bağımlı değildir).
 /// </summary>
-public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
+public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
 {
     public const int ExitAlreadyRunning = 3;
     public const int ExitStartFailed = 4;
@@ -95,8 +95,9 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         Paths = new AgentPaths(options.Root);
         Log = new AgentLog(Paths.Logs);
         Store = new LocalStore(Paths);
-        _manager = new Readers.AgentReaderManager(options.Readers, Store, Log, ClockChangeBlocker, CurrentRaceUid, CurrentPointUid);
+        _manager = new Readers.AgentReaderManager(options.Readers, Store, Log, ClockChangeBlocker, CurrentRaceUid, CurrentPointUid, CurrentAttempt);
         _manager.Changed += WakeHeartbeat;
+        _manager.ReadsStored += WakeTransfer; // Revizyon 92
     }
 
     public AgentPaths Paths { get; }
@@ -173,6 +174,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         ApplyReaders();
         _healthLoop = Task.Run(() => HealthLoopAsync(_cts.Token));
         _heartbeatLoop = Task.Run(() => HeartbeatLoopAsync(_cts.Token));
+        _transferLoop = Task.Run(() => TransferLoopAsync(_cts.Token)); // Revizyon 92
     }
 
     // ===================================================================== Revizyon 70: eşleştirme ve heartbeat
@@ -722,7 +724,9 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
         var machine = _options.Machine;
         var id = _identity;
         bool paired = pairing == PairingStateKind.Paired;
-        var (chipCount, lastChips) = ReadSummary(paired ? task?.RaceUid ?? "" : "");
+        string attempt = AttemptOf(task);
+        var (chipCount, lastChips) = ReadSummary(paired ? task?.RaceUid ?? "" : "", attempt);
+        var transfer = TransferSummary(paired ? task?.RaceUid ?? "" : "", attempt);
         return new AgentStatus
         {
             AgentId = id?.Identity?.AgentId.ToString("D") ?? "",
@@ -762,15 +766,22 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
             ChipCount = chipCount,
             LastChips = lastChips,
             ReadersImplemented = true,
-            TransferImplemented = false,
+            TransferImplemented = true,
+            SentCount = transfer.Counts.Sent,
+            PendingCount = transfer.Counts.Pending + transfer.Counts.Rejected,
+            RejectedCount = transfer.Counts.Rejected,
+            LastReadUtc = transfer.Counts.LastReceivedUtc,
+            LastTransferUtc = transfer.LastOkUtc,
+            TransferMessage = transfer.Message,
+            Attempt = paired ? attempt : "",
         };
     }
 
-    private (long, IReadOnlyList<ChipView>) ReadSummary(string raceUid)
+    private (long, IReadOnlyList<ChipView>) ReadSummary(string raceUid, string attempt)
     {
         try
         {
-            return Store.Reads(raceUid, 60);
+            return Store.Reads(raceUid, 60, attempt);
         }
         catch (Microsoft.Data.Sqlite.SqliteException ex)
         {
@@ -788,6 +799,7 @@ public sealed class AgentRuntime : IServiceWork, IAsyncDisposable
             _pipe?.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(6));
             _healthLoop?.Wait(TimeSpan.FromSeconds(6));
             _heartbeatLoop?.Wait(TimeSpan.FromSeconds(10));
+            _transferLoop?.Wait(TimeSpan.FromSeconds(10));
             if (!_managerStopped)
             {
                 _managerStopped = true;

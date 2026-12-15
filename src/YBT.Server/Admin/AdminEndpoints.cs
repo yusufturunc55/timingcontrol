@@ -220,6 +220,18 @@ public static class AdminEndpoints
             Results.Ok(await devices.HeartbeatAsync(SessionAuthHandler.CredentialOf(http)!, req, SessionAuthHandler.ClientIp(http), ct).ConfigureAwait(false)))
             .RequireAuthorization(SessionAuthHandler.DevicePolicy);
 
+        // Revizyon 92: Agent'ın reader'dan aldığı ham chip okumaları (yalnızca kendi cihaz anahtarıyla; mükerrer = aynı reader + aynı ham satır).
+        device.MapPost("/reads", async (DeviceReadsRequest req, HttpContext http, ChipReadService reads, CancellationToken ct) =>
+        {
+            var r = await reads.SaveAsync(SessionAuthHandler.CredentialOf(http)!, req, ct).ConfigureAwait(false);
+            return Results.Ok(new { accepted = r.Accepted, stored = r.Stored, rejected = r.Rejected.Select(x => new { id = x.Id, reason = x.Reason }) });
+        }).RequireAuthorization(SessionAuthHandler.DevicePolicy);
+
+        // Revizyon 92: YBT.exe merkezdeki saha okumalarını yarış anahtarıyla OKUR (imleç = sunucu sıra numarası).
+        api.MapGet("/races/{uid:guid}/reads", async (Guid uid, long? after, int? limit, ChipReadService reads, CancellationToken ct) =>
+            Results.Ok(await reads.ListAsync(uid.ToString(), after ?? 0, limit ?? 2000, ct).ConfigureAwait(false)))
+            .RequireAuthorization(SessionAuthHandler.RaceReportPolicy);
+
         device.MapGet("/readers", async (HttpContext http, DeviceService devices, CancellationToken ct) =>
             Results.Ok(await devices.ReadersForAsync(SessionAuthHandler.CredentialOf(http)!, ct).ConfigureAwait(false)))
             .RequireAuthorization(SessionAuthHandler.DevicePolicy);

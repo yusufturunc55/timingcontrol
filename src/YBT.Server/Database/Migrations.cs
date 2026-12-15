@@ -329,6 +329,25 @@ public static class Migrations
                 PRIMARY KEY (race_id, athlete_key, seq)
             );
             """),
+        new(8, "Saha chip okumalari: Agent ham okumalarinin merkezi kopyasi", """
+            -- Revizyon 92: Agent'in reader'dan aldigi ham chip okumalarinin merkezi kopyasi. YALNIZCA eklenir; ayni reader + ayni ham satir
+            -- tek kayittir (Agent yeniden gonderse de mukerrer olusmaz). Reader'in urettigi ham satir ve zaman degistirilmeden saklanir.
+            CREATE TABLE ybt_chip_reads (
+                seq            bigserial PRIMARY KEY,
+                computer_id    bigint NOT NULL REFERENCES ybt_computers (id),
+                agent_read_id  bigint NOT NULL,
+                race_uid       text NOT NULL,
+                point_uid      text NOT NULL DEFAULT '',
+                reader_uid     text NOT NULL,
+                chip           text NOT NULL,
+                reader_time    text NOT NULL,
+                raw_line       text NOT NULL,
+                received_utc   timestamptz NOT NULL,
+                stored_utc     timestamptz NOT NULL,
+                UNIQUE (reader_uid, raw_line)
+            );
+            CREATE INDEX ix_ybt_chip_reads_race ON ybt_chip_reads (race_uid, seq);
+            """),
     ];
 
     public static int Latest => All[^1].Version;

@@ -50,7 +50,7 @@ public sealed class AgentIpcTests
         Assert.Null(status.CentralComputerName);
         Assert.Equal("NotPaired", status.PairingState);
         Assert.True(status.ReadersImplemented);
-        Assert.False(status.TransferImplemented);
+        Assert.True(status.TransferImplemented);   // Revizyon 92: merkeze aktarım gerçekleştirildi
         Assert.True(status.Store!.Ready);
         Assert.Equal("", status.ServerUrl);
         Assert.Null(status.LastHealth);

@@ -536,7 +536,7 @@
       openForm(r ? 'Reader\'ı düzenle: ' + r.name : 'Reader ekle', [
         { name: 'name', label: 'Reader adı', value: r ? r.name : '', maxlength: 64 },
         { name: 'ip', label: 'IP adresi (henüz bilinmiyorsa boş bırakın)', value: r ? r.ip : '', maxlength: 45, placeholder: 'ör. 10.0.0.101' },
-        { name: 'port', label: 'TCP portu (boş bırakılabilir)', type: 'number', value: r && r.tcpPort !== null ? r.tcpPort : '', min: '1', max: '65535' },
+        { name: 'port', label: 'Ham chip veri portu (boş = 10000; 9999 kontrol portudur)', type: 'number', value: r && r.tcpPort !== null ? r.tcpPort : '', min: '1', max: '65535' },
         { name: 'computer', label: 'Bağlı olduğu bilgisayar', type: 'select', value: r && r.computerId !== null ? r.computerId : '', options: compOptions },
         { name: 'method', label: 'Bağlantı yöntemi', type: 'select', value: r ? r.connectionMethod : 'unset',
           options: methods.map(function (m) { return { value: m.code, text: m.name }; }),

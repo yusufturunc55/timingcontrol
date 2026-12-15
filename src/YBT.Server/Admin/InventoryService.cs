@@ -40,6 +40,8 @@ public sealed record SnapshotReader(string DeviceUid, string Name, string Ip, in
 public sealed partial class InventoryService(IAdminStore store, TimeProvider time)
 {
     public const int SnapshotSchema = 1;
+    /// <summary>Revizyon 92: IPICO belgelenmiş kontrol portu (saat komutları) ve ham chip veri portunun varsayılanı (Agent ile aynı).</summary>
+    public const int IpicoControlPort = 9999, IpicoDataPort = 10000;
     public const int MaxName = 64;
     public const int MaxDescription = 500;
 
@@ -209,6 +211,9 @@ public sealed partial class InventoryService(IAdminStore store, TimeProvider tim
             }
         }
         if (input.TcpPort is { } port && port is < 1 or > 65535) throw new AdminValidationException("TCP portu 1–65535 arasında olmalı (boş bırakılabilir).");
+        // Revizyon 92: bu alan HAM CHIP VERİ portudur. 9999 IPICO kontrol (saat) portudur — oraya bağlanan Agent "bağlı" görünür ama chip okuması hiç gelmez.
+        if (input.TcpPort == IpicoControlPort)
+            throw new AdminValidationException($"{IpicoControlPort} IPICO kontrol (saat) portudur; chip verisi bu porttan gelmez. Ham veri portunu girin (IPICO varsayılanı {IpicoDataPort}) ya da boş bırakın.");
         if (!Enum.IsDefined(input.Method)) throw new AdminValidationException("Bağlantı yöntemi geçersiz.");
         string description = AuthService.Clean(input.Description, MaxDescription, "Açıklama");
 

@@ -316,7 +316,7 @@ public sealed class Revizyon71AgentTests
         s = await rig.Wait(x => x.ChipCount == 2);
         Assert.Equal(2, s.LastChips.Count);
         Assert.Contains(s.LastChips, c => c.Chip == "058003700001" && c.ReaderKey == "r-1" && c.ReaderTime.StartsWith("2026-11-01 09:15:30.2", StringComparison.Ordinal));
-        Assert.False(s.TransferImplemented);
+        Assert.True(s.TransferImplemented);   // Revizyon 92
 
         // Biri kopar, öteki etkilenmez.
         a.Dispose();
