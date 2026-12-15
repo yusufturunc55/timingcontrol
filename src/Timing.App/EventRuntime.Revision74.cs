@@ -14,7 +14,7 @@ public sealed record UndoResult(bool Done, string Message, long UndoId = 0);
 
 /// <summary>Manuel Derece Ekle kaydetme isteği. Neden zorunlu; kesinleşmiş sonuçta yetkili onayı zorunlu.</summary>
 public sealed record ManualDegreeRequest(string Bib, DateTime? Start, DateTime? Finish, IReadOnlyDictionary<int, DateTime> Edits, string Source, string Reason,
-    bool AcceptWarnings, string ApprovedBy = "");
+    bool AcceptWarnings, string ApprovedBy = "", string Origin = "Manuel Derece Ekle");
 
 /// <summary>
 /// Revizyon 74: kalıcı, yarışa özel geri alma (YBT.db <c>undo_history</c>) ve Manuel Derece Ekle kaydı.
@@ -280,13 +280,13 @@ public sealed partial class EventRuntime
             bool correction = Corrects(r);
             return new NewManualEntry(a.Bib, a.Id, r.PointId, r.Time!.Value, correction ? ManualEntryKind.Correction : ManualEntryKind.Entry,
                 (int)(auto ? ManualInputMode.Recalculated : ManualInputMode.GunDegree), RaceDegree.Text(r.Time!.Value - official), official,
-                auto ? "Otomatik yeniden hesaplama (Manuel Derece Ekle)" : source, reason, approvedBy, correction ? r.Current : null, warnings);
+                auto ? $"Otomatik yeniden hesaplama ({req.Origin})" : source, reason, approvedBy, correction ? r.Current : null, warnings);
         }).ToList();
         var rows = plan.Rows;
         DateTime AnchorTime(int index, bool previous) => index >= 0 && rows[index].Time is DateTime t ? t : previous ? plan.Start ?? official : plan.Finish ?? official;
         int AnchorPoint(int index) => index >= 0 ? rows[index].PointId : 0;
         var estimates = newEstimates.Select(r => new NewEstimate(a.Id, sheet.Race.Id, r.PointId, r.Time!.Value,
-            r.Current is null ? "Manuel Derece Ekle — metre oranı" : "Manuel Derece Ekle — etap oranı korunarak yeniden hesaplandı",
+            r.Current is null ? $"{req.Origin} — metre oranı" : $"{req.Origin} — etap oranı korunarak yeniden hesaplandı",
             AnchorPoint(r.PrevAnchor), AnchorTime(r.PrevAnchor, true), AnchorPoint(r.NextAnchor), AnchorTime(r.NextAnchor, false), reason)).ToList();
         // Yenilenen noktalardaki eski etkin tahminler "yenilendi" olur; bu işlem geri alınınca yeniden etkin olur.
         var renewedPoints = changes.Select(r => r.PointId).ToHashSet();
@@ -297,16 +297,16 @@ public sealed partial class EventRuntime
                          string.Join(", ", changes.Where(r => r.Source == DegreeSource.Manual).Select(r => $"{r.Name} {RaceDegree.Text(r.Time!.Value - official)}")) +
                          (autoCorrections > 0 ? $"{(manualCount > 0 ? "; " : "")}{autoCorrections} otomatik yeniden hesaplanan derece" : "") +
                          (estimates.Count > 0 ? $"{(manualCount + autoCorrections > 0 ? "; " : "")}{estimates.Count} tahmini ara geçiş" : "");
-        var (op, _) = Db.AddManualEntries(CurrentUser, "Manuel Derece Ekle", "manual", summary, manualItems, estimates, supersede);
+        var (op, _) = Db.AddManualEntries(CurrentUser, req.Origin, "manual", summary, manualItems, estimates, supersede);
         lock (_applyGate)
         {
             foreach (var m in manualItems)
             {
-                if (m.Kind == ManualEntryKind.Correction) Engine.SetOverride(m.AthleteId, m.PointId, m.Time);
+                if (m.Kind == ManualEntryKind.Correction) ApplyCorrection(m.AthleteId, m.PointId, m.Time, m.ReplacedTime);
                 else Engine.ApplyManual(m.Bib, m.PointId, m.Time);
             }
         }
-        _log.Info($"MANUEL DERECE EKLE işlem #{op}: {summary}. Kaynak: {(source.Length == 0 ? "—" : source)}. Neden: {reason}. Kaydeden: {CurrentUser}" +
+        _log.Info($"{req.Origin.ToUpper(System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} işlem #{op}: {summary}. Kaynak: {(source.Length == 0 ? "—" : source)}. Neden: {reason}. Kaydeden: {CurrentUser}" +
                   (approvedBy.Length > 0 ? $", onaylayan yetkili: {approvedBy}" : "") + (warnings.Length > 0 ? $". Onaylanan uyarılar: {warnings}" : "") +
                   $". {manualCount} manuel, {corrections.Count} düzeltme kaydı ({autoCorrections} otomatik), {estimates.Count} tahmini ara geçiş (motora verilmez). " +
                   "Ham reader kayıtları ve resmi start değişmedi.");

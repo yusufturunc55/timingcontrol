@@ -12,6 +12,15 @@ public sealed record ManualSheetRow(int Index, TimingPoint Point, PointKind Role
     /// <summary>Satır yeni giriş alabilir mi (eksik ya da yalnızca tahmini). Gerçek / manuel değer yetkili düzeltme ister.</summary>
     public bool CanEnter => Source is PassSource.Missing or PassSource.Estimated;
 
+    /// <summary>
+    /// Revizyon 95: MANTIKSAL kontrol noktası adı — START / FINISH rolündeki satır her zaman "START" / "FINISH", ara nokta kendi adı. Ortak Start / Finish
+    /// halısında iki satır aynı fiziksel noktadadır (adı ör. "Finish"); fiziksel nokta / reader adı mantıksal adın yerine GEÇMEZ.
+    /// </summary>
+    public string Name => Role switch { PointKind.Start => "START", PointKind.Finish => "FINISH", _ => Point.Name };
+
+    /// <summary>Revizyon 95: fiziksel nokta adı mantıksal addan farklıysa (ör. ortak halıda START satırı → "Finish" noktası) o ad; aynıysa null.</summary>
+    public string? PhysicalName => string.Equals(Point.Name, Name, StringComparison.OrdinalIgnoreCase) ? null : Point.Name;
+
     public string SourceText => Source switch
     {
         PassSource.Real => "Gerçek",
@@ -28,7 +37,7 @@ public sealed record ManualSheet(Athlete Athlete, Race Race, AthleteResult Resul
 {
     /// <summary>Doğrulama için satırlar (tahmini geçiş sıra denetiminde kullanılmaz).</summary>
     public IReadOnlyList<ValidationSlot> Slots =>
-        [.. Rows.Select(r => new ValidationSlot(r.Point.Id, r.Point.Name, r.Role, r.Metres, r.Source is PassSource.Estimated or PassSource.Missing ? null : r.Time, r.Source))];
+        [.. Rows.Select(r => new ValidationSlot(r.Point.Id, r.Name, r.Role, r.Metres, r.Source is PassSource.Estimated or PassSource.Missing ? null : r.Time, r.Source))];
 }
 
 /// <summary>Ekrandan gelen ham giriş: nokta, biçim (mutlak saat / Gun derecesi / Mat derecesi) ve metin.</summary>

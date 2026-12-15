@@ -49,6 +49,10 @@ function Write-Rapor([string]$text, [string]$color = 'Gray') {
 $head = (& git rev-parse --short HEAD 2>$null)
 $dirty = @(& git status --porcelain 2>$null).Count
 Write-Rapor ("Kalite kapisi basladi {0:dd.MM.yyyy HH:mm:ss} - git {1} - kaydedilmemis degisiklik {2}" -f (Get-Date), $head, $dirty) 'Cyan'
+# Revizyon 95: EXE'nin kaynagi izlenebilir olsun - commit kimligi EXE'ye gomulur (AssemblyMetadata YbtSourceCommit) ve dist\YBT-<surum>.kaynak.txt
+# dosyasina yazilir. Kaydedilmemis degisiklikle uretilen EXE "-degisiklikli" ekini tasir ve degisen dosyalar rapora yazilir (gizlenmez).
+$script:sourceCommit = (& git rev-parse --short=10 HEAD 2>$null) + $(if ($dirty -gt 0) { '-degisiklikli' } else { '' })
+if ($dirty -gt 0) { @(& git status --porcelain 2>$null) | Select-Object -First 40 | ForEach-Object { Write-Rapor ("     degisen: " + $_) } }
 
 # Gercek yaris kopyasi testleri: C:\YBT ve Masaustu ust klasorlerindeki yarislar (yalnizca OKUNUR, testler gecici kopya kullanir).
 $roots = @('C:\YBT', [Environment]::GetFolderPath('Desktop')) | Where-Object { $_ -and (Test-Path $_) }
@@ -140,7 +144,7 @@ Invoke-Asama '8/9' 'Paketleme' {
     $script:pub = Join-Path $env:LOCALAPPDATA ('tcc-publish-' + (Get-Date -Format 'yyyyMMddHHmmss'))
     dotnet publish src\Timing.Desktop\Timing.Desktop.csproj -c Release -r win-x64 --self-contained true `
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-        -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $script:pub --nologo -v q
+        -p:EnableCompressionInSingleFile=true -p:DebugType=none "-p:YbtSourceCommit=$script:sourceCommit" -o $script:pub --nologo -v q
     # Revizyon 64 / 67: kod imzalama (tools\imza.ps1). Depoda sertifika\YBT-CodeSigning.cer varken imza ZORUNLU (kurum ici sertifika,
     # ozel anahtar bu bilgisayarda); imzalanamazsa asama BASARISIZ.
     if ($LASTEXITCODE -eq 0) {
@@ -178,8 +182,12 @@ Invoke-Asama '9/9' 'Surum denetimi' {
         if (Test-Path $f) { (Get-Item $f).VersionInfo.ProductVersion -replace '\+.*$', '' } else { 'yok' }
     }
     $okClient = @($clientVersions | Where-Object { $_ -ne $script:version }).Count -eq 0
+    # Revizyon 95: yayinlanan YBT.exe bu kaynaktan mi derlendi - publish'in urettigi AssemblyInfo dosyasindaki commit kimligi.
+    $info = Get-ChildItem $artifacts -Recurse -Filter 'Timing.Desktop.AssemblyInfo.cs' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match 'release_win-x64' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $okSource = $info -and ((Get-Content $info.FullName -Raw) -match ('YbtSourceCommit", "' + [regex]::Escape($script:sourceCommit) + '"'))
+    Write-Rapor ("     kaynak commit: {0} ({1})" -f $script:sourceCommit, $(if ($okSource) { 'EXE ile ayni' } else { 'EXE commit kimligi DOGRULANAMADI' }))
     Write-Rapor "     csproj $script:version / Revizyon $revision - EXE $exeVersion - YBT.Server $serverVersion - Client/Agent/Setup $($clientVersions -join ' / ') - CHANGELOG: $top"
-    $global:LASTEXITCODE = if ($okExe -and $okLog -and $okServer -and $okClient) { 0 } else { 1 }
+    $global:LASTEXITCODE = if ($okExe -and $okLog -and $okServer -and $okClient -and $okSource) { 0 } else { 1 }
 }
 
 # Butun asamalar gecti: EXE dist klasorune yazilir (once surumlu kopya; acik program dist\YBT.exe'yi kilitliyorsa YBT-yeni.exe).
@@ -227,5 +235,19 @@ Write-Rapor ("YBT Client paketi: {0} (dijital imza: {2}; SHA-256 {1})" -f (Resol
 & powershell -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tools\client-teslim.ps1') -Pub $script:pub -Target 'C:\YBT-Client-Deploy' | ForEach-Object { Write-Rapor "     $_" }
 if ($LASTEXITCODE -ne 0) { Write-Rapor 'UYARI: Client paketi C:\YBT-Client-Deploy klasorune yazilamadi / dogrulanamadi (dist kopyasi gecerli).' 'Yellow' }
 if ($notChecked.Count -gt 0) { Write-Rapor ("UYARI: denetlenmeyen gercek yaris testleri: " + ($notChecked -join ', ')) 'Yellow' }
+# Revizyon 95: teslim bilgisi - surum, commit, derleme tarihi, EXE konumu, test sayilari (rapordaki trx ozetlerinden), donanim testi bekleyenler.
+$tests = @(Get-Content $report -Encoding UTF8 | Where-Object { $_ -match 'toplam (\d+), gecen (\d+), basarisiz (\d+), calismayan (\d+)' } | ForEach-Object { [pscustomobject]@{ T = [int]$Matches[1]; P = [int]$Matches[2]; F = [int]$Matches[3]; N = [int]$Matches[4] } })
+$ui = @(Get-Content $report -Encoding UTF8 | Where-Object { $_ -match 'Arayuz tanilamalari: (\d+) calisti, (\d+) basarisiz' } | ForEach-Object { "$($Matches[1]) calisti, $($Matches[2]) basarisiz" }) | Select-Object -Last 1
+$kaynak = @(
+    "YBT surum: $script:version (Revizyon $(([xml][IO.File]::ReadAllText((Join-Path $PSScriptRoot 'src\Timing.Desktop\Timing.Desktop.csproj'))).Project.PropertyGroup.YbtRevision | Where-Object { $_ } | Select-Object -First 1))",
+    "Git commit: $script:sourceCommit",
+    ("Derleme tarihi: {0:yyyy-MM-dd HH:mm:ss}" -f (Get-Date)),
+    ("EXE: {0}" -f (Resolve-Path ("dist\YBT-{0}.exe" -f $script:version) -ErrorAction SilentlyContinue)),
+    ("Otomatik testler: {0} toplam, {1} gecen, {2} basarisiz, {3} calismayan" -f ($tests | Measure-Object T -Sum).Sum, ($tests | Measure-Object P -Sum).Sum, ($tests | Measure-Object F -Sum).Sum, ($tests | Measure-Object N -Sum).Sum),
+    "Arayuz tanilamalari: $ui",
+    "Gercek donanim testi bekleyen ozellikler: YBT_FEATURES.md (durum 'Gercek donanim testi bekliyor').",
+    "Kalite kapisi raporu: $report")
+[IO.File]::WriteAllLines((Join-Path $PSScriptRoot ("dist\YBT-{0}.kaynak.txt" -f $script:version)), [string[]]$kaynak, (New-Object Text.UTF8Encoding($false)))
+$kaynak | ForEach-Object { Write-Rapor ("     " + $_) }
 $exe = Get-Item $target
 Write-Rapor ("Tamam: {0}  ({1:N1} MB) - surum {2} - rapor {3}" -f $exe.FullName, ($exe.Length / 1MB), $script:version, $report) 'Green'

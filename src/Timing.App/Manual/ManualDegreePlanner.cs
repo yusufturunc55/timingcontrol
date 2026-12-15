@@ -74,7 +74,7 @@ public sealed record DegreePlan(IReadOnlyList<DegreeRow> Rows, DateTime? Start, 
 /// <item>Referanslar arasında geçerli eski zaman dağılımı yoksa (ör. eski FINISH yok) mevcut zamanlı satırlar korunur; zamanı olmayan satırlar en yakın
 /// zamanlı satırlar arasında metreyle orantılı hesaplanır (metresi bilinmeyen nokta uydurulmaz).</item>
 /// <item>Eski START yoksa oran hesabında START = resmi start (Gun Time referansı). Resmi Gun Start hiçbir zaman değişmez.</item>
-/// <item>Düzeltme kaydı yazılamayan satırlar kilitlidir ve sabit referanstır (<see cref="LockReason"/>: çok turlu mesafe, ortak Start / Finish halısı).</item>
+/// <item>Düzeltme kaydı yazılamayan satırlar kilitlidir ve sabit referanstır (<see cref="LockReason"/>: çok turlu mesafe; Revizyon 95'ten beri ortak Start / Finish halısı kilitli DEĞİL — yuvaya özel düzeltme).</item>
 /// <item>Kronolojik sıra ve mevcut manuel geçiş kuralları (<see cref="ManualPassValidator"/>: resmi start, start penceresi, En Kısa Geçerli Derece) uygulanır.</item>
 /// </list>
 /// </summary>
@@ -112,17 +112,13 @@ public static class ManualDegreePlanner
 
     /// <summary>
     /// Revizyon 78: satırın düzeltme kaydıyla değiştirilememe nedeni (null = değiştirilebilir). Yalnızca sonuçta zamanı olan (gerçek / manuel /
-    /// düzeltilmiş) satırlar için: çok turlu mesafede düzeltme noktadaki bütün turların yerine geçer; ortak Start / Finish halısında tek noktanın
+    /// düzeltilmiş) satırlar için: çok turlu mesafede düzeltme noktadaki bütün turların yerine geçer; (Revizyon 95: ortak Start / Finish halısında artık yuvaya özel düzeltme yazılır, kilit yok) — eski metin: ortak Start / Finish halısında tek noktanın
     /// düzeltilmesi start ve finişi birlikte etkiler (Revizyon 34 / 49 kuralları).
     /// </summary>
     public static string? LockReason(ManualSheet sheet, ManualSheetRow r)
     {
         if (r.Source is not (PassSource.Real or PassSource.Manual or PassSource.Corrected)) return null;
         if (sheet.Race.Laps > 1) return $"{sheet.Race.Laps} turlu mesafe: mevcut ölçüm bu pencerede değiştirilemez (düzeltme bütün turların yerine geçer).";
-        if (sheet.Layout == StartFinishLayout.Shared && r.Role is PointKind.Start or PointKind.Finish)
-        {
-            return "Ortak Start / Finish halısı: mevcut ölçüm değiştirilemez (tek noktanın düzeltilmesi start ve finişi birlikte etkiler).";
-        }
         return null;
     }
 
@@ -179,7 +175,7 @@ public static class ManualDegreePlanner
             {
                 if (cur[k] != pins[k] && !SameWholeSecond(official, cur[k], pins[k]))
                 {
-                    issues.Add(new ManualPassIssue(k, IssueLevel.Error, "locked", $"{rows[k].Point.Name}: {locked[k]}"));
+                    issues.Add(new ManualPassIssue(k, IssueLevel.Error, "locked", $"{rows[k].Name}: {locked[k]}"));
                 }
                 pins.Remove(k);
                 continue;
@@ -282,14 +278,14 @@ public static class ManualDegreePlanner
             if (last is DateTime l && t <= l)
             {
                 issues.Add(new ManualPassIssue(i, IssueLevel.Error, "order",
-                    $"{rows[i].Point.Name}: {Text(t)} önceki geçişten ({Text(l)}) sonra olmalı (kronolojik sıra)."));
+                    $"{rows[i].Name}: {Text(t)} önceki geçişten ({Text(l)}) sonra olmalı (kronolojik sıra)."));
             }
             last = t;
         }
 
         // Operatörün girdiği değerler mevcut kurallarla doğrulanır (resmi start, start penceresi, En Kısa Geçerli Derece, olağan dışı etap). Sıra
         // denetiminin dayanağı: sonuçta zamanı olacak satırların YENİ değerleri (tahminler hariç).
-        var slots = rows.Select((r, i) => new ValidationSlot(r.Point.Id, r.Point.Name, r.Role, r.Metres,
+        var slots = rows.Select((r, i) => new ValidationSlot(r.Point.Id, r.Name, r.Role, r.Metres,
             HasResultTime(r) || sources[i] == DegreeSource.Manual ? times[i] : null, r.Source)).ToList();
         var entries = Enumerable.Range(0, n).Where(i => sources[i] == DegreeSource.Manual && times[i] != cur[i])
             .Select(i => new ManualPassEntry(i, times[i]!.Value)).ToList();
@@ -307,7 +303,7 @@ public static class ManualDegreePlanner
         for (int i = 0; i < n; i++)
         {
             var r = rows[i];
-            result.Add(new DegreeRow(i, r.Point.Id, r.Point.Name, r.Role, MetresOf(r), times[i], sources[i],
+            result.Add(new DegreeRow(i, r.Point.Id, r.Name, r.Role, MetresOf(r), times[i], sources[i],
                 times[i] is DateTime t && reference is DateTime rf ? t - rf : null, prev[i], next[i], notes[i], cur[i], curSource[i], locked[i] is not null));
         }
         TimeSpan? total = planStart is DateTime ps && planFinish is DateTime pf ? pf - ps : null;

@@ -138,7 +138,8 @@ public sealed class ManualDegreeWindow : Window
             _items.Add(new DegreeItem
             {
                 Index = r.Index, Point = PointLabel(r), Locked = locked, Editable = !locked && _official is not null,
-                Metres = MetreInput.Display(r.Role == PointKind.Start ? 0 : r.Metres),
+                // Revizyon 95: START her zaman 0 m (MetreInput.Display(0) "—" = bilinmiyor demektir; START'ın metresi bilinir).
+                Metres = r.Role == PointKind.Start ? "0 m" : MetreInput.Display(r.Metres),
                 Current = r.Time is DateTime t ? RaceDegree.Text(RaceDegree.FromAbsolute(_official, t)) : "—",
             });
         }
@@ -236,8 +237,8 @@ public sealed class ManualDegreeWindow : Window
 
     private string PointLabel(ManualSheetRow r)
     {
-        string role = r.Role switch { PointKind.Start => "START", PointKind.Finish => "FINISH", _ => "" };
-        return role.Length > 0 && !string.Equals(r.Point.Name, role, StringComparison.OrdinalIgnoreCase) ? $"{role} · {r.Point.Name}" : r.Point.Name;
+        // Revizyon 95: mantıksal ad (START / FINISH / ara nokta) önce; fiziksel nokta adı yalnızca farklıysa ek bilgi (ortak halı: "START · nokta Finish").
+        return r.PhysicalName is { } physical ? $"{r.Name} · nokta {physical}" : r.Name;
     }
 
     private void BuildGrid()

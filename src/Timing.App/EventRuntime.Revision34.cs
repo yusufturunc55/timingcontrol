@@ -144,18 +144,12 @@ public sealed partial class EventRuntime
             if (!correction && !row.CanEnter)
             {
                 issues.Add(new(row.Index, IssueLevel.Error, "locked",
-                    $"{row.Point.Name}: {row.SourceText.ToLowerInvariant()} ölçüm var; düzenlemeye kapalı. Düzeltme için \"Düzelt\" (yetkili onayı ve neden gerekir)."));
+                    $"{row.Name}: {row.SourceText.ToLowerInvariant()} ölçüm var; düzenlemeye kapalı. Düzeltme için \"Düzelt\" (yetkili onayı ve neden gerekir)."));
                 continue;
             }
             if (correction && row.CanEnter)
             {
-                issues.Add(new(row.Index, IssueLevel.Error, "nothing", $"{row.Point.Name}: düzeltilecek ölçüm yok; eksik noktaya normal giriş yapın."));
-                continue;
-            }
-            if (correction && sheet.Layout == StartFinishLayout.Shared && row.Role is PointKind.Start or PointKind.Finish)
-            {
-                issues.Add(new(row.Index, IssueLevel.Error, "shared",
-                    $"{row.Point.Name}: ortak Start / Finish halısında tek noktanın düzeltilmesi start ve finişi birlikte etkiler; bu düzeltme desteklenmiyor."));
+                issues.Add(new(row.Index, IssueLevel.Error, "nothing", $"{row.Name}: düzeltilecek ölçüm yok; eksik noktaya normal giriş yapın."));
                 continue;
             }
             DateTime? reference = input.Mode switch
@@ -166,12 +160,12 @@ public sealed partial class EventRuntime
             };
             if (input.Mode == ManualInputMode.MatDegree && row.Role == PointKind.Start)
             {
-                issues.Add(new(row.Index, IssueLevel.Error, "mat-start", $"{row.Point.Name}: start matı geçişi Mat derecesiyle girilemez (Mat derecesi start matından ölçülür)."));
+                issues.Add(new(row.Index, IssueLevel.Error, "mat-start", $"{row.Name}: start matı geçişi Mat derecesiyle girilemez (Mat derecesi start matından ölçülür)."));
                 continue;
             }
             if (!ManualTimeInput.TryParse(input.Text, input.Mode, day, reference, out var time, out string err))
             {
-                issues.Add(new(row.Index, IssueLevel.Error, "invalid", $"{row.Point.Name}: {err}"));
+                issues.Add(new(row.Index, IssueLevel.Error, "invalid", $"{row.Name}: {err}"));
                 continue;
             }
             entries.Add(new ManualPassEntry(row.Index, time));
@@ -244,13 +238,13 @@ public sealed partial class EventRuntime
         }
         string kind = correction ? "correction" : "manual";
         string summary = $"{sheet.Athlete.Bib} {sheet.Athlete.DisplayName}: " +
-                         string.Join(", ", items.Select(i => $"{sheet.Rows.First(r => r.Point.Id == i.PointId).Point.Name} {DegreeSummary(sheet, i.Time)}"));
+                         string.Join(", ", items.Select((i, k) => $"{sheet.Rows[entries[k].SlotIndex].Name} {DegreeSummary(sheet, i.Time)}"));
         var (op, _) = Db.AddManualEntries(CurrentUser, correction ? "Manuel derece düzeltme" : "Manuel derece girişi", kind, summary, items);
         lock (_applyGate)
         {
             foreach (var i in items)
             {
-                if (correction) Engine.SetOverride(i.AthleteId, i.PointId, i.Time);
+                if (correction) ApplyCorrection(i.AthleteId, i.PointId, i.Time, i.ReplacedTime);
                 else Engine.ApplyManual(i.Bib, i.PointId, i.Time);
             }
         }
@@ -356,6 +350,17 @@ public sealed partial class EventRuntime
         _log.Info($"Ödül kuralları kaldırıldı ({name}); bu mesafede toplu derece hesaplama tanımsız kural nedeniyle yapılmaz. Kaldıran: {CurrentUser}.");
     }
 
+    /// <summary>
+    /// Revizyon 95: yetkili düzeltmeyi motora uygulayan TEK yol (kayıt, açılışta yeniden yükleme, geri alma). Ortak Start / Finish halısında
+    /// (START ve FINISH aynı nokta) yalnızca düzeltilen geçiş değişir (<see cref="RaceEngine.SetSlotOverride"/>); diğer noktalarda önceki davranış —
+    /// noktanın sonuç zamanı düzeltmedir (<see cref="RaceEngine.SetOverride"/>). Ham okumalar değişmez.
+    /// </summary>
+    private void ApplyCorrection(int athleteId, int pointId, DateTime time, DateTime? replaced)
+    {
+        if (replaced is DateTime old && Engine.IsSharedMatOf(athleteId, pointId)) Engine.SetSlotOverride(athleteId, pointId, old, time);
+        else Engine.SetOverride(athleteId, pointId, time);
+    }
+
     /// <summary>Manuel / düzeltme kayıtlarını motora uygular (iptal edilenler hariç). Düzeltmede noktanın son kaydı geçerlidir.</summary>
     private void ApplyManualRecords(IEnumerable<ManualEntryRecord> records)
     {
@@ -364,7 +369,7 @@ public sealed partial class EventRuntime
             if (m.Cancelled) continue;
             if (m.Kind == ManualEntryKind.Correction)
             {
-                if (Engine.FindByBib(m.Bib) is { } a) Engine.SetOverride(a.Id, m.PointId, m.Time);
+                if (Engine.FindByBib(m.Bib) is { } a) ApplyCorrection(a.Id, m.PointId, m.Time, m.ReplacedTime);
             }
             else
             {

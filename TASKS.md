@@ -150,6 +150,15 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 95 — Manuel Derece Girişi düzeltmesi ve kalıcı özellik koruma sistemi (sürüm 0.15.4)
+
+- ✅ Manuel Derece Girişi: bütün satırlar doğrudan düzenlenir (Düzelt… yok), otomatik yeniden hesaplama (turuncu), tek işlem Kaydet, Geri Al
+- ✅ Ortak START / FINISH: satırlar START 0 m / FINISH toplam metre, fiziksel ad ayrı; START / FINISH düzeltmesi yuvaya özgü (kilit kalktı)
+- ✅ Kök neden kanıtlarla `docs/OZELLIK_DENETIM_RAPORU.md`
+- ✅ `YBT_FEATURES.md` (64 özellik), `REGRESSION_TESTS.md`, CLAUDE.md özellik koruma kuralı; `Revizyon95OzellikEnvanteriTests` kapıya bağlı
+- ✅ EXE'ye kaynak commit kimliği, `dist\YBT-<sürüm>.kaynak.txt`
+- ⏳ **Kullanıcı:** gerçek yarış KOPYASINDA `REGRESSION_TESTS.md` → 0.15.4 elle sınama adımları
+
 ## Revizyon 94 — Client "Veri portu hatalı": port zinciri ve ayrı hata mesajları (sürüm 0.15.3)
 
 - ✅ Gerçek neden: canlı merkezi veritabanında Reader01 / Reader02 veri portu 9999 (14 Aralık'ta elle girilmiş); zincir değeri doğru taşıyor

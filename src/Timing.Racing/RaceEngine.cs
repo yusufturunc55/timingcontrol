@@ -39,6 +39,9 @@ public sealed class RaceEngine(TimeSpan crossingGap)
         public List<Crossing>?[] ByPoint = [];
         // Revizyon 34: yetkili onaylı düzeltme (nokta no → tek geçiş). Ham geçişler (ByPoint) değişmez; sonuç hesabı düzeltmeyi kullanır.
         public Dictionary<int, List<Crossing>>? Overrides;
+        // Revizyon 95: ortak Start / Finish halısında yuvaya özel düzeltme (nokta no → sırasıyla (düzeltilen zaman, yeni zaman)). Noktadaki bütün
+        // geçişler değil, YALNIZCA düzeltilen geçiş değişir — START düzeltmesi FINISH'i (ya da tersi) silmez. Ham geçişler değişmez.
+        public Dictionary<int, List<(DateTime Replaced, DateTime Time)>>? SlotOverrides;
         public AthleteResult Result = null!;
         public bool Dirty;
         public int Reads;
@@ -600,6 +603,49 @@ public sealed class RaceEngine(TimeSpan crossingGap)
         }
     }
 
+    /// <summary>
+    /// Revizyon 95: ortak Start / Finish halısında yuvaya özel yetkili düzeltme. Noktadaki geçişlerden <paramref name="replaced"/> zamanını içeren
+    /// (±2 sn) geçiş sonuç hesabında <paramref name="time"/> ile değiştirilir; diğer geçişler (ör. START düzeltilirken FINISH) aynen kalır. Düzeltmeler
+    /// verildiği sırayla uygulanır. Ham geçişler silinmez / değişmez. Sporcu ya da nokta bulunamazsa false.
+    /// </summary>
+    public bool SetSlotOverride(int athleteId, int pointId, DateTime replaced, DateTime time)
+    {
+        lock (_gate)
+        {
+            if (!_byId.TryGetValue(athleteId, out var s) || !_pointIndex.TryGetValue(pointId, out int pi)) return false;
+            s.SlotOverrides ??= [];
+            if (!s.SlotOverrides.TryGetValue(pi, out var list)) s.SlotOverrides[pi] = list = [];
+            list.Add((replaced, time));
+            MarkDirty(s);
+            return true;
+        }
+    }
+
+    /// <summary>Revizyon 95: nokta, sporcunun mesafesinde ortak Start / Finish halısı mı (START ve FINISH aynı noktada).</summary>
+    public bool IsSharedMatOf(int athleteId, int pointId)
+    {
+        lock (_gate)
+        {
+            return _byId.TryGetValue(athleteId, out var s) && _pointIndex.TryGetValue(pointId, out int pi) && SharedMatIndex(s.A.RaceId) == pi;
+        }
+    }
+
+    /// <summary>Revizyon 95: yuvaya özel düzeltmeleri geçiş listesine uygular (yeni liste; kaynak liste değişmez).</summary>
+    private static List<Crossing>? ApplySlotOverrides(List<Crossing>? source, List<(DateTime Replaced, DateTime Time)> edits)
+    {
+        var list = source is null ? [] : new List<Crossing>(source);
+        var tolerance = TimeSpan.FromSeconds(2);
+        foreach (var (replaced, time) in edits)
+        {
+            int hit = list.FindIndex(c => c.RealReads == 0 && c.First == replaced);
+            if (hit < 0) hit = list.FindIndex(c => replaced >= c.First - tolerance && replaced <= c.Last + tolerance);
+            if (hit >= 0) list.RemoveAt(hit);
+            list.Add(new Crossing { First = time, Last = time, Reads = 1, RealReads = 0, Manual = true });
+        }
+        list.Sort((a, b) => a.First.CompareTo(b.First));
+        return list.Count > 0 ? list : null;
+    }
+
     /// <summary>Revizyon 34: sporcunun etkin düzeltmeleri (nokta no → zaman).</summary>
     public IReadOnlyDictionary<int, DateTime> GetOverrides(int athleteId)
     {
@@ -617,6 +663,7 @@ public sealed class RaceEngine(TimeSpan crossingGap)
     private List<Crossing>? At(State s, int pi)
     {
         var list = s.Overrides is { } o && o.TryGetValue(pi, out var l) ? l : s.ByPoint[pi];
+        if (s.SlotOverrides is { } so && so.TryGetValue(pi, out var edits)) list = ApplySlotOverrides(list, edits);
         if (list is null || !_readCutoffs.TryGetValue(s.A.RaceId, out var cut)) return list;
         bool any = false;
         foreach (var c in list) if (c.Last < cut) { any = true; break; }

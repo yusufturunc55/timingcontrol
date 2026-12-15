@@ -52,8 +52,9 @@ public partial class MainWindow
             $"#{athlete.Bib} ({race.Name}): Enter ile yüklendi; parkurun {layout.Count} noktası satır satır (açılır liste yok).");
         Ok(mw.ResizeMode == ResizeMode.CanResize && mw.SheetForDiagnostics!.Rows.All(r => layout.Any(l => l.Point.Id == r.Point.Id)),
             "Pencere boyutlandırılabilir; yalnızca sporcunun kendi parkurundaki noktalar.");
-        Ok(mw.SheetForDiagnostics!.Rows.Where(r => r.Source == PassSource.Real).All(r => !r.CanEnter) && mw.SheetForDiagnostics.Rows[idx].CanEnter,
-            $"Gerçek ölçümler kilitli; eksik \"{cp.Name}\" satırı düzenlenebilir ({mw.EditableRowsForDiagnostics} düzenlenebilir satır).");
+        // Revizyon 95: Gun Time referansında gerçek ölçümler de DOĞRUDAN düzenlenebilir (ayrı "Düzelt…" yok); eksik satır boş başlar.
+        Ok(mw.EditableRowsForDiagnostics == layout.Count && mw.SheetForDiagnostics!.Rows[idx].CanEnter,
+            $"Bütün satırlar düzenlenebilir ({mw.EditableRowsForDiagnostics} / {layout.Count}); eksik \"{cp.Name}\" satırı boş.");
         SaveWindowImage(mw, Path.Combine(outDir, "r34-manuel-yuklendi.png"));
 
         var slots = rt.RealSlotsOf(athlete);
@@ -65,7 +66,7 @@ public partial class MainWindow
         mw.TypeForDiagnostics(cp.Id, RaceDegree.Text(early - gun));
         mw.SetFormForDiagnostics("Tanılama", "Tanılama: reader kesintisi", false);
         var bad = mw.Save();
-        Ok(bad is null && rt.Db.GetManualEntries().Count == 0 && mw.NotesForDiagnostics[idx].Contains("erken", StringComparison.Ordinal),
+        Ok(bad is null && rt.Db.GetManualEntries().Count == 0 && (mw.NotesForDiagnostics[idx].Contains("erken", StringComparison.Ordinal) || mw.NotesForDiagnostics[idx].Contains("kronolojik", StringComparison.Ordinal)),
             "Önceki noktadan erken değer reddedildi, satırda açıklandı; sonuca işlenmedi: " + mw.NotesForDiagnostics[idx] +
             $" (girilen {TimeFormat.Clock(early)}, önceki gerçek geçiş {TimeFormat.Clock(prev.Real!.Value)}, resmi start {TimeFormat.Clock(gun)})");
         // Geçerli: Gun derecesiyle, önceki ile sonraki gerçek geçişin ortası.

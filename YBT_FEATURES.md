@@ -1,0 +1,745 @@
+# YBT — Kalıcı Özellik Envanteri
+
+Sürüm: 0.15.4 (Revizyon 95)
+
+Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
+pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
+
+Kurallar:
+
+- Her revizyonda geliştirmeye başlamadan önce bu dosya okunur, değişiklikten etkilenecek özellikler belirlenir ve o özelliklerin regresyon
+  testleri çalıştırılır. Değişiklikten sonra aynı testler yeniden çalıştırılır.
+- Yeni özellik eklendiğinde yeni bir `F-nnn` kaydı açılır; numara yeniden kullanılmaz, kayıt silinmez (kaldırılan özellik yalnızca kullanıcı
+  onayıyla ve durum satırında gerekçesiyle kalır).
+- Her kayıtta şu alanlar ZORUNLUDUR: Amaç, Beklenen davranış, Ekranlar, Bileşenler, Hesaplama kuralları, Kabul kriterleri, Regresyon testleri,
+  Durum, Son doğrulama. Eksik alan, geçersiz durum ya da var olmayan bir test / tanılama adı `Revizyon95OzellikEnvanteriTests` testini, dolayısıyla
+  kalite kapısını DURDURUR. Dosyadaki sürüm satırı `Timing.Desktop.csproj` sürümüyle aynı olmalıdır.
+- Durum yalnızca şu değerlerden biridir: **Tamamlandı ve doğrulandı** · **Geliştirildi ancak gerçek donanım testi bekliyor** ·
+  **Eksik geliştirildi** · **Henüz geliştirilmedi** · **Regresyon nedeniyle bozuldu**.
+- "Tamamlandı ve doğrulandı" = otomatik testleri / arayüz tanılamaları kalite kapısında geçti. Gerçek reader, saha bilgisayarı (SPOR-COM1) ya da
+  canlı sunucu gerektiren adım otomatik testle kanıtlanamıyorsa durum "Geliştirildi ancak gerçek donanım testi bekliyor" olur — yapılmamış donanım
+  testi yapılmış gibi yazılmaz.
+- Regresyon testleri alanında test sınıfları `` `SinifAdiTests` ``, arayüz tanılamaları `` `--rNN` `` biçiminde yazılır (ikisi de otomatik denetlenir).
+  Senaryo listesi ve sürüm başına sınama adımları: `REGRESSION_TESTS.md`.
+
+Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
+
+---
+
+## A. Yarış hazırlığı
+
+### F-001 — Yarış oluşturma ve Kurulum Sihirbazı
+- **Amaç:** Yeni yarışı ad + tarih + organizasyonla oluşturup 8 adımlık sihirbazla eksiksiz kurmak.
+- **Beklenen davranış:** Yeni Yarış ve Yarış Aç "[Kurulmamış]" sihirbazı açar; yarım kurulum kaldığı adımdan sürer; zorunlu eksik varsa ileri gidilemez, "Kurulumu Tamamla" yalnızca Özet adımında; aynı adlı yarış engellenir.
+- **Ekranlar:** Yeni Yarış, Yarış Aç, Yarış Kurulum Sihirbazı.
+- **Bileşenler:** `SetupWizardWindow`, `EventRuntime.Revision41.cs`, `GetSetupSummary`, meta `setup_state`.
+- **Hesaplama kuralları:** Adım durumları her zaman gerçek veriden; 7 adımın hepsi zorunlu; `Blocking` = zorunlu ve Missing / NotConfigured.
+- **Kabul kriterleri:** Kurulum tamamlanmadan yarış açılmaz; sihirbaz yarış değişince kapanır; eski yarışta kendiliğinden açılmaz.
+- **Regresyon testleri:** `Revizyon41KurulumTests`, `Revizyon43BagimsizKurulumTests`, `Revizyon43CMetreKurulumTests`, `--r41`, `--r43`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-002 — Yarış klasörü, kalıcılık ve yarış kilidi
+- **Amaç:** Her yarışı kendi klasöründe (`C:\YBT\<ad>\YBT.db`) güvenle saklamak; aynı yarışın iki kez açılmasını önlemek.
+- **Beklenen davranış:** Açılışta son yarış açılır; kapanış / çökme sonrası veri kaybı yok; ikinci açılış `RaceLockedException`; kaybolan klasör yeniden oluşturulmaz.
+- **Ekranlar:** Ana ekran, Yarış Aç.
+- **Bileşenler:** `EventRuntime.CreateNew` / `Open`, `RaceLock`, `RaceFolder`, `DataPaths`.
+- **Hesaplama kuralları:** Kilit dosyası `YBT.db.kilit` paylaşımsız; yalnızca paylaşım ihlali kilit sayılır.
+- **Kabul kriterleri:** Zorla kapatma sonrası yeni süreçte bütün veriler aynı; kilitli yarış ikinci kez açılmaz.
+- **Regresyon testleri:** `Revizyon13AppTests`, `Revizyon21KlasorTests`, `Revizyon49YarisKilidiTests`, `--r13-create`, `--r21`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-003 — Tag List içe aktarma
+- **Amaç:** Chip ↔ göğüs no eşleştirme listesini güvenle içe aktarmak.
+- **Beklenen davranış:** Biçim algılanır; başlıksız TagMap yalnızca eski yarış okuyucusunda; çakışma ve tekrarlar raporlanır.
+- **Ekranlar:** Tag List içe aktarma, sihirbaz Tag List adımı.
+- **Bileşenler:** `TagListFormatDetector`, `TagListInspector`, `TagListStorage`.
+- **Hesaplama kuralları:** Etkileşimli ekran biçim tahmin etmez; bilinmeyen biçime doğrulanmamış ayrıştırıcı yazılmaz.
+- **Kabul kriterleri:** Aynı chip iki göğüs noya bağlanmaz; hatalı satırlar sessizce atlanmaz.
+- **Regresyon testleri:** `TagListStorageTests`, `TagListInspectorTests`, `TagListAnalysisTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-004 — StartList ve sporcu bilgileri
+- **Amaç:** StartList'ten sporcu, mesafe, kategori ve iletişim bilgilerini almak; sporcuyu elle düzenlemek.
+- **Beklenen davranış:** Sütun eşleştirme; e-posta / telefon / il / ilçe / Sıra No / ikinci ad; belirsiz sütunda öneri yok; yeniden yüklemede boş hücre dolu değeri silmez; eski yarışlarda iletişim bir kez tamamlanır.
+- **Ekranlar:** StartList içe aktarma, Sporcu penceresi.
+- **Bileşenler:** `AthleteSheet`, `StartListDistance`, `BuildAthleteDialog`, `ContactBackfill`.
+- **Hesaplama kuralları:** Mesafe uzunluğu yalnızca "sayı + K / KM" adından; aksi halde "doğrulanmalı". E-posta / telefon dışa aktarma, sunucu, Client ve günlüğe yazılmaz.
+- **Kabul kriterleri:** StartList'te olmayan bilgi uydurulmaz; kişisel veri herkese açık çıktılara girmez.
+- **Regresyon testleri:** `Revizyon43BStartListMesafeTests`, `Revizyon74SporcuGeriAlTests`, `Revizyon77IletisimTamamlamaTests`, `AthleteSheetTests`, `--r74`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-005 — Mesafe ve kategori yönetimi
+- **Amaç:** Mesafeleri (uzunluk metre, tur, en kısa geçerli derece) ve yaş kategorilerini yönetmek.
+- **Beklenen davranış:** Metre girişi virgül / nokta, en çok 3 ondalık; < 50 m red; kategori = `AgeCategory` (cinsiyet ayrı).
+- **Ekranlar:** Mesafe Yönetimi, Mesafe Düzenle, sihirbaz Mesafeler adımı.
+- **Bileşenler:** `DistanceEditorWindow`, `MetreInput`, `DurationBoxes`, `EventRuntime.SaveRace`.
+- **Hesaplama kuralları:** Metre her yerde `double`; gösterim `MetreInput.Display`.
+- **Kabul kriterleri:** Ondalık metre kırpılmaz; belirsiz giriş ("1.000") reddedilir.
+- **Regresyon testleri:** `Revizyon43CMetreKurulumTests`, `Revizyon16Tests`, `Revizyon49KurtarmaOndalikTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-006 — Parkur ve kontrol noktaları
+- **Amaç:** Her mesafenin kendi nokta sırasını ve metrelerini tanımlamak.
+- **Beklenen davranış:** Bağımsız noktalar (aynı ad ortak yapmaz); ortak kullanım yalnızca PointId ile; varsayılan parkur kuralı `InDefaultCourse`.
+- **Ekranlar:** Mesafe Düzenle, sihirbaz, Sporcu Detayı.
+- **Bileşenler:** `RaceEngine.GetCourseSlots`, `EventRuntime.GetCourseRows`, `SaveCourse`, `FreezeDefaultCourses`.
+- **Hesaplama kuralları:** Ara süreler ve çıktılar sporcunun KENDİ parkurundan (`CourseSplits`); yuva metresi yalnızca `SlotMetres` (Start = 0 m).
+- **Kabul kriterleri:** Başka mesafenin noktası sporcunun parkuruna sızmaz.
+- **Regresyon testleri:** `Revizyon10AppTests`, `Revizyon16Tests`, `Revizyon32ParkurTests`, `--r32`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-007 — Finish noktaları (ana ve ek Finish)
+- **Amaç:** Ana Finish'i korumak; ek Finish ölçüm noktalarını ayrı reader'larla tanımlamak.
+- **Beklenen davranış:** Ana Finish silinemez / türü değişmez; mesafenin Finish'i = parkurun son Finish'i; başka Finish'teki okuma sonuca girmez, silinmez.
+- **Ekranlar:** Reader Yönetimi, Mesafe Düzenle.
+- **Bileşenler:** `EventRuntime.MainFinish`, `FinishOf`, `WrongFinishReads`.
+- **Hesaplama kuralları:** Ortadaki Finish türü nokta başka mesafenin Finish'i olarak TP'dir (sanal durak).
+- **Kabul kriterleri:** Yanlış Finish okuması sonuca girmez ama ham kayıt kalır.
+- **Regresyon testleri:** `Revizyon31FinishTests`, `--r31`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-008 — Ortak START / FINISH (aynı halı)
+- **Amaç:** START ve FINISH'in aynı fiziksel halıda olduğu mesafeleri doğru hesaplamak ve göstermek.
+- **Beklenen davranış:** "START / FINISH AYNI YER" seçimi; ayrı Start yasak; START satırı "START" ve 0 m, FINISH satırı "FINISH" ve mesafe metresi (fiziksel nokta adı ayrı gösterilir); Min Lap zorunlu.
+- **Ekranlar:** Sihirbaz Mesafeler / Reader adımı, Mesafe Düzenle, Manuel Derece Girişi, Manuel Derece Ekle, Toplu Derece, Parkur Takibi.
+- **Bileşenler:** `SetSharedStartFinish`, `RaceEngine.SharedMatIndex`, `StartOf`, `ManualSheetRow.Name` / `PhysicalName`, `RaceEngine.SetSlotOverride`.
+- **Hesaplama kuralları:** Start / finish ayrımı `StartOf` + Min Lap; düzeltme yuvaya özgü (`SetSlotOverride`) — FINISH düzeltmesi START geçişini silmez, START düzeltmesi FINISH'i silmez.
+- **Kabul kriterleri:** 5K / 10K / 21K / 42K mesafelerinde adlar, metreler, START ve FINISH düzeltmesi, geri alma, kalıcılık doğru.
+- **Regresyon testleri:** `Revizyon50OrtakStartFinishTests`, `Revizyon52OrtakStartTekrarTests`, `Revizyon53OrtakStartSatiriTests`, `Revizyon93OrtakStartFinishDereceTests`, `Revizyon95ManuelDereceGirisiTests`, `--r50`, `--r95`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-009 — Start geçiş penceresi ve en kısa / en uzun geçerli derece
+- **Amaç:** Start okumasını resmi starta yakın pencereyle, finişi en kısa geçerli dereceyle sınırlamak.
+- **Beklenen davranış:** Mesafe → yarış → ayar sırasıyla pencere; En Kısa Geçerli Derece Saat / Dakika / Saniye kutularıyla; erken finiş okuması yalnızca uyarı.
+- **Ekranlar:** Mesafe Düzenle, sihirbaz Zamanlama, Sporcu Detayı.
+- **Bileşenler:** `Race.StartWindowSeconds`, `RaceEngine.StartWindow`, `Race.MinLapSeconds`, `AthleteResult.EarlyFinishReads`.
+- **Hesaplama kuralları:** Start = resmi start −2 sn ile pencere sonu arası; MinLap dolmadan gelen finiş okuması finiş sayılmaz (silinmez).
+- **Kabul kriterleri:** Eski program yarışında pencere 60:00 (sonuç değişmez).
+- **Regresyon testleri:** `Revizyon36StartPenceresiTests`, `Revizyon42DereceTests`, `CooldownTests`, `--r36`, `--r42`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+## B. Reader ve saat
+
+### F-010 — Reader yönetimi ve cihaz atamaları
+- **Amaç:** Reader'ları noktalara ve bilgisayarlara atamak, bağlamak, kaldırmak.
+- **Beklenen davranış:** Finish tek satır; aynı bilgisayarda aynı IP:port reddedilir; okumalı reader silinmez (pasif); gerçek yarışta 9999 (kontrol portu) veri portu olarak reddedilir.
+- **Ekranlar:** Reader Yönetimi, sihirbaz Reader adımı, ana ekran "+ Reader Ekle".
+- **Bileşenler:** `EventRuntime.GetReaderGroups`, `AssignInventoryDevices`, `AddDirectReader`, `RemoveReaderFromRaceAsync`, `Connect`.
+- **Hesaplama kuralları:** Bilgisayar anahtarı `ComputerKey`; ana makine cihazı `IsMainMachineDevice`.
+- **Kabul kriterleri:** İkinci cihaz sistemi yok; envanter reader'ı yarışta tek kayıt.
+- **Regresyon testleri:** `Revizyon25ReaderTests`, `Revizyon44CihazAtamaTests`, `Revizyon46CihazSecimTests`, `Revizyon54ReaderTests`, `Revizyon55GosterimTests`, `--r44`, `--r46`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-011 — Reader renk standardı
+- **Amaç:** Bütün ekranlarda aynı reader rengini göstermek.
+- **Beklenen davranış:** SİYAH = bağlı değil; KIRMIZI = bağlı ama saat eşit değil / doğrulanmamış; YEŞİL = bağlı ve saat doğrulanmış eşit.
+- **Ekranlar:** Ana ekran kartları, Reader Yönetimi, Tüm Reader Dashboard, Client, Web Admin.
+- **Bileşenler:** `Timing.Clock.ReaderStatusStandard`, `OpsStatus.LightBrush`, `GetReaderLight`.
+- **Hesaplama kuralları:** Yeşil yalnızca bağlı + referans (NTP) doğrulanmış + tolerans içinde.
+- **Kabul kriterleri:** Doğrulanmamış bağlantı yeşil / Online gösterilmez.
+- **Regresyon testleri:** `Revizyon54ReaderTests`, `Revizyon71MerkeziYarisTests`, `Revizyon79TumReaderDashboardTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-012 — Tüm Reader Dashboard
+- **Amaç:** Yarışın bütün reader'larını tek ekranda kartlarla izlemek.
+- **Beklenen davranış:** Salt okunur; son 1 dakika okuma hızı; kaynağı olmayan bilgi "—"; kırmızı kartta (koşullar sağlanırsa) Zamanı Eşitle.
+- **Ekranlar:** Reader Yönetimi → Tüm Reader Dashboard.
+- **Bileşenler:** `ReaderWallWindow`, `EventRuntime.GetReaderDashboard`, `ReaderCardLayout`.
+- **Hesaplama kuralları:** Yeni TCP bağlantısı / reader komutu / sorgu yok.
+- **Kabul kriterleri:** Renk ortak ışıkla aynı; dosya kaynağı kart değil.
+- **Regresyon testleri:** `Revizyon79TumReaderDashboardTests`, `--r79`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-013 — NTP referans saati ve reader saat ölçümü / eşitleme
+- **Amaç:** Reader saatini NTP referansına göre ölçmek ve (yarış güvenliği izin verirse) eşitlemek.
+- **Beklenen davranış:** Yalnızca belgelenmiş `help`, `getdate`, `setdate`; yarış sürerken / resmi startlı yarışta eşitleme reddedilir; ±50 ms içindeyse saat değiştirilmez; bilgisayardan ses yok.
+- **Ekranlar:** Zamanı Eşitle penceresi (Reader Saati / NTP Saati).
+- **Bileşenler:** `IpicoControlProtocol`, `IpicoControlClient`, `ReaderClockSync`, `ReferenceClock`, `ClockChangeBlocker`.
+- **Hesaplama kuralları:** Aralık yalnızca gerçek yanıtlardan; uydurma milisaniye yok.
+- **Kabul kriterleri:** Doğrulanmamış komut gönderilmez; firmware ayarı değişmez.
+- **Regresyon testleri:** `Revizyon63ReaderSaatTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon68ZamanEsitlePencereTests`, `--r63`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — sahte IPICO sunucusuyla otomatik testler; bu revizyonda gerçek reader ile yeniden sınanmadı
+
+### F-014 — Master Clock (resmi start saati)
+- **Amaç:** Resmi Gun Start'ı tek, doğrulanmış saatten (gerçek yarışta referans / NTP saati) almak.
+- **Beklenen davranış:** START basıldığı anda saat alınır; verilmiş start değişmez; resmi start yoksa derece / mutlak saat hesaplanmaz (sahte saat üretilmez).
+- **Ekranlar:** Mesafeler paneli, reader kartı START.
+- **Bileşenler:** `EventRuntime.StartClockNow`, `StartTargets`.
+- **Hesaplama kuralları:** Mutlak zaman = resmi start + derece.
+- **Kabul kriterleri:** Aynı anda başlatılan mesafelere aynı saat yazılır.
+- **Regresyon testleri:** `Revizyon81StartHazirlikTests`, `Revizyon82MesafeStartTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-015 — Mouse ile START (start hazırlığı)
+- **Amaç:** START görevli yeşil reader kartından resmi startı vermek.
+- **Beklenen davranış:** "Start Vermeye Hazır" → turuncu kart, büyük START; siyah / kırmızı reader'da START pasif; iptal edilebilir.
+- **Ekranlar:** Reader kartı menüsü.
+- **Bileşenler:** `EventRuntime.Revision81.cs`, `StartPrepBlocker`, `GiveStart`.
+- **Hesaplama kuralları:** Hazırlık yalnızca bellekte; resmi start değildir.
+- **Kabul kriterleri:** Verilmiş starta yeniden yazılmaz.
+- **Regresyon testleri:** `Revizyon81StartHazirlikTests`, `--r81`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-016 — Bağımsız mesafe başlangıçları (YARIŞ START)
+- **Amaç:** Seçili mesafeleri (ve grupları) farklı zamanlarda başlatmak.
+- **Beklenen davranış:** "YARIŞ START (n)"; seçililerden biri hazır değilse hiçbiri başlamaz (kısmi start yok); merkezi sunucuya resmi start bildirilir.
+- **Ekranlar:** Mesafeler paneli, araç çubuğu.
+- **Bileşenler:** `MainWindow.Revision82.cs`, `GetStartReadiness`, `GiveRaceStart`, `POST /api/v1/races/{uid}/official-starts`.
+- **Hesaplama kuralları:** Grup startı değişen sporcu yeniden hesaplanır.
+- **Kabul kriterleri:** İkinci tıklama hiçbir şeyi değiştirmez.
+- **Regresyon testleri:** `Revizyon82MesafeStartTests`, `Revizyon49GrupStartTests`, `--r82`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-017 — Fiziksel START (reader zaman damgası)
+- **Amaç:** IPICO reader'ın Date-Time kaydıyla resmi startı vermek.
+- **Beklenen davranış:** Yalnızca START görevli yeşil reader + hazır hedef; aynı basış 3 sn; tazelik 10 sn; eşitleme penceresinde red.
+- **Ekranlar:** Reader kartı (START BEKLENİYOR).
+- **Bileşenler:** `Timing.Protocol.IpicoTimestamp`, `EventRuntime.HandlePhysicalStart`.
+- **Hesaplama kuralları:** Gun = reader zaman damgası; kayıt chip okuması değildir; LRC zorunlu.
+- **Kabul kriterleri:** Kısmi start yok; ikinci start yolu yok.
+- **Regresyon testleri:** `Revizyon84FizikselStartTests`, `Revizyon84ZamanDamgasiTests`, `--r84`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — belgeye göre üretilmiş paketlerle otomatik testler; gerçek reader düğmesiyle sınanmadı
+
+### F-018 — Yarışı sıfırlama (deneme startı)
+- **Amaç:** Deneme / hatalı startı ham okumaları silmeden geçersiz kılıp yeniden start vermek.
+- **Beklenen davranış:** Koyu onay penceresi; seçili mesafe; güvenlik yedeği; reader bağlantısı kesilmez, reader hafızası / saati değişmez.
+- **Ekranlar:** Yarışı Sıfırla penceresi.
+- **Bileşenler:** `PreviewRaceReset`, `ResetRaces`, `RaceEngine.SetReadCutoff`, `RaceResetDialog`.
+- **Hesaplama kuralları:** Deneme kesiminden önceki okumalar sonuca girmez, silinmez.
+- **Kabul kriterleri:** Ham okuma sayısı değişmez.
+- **Regresyon testleri:** `Revizyon84FizikselStartTests`, `--r84`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+## C. Veri ve hesaplama
+
+### F-019 — Test modu / simülasyon ayrımı
+- **Amaç:** Simülasyon verisini gerçek veriden kesin olarak ayırmak.
+- **Beklenen davranış:** Simülasyon ayrı test modülünde (Ctrl+Shift+T), ayrı klasörde (`Simulasyon`); simülasyonda merkeze gerçek START / FINISH gönderilmez.
+- **Ekranlar:** Test modülü.
+- **Bileşenler:** `DataClass.Sim`, `RuntimeOptions`, tanılama `--demo`.
+- **Hesaplama kuralları:** Simülasyon yarışı Yarış Aç listesinde görünmez.
+- **Kabul kriterleri:** Gerçek yarış klasörüne simülasyon verisi yazılmaz.
+- **Regresyon testleri:** `ScenarioTests`, `EventRuntimeTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-020 — Ham chip okumalarının korunması ve canlı kayıt
+- **Amaç:** Reader'dan gelen her ham satırı değiştirmeden, silmeden kalıcı kaydetmek.
+- **Beklenen davranış:** Okuma DB'ye yazılmadan motora verilmez; yazılamayan satır günlüğe; `raw_reads` silen / değiştiren SQL yok.
+- **Ekranlar:** — (arka plan).
+- **Bileşenler:** `TryAppendReads`, `ApplyWrittenBatch`, `EventDatabase`.
+- **Hesaplama kuralları:** Reader zamanı / biçimi değiştirilmez.
+- **Kabul kriterleri:** Hiçbir düzeltme / geri alma / sıfırlama ham okuma sayısını değiştirmez.
+- **Regresyon testleri:** `Revizyon49CanliKayitTests`, `Revizyon49MimariKurallarTests`, `Revizyon49ReaderDataYazmaTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-021 — Bilinmeyen / atanamayan chip okumaları
+- **Amaç:** Sporcuya ya da noktaya bağlanamayan okumaları kaybetmeden saklamak ve göstermek.
+- **Beklenen davranış:** Atanamayan olarak saklanır; YBT Kontrol ve Asistan raporlar; güncel kurallarla yeniden işlenir.
+- **Ekranlar:** YBT Kontrol, YBT Asistan.
+- **Bileşenler:** `RaceIntegrity`, `ReprocessIfNeeded`, `RaceAudit`.
+- **Hesaplama kuralları:** Doğrulanmamış eşleştirme yapılmaz.
+- **Kabul kriterleri:** Satır denetimi tutarlı (satır = eklenen + mükerrer + atanamayan + okunmayan).
+- **Regresyon testleri:** `Revizyon23EskiYarisTests`, `Revizyon29IslemeMotoruTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-022 — Çevrimdışı dosya, ReaderData ve FSLS içe aktarma
+- **Amaç:** Reader dosyalarını ve klasörlerini mükerrer üretmeden içe aktarmak.
+- **Beklenen davranış:** Mükerrer = aynı reader + aynı ham satır; parkurda olmayan nokta / mesafe oluşturulmaz, raporlanır; taze dosya beklenir.
+- **Ekranlar:** Veri → Çevrimdışı Dosya / Klasör İçe Aktar.
+- **Bileşenler:** `FslsParser`, `ImportPassFile`, `ImportFslsFolder`, `ReaderLineSplit`.
+- **Hesaplama kuralları:** Nokta / mesafe adı sabit kodlanmaz; dosya adına bağımlı ayrıştırma yok.
+- **Kabul kriterleri:** İçe aktarma canlı (Spiker) sayılmaz.
+- **Regresyon testleri:** `FslsParserTests`, `Revizyon19Tests`, `Revizyon23EskiYarisTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-023 — Eski program yarışları
+- **Amaç:** Eski zamanlama programının yarış klasörlerini kaybetmeden açmak ve dönüştürmek.
+- **Beklenen davranış:** Klasör yerinde dönüştürülür, özgünler `Import\Eski program`; anlamı doğrulanmamış alanlar kullanılmaz.
+- **Ekranlar:** Yarış Aç.
+- **Bileşenler:** `CreateFromLegacyFolder`, `UpgradeLegacyRaceIfNeeded`, `AuditLegacyCourses`.
+- **Hesaplama kuralları:** Ortak halı içerikle doğrulanır; Min Lap uydurulmaz.
+- **Kabul kriterleri:** Gerçek eski yarış kopyalarında sonuç tutarlı.
+- **Regresyon testleri:** `Revizyon20Tests`, `Revizyon23GercekKlasorTests`, `Revizyon29GercekYarisTests`, `--r20`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (gerçek yarış kopyalarıyla otomatik testler)
+
+### F-024 — Gun Time ve Mat Time hesaplama
+- **Amaç:** Resmi sonuçları (Gun = resmi starttan, Mat = kişisel start halısından) hesaplamak.
+- **Beklenen davranış:** Parkurda Start yoksa Mat Time boş; Gun Time resmi starttan; geçiş süreleri her zaman resmi starttan.
+- **Ekranlar:** Ana sonuç tablosu, Sporcu Detayı, dışa aktarma, web.
+- **Bileşenler:** `RaceEngine`, `LapCalculator`, `AthleteResult`.
+- **Hesaplama kuralları:** Gun = finiş − resmi start; Mat = finiş − start geçişi; manuel / düzeltilmiş geçiş aynı motordan.
+- **Kabul kriterleri:** Bütün ekranlar aynı değeri gösterir (tek motor).
+- **Regresyon testleri:** `RaceEngineTests`, `Revizyon85GunReferansTests`, `Revizyon85GercekYarisTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-025 — Noktalar ve geçiş süreleri sütunu
+- **Amaç:** Ana tabloda her sporcunun kendi parkurundaki geçişlerini tek sütunda göstermek.
+- **Beklenen davranış:** Geçilmemiş `--:--:--`; manuel mavi, tahmin turuncu "~"; farklı parkurlar mesafe gruplarıyla.
+- **Ekranlar:** Ana sonuç tablosu.
+- **Bileşenler:** `PassColumnLayout`, `BuildPassesColumn`, `AthleteResult.CoursePasses`.
+- **Hesaplama kuralları:** Ortak halıda Start yuvası "Start" (`PassColumnLayout.SlotName`).
+- **Kabul kriterleri:** Satır yüksekliği değişmez; başlık kutucukları hizalı.
+- **Regresyon testleri:** `Revizyon17Tests`, `Revizyon27AppTests`, `Revizyon57NoktaSutunTests`, `--r57`, `--r27`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-026 — Sonuç sıralama
+- **Amaç:** Sonuçları göğüs no, Gun, Mat, uyarı, eksik nokta, en hızlı tura göre sıralamak.
+- **Beklenen davranış:** Seçim yarış başına `ayarlar.json`'da; sütun başlığı seçimi kaldırır.
+- **Ekranlar:** Ana ekran sıralama kutusu.
+- **Bileşenler:** `ResultOrdering`, `MainWindow.Revision24.cs`.
+- **Hesaplama kuralları:** Yalnızca okur; yeni kural yok.
+- **Kabul kriterleri:** Yarış dosyasına yazılmaz.
+- **Regresyon testleri:** `Revizyon24Tests`, `--r24`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+## D. Manuel düzeltme ve doğrulama
+
+### F-027 — Manuel Derece Girişi
+- **Amaç:** Göğüs no ile bulunan sporcunun START, ara nokta ve FINISH derecelerini tek pencerede doğrudan düzeltmek / girmek.
+- **Beklenen davranış:** Bütün satırlar (gerçek chip ölçümleri dahil) Saat / Dakika / Saniye kutularında mevcut dereceyle dolu ve doğrudan düzenlenebilir — ayrı "Düzelt…" düğmesi yok; varsayılan referans Gun Time; START / FINISH değişince ara dereceler otomatik yeniden hesaplanır, elle sabitlenen ara dereceler korunur; değişen dereceler turuncu; Kaydet hepsini tek işlemde uygular ve Gun / Mat / sıralamayı yeniden hesaplar; gerçek ölçüm değişikliği yetkili onayı ister; Geri Al onay penceresiyle; Mat Time referansı (açık seçimle) eksik nokta girişi için korunur.
+- **Ekranlar:** Manuel Zaman → Manuel Derece Girişi.
+- **Bileşenler:** `ManualEntryWindow`, `DegreeBoxes`, `ManualDegreePlanner`, `EventRuntime.PlanManualDegree` / `SaveManualDegree`, `SaveManualPasses`, `UndoConfirm`.
+- **Hesaplama kuralları:** Aradaki dereceler eski etap oranıyla; değişmeyen gerçek ölçüm milisaniyesini korur, aynı tam saniyeye düşen değer değişiklik sayılmaz; zamanı olan noktada düzeltme (ham okuma değişmez), zamansız noktada manuel geçiş ya da sonuca girmeyen tahmin.
+- **Kabul kriterleri:** Ham chip sayısı değişmez; tahmin gerçek ölçüm olarak kaydedilmez; ödül koruması ve doğrulama kuralları geçerli; yeniden açınca kayıt aynı.
+- **Regresyon testleri:** `Revizyon34ManuelDereceTests`, `Revizyon34ValidatorTests`, `Revizyon75DereceGirisTests`, `Revizyon76DereceKutulariTests`, `Revizyon95ManuelDereceGirisiTests`, `--r34`, `--r76`, `--r95`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-028 — Manuel Derece Ekle
+- **Amaç:** Bir sporcunun bütün parkurunu tablo halinde düzenlemek (START, FINISH, ara noktalar).
+- **Beklenen davranış:** Kontrol Noktası · Mesafe · Mevcut Derece · Yeni Derece · Fark · Kaynak; bütün satırlar düzenlenebilir; oranla yeniden hesaplama; Vazgeç; Geri Al.
+- **Ekranlar:** Manuel Derece Ekle.
+- **Bileşenler:** `ManualDegreeWindow`, `ManualDegreePlanner`, `SaveManualDegree`.
+- **Hesaplama kuralları:** F-027 ile aynı planlayıcı ve kayıt servisi (ikinci hesap yok).
+- **Kabul kriterleri:** Tek kayıt işlemi; ham okuma değişmez.
+- **Regresyon testleri:** `Revizyon78DereceDuzenlemeTests`, `--r78`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-029 — Toplu Derece Hesaplama
+- **Amaç:** Reader kesintisinde eksik ara noktaları gerçek geçişlerden toplu tahmin etmek.
+- **Beklenen davranış:** Otomatik analiz; ödül kuralı tanımsızsa uygulanamaz; ödül adayları manuel incelemeye; tek grup geri alma.
+- **Ekranlar:** Toplu Derece.
+- **Bileşenler:** `BatchEstimator`, `BatchEstimateWindow`, `EventRuntime.RealSlotsOf`.
+- **Hesaplama kuralları:** Yalnızca gerçek reader geçişlerinden; tahmin sonuca girmez; yuva metresi `SlotMetres`.
+- **Kabul kriterleri:** Ortak START / FINISH'te "Metre sırası hatalı" hatası yok.
+- **Regresyon testleri:** `Revizyon35TopluAnalizTests`, `Revizyon93OrtakStartFinishDereceTests`, `--r35`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-030 — Otomatik ara derece (tahmin)
+- **Amaç:** Eksik ara noktayı metre oranıyla tahmin edip işaretli göstermek.
+- **Beklenen davranış:** Tahmin `estimated_passes`'a; motora verilmez; gerçek veri gelince Superseded; Excel / PDF'te "~".
+- **Ekranlar:** Geçiş Süreleri, YBT Asistan, Manuel Derece Ekle / Girişi.
+- **Bileşenler:** `PassInterpolator`, `estimated_passes`.
+- **Hesaplama kuralları:** Sporcunun kendi parkuru; Start / Finish tahmin edilmez.
+- **Kabul kriterleri:** Gun / Mat / sayaç / ham okuma değişmez.
+- **Regresyon testleri:** `Revizyon26InterpolationTests`, `Revizyon26AssistantTests`, `--r26`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-031 — Ödül koruması
+- **Amaç:** Ödül sıralamasını etkileyebilecek sporcuya otomatik derece yazılmasını önlemek.
+- **Beklenen davranış:** Mesafe başına ödül kuralı (hepsi 0 = "Ödül yok"); sınır içindeki eksikler kadar sonraki sıra korunur; Gun ve Mat sıralaması birlikte.
+- **Ekranlar:** Toplu Derece, sihirbaz Ödül adımı.
+- **Bileşenler:** `AwardRules`, `AwardGuard`.
+- **Hesaplama kuralları:** Yetkili onayı = ad + neden kaydı.
+- **Kabul kriterleri:** Korunan sporcuya tahmin yazılmaz.
+- **Regresyon testleri:** `Revizyon34ManuelDereceTests`, `Revizyon35TopluAnalizTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-032 — Sporcu durumları (DQ / DNS / DNF) ve hatalı derece incelemesi
+- **Amaç:** Durum değişikliğini her ekrana anında yansıtmak; kesin geçersiz ve şüpheli dereceleri tek kuralla bulmak.
+- **Beklenen davranış:** DQ / DNS / DNF sporcu Parkur Takibi'nden (oynatma dahil) çıkar; otomatik DQ yok; hız sınırı sabit değil.
+- **Ekranlar:** Sporcu Detayı, YBT Kontrol, Asistan, Parkur Takibi.
+- **Bileşenler:** `CrossingValidity`, `DegreeReview`, `ContinuationEvidence`.
+- **Hesaplama kuralları:** < 50 sporcu = hız denetimi yok; sonrasında ≥ 2 ara nokta geçilen Finish okuması finiş değil (silinmez).
+- **Kabul kriterleri:** Yeni ekran kendi geçerlilik kuralını yazmaz.
+- **Regresyon testleri:** `Revizyon90HataliDereceTests`, `--r90`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-033 — Kaydet / Geri Al ve onay penceresi
+- **Amaç:** Her değişikliği geri alınabilir kaydetmek; geri almayı her zaman onayla yapmak.
+- **Beklenen davranış:** Ana ekran Geri Al + Ctrl+Z; koyu antrasit / turuncu onay penceresi (Vazgeç varsayılan, ESC = Vazgeç); pencere açıkken kayıt değiştiyse yeniden sorar.
+- **Ekranlar:** Ana ekran, Manuel Derece Girişi / Ekle, Toplu Derece, Asistan.
+- **Bileşenler:** `undo_history`, `EventRuntime.PreviewNextUndo` / `PreviewPassUndo` / `ConfirmUndo`, `UndoConfirm`, `UndoConfirmDialog`.
+- **Hesaplama kuralları:** Geri alma ham okumaya dokunmaz; otomatik ara dereceler de geri alınır.
+- **Kabul kriterleri:** Standart beyaz Windows uyarısı kullanılmaz.
+- **Regresyon testleri:** `Revizyon74SporcuGeriAlTests`, `Revizyon80GeriAlOnayTests`, `--r80`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-034 — YBT Kontrol (veri bütünlüğü denetimi)
+- **Amaç:** Yarış verisini 18 aşamada denetleyip dikkat gerektiren durumları göstermek.
+- **Beklenen davranış:** Yalnızca okur; gerçek yarışta açılışta arka planda; eski programla karşılaştırma.
+- **Ekranlar:** Veri → YBT Kontrol.
+- **Bileşenler:** `RaceIntegrity`, `ControlCenterWindow`, `CompareWithLegacyFile`.
+- **Hesaplama kuralları:** Ortak derece incelemesi (`DegreeReview`).
+- **Kabul kriterleri:** Hiçbir veriyi değiştirmez.
+- **Regresyon testleri:** `Revizyon29IslemeMotoruTests`, `--r29`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-035 — YBT Asistan
+- **Amaç:** Yerel kurallı komutlarla denetim, tahmin önizleme ve geri alma.
+- **Beklenen davranış:** Yapay zekâ / ağ yok; tanınmayan komut işlem yapmaz; "geri al" onay penceresiyle.
+- **Ekranlar:** YBT Asistan paneli.
+- **Bileşenler:** `AssistantParser`, `YbtAssistant`, `RaceAudit`.
+- **Hesaplama kuralları:** Serbest metinden SQL / sistem komutu üretilmez.
+- **Kabul kriterleri:** Kesinleşmiş sonuçta tahmin uygulanmaz.
+- **Regresyon testleri:** `Revizyon26AssistantTests`, `--r26`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+## E. Canlı izleme ve yayın
+
+### F-036 — Canlı Spiker Ekranı
+- **Amaç:** Canlı geçiş ve finişleri spikere göstermek.
+- **Beklenen davranış:** Yalnızca canlı reader okumaları; içe aktarma / elle zaman canlı sayılmaz; sporcu başına tek finiş.
+- **Ekranlar:** Spiker penceresi.
+- **Bileşenler:** `SpeakerWindow`, `SpeakerFeed`, `EventRuntime.LiveTagApplied`.
+- **Hesaplama kuralları:** Ortak halıda Finish rolü öncelikli.
+- **Kabul kriterleri:** Yalnızca görüntüleme.
+- **Regresyon testleri:** `Revizyon33SpikerTests`, `--r33`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-037 — Parkur Takibi
+- **Amaç:** Sporcuların parkurdaki tahmini konumunu ve ilk üçü canlı göstermek.
+- **Beklenen davranış:** Yalnızca analiz; geçişi olmayan noktada konum tutulmaz; FINISHED yalnızca gerçek FINISH; GPX yoksa şematik.
+- **Ekranlar:** Sol menü → Parkur Takibi.
+- **Bileşenler:** `CourseTrackingWindow`, `Timing.App.Tracking`, `EventRuntime.Revision83.cs`.
+- **Hesaplama kuralları:** Yöntem geri testte en düşük MAE; uydurma başarı yüzdesi yok.
+- **Kabul kriterleri:** Ham okuma / sonuç / sıralama yazılmaz.
+- **Regresyon testleri:** `Revizyon83ParkurTakibiTests`, `Revizyon88KesintisizIlerlemeTests`, `--r83`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-038 — Geçmiş yarış simülasyonu (oynatma)
+- **Amaç:** Biten yarışı Parkur Takibi'nde zaman çubuğuyla yeniden oynatmak.
+- **Beklenen davranış:** Canlı / Geçmiş mod; 00:00:00 bekler; Oynat / Duraklat / Durdur / Baştan; 1x–50x; gelecek veri görünmez.
+- **Ekranlar:** Parkur Takibi oynatma çubuğu.
+- **Bileşenler:** `ReplayPlayer`, `TrackingRaceData.Until`.
+- **Hesaplama kuralları:** Oynatma kayıt yazmaz, start vermez, merkeze göndermez.
+- **Kabul kriterleri:** Denetimler görünür (gizli menüye taşınmaz).
+- **Regresyon testleri:** `Revizyon86OynatmaTests`, `--r86`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-039 — Dünya rekoru (WR) ve parkur rekoru (CR)
+- **Amaç:** Rekor çizgisini Parkur Takibi'nde göstermek.
+- **Beklenen davranış:** WR program içinde YOK — yalnızca kaynağıyla elle ve "güncelliği doğrulanmadı"; CR yarış meta'sında; "rekor kırıldı" ilan edilmez.
+- **Ekranlar:** Parkur Takibi, Rekor Ayarları.
+- **Bileşenler:** `RecordSettingsDialog`, meta `course_records_r83`.
+- **Hesaplama kuralları:** "İhtimal" yalnızca güven iyi + parkurun ≥ %25'i gerçek geçişle.
+- **Kabul kriterleri:** Rekor değeri uydurulmaz.
+- **Regresyon testleri:** `Revizyon83ParkurTakibiTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-040 — Tam ekran yayın görünümü
+- **Amaç:** Parkur Takibi'ni yayın için tam ekranda göstermek.
+- **Beklenen davranış:** F11 / ESC; takip / oynatma durmaz; 1366×768 – 4K sığar; etiketler çakışmaz.
+- **Ekranlar:** Parkur Takibi tam ekran.
+- **Bileşenler:** `CourseTrackingWindow.Broadcast.cs`, `BroadcastLayout`.
+- **Hesaplama kuralları:** Yıldız oranlı satırlar; sabit piksel yükseklik yok.
+- **Kabul kriterleri:** Tahmin motoru / yarış verisine dokunmaz.
+- **Regresyon testleri:** `Revizyon89TamEkranTests`, `--r89`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-041 — Dışa aktarma (Excel, PDF, CSV, QuickExport)
+- **Amaç:** Sonuçları mesafe / kategori süzgeçleriyle dışa aktarmak.
+- **Beklenen davranış:** Mesafe başına sayfa / başlık; tahminler "~" ile (yalnızca Excel / PDF); QuickExport eski program biçimi.
+- **Ekranlar:** Dışa Aktar.
+- **Bileşenler:** `ResultExporter`, `ExportForm`, `XlsxSheet`, `PdfWriter`.
+- **Hesaplama kuralları:** Sporcunun kendi parkurundan (`CourseSplits`); e-posta / telefon yazılmaz.
+- **Kabul kriterleri:** Ekrandaki sayı = dosyaya yazılan.
+- **Regresyon testleri:** `Revizyon37DisaAktarTests`, `XlsxTests`, `PdfWriterTests`, `--r37`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+## F. Merkezi sunucu ve saha
+
+### F-042 — Merkezi envanter (20 bilgisayar, 20 reader)
+- **Amaç:** Cihaz envanterini merkezden almak ve yarış kurulumunda kullanmak.
+- **Beklenen davranış:** Salt okunur ekran; ETag / 304; hata → son sağlam önbellek değişmez; devre dışı cihaz yeni seçimde reddedilir.
+- **Ekranlar:** Envanter, sihirbaz Reader adımı.
+- **Bileşenler:** `CentralInventorySync`, `CentralInventoryCache`, `InventoryWindow`.
+- **Hesaplama kuralları:** Anahtar DPAPI ile; ayarlara / günlüğe yazılmaz.
+- **Kabul kriterleri:** Ölçülmeyen değer "Bilinmiyor".
+- **Regresyon testleri:** `Revizyon60MerkeziEnvanterTests`, `Revizyon61EnvanterEkraniTests`, `Revizyon60DockerTests`, `--r60`, `--r61`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı + Docker ybt-test
+
+### F-043 — Web Admin
+- **Amaç:** Bilgisayar, reader, yarış, kullanıcı ve kayıtları merkezden yönetmek.
+- **Beklenen davranış:** Varsayılan yönetici / parola yok; değişiklik `X-YBT-Istek: 1` ister ve işlem kaydı yazar; reader veri portu 9999 uyarısı; pasif menüler ("Canlı Veriler", "Uzaktan Yönetim") "Henüz yok".
+- **Ekranlar:** Web Admin.
+- **Bileşenler:** `YBT.Server/Admin`, `wwwroot/app.js`, `Migrations`.
+- **Hesaplama kuralları:** Şema yalnızca ekleme; CSP `default-src 'self'`.
+- **Kabul kriterleri:** Kimlik doğrulamasız uç nokta yok (herkese açık sonuç hariç).
+- **Regresyon testleri:** `SunucuTests`, `Revizyon59MerkeziSunucuTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı + Docker ybt-test (canlı ybt-dev 0.13.2'de)
+
+### F-044 — Merkezi yetki (yönetim eşleştirmesi) ve yarışı sunucuya gönderme
+- **Amaç:** YBT.exe'nin sunucuya yarış gönderme yetkisini tek seferlik eşleştirmeyle almak; yarışı sahaya dağıtmak.
+- **Beklenen davranış:** Yönetici adı + parola yalnızca eşleştirmede (saklanmaz); kapsam yalnızca `inventory:read races:write races:publish`; "Alındı" yalnızca Agent onayıyla.
+- **Ekranlar:** Yarışı Sunucuya Gönder, Hazırlık penceresi.
+- **Bileşenler:** `CentralManagementPairing`, `CentralCredentials`, `CentralRaceClient`, `RaceSendWindow`.
+- **Hesaplama kuralları:** Yetki genişletilmez; elle API anahtarı alanı yok.
+- **Kabul kriterleri:** Sunucuya ulaşma ≠ saha alındı.
+- **Regresyon testleri:** `Revizyon87MerkeziYetkiTests`, `Revizyon71MerkeziYarisTests`, `Revizyon73YarisGonderTests`, `Revizyon73DockerTests`, `--r73`, `--r87`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı + Docker ybt-test
+
+### F-045 — YBT Client (saha uygulaması)
+- **Amaç:** Saha bilgisayarında veri toplama ve durum izleme.
+- **Beklenen davranış:** Tek ekran; atanmış reader'lar; "Cihazı Eşleştir"; geliştirilmemiş alan "Henüz geliştirilmedi"; saha personeli yalnızca reader saatini eşitleyebilir.
+- **Ekranlar:** YBT Client.
+- **Bileşenler:** `src/YBT.Client`, `YBT.Client.Setup`.
+- **Hesaplama kuralları:** Client'ta sonuç motoru yok.
+- **Kabul kriterleri:** Sahte sayı / chip / bağlantı gösterilmez.
+- **Regresyon testleri:** `AgentIpcTests`, `Revizyon69BaslatmaTanilamaTests`, `Revizyon66SmartAppControlTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — Client tanılaması (kapı 6. aşama) + otomatik testler; SPOR-COM1'de gerçek kurulum doğrulanmadı
+
+### F-046 — YBT Agent (Windows servisi) ve yerel chip kaydı
+- **Amaç:** Saha bilgisayarında reader'a bağlanıp okumaları önce yerel diske yazmak.
+- **Beklenen davranış:** Servis `YBTAgent`; `Config\gorev.json`; okuma önce yerel `chip_reads`'e; veri portu ≠ kontrol portu (9999 bağlanılmaz).
+- **Ekranlar:** Client (Agent durumu).
+- **Bileşenler:** `YBT.Agent.Core`, `AgentReaderManager`, `LocalStore`.
+- **Hesaplama kuralları:** Reader komutu yalnızca doğrulanmış saat komutları.
+- **Kabul kriterleri:** Ağ kesilse de yerel kayıt sürer.
+- **Regresyon testleri:** `AgentCoreTests`, `Revizyon71AgentTests`, `Revizyon92AktarimTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — gerçek Agent süreciyle otomatik testler; gerçek IPICO reader ve SPOR-COM1 ile doğrulanmadı
+
+### F-047 — Güvenli cihaz eşleştirme
+- **Amaç:** Saha bilgisayarını tek kullanımlık kodla sunucuya güvenle bağlamak.
+- **Beklenen davranış:** 8 karakter kod, 10 dk, tek kullanımlık; anahtar DPAPI; HTTPS (geliştirme HTTP yalnızca özel IP).
+- **Ekranlar:** Client eşleştirme, Web Admin bilgisayar kartı.
+- **Bileşenler:** `DeviceService`, `CentralDevice`, `DeviceKeyStore`.
+- **Hesaplama kuralları:** Kod / anahtar günlüğe yazılmaz.
+- **Kabul kriterleri:** Sunucu değişince anahtar gönderilmez.
+- **Regresyon testleri:** `Revizyon70EslestirmeTests`, `Revizyon70DockerTests`, `Revizyon70CihazDurumuTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — Docker ybt-test ile gerçek Agent süreci; SPOR-COM1'den eşleştirme doğrulanmadı
+
+### F-048 — Merkezi chip aktarımı ve internet kesintisi
+- **Amaç:** Saha okumalarını merkeze, oradan ana YBT'ye kayıpsız taşımak.
+- **Beklenen davranış:** "Gönderildi" yalnızca sunucunun `accepted` listesiyle; kesintide bekleyenler birikir, bağlantı gelince gönderilir; mükerrer = aynı reader + aynı ham satır; ana YBT 3 sn'de bir alır.
+- **Ekranlar:** Client sayaçları, ana YBT (ara derece).
+- **Bileşenler:** `AgentRuntime.Transfer.cs`, `ChipReadService`, `CentralRaceClient.FieldReadsAsync`, `EventRuntime.ApplyCentralReads`.
+- **Hesaplama kuralları:** Farklı okumalar birleştirilmez.
+- **Kabul kriterleri:** Gerçek farklı okuma mükerrer sayılıp silinmez.
+- **Regresyon testleri:** `Revizyon92AktarimTests`, `Revizyon92DockerTests`, `Revizyon92SahaOkumaTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — Docker ybt-test (Nginx durdurularak gerçek kesinti); gerçek reader + SPOR-COM1 ile doğrulanmadı
+
+### F-049 — Reader veri portu hata ayrımı
+- **Amaç:** Port yapılandırma hatası, bağlantı reddi, ulaşılamama ve "veri gelmiyor" durumlarını ayrı göstermek.
+- **Beklenen davranış:** "PORT YAPILANDIRMA HATASI", "VERİ PORTU BAĞLANTIYI REDDETTİ", "READER'A ULAŞILAMIYOR", "Chip veri bağlantısı var"; envanter değişince Agent yeni portu kendiliğinden alır.
+- **Ekranlar:** Client reader kartı, Web Admin reader tablosu.
+- **Bileşenler:** `AgentReaderManager.DataPortProblem`, `ProbeTransport`, `DataLinkFailure`.
+- **Hesaplama kuralları:** Boş port = 10000; 0 varsayılana çevrilmez.
+- **Kabul kriterleri:** Kontrol portu veri portuyla karıştırılmaz.
+- **Regresyon testleri:** `Revizyon92AktarimTests`, `Revizyon92DockerTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — Docker ybt-test; SPOR-COM1'de Reader01 / Reader02 portu (9999) kullanıcı tarafından düzeltilmeli
+
+### F-050 — Web Servisleri, sayısal yarış ID ve web sonuç sayfaları
+- **Amaç:** Sonuçları merkezi veritabanına yükleyip herkese açık sayfada yayınlamak.
+- **Beklenen davranış:** Web ID 1001'den, yeniden kullanılmaz; yayın yalnızca `races:publish`; herkese açık yanıtta kişisel veri yok; her derece kaynağıyla (chip / manual / estimated).
+- **Ekranlar:** Web Servisleri, herkese açık `/{id}` sayfası.
+- **Bileşenler:** `WebResults`, `WebResultsBuilder`, `WebServicesWindow`, `Admin/WebResults*.cs`.
+- **Hesaplama kuralları:** Telefon / e-posta sunucuya hiç gitmez.
+- **Kabul kriterleri:** Yayında olmayan yarış 404.
+- **Regresyon testleri:** `Revizyon91WebSonucTests`, `--r91`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı + Docker ybt-test
+
+### F-051 — PostgreSQL merkezi veritabanı ve Docker altyapısı
+- **Amaç:** Merkezi sunucuyu Docker Desktop'ta (ybt-dev / ybt-test) güvenle çalıştırmak.
+- **Beklenen davranış:** Yalnızca 127.0.0.1 yayını; parola dosyadan; şema yalnızca ekleme; güncelleme öncesi yedek.
+- **Ekranlar:** — (`docker\YBT-*.ps1`).
+- **Bileşenler:** `YBT.Server`, `docker/`, `Migrations`.
+- **Hesaplama kuralları:** `down -v`, volume silme, prune yok.
+- **Kabul kriterleri:** Gerçek entegrasyon testleri ybt-test'te geçer.
+- **Regresyon testleri:** `SunucuTests`, `Revizyon59MerkeziSunucuTests`, `Revizyon60DockerTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — Docker ybt-test (`tools\docker-testleri.ps1`)
+
+### F-052 — Yerel veritabanı (SQLite) ve şema geçişi
+- **Amaç:** Yarış verisini SQLite (WAL) ile saklamak, şemayı veri kaybetmeden yükseltmek.
+- **Beklenen davranış:** Şema geçişleri sırayla; yeni Id `NextId`; tetikleyicilerle korunan tablolar.
+- **Ekranlar:** — (arka plan).
+- **Bileşenler:** `EventDatabase`, `SchemaMigration`.
+- **Hesaplama kuralları:** Metre `GetDouble` ile okunur.
+- **Kabul kriterleri:** Eski şema dosyası açılır, veri korunur.
+- **Regresyon testleri:** `EventDatabaseTests`, `SchemaMigrationTests`, `Revizyon49IdYenidenKullanimTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-053 — Yedekleme ve geri yükleme
+- **Amaç:** Yarış ve merkezi veritabanını düzenli ve işlem öncesi yedeklemek.
+- **Beklenen davranış:** İşlem öncesi güvenlik yedeği (seyreltilmez); düzenli yedek seyreltmesi; Docker `YBT-Yedekle` / `YBT-GeriYukle`.
+- **Ekranlar:** Veri menüsü, Docker betikleri.
+- **Bileşenler:** `BackupManager`, `EventRuntime.SafetyBackup`, `docker\YBT-Yedekle.ps1`.
+- **Hesaplama kuralları:** Aynı saniyede `_2` eki.
+- **Kabul kriterleri:** Geri yükleme testi verinin aynısını getirir.
+- **Regresyon testleri:** `BackupTests`, `Revizyon49YedekTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+### F-054 — Sürüm bilgisi ve EXE kaynak izlenebilirliği
+- **Amaç:** Çalışan EXE'nin sürümünü, revizyonunu, derleme tarihini ve kaynak commit'ini kesin göstermek.
+- **Beklenen davranış:** Sürüm EXE'den okunur; kalite kapısı commit kimliğini EXE'ye gömer ve `dist\YBT-<sürüm>.kaynak.txt` yazar; kaydedilmemiş değişiklikle üretilen EXE "-degisiklikli" ekini taşır.
+- **Ekranlar:** Hakkında, günlük başlangıç satırı.
+- **Bileşenler:** `ProgramVersion`, `derle.ps1` 9. aşama.
+- **Hesaplama kuralları:** Kaynakta sürüm metni yazılmaz.
+- **Kabul kriterleri:** csproj = EXE = CHANGELOG = Server = Client / Agent / Setup sürümü; EXE commit'i kapının commit'i.
+- **Regresyon testleri:** `Revizyon38SurumTests`, `Revizyon95OzellikEnvanteriTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı
+
+### F-055 — Kod imzalama ve Windows güvenlik uyumluluğu
+- **Amaç:** Dağıtılan dosyaları kurum içi sertifikayla imzalamak; Windows güvenliğini atlatmadan çalışmak.
+- **Beklenen davranış:** Defender / SmartScreen / SAC / güvenlik duvarı kapatılmaz; istisna eklenmez; imzasız dosya imzalı gösterilmez.
+- **Ekranlar:** — (paketleme).
+- **Bileşenler:** `tools\imza.ps1`, `tools\guvenlik-denetimi.ps1`, `Authenticode`.
+- **Hesaplama kuralları:** Geçerli imza ≠ güvenilir yayıncı.
+- **Kabul kriterleri:** Özel anahtar / PFX pakete girmez.
+- **Regresyon testleri:** `Revizyon64ImzaTests`, `Revizyon66SmartAppControlTests`, `Revizyon67KurumIciImzaTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — kapı 8. aşama; SAC açık SPOR-COM1'de engel çözülmedi (geçerli ticari sertifika yok)
+
+### F-056 — Pencere çerçevesi ve tema
+- **Amaç:** Bütün pencerelerde ortak koyu antrasit / turuncu tasarım ve başlık.
+- **Beklenen davranış:** `WindowFrame.Apply`; NoResize → yalnızca Kapat; ekrana sığma.
+- **Ekranlar:** Bütün pencereler.
+- **Bileşenler:** `WindowFrame`, `Theme`, `ScreenFit`.
+- **Hesaplama kuralları:** Pencerenin `Template`'i değiştirilmez.
+- **Kabul kriterleri:** İlk karede Windows başlığı görünmez.
+- **Regresyon testleri:** `Revizyon47PencereTests`, `--r47`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+
+### F-057 — Ayarlar dosyası
+- **Amaç:** Program ayarlarını güvenle saklamak.
+- **Beklenen davranış:** Bozuk `ayarlar.json` → uyarı + `ayarlar.json.bozuk-<zaman>` kopyası; parola / API anahtarı açık metin yok.
+- **Ekranlar:** Ayarlar.
+- **Bileşenler:** `AppSettings`.
+- **Hesaplama kuralları:** Yoksa önceki kökten kopyalanır.
+- **Kabul kriterleri:** Bozuk dosyanın üzerine yazılmaz.
+- **Regresyon testleri:** `Revizyon49AyarDosyasiTests`, `AppSettingsTests`
+- **Durum:** Tamamlandı ve doğrulandı
+- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler)
+
+## G. Geliştirilmemiş / eksik (kayıt amaçlı)
+
+### F-058 — Test modülüne menüden erişim
+- **Amaç:** Simülasyon modülünü menüden açmak (şu an yalnızca Ctrl+Shift+T).
+- **Beklenen davranış:** Kullanıcı tercihine bağlı.
+- **Ekranlar:** Ana menü.
+- **Bileşenler:** —
+- **Hesaplama kuralları:** —
+- **Kabul kriterleri:** Kullanıcı karar verince tanımlanacak.
+- **Regresyon testleri:** —
+- **Durum:** Henüz geliştirilmedi
+- **Son doğrulama:** —
+
+### F-059 — Lap Distance (tur uzunluğu) hesapta kullanımı
+- **Amaç:** Tur uzunluğunu hız / tur hesabında kullanmak.
+- **Beklenen davranış:** Şu an yalnızca saklanır, hesapta kullanılmaz.
+- **Ekranlar:** Mesafe Düzenle.
+- **Bileşenler:** `Race.LapDistance`.
+- **Hesaplama kuralları:** —
+- **Kabul kriterleri:** Kullanıcı tanımlayınca.
+- **Regresyon testleri:** `Revizyon15AppTests`
+- **Durum:** Eksik geliştirildi
+- **Son doğrulama:** 2026-12-15 — saklama testleri
+
+### F-060 — Reader hafızasını temizleme komutu
+- **Amaç:** Reader'daki okuma geçmişini temizlemek.
+- **Beklenen davranış:** Doğrulanmış IPICO komutu yok; reader'a bayt yazılmaz, günlük "UYGULANMADI".
+- **Ekranlar:** Reader menüsü.
+- **Bileşenler:** `ReaderCommands.ClearSupported` (false).
+- **Hesaplama kuralları:** —
+- **Kabul kriterleri:** Belgelenmiş komut olmadan geliştirilmez.
+- **Regresyon testleri:** `Revizyon54ReaderTests`
+- **Durum:** Henüz geliştirilmedi
+- **Son doğrulama:** —
+
+### F-061 — Web sonuçlarının canlı otomatik güncellenmesi ve çevrimdışı kuyruk
+- **Amaç:** Yarış sürerken web sonuçlarını kendiliğinden güncellemek.
+- **Beklenen davranış:** Şu an yükleme elle (Web Servisleri); onay gerekir.
+- **Ekranlar:** Web Servisleri.
+- **Bileşenler:** —
+- **Hesaplama kuralları:** —
+- **Kabul kriterleri:** Kullanıcı onayıyla tanımlanacak.
+- **Regresyon testleri:** —
+- **Durum:** Henüz geliştirilmedi
+- **Son doğrulama:** —
+
+### F-062 — Web Admin "Canlı Veriler" ve "Uzaktan Yönetim"
+- **Amaç:** Canlı veri izleme ve uzaktan yönetim bölümleri.
+- **Beklenen davranış:** Menüde pasif ("Henüz yok"); kullanıcı onayı olmadan etkinleştirilmez.
+- **Ekranlar:** Web Admin menüsü.
+- **Bileşenler:** `wwwroot/app.js` (ready: false).
+- **Hesaplama kuralları:** —
+- **Kabul kriterleri:** —
+- **Regresyon testleri:** —
+- **Durum:** Henüz geliştirilmedi
+- **Son doğrulama:** —
+
+### F-063 — Merkezden uzaktan reader saat eşitleme
+- **Amaç:** Reader saatini merkezden (Web Admin / ana YBT) uzaktan eşitlemek.
+- **Beklenen davranış:** Şu an yalnızca saha Client / Agent'ta yerel; uzaktan yok (onay gerekir).
+- **Ekranlar:** —
+- **Bileşenler:** —
+- **Hesaplama kuralları:** —
+- **Kabul kriterleri:** —
+- **Regresyon testleri:** —
+- **Durum:** Henüz geliştirilmedi
+- **Son doğrulama:** —
+
+### F-064 — Çok turlu mesafede yetkili derece düzeltmesi
+- **Amaç:** Çok turlu mesafede belirli bir turun derecesini düzeltmek.
+- **Beklenen davranış:** Tur seçimi olmadığından düzeltme reddedilir (satır kilitli, neden yazılır).
+- **Ekranlar:** Manuel Derece Girişi / Ekle.
+- **Bileşenler:** `ManualDegreePlanner.LockReason`.
+- **Hesaplama kuralları:** —
+- **Kabul kriterleri:** Yanlış tura yazılmaz.
+- **Regresyon testleri:** `Revizyon49TurluDuzeltmeTests`
+- **Durum:** Eksik geliştirildi
+- **Son doğrulama:** 2026-12-15 — reddetme davranışı otomatik testte

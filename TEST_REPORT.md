@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.15.3
+Son güncelleme: 2026-12-15 · Sürüm 0.15.4
 
 ## Özet
 
@@ -190,6 +190,15 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-111 — Revizyon 95: Manuel Derece Girişi ve kalıcı özellik koruma, sürüm 0.15.4 (2026-12-15)
+
+- **Kalite kapısı:** revizyon commit'inden sonra temiz ağaçta çalıştırılır (EXE'ye commit kimliği gömülür); sonuç ayrı belge commit'iyle buraya yazılır.
+- **`Revizyon95ManuelDereceGirisiTests`:** 6/6 — ortak START / FINISH 5K / 10K / 21K / 42K: satır adları START / FINISH, metreler 0 / toplam, fiziksel ad ayrı, kilit yok; FINISH +60 sn → START korunur, Mat Time aynı farkla, ara noktalar oranla yeniden hesaplanır (tahmin sonuca girmez), ham chip sayısı aynı, Geri Al, yeniden kayıt, yarışı kapatıp açınca kalıcı; START doğrudan değişir, FINISH korunur; değişmeyen gerçek ölçüm milisaniyesi korunur. Ortak halı dalı devre dışı bırakılınca 5/6 başarısız (test hatayı yakalıyor).
+- **Arayüz tanılamaları (hata ayıklama derlemesi, simülasyon):** `--r95` 19/19 (göğüs no ile bulma, 10 / 10 satır düzenlenebilir, Düzelt yok, kutular dolu, FINISH değişince 8 ara derece turuncu, yetkili onayı olmadan kayıt yok, tek işlem, Gun Time güncel, ham chip aynı, Geri Al, ortak halı START 0 m / FINISH 10.000 m); `--r34` 18/18, `--r76` 18/18, `--r78` 20/20, `--r80` 23/23, `--r49` 30/30.
+- **Bulunan ve düzeltilen ek hata (tanılama sırasında):** START satırında metre "—" (Manuel Derece Girişi ve Ekle); yeni not metninde çift kesir eki (`--r95` denetimi eklendi).
+- **Test paketleri (hata ayıklama derlemesi):** App.Tests 837 / 837 (ilk çalıştırmada 1 test kararsız başarısız oldu, ikinci çalıştırmada bütün paket geçti — o çalıştırma test adını kaydetmediğinden hangisi olduğu belirlenemedi; kapı sonucunda her test adıyla raporlanır), Racing.Tests 178 / 178, Storage.Tests 63 / 63. `Revizyon95OzellikEnvanteriTests` 5 / 5 (64 özellik, bütün başvurulan test sınıfları ve tanılamalar mevcut).
+- **Doğrulanmadı:** gerçek yarış kopyasında kullanıcının elle sınaması (`REGRESSION_TESTS.md` 0.15.4); bu revizyon reader / saha davranışını değiştirmedi (donanım testi gerekmiyor).
 
 ## T-110 — Revizyon 94: Client "Veri portu hatalı" uyarısı, sürüm 0.15.3 (2026-12-15)
 

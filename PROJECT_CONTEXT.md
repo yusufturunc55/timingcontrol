@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 95 (0.15.4): Manuel Derece Girişi ve özellik koruma
+
+`ManualEntryWindow` Gun Time referansında her satır için `DegreeBoxes` (mevcut tam saniye derece), `UserChanged` → `EventRuntime.PlanManualDegree` önizlemesi (`ManualDegreePlanner`; değiştirilen + otomatik yeniden hesaplanan satırlar turuncu çerçeve), Kaydet → `SaveManualDegree(ManualDegreeRequest(..., Origin))` (tek `AddManualEntries` işlemi). Mat Time referansı `SaveManualPasses` (eski yol). `ManualSheetRow.Name` rolden (START / FINISH), `PhysicalName` fiziksel nokta. `RaceEngine.SetSlotOverride` + `State.SlotOverrides`: ortak halıda yalnızca değiştirilen geçiş (eski zamana göre) yerine konur; `EventRuntime.ApplyCorrection` seçer. Özellik envanteri `YBT_FEATURES.md` + `docs/OZELLIK_DENETIM_RAPORU.md` + `REGRESSION_TESTS.md`, denetim `Revizyon95OzellikEnvanteriTests`. `ProgramVersion.SourceCommit` (AssemblyMetadata `YbtSourceCommit`, `derle.ps1 -p:YbtSourceCommit`).
+
 ### Revizyon 94 (0.15.3): veri portu hata türleri
 
 `AgentReaderManager`: `DataPortProblem` (kontrol portu / geçersiz port → "Port yapılandırma hatası", bağlantı açılmaz), iç `ProbeTransport` (`TcpLineTransport` sarmalayıcı; `SocketError.ConnectionRefused` → `DataLinkFailure.Refused`, diğer soket hatası / zaman aşımı → `Unreachable`; son satır zamanı), `Entry.ConnectedSinceUtc` / `LastLineUtc`, `NoDataNotice`. Kartın ayrıntı satırı yapılandırma hatasında doğrudan neden. `EventRuntime.Connect` gerçek yarışta `IpicoControlProtocol.DefaultPort`'a bağlanmaz. Web Admin `app.js` reader tablosu 9999 etiketi. Docker `Revizyon92DockerTests` port düzeltme akışı.
