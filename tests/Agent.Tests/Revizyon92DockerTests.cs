@@ -88,7 +88,9 @@ public sealed class Revizyon92DockerTests
         var (badCode, bad) = await admin.Send(HttpMethod.Post, "/api/v1/readers", new { name = "R92-BAD-" + tag, ip = "127.0.0.1", tcpPort = 9999, computerId = pcId, connectionMethod = "field_computer", description = "" });
         Assert.Equal(400, badCode);
         Assert.Contains("kontrol", bad!["error"]!.GetValue<string>(), StringComparison.Ordinal);
-        var rd = await admin.Ok(HttpMethod.Post, "/api/v1/readers", new { name = "R92-RD-" + tag, ip = "127.0.0.1", tcpPort = data.Port, computerId = pcId, connectionMethod = "field_computer", description = "" });
+        // Revizyon 94: önce YANLIŞ (dinlemeyen) port — sonra Web Admin API'siyle düzeltilir; Agent yeniden başlatılmadan güncel portu almalı.
+        int closedPort = TestPorts.ClosedPort();
+        var rd = await admin.Ok(HttpMethod.Post, "/api/v1/readers", new { name = "R92-RD-" + tag, ip = "127.0.0.1", tcpPort = closedPort, computerId = pcId, connectionMethod = "field_computer", description = "" });
         long rdId = rd["id"]!.GetValue<long>();
         string rdUid = (await admin.Ok(HttpMethod.Get, "/api/v1/readers")).AsArray().Single(x => x!["id"]!.GetValue<long>() == rdId)!["deviceUid"]!.GetValue<string>();
 
@@ -112,7 +114,12 @@ public sealed class Revizyon92DockerTests
         await root.PairAsync((await admin.Ok(HttpMethod.Post, $"/api/v1/computers/{pcId}/pairing-code"))["code"]!.GetValue<string>());
         static string Show(AgentStatus s) => $"okunan {s.ChipCount}, aktarılan {s.SentCount}, bekleyen {s.PendingCount}, \"{s.TransferMessage}\", " +
                                              string.Join(" | ", s.Readers.Select(r => $"{r.Name} {r.Color} {r.StatusText}"));
-        await Until(root.Status, s => s.Task is not null && s.Readers.Count == 1 && s.Readers[0].Connected, 60, "görev ve reader bağlantısı", Show);
+        var refused = await Until(root.Status, s => s.Task is not null && s.Readers.Count == 1 && s.Readers[0].StatusText.StartsWith("VERİ PORTU BAĞLANTIYI REDDETTİ", StringComparison.Ordinal), 60, "bağlantı reddi metni", Show);
+        Assert.Equal($"Bağlantı reddedildi (127.0.0.1:{closedPort})", refused.Readers[0].ConnectionText);
+        int rowVersion = (await admin.Ok(HttpMethod.Get, "/api/v1/readers")).AsArray().Single(x => x!["id"]!.GetValue<long>() == rdId)!["rowVersion"]!.GetValue<int>();
+        await admin.Ok(HttpMethod.Put, $"/api/v1/readers/{rdId}", new { name = "R92-RD-" + tag, ip = "127.0.0.1", tcpPort = data.Port, computerId = pcId, connectionMethod = "field_computer", description = "", rowVersion });
+        await Until(root.Status, s => s.Readers.Count == 1 && s.Readers[0].Connected, 60, "port düzeltilince otomatik bağlantı", Show);
+        Assert.Equal($"Chip veri bağlantısı var (127.0.0.1:{data.Port})", (await root.Status()).Readers[0].ConnectionText);
 
         var t0 = new DateTime(2026, 12, 15, 10, 30, 0);
         string L(string chip, int ms) => IpicoLineBuilder.BuildTagLine(0, chip, 1, 1, t0.AddMilliseconds(ms));

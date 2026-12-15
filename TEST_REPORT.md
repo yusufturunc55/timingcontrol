@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.15.2
+Son güncelleme: 2026-12-15 · Sürüm 0.15.3
 
 ## Özet
 
@@ -190,6 +190,14 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-110 — Revizyon 94: Client "Veri portu hatalı" uyarısı, sürüm 0.15.3 (2026-12-15)
+
+- **Kalite kapısı:** SONUC_KAPI
+- **İnceleme (canlı ybt-dev, yalnızca okuma sorgusu):** `ybt_readers` Reader01 172.29.7.11 port 9999, Reader02 172.29.7.10 port 9999; `ybt_audit_log` 2026-12-14 10:36 "Port: — → 9999" (iki kayıt). Başka tabloda port kopyası yok (yalnızca `ybt_readers.tcp_port`).
+- **Agent `Revizyon92AktarimTests`:** 3/3 (iki kez ardışık) — kontrol portu: bağlanılmaz, "PORT YAPILANDIRMA HATASI" + Web Admin yönlendirmesi; merkezden 0 gelirse varsayılana çevrilmez; dinlemeyen port "VERİ PORTU BAĞLANTIYI REDDETTİ (127.0.0.1:port)"; envanter revizyonu artınca Agent yeniden başlatılmadan doğru porta bağlanır ve okuma alır; ham veri bağlantısına yazılmaz.
+- **Docker ybt-test (5i):** 135 / 135 geçti (ybt-test 0.15.1 → 0.15.3); R92 / R94: gerçek Web Admin API'siyle dinlemeyen porta kaydedilen reader için Agent "VERİ PORTU BAĞLANTIYI REDDETTİ" gösterdi, port `PUT /api/v1/readers/{id}` ile düzeltilince Agent yeniden başlatılmadan bağlandı; ardından okuma → PostgreSQL → kesinti → otomatik aktarım akışı geçti. ybt-dev'e dokunulmadı.
+- **Doğrulanmadı:** SPOR-COM1 + gerçek Reader01 (erişim yok); canlı veritabanındaki 9999 kaydının düzeltilmesi kullanıcıda.
 
 ## T-109 — Revizyon 93: ortak START / FINISH'te Toplu Derece metre hatası, sürüm 0.15.2 (2026-12-15)
 

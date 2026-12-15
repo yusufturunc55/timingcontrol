@@ -513,7 +513,7 @@
         const comp = r.computerName ? el('span', null, r.computerName, r.computerEnabled === false ? el('span', { cls: 'muted', text: ' (devre dışı)' }) : null) : '—';
         return el('tr', { cls: r.enabled ? null : 'disabled' },
           td(el('span', null, r.name, r.enabled ? null : el('span', null, ' ', badge('Devre dışı')))),
-          td(shortUid(r.deviceUid)), td(r.ip, 'mono'), td(r.tcpPort === null ? '' : r.tcpPort, 'mono'), td(comp),
+          td(shortUid(r.deviceUid)), td(r.ip, 'mono'), td(r.tcpPort === 9999 ? el('span', null, '9999 ', badge('Kontrol portu — veri portu değil; 10000 yapın', 'bad')) : (r.tcpPort === null ? '10000 (varsayılan)' : r.tcpPort), 'mono'), td(comp),
           td(r.connectionMethod === 'unset' ? el('span', { cls: 'muted', text: r.connectionMethodName }) : r.connectionMethodName),
           td(readerLight(r.status)), td(r.status && r.status.driftMs !== null ? (r.status.driftMs > 0 ? '+' : '') + Math.round(r.status.driftMs) + ' ms ± ' + Math.round(r.status.uncertaintyMs || 0) : ''),
           td(fmtTime(r.lastSeenUtc)), td(r.description), actions);

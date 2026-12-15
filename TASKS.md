@@ -150,6 +150,14 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 94 — Client "Veri portu hatalı": port zinciri ve ayrı hata mesajları (sürüm 0.15.3)
+
+- ✅ Gerçek neden: canlı merkezi veritabanında Reader01 / Reader02 veri portu 9999 (14 Aralık'ta elle girilmiş); zincir değeri doğru taşıyor
+- ✅ Yapılandırma hatası / bağlantı reddi / ulaşılamama / veri gelmiyor ayrı metinler; 0 ve geçersiz port varsayılana çevrilmez; YBT.exe 9999'a bağlanmaz
+- ✅ Web Admin'de 9999 kayıtları kırmızı etiketli; port değişince Agent kendiliğinden güncellenir (Agent testi + Docker 5i)
+- ⏳ **Kullanıcı:** Web Admin → Envanter → Reader01 (ve Reader02) → Ham chip veri portu 10000 (ya da boş)
+- ⏳ SPOR-COM1 ve gerçek Reader01 ile doğrulama — bu bilgisayardan erişilemiyor
+
 ## Revizyon 93 — Ortak START / FINISH'te Toplu Derece metre hatası (sürüm 0.15.2)
 
 - ✅ Kök neden: yuva metresi fiziksel nokta kimliğiyle okunuyordu (ortak halıda START = Finish noktası → 10000 m)

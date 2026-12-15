@@ -50,11 +50,56 @@ public sealed class AgentReaderManager : IAsyncDisposable
         public bool Syncing { get; set; }
         public string? LastClockProblem { get; set; }
 
+        /// <summary>Revizyon 94: son veri bağlantısı denemesinin sonucu (reddedildi / ulaşılamadı ayrı gösterilir).</summary>
+        public DataLinkFailure Failure { get; set; }
+
+        /// <summary>Revizyon 94: veri bağlantısının kurulduğu an ve son ham satırın geldiği an (UTC).</summary>
+        public DateTime? ConnectedSinceUtc { get; set; }
+        public DateTime? LastLineUtc { get; set; }
+
         /// <summary>Bağlantı nesli: her bağlanma / kopmada artar; önceki neslin ölçümü geçersizdir.</summary>
         public int Generation { get; set; }
 
         public ClockTarget Target => new(Id, Config.Name, Config.Ip.Trim());
         public bool HasAddress => IPAddress.TryParse(Config.Ip.Trim(), out var ip) && !ip.Equals(IPAddress.Any);
+    }
+
+    /// <summary>
+    /// Revizyon 94: veri bağlantısının sonucunu sınıflandıran sarmalayıcı — reader'a hiçbir şey yazmaz, yalnızca bağlanma hatasının türünü
+    /// (reddedildi / ulaşılamadı) ve son ham satırın zamanını kaydeder.
+    /// </summary>
+    private sealed class ProbeTransport(ILineTransport inner, Entry e) : ILineTransport
+    {
+        public DataClass DataClass => inner.DataClass;
+        public string Source => inner.Source;
+
+        public async Task ConnectAsync(CancellationToken ct)
+        {
+            try
+            {
+                await inner.ConnectAsync(ct).ConfigureAwait(false);
+                e.Failure = DataLinkFailure.None;
+            }
+            catch (System.Net.Sockets.SocketException ex)
+            {
+                e.Failure = ex.SocketErrorCode == System.Net.Sockets.SocketError.ConnectionRefused ? DataLinkFailure.Refused : DataLinkFailure.Unreachable;
+                throw;
+            }
+            catch (TimeoutException)
+            {
+                e.Failure = DataLinkFailure.Unreachable;
+                throw;
+            }
+        }
+
+        public async ValueTask<IReadOnlyList<string>?> ReadLinesAsync(CancellationToken ct)
+        {
+            var lines = await inner.ReadLinesAsync(ct).ConfigureAwait(false);
+            if (lines is { Count: > 0 }) e.LastLineUtc = DateTime.UtcNow;
+            return lines;
+        }
+
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 
     private sealed record Pending(string ReaderKey, string Raw, DateTime ReceivedUtc, string RaceUid, string PointUid, string Attempt);
@@ -179,11 +224,25 @@ public sealed class AgentReaderManager : IAsyncDisposable
     /// <summary>Revizyon 92: yeni okumalar yerel depoya YAZILDIKTAN sonra (merkeze aktarım döngüsünü uyandırır).</summary>
     public event Action? ReadsStored;
 
-    /// <summary>Revizyon 92: veri portu IPICO kontrol portuysa neden (bu porta veri bağlantısı AÇILMAZ — saat yanıt verir ama chip okuması gelmez).</summary>
-    public string? DataPortProblem(AssignedReader r) =>
-        (r.TcpPort ?? DefaultReaderPort) == _options.ControlPort
-            ? $"Veri portu hatalı: {_options.ControlPort} IPICO kontrol (saat) portudur, chip okuması bu porttan gelmez. Web Admin'de reader'ın ham veri portunu düzeltin (varsayılan {DefaultReaderPort})."
-            : null;
+    /// <summary>
+    /// Revizyon 92 / 94: merkezi envanterden gelen veri portunun YAPILANDIRMA hatası (bu porta veri bağlantısı AÇILMAZ). Boş = IPICO varsayılanı
+    /// <see cref="DefaultReaderPort"/>; 0 ya da 1–65535 dışı değer varsayılana ÇEVRİLMEZ (yanlış aktarım gizlenmez); kontrol (saat) portu veri portu
+    /// sayılmaz — saat yanıt verir ama chip okuması gelmez (Revizyon 92 kök neden).
+    /// </summary>
+    public string? DataPortProblem(AssignedReader r) => r.TcpPort switch
+    {
+        int p when p == _options.ControlPort =>
+            $"Port yapılandırma hatası: merkezi envanterde {r.Name} için veri portu {p} kayıtlı. {p} IPICO kontrol (saat) portudur, chip okuması bu porttan gelmez. Web Admin → Envanter → {r.Name} → \"Ham chip veri portu\" alanını {DefaultReaderPort} yapın (ya da boş bırakın); Agent yeni değeri kendiliğinden alır.",
+        int p when p is < 1 or > 65535 =>
+            $"Port yapılandırma hatası: merkezi envanterden {r.Name} için geçersiz veri portu ({p}) geldi. Web Admin'de \"Ham chip veri portu\" alanını düzeltin (IPICO varsayılanı {DefaultReaderPort}).",
+        _ => null,
+    };
+
+    /// <summary>Revizyon 94: kartta gösterilen veri portu (boş = varsayılan).</summary>
+    public static int DataPortOf(AssignedReader r) => r.TcpPort ?? DefaultReaderPort;
+
+    /// <summary>Revizyon 94: bağlantı bu kadar süredir açık ve hiç ham satır gelmediyse "veri gelmiyor" bilgisi gösterilir (hata değil — yarış öncesi sessizlik olağandır).</summary>
+    public static readonly TimeSpan NoDataNotice = TimeSpan.FromMinutes(2);
 
     private void StartSession(Entry e)
     {
@@ -200,7 +259,7 @@ public sealed class AgentReaderManager : IAsyncDisposable
         {
             // Reader ile aynı alt ağdaki yerel adres (YBT.exe ile aynı kural; Windows ağ ayarı değiştirilmez).
             var local = IPAddress.TryParse(host, out var ip) ? LocalRoute.SameSubnet(_options.LocalAddresses(), ip).FirstOrDefault()?.Address : null;
-            return new TcpLineTransport(host, port, _options.ConnectTimeout, local);
+            return new ProbeTransport(new TcpLineTransport(host, port, _options.ConnectTimeout, local), e);
         }, _options.ReconnectBackoff is { } b ? new ReaderSessionOptions { Backoff = b } : null);
         session.StatusChanged += st => OnStatus(e, st);
         session.LineReceived += l => _lines.Writer.TryWrite(new Pending(e.Config.DeviceUid, l.Raw, l.PcReceivedUtc, _raceUid(), _pointUid(e.Config.DeviceUid), _attempt()));
@@ -225,6 +284,8 @@ public sealed class AgentReaderManager : IAsyncDisposable
                 e.LastClockProblem = null;
                 _clock.Forget(e.Id);
                 if (connected) e.LastError = null;
+                e.ConnectedSinceUtc = connected ? DateTime.UtcNow : null;
+                if (connected) e.Failure = DataLinkFailure.None;
             }
         }
         if (!changed) return;
@@ -377,18 +438,34 @@ public sealed class AgentReaderManager : IAsyncDisposable
             bool connected = color != ReaderLightColor.Black;
             bool verified = color == ReaderLightColor.Green;
             string? portProblem = DataPortProblem(e.Config);
-            string connection = !e.HasAddress ? "IP adresi tanımlı değil" : portProblem is not null ? "Veri portu hatalı" : connected ? "Chip veri bağlantısı var" : "Bağlı değil";
             bool measuring, syncing;
             string? problem;
+            DataLinkFailure failure;
+            DateTime? since, lastLine;
             lock (_gate)
             {
                 measuring = e.Measuring;
                 syncing = e.Syncing;
                 problem = e.LastClockProblem;
+                failure = e.Failure;
+                since = e.ConnectedSinceUtc;
+                lastLine = e.LastLineUtc;
             }
+            string target = $"{e.Config.Ip.Trim()}:{DataPortOf(e.Config)}";
+            // Revizyon 94: yapılandırma hatası, bağlantı reddi, ulaşılamama ve veri gelmemesi AYRI metinler.
+            string connection = !e.HasAddress ? "IP adresi tanımlı değil"
+                : portProblem is not null ? "Port yapılandırma hatası"
+                : connected && lastLine is null && since is { } s0 && DateTime.UtcNow - s0 >= NoDataNotice
+                    ? $"Chip veri bağlantısı var ({target}) — bağlantıdan beri chip okuması gelmedi"
+                : connected ? $"Chip veri bağlantısı var ({target})"
+                : failure == DataLinkFailure.Refused ? $"Bağlantı reddedildi ({target})"
+                : failure == DataLinkFailure.Unreachable ? $"Reader'a ulaşılamıyor ({target})"
+                : "Bağlı değil";
             bool measured = report is { Drift: not null };
             bool needs = connected && measured && !verified;
-            string status = portProblem is not null ? $"VERİ PORTU HATALI ({e.Config.TcpPort})"
+            string status = portProblem is not null ? $"PORT YAPILANDIRMA HATASI (veri portu {e.Config.TcpPort})"
+                : !connected && failure == DataLinkFailure.Refused ? $"VERİ PORTU BAĞLANTIYI REDDETTİ ({target})"
+                : !connected && failure == DataLinkFailure.Unreachable ? $"READER'A ULAŞILAMIYOR ({target})"
                 : !connected ? "BAĞLI DEĞİL"
                 : verified ? "ZAMAN EŞİT"
                 : syncing ? "EŞİTLENİYOR…"
@@ -402,7 +479,7 @@ public sealed class AgentReaderManager : IAsyncDisposable
             DateTime? ntp = _reference.Current is { } r ? DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow - r.PcOffset, zone), DateTimeKind.Unspecified) : null;
             list.Add(new ReaderCard(e.Config.DeviceUid, e.Config.Name, e.Config.Ip, ReaderStatusStandard.Code(color), connected, verified, connection, status,
                 connected ? report?.ReaderClockNow : null, ntp, report?.Drift?.TotalMilliseconds, report?.Uncertainty.TotalMilliseconds, m?.MeasuredUtc,
-                needs, needs && blocker is null && !syncing, syncing, report?.Reason ?? problem ?? e.LastError ?? ""));
+                needs, needs && blocker is null && !syncing, syncing, portProblem ?? report?.Reason ?? problem ?? e.LastError ?? ""));
         }
         return list;
     }
@@ -477,4 +554,16 @@ public sealed class AgentReaderManager : IAsyncDisposable
         await _clock.CloseControlSessionsAsync().ConfigureAwait(false);
         _cts.Dispose();
     }
+}
+
+/// <summary>Revizyon 94: veri bağlantısı denemesinin sonucu.</summary>
+public enum DataLinkFailure
+{
+    None,
+
+    /// <summary>Reader'a ulaşıldı, ama bu portta dinleyen yok (TCP RST) — port yanlış ya da reader veri çıkışı kapalı.</summary>
+    Refused,
+
+    /// <summary>Reader'a ulaşılamadı (zaman aşımı, ağ / adres erişilemez).</summary>
+    Unreachable,
 }

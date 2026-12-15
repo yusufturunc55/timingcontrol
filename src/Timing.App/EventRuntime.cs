@@ -574,6 +574,15 @@ public sealed partial class EventRuntime : IAsyncDisposable
             return;
         }
 
+        if (DataClass == DataClass.Real && runtime.Config.Port == IpicoControlProtocol.DefaultPort)
+        {
+            // Revizyon 94: kontrol (saat) portu veri portu değildir — bağlanıp "bağlı" görünür ama chip okuması gelmez. Bağlanılmaz.
+            string why = $"Port yapılandırma hatası: {runtime.Config.Host}:{runtime.Config.Port} IPICO kontrol (saat) portudur, chip okuması bu porttan gelmez; reader'ın veri portunu (IPICO varsayılanı {AppSettings.DefaultPort}) girin.";
+            runtime.AddEvent(true, why);
+            _log.Warn($"Reader bağlantısı yapılmadı: \"{runtime.Config.Name}\" — {why}");
+            return;
+        }
+
         if (SameAddressSession(runtime) is { } other)
         {
             // Revizyon 44: farklı saha bilgisayarlarında aynı yerel IP olabilir; bu bilgisayardan aynı adrese ikinci bağlantı açılmaz (mükerrer okuma olmaz).

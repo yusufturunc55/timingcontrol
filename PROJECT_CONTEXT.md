@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 94 (0.15.3): veri portu hata türleri
+
+`AgentReaderManager`: `DataPortProblem` (kontrol portu / geçersiz port → "Port yapılandırma hatası", bağlantı açılmaz), iç `ProbeTransport` (`TcpLineTransport` sarmalayıcı; `SocketError.ConnectionRefused` → `DataLinkFailure.Refused`, diğer soket hatası / zaman aşımı → `Unreachable`; son satır zamanı), `Entry.ConnectedSinceUtc` / `LastLineUtc`, `NoDataNotice`. Kartın ayrıntı satırı yapılandırma hatasında doğrudan neden. `EventRuntime.Connect` gerçek yarışta `IpicoControlProtocol.DefaultPort`'a bağlanmaz. Web Admin `app.js` reader tablosu 9999 etiketi. Docker `Revizyon92DockerTests` port düzeltme akışı.
+
 ### Revizyon 93 (0.15.2): ortak START / FINISH yuva metresi
 
 `EventRuntime.SlotMetres(CourseLayoutSlot, metreler)` (Revision34): rol Start → 0, aksi halde parkur metresi (nokta kimliğiyle sözlük yalnızca Start dışı yuvalar için anlamlı). Kullananlar `RealSlotsOf` (Toplu Derece), `GetManualSheet` (Manuel Derece Girişi / Ekle, `ManualPassValidator` hız denetimi), `YbtAssistant.SlotsOf` (`GetCourseSlots` rolleri). `ManualEntryWindow` Start satırında "0 m". Testler `Revizyon93OrtakStartFinishDereceTests`.

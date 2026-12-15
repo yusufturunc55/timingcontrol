@@ -1,5 +1,14 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-15 — Sürüm 0.15.3: Revizyon 94 — Client "Veri portu hatalı" uyarısı: port zinciri ve ayrı hata mesajları
+
+- **Gerçek neden:** merkezi PostgreSQL'de (canlı ybt-dev) Reader01'in — ve Reader02'nin — veri portu **9999** kayıtlı (14 Aralık'ta Web Admin'den girilmiş, işlem kaydında "Port: — → 9999"; o tarihten sonra değiştirilmemiş). Envanter → cihaz API'si → Agent zinciri değeri doğru taşıyor; Agent 9999'u (IPICO kontrol / saat portu) veri portu olarak kullanmadığı için uyarı veriyordu. Uyarı doğru, kayıt yanlış. Canlı sunucu eski sürüm (0.13.2) olduğu için Web Admin 9999'u o gün reddetmemişti (Revizyon 92'den beri reddeder).
+- **Ayrı hata mesajları (Client kartı):** "PORT YAPILANDIRMA HATASI (veri portu 9999)" + nereden düzeltileceği; "VERİ PORTU BAĞLANTIYI REDDETTİ (ip:port)" (reader'a ulaşıldı, o portta dinleyen yok); "READER'A ULAŞILAMIYOR (ip:port)" (zaman aşımı / ağ); bağlıyken "Chip veri bağlantısı var (ip:port)", 2 dakikadır hiç satır gelmediyse "… — bağlantıdan beri chip okuması gelmedi" (bilgi, hata değil — yarış öncesi sessizlik olağan).
+- **Port aktarımı:** boş port = IPICO varsayılanı 10000; 0 ya da 1–65535 dışı değer varsayılana ÇEVRİLMEZ, yapılandırma hatası gösterilir (yanlış aktarım gizlenmez); kontrol portu veri portu yerine KULLANILMAZ (Agent ve ana YBT.exe bağlanmaz).
+- **Web Admin:** reader listesinde 9999 kayıtlı eski kayıtlar kırmızı "Kontrol portu — veri portu değil; 10000 yapın" etiketiyle; boş port "10000 (varsayılan)".
+- **Otomatik güncelleme:** Web Admin'de port değişince envanter revizyonu artar, Agent heartbeat'te fark edip reader listesini yeniden alır ve bağlantıyı yeni portla kurar — yeniden başlatma / yeniden eşleştirme gerekmez (artık otomatik testle ve gerçek Docker sunucusuyla doğrulandı).
+- Eşleştirmeler, yarış kayıtları, envanter korunur; canlı veritabanındaki port kaydı KENDİLİĞİNDEN değiştirilmedi.
+
 ## 2026-12-15 — Sürüm 0.15.2: Revizyon 93 — Ortak START / FINISH'te Toplu Derece "Metre sırası hatalı" hatası
 
 - **Gerçek neden (hesaplama, yarış yapılandırması değil):** ortak START / FINISH'te motor START yuvası olarak Finish noktasını kullanır (aynı fiziksel nokta ve reader). Toplu Derece, Bireysel Manuel Derece ve YBT Asistan parkur metresini FİZİKSEL NOKTA KİMLİĞİYLE okuyordu; o noktanın parkurdaki tek kaydı Finish (10000 m) olduğundan START yuvası da 10000 m alıyordu → "Metre sırası hatalı (Finish 10000 m, 4K 4000 m, Finish 10000 m)". Mesafe Yönetimi tanımları doğruydu.

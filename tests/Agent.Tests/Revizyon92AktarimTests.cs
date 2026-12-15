@@ -32,6 +32,9 @@ public sealed class Revizyon92AktarimTests
         public string RejectChip { get; set; } = "";
         public int Attempt { get; set; } = 1;
         public List<(string Uid, string Name, string Ip, int Port)> Readers { get; set; } = [];
+
+        /// <summary>Revizyon 94: envanter revizyonu (Web Admin'de reader değişince sunucu artırır).</summary>
+        public long Revision { get; set; } = 1;
         /// <summary>Sunucuda kalıcı kayıt: aynı reader + aynı ham satır tek kayıt (PostgreSQL UNIQUE gibi).</summary>
         public HashSet<(string Reader, string Raw)> Stored { get; } = [];
         public List<string> Points { get; } = [];
@@ -73,7 +76,7 @@ public sealed class Revizyon92AktarimTests
             {
                 return Json(HttpStatusCode.OK, new
                 {
-                    computerUid = ComputerUid, computerName = "SPOR-COM1", computerEnabled = true, heartbeatSeconds = 10, inventoryRevision = 1, serverUtc = DateTime.UtcNow,
+                    computerUid = ComputerUid, computerName = "SPOR-COM1", computerEnabled = true, heartbeatSeconds = 10, inventoryRevision = Revision, serverUtc = DateTime.UtcNow,
                     raceState = "active", clockCheckSeconds = 30, clockToleranceMs = 500,
                     task = new
                     {
@@ -85,7 +88,7 @@ public sealed class Revizyon92AktarimTests
             }
             return Json(HttpStatusCode.OK, new
             {
-                computerUid = ComputerUid, computerName = "SPOR-COM1", inventoryRevision = 1,
+                computerUid = ComputerUid, computerName = "SPOR-COM1", inventoryRevision = Revision,
                 readers = Readers.Select(r => new { deviceUid = r.Uid, name = r.Name, ip = r.Ip, tcpPort = r.Port, connectionMethod = "TCP", description = "", connectionStateName = "" }),
             });
         }
@@ -109,7 +112,7 @@ public sealed class Revizyon92AktarimTests
                 Readers = new AgentReaderOptions
                 {
                     ControlPort = controlPort, TimeSource = new Revizyon71AgentTests.Ntp(), LocalAddresses = () => [], ClockCheckInterval = TimeSpan.FromSeconds(1),
-                    ReconnectBackoff = [TimeSpan.FromMilliseconds(150)], ConnectTimeout = TimeSpan.FromSeconds(2),
+                    ReconnectBackoff = [TimeSpan.FromMilliseconds(150)], ConnectTimeout = TimeSpan.FromSeconds(5),   // Windows reddi ~2 sn sonra bildirir (üretim varsayılanı 5 sn)
                 },
             });
             Agent.Start();
@@ -159,7 +162,7 @@ public sealed class Revizyon92AktarimTests
         await rig.StartAsync(control.Port, pair: true);
         var s = await rig.Wait(x => x.Readers.Count == 1 && x.Readers[0].Connected && x.Task is not null);
         Assert.True(s.TransferImplemented);
-        Assert.Equal("Chip veri bağlantısı var", s.Readers[0].ConnectionText);
+        Assert.Equal($"Chip veri bağlantısı var (127.0.0.1:{data.Port})", s.Readers[0].ConnectionText);
         Assert.Equal("10K:1", s.Attempt);
 
         // 1) Merkez kapalıyken okumalar alınır, yerelde saklanır, "bekleyen" artar; "aktarılan" ARTMAZ. Reader bağlantısı sürer.
@@ -255,9 +258,49 @@ public sealed class Revizyon92AktarimTests
             s = await rig.Wait(x => x.Readers.Count == 1);
             Assert.Equal("black", s.Readers[0].Color);   // kontrol portuna bağlanıldı diye YEŞİL / kırmızı olmaz
             Assert.False(s.Readers[0].Connected);
-            Assert.Contains("VERİ PORTU HATALI", s.Readers[0].StatusText, StringComparison.Ordinal);
+            Assert.Equal($"PORT YAPILANDIRMA HATASI (veri portu {control.Port})", s.Readers[0].StatusText);
+            Assert.Equal("Port yapılandırma hatası", s.Readers[0].ConnectionText);
             Assert.Contains("kontrol", s.Readers[0].Detail, StringComparison.Ordinal);
+            Assert.Contains("Web Admin", s.Readers[0].Detail, StringComparison.Ordinal);
             Assert.Equal(0, control.Connections);
+        }
+    }
+
+    /// <summary>
+    /// Revizyon 94: yapılandırma hatası, bağlantı reddi ve veri gelmemesi AYRI metinler; Web Admin'de port düzeltilince (envanter revizyonu artar)
+    /// Agent yeniden başlatılmadan güncel portu alır ve veri bağlantısını kurar. 0 / geçersiz port varsayılana çevrilmez.
+    /// </summary>
+    [Fact]
+    public async Task Port_hatalari_ayri_gosterilir_ve_envanter_degisince_agent_guncel_portu_kendiliginden_alir()
+    {
+        using var root = new TempRoot();
+        var central = new Central();
+        await using var control = new FakeIpicoControlServer(TimeSpan.FromHours(3));
+        central.Readers = [("r-1", "Reader01", "127.0.0.1", 0)];   // bozuk aktarım: 0
+        var rig = new Rig(root, central);
+        await using (rig)
+        {
+            await rig.StartAsync(control.Port, pair: true);
+            var s = await rig.Wait(x => x.Readers.Count == 1 && x.Readers[0].StatusText.StartsWith("PORT YAPILANDIRMA HATASI", StringComparison.Ordinal));
+            Assert.Contains("geçersiz veri portu (0)", s.Readers[0].Detail, StringComparison.Ordinal);   // 0 → 10000'e ÇEVRİLMEZ
+
+            // Dinlemeyen port: reader'a ulaşılıyor ama bağlantı reddediliyor.
+            int closed = TestPorts.ClosedPort();
+            central.Readers = [("r-1", "Reader01", "127.0.0.1", closed)];
+            central.Revision = 2;
+            s = await rig.Wait(x => x.Readers.Count == 1 && x.Readers[0].StatusText.StartsWith("VERİ PORTU BAĞLANTIYI REDDETTİ", StringComparison.Ordinal));
+            Assert.Equal($"Bağlantı reddedildi (127.0.0.1:{closed})", s.Readers[0].ConnectionText);
+            Assert.Equal("black", s.Readers[0].Color);
+
+            // Web Admin'de doğru veri portu girildi → Agent yeniden başlatılmadan bağlanır, okuma gelir.
+            using var data = new Revizyon71AgentTests.DataPort();
+            central.Readers = [("r-1", "Reader01", "127.0.0.1", data.Port)];
+            central.Revision = 3;
+            s = await rig.Wait(x => x.Readers.Count == 1 && x.Readers[0].Connected);
+            Assert.Equal($"Chip veri bağlantısı var (127.0.0.1:{data.Port})", s.Readers[0].ConnectionText);
+            data.Send(Line("058003700009", 0));
+            await rig.Wait(x => x.ChipCount == 1);
+            Assert.False(data.ReceivedAnything());
         }
     }
 }
