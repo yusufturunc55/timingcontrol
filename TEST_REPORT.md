@@ -193,7 +193,7 @@ Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hı
 
 ## T-112 — Revizyon 96: Web Admin "Canlı Veriler" (1. aşama), sürüm 0.15.5 (2026-12-15)
 
-- **Kalite kapısı:** revizyon commit'inden sonra temiz ağaçta çalıştırılır; sonuç ayrı belge commit'iyle buraya yazılır.
+- **Kalite kapısı:** **GEÇTİ — `dist\YBT-0.15.5.exe`, etiket `v0.15.5`, commit `a2d3799` (EXE ile aynı, temiz ağaç)** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261215-145146\rapor.txt`, derleme 2026-12-15 15:18): 9 / 9 aşama, otomatik testler 1496 / 1496, 33 arayüz tanılaması 0 hata; sunucu paketi `C:\YBT-Server-Deploy` (YBT.Server 0.15.5), Client `C:\YBT-Client-Deploy` (Setup 0.15.5, kurum içi imza, bu bilgisayar sertifikaya güvenmiyor).
 - **Server.Tests:** 106 / 106 (yeni `Revizyon96Tests.cs` 2 test + menü testi: sayaçlar, ham okuma sınıflandırması, süzgeçler, sayfalama, geçerli geçiş eşleşmesi, yoğunluk, yetki 401 / 403, CSV / XLSX, işlem kaydı, çevrimdışı "son bilinen", uyarı türleri; geçiş sayısı sabitlemesi 8 → 9). Çevrimdışı bilgisayar denetimi koddan çıkarılınca 2 / 2 test BAŞARISIZ (hata yakalanıyor).
 - **Agent.Tests:** 91 / 91 (yeni: heartbeat aktarım bildirimi — bekleyen ve reddedilen ayrı, anahtar yok; gerçek Agent kodu + sahte reader).
 - **App.Tests:** 840 testin 839'u ilk çalıştırmada geçti; başarısız olan `Revizyon95OzellikEnvanteriTests` sürüm denetimiydi (envanter 0.15.5'e çekilmiş, csproj henüz değil — çalışma sırasındaki ara durum); yeniden çalıştırmada geçti. `Revizyon96CanliVeriTests` 3 / 3.
@@ -203,7 +203,7 @@ Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hı
 
 ## T-111 — Revizyon 95: Manuel Derece Girişi ve kalıcı özellik koruma, sürüm 0.15.4 (2026-12-15)
 
-- **Kalite kapısı:** revizyon commit'inden sonra temiz ağaçta çalıştırılır (EXE'ye commit kimliği gömülür); sonuç ayrı belge commit'iyle buraya yazılır.
+- **Kalite kapısı:** **GEÇTİ — `dist\YBT-0.15.4.exe`, etiket `v0.15.4`, commit `09128a5` (EXE ile aynı, temiz ağaç)** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261215-142009\rapor.txt`): 9 / 9 aşama, otomatik testler 1490 / 1490, 33 arayüz tanılaması 0 hata, Defender taraması tehditsiz.
 - **`Revizyon95ManuelDereceGirisiTests`:** 6/6 — ortak START / FINISH 5K / 10K / 21K / 42K: satır adları START / FINISH, metreler 0 / toplam, fiziksel ad ayrı, kilit yok; FINISH +60 sn → START korunur, Mat Time aynı farkla, ara noktalar oranla yeniden hesaplanır (tahmin sonuca girmez), ham chip sayısı aynı, Geri Al, yeniden kayıt, yarışı kapatıp açınca kalıcı; START doğrudan değişir, FINISH korunur; değişmeyen gerçek ölçüm milisaniyesi korunur. Ortak halı dalı devre dışı bırakılınca 5/6 başarısız (test hatayı yakalıyor).
 - **Arayüz tanılamaları (hata ayıklama derlemesi, simülasyon):** `--r95` 19/19 (göğüs no ile bulma, 10 / 10 satır düzenlenebilir, Düzelt yok, kutular dolu, FINISH değişince 8 ara derece turuncu, yetkili onayı olmadan kayıt yok, tek işlem, Gun Time güncel, ham chip aynı, Geri Al, ortak halı START 0 m / FINISH 10.000 m); `--r34` 18/18, `--r76` 18/18, `--r78` 20/20, `--r80` 23/23, `--r49` 30/30.
 - **Bulunan ve düzeltilen ek hata (tanılama sırasında):** START satırında metre "—" (Manuel Derece Girişi ve Ekle); yeni not metninde çift kesir eki (`--r95` denetimi eklendi).
@@ -212,7 +212,7 @@ Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hı
 
 ## T-110 — Revizyon 94: Client "Veri portu hatalı" uyarısı, sürüm 0.15.3 (2026-12-15)
 
-- **Kalite kapısı:** SONUC_KAPI
+- **Kalite kapısı:** **GEÇTİ — `dist\YBT-0.15.3.exe`, etiket `v0.15.3`** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261215-134845\rapor.txt`): statik 11, birim 72 + 178 + 63 + 15 + 104 + 90, entegrasyon 47, regresyon 667, veri güvenliği 232 — toplam 1479, 0 başarısız; 32 WPF tanılaması geçti, paketleme ve sürüm denetimi.
 - **İnceleme (canlı ybt-dev, yalnızca okuma sorgusu):** `ybt_readers` Reader01 172.29.7.11 port 9999, Reader02 172.29.7.10 port 9999; `ybt_audit_log` 2026-12-14 10:36 "Port: — → 9999" (iki kayıt). Başka tabloda port kopyası yok (yalnızca `ybt_readers.tcp_port`).
 - **Agent `Revizyon92AktarimTests`:** 3/3 (iki kez ardışık) — kontrol portu: bağlanılmaz, "PORT YAPILANDIRMA HATASI" + Web Admin yönlendirmesi; merkezden 0 gelirse varsayılana çevrilmez; dinlemeyen port "VERİ PORTU BAĞLANTIYI REDDETTİ (127.0.0.1:port)"; envanter revizyonu artınca Agent yeniden başlatılmadan doğru porta bağlanır ve okuma alır; ham veri bağlantısına yazılmaz.
 - **Docker ybt-test (5i):** 135 / 135 geçti (ybt-test 0.15.1 → 0.15.3); R92 / R94: gerçek Web Admin API'siyle dinlemeyen porta kaydedilen reader için Agent "VERİ PORTU BAĞLANTIYI REDDETTİ" gösterdi, port `PUT /api/v1/readers/{id}` ile düzeltilince Agent yeniden başlatılmadan bağlandı; ardından okuma → PostgreSQL → kesinti → otomatik aktarım akışı geçti. ybt-dev'e dokunulmadı.
