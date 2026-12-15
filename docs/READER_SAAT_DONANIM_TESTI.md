@@ -1,0 +1,84 @@
+# Reader saat eşitleme — gerçek donanım karşılaştırma testi (Revizyon 100)
+
+Bu test YBT 0.15.9'un IP-X (IPICO Dashboard yöntemi) saat ölçümü ve eşitlemesinin gerçek reader'da eski
+YBT yönteminden (metin `getdate` / `setdate`) ve IPICO Dashboard'dan daha iyi olup olmadığını ölçer.
+Otomatik testler yalnızca sahte reader sunucusuyla yapıldı; **bu adımlar yapılmadan iyileşme kanıtlanmış sayılmaz.**
+
+## Önce bilinmesi gerekenler
+
+- Reader kontrol portu (9999) yanıtlarını O AN AÇIK BÜTÜN bağlantılara yazar. Test sırasında reader'ın 9999
+  portuna **yalnızca bir program** bağlı olmalı: YBT.exe, IPICO Dashboard ve o reader'ı kullanan saha
+  bilgisayarındaki YBT Client / Agent aynı anda açık OLMAMALI (Agent için: Web Admin → Uzaktan Yönetim →
+  reader bağlantısını kes, ya da saha bilgisayarında YBT Agent servisini durdur).
+- Aktif yarış olmamalı (resmi start verilmiş yarışta YBT saat değiştirmez).
+- Bilgisayar internete (NTP) erişebilmeli; Windows saati DEĞİŞTİRİLMEZ (YBT NTP'yi yalnızca ölçer).
+- Ölçüm aracı (`--ipico-izle`) reader saatini DEĞİŞTİRMEZ; yalnızca `help`, `getdate` ve `ab00000222`
+  (IP-X saat okuma) gönderir. Bip sesini ölçemez — bip kulakla dinlenip forma yazılır.
+- Örneklerde reader adresi `172.29.7.10`; kendi reader'ınızın adresini yazın.
+
+## Adım 1 — Başlangıç ölçümü (eşitlemeden önce, 15 dk)
+
+YBT.exe, Dashboard, Client / Agent kapalıyken PowerShell'de:
+
+```powershell
+Start-Process -Wait "dist\YBT-0.15.9.exe" -ArgumentList '--ipico-izle','172.29.7.10','C:\YBT-Saat-Testi\1-once','15'
+```
+
+Sonuç: `C:\YBT-Saat-Testi\1-once\saat-izleme-ozet.txt` ve `saat-izleme.csv`.
+Özette iki yöntem ayrı bölümdür: `[IP-X (Dashboard)]` ve `[getdate]`. Bakılacaklar: belirsizlik (±ms),
+ardışık ölçüm farkı, başarısız sorgu sayısı. Eğer `[IP-X (Dashboard)]` bölümünde bütün ölçümler başarısızsa
+bu reader IP-X saat okumasını desteklemiyor demektir; YBT kendiliğinden eski yönteme döner (Adım 4'te yine sınayın).
+
+## Adım 2 — IPICO Dashboard ile eşitleme + 60 dk izleme
+
+1. Dashboard'u açın, reader'a bağlanın, saati eşitleyin. **Bip sesi geldi mi, kaç kez?** forma yazın.
+2. Dashboard'u TAMAMEN kapatın.
+3. İzleme (60 dk):
+
+```powershell
+Start-Process -Wait "dist\YBT-0.15.9.exe" -ArgumentList '--ipico-izle','172.29.7.10','C:\YBT-Saat-Testi\2-dashboard','60'
+```
+
+## Adım 3 — Reader saatini bilerek bozma (isteğe bağlı)
+
+Karşılaştırmanın anlamlı olması için Adım 4'ten önce reader saati birkaç saniye kaymış olmalı. Bunu YBT
+yapmaz; gerekiyorsa Dashboard'da reader saatini elle birkaç saniye ileri ayarlayıp Dashboard'u kapatın.
+Yapılmazsa Adım 4 yine yapılır ("fark zaten küçük, saat değiştirilmedi" sonucu da geçerli bir sonuçtur).
+
+## Adım 4 — YBT 0.15.9 ile eşitleme + 60 dk izleme
+
+1. `dist\YBT-0.15.9.exe`'yi açın (aktif yarış yokken), reader'a bağlanın, Reader Saati → **Eşitle**.
+   **Bip sesi geldi mi, kaç kez?** forma yazın. Sonuç kutusundaki fark değerini yazın.
+2. Günlükte (`%LOCALAPPDATA%\YBT\kayitlar\tcc-YYYYMMDD.log`) eşitleme satırında `yöntem IP-X Get-Date / Set-Date
+   (IPICO Dashboard yöntemi)` mi yoksa `getdate / setdate` mi yazdığını not edin; ayrıca
+   "IP-X saat okuması … metin getdate ile tutarlı" satırını arayın.
+3. YBT.exe'yi KAPATIN, sonra izleme (60 dk):
+
+```powershell
+Start-Process -Wait "dist\YBT-0.15.9.exe" -ArgumentList '--ipico-izle','172.29.7.10','C:\YBT-Saat-Testi\4-ybt','60'
+```
+
+## Adım 5 — Saha (SPOR-COM1) Client / Agent
+
+1. SPOR-COM1'e yeni `YBT-Client-Setup-0.15.9.exe`'yi kurun (YBT.exe ve Dashboard bu reader'a bağlı değilken).
+2. Reader kartı **ZAMAN EŞİT DEĞİL** ise turuncu **ZAMANI EŞİTLE**'ye basın. Bip sesi? Kart yeşil **ZAMAN EŞİT**
+   oldu mu? 30 dk boyunca kart kendiliğinden kırmızıya döndü mü (kaç kez)?
+
+## Doldurulacak form
+
+| Ölçüt | Dashboard (Adım 2) | YBT 0.15.9 (Adım 4) |
+|---|---|---|
+| Eşitleme sonrası bip (var / yok, kaç kez) | | |
+| 5. dk fark (özet `5. dk`) | | |
+| 15. dk fark | | |
+| 30. dk fark | | |
+| 60. dk fark | | |
+| Sapma eğimi (ms/saat) | | |
+| Ortalama belirsizlik (IP-X / getdate) | | |
+| EŞİT'ten kendiliğinden çıkış sayısı | | |
+| Başarısız sorgu sayısı | | |
+| Günlükteki yöntem (IP-X / getdate) | — | |
+
+Doldurulan form ile `C:\YBT-Saat-Testi` klasöründeki `saat-izleme-ozet.txt` dosyalarını geri gönderin.
+Yorum: Adım 2 ile Adım 4'ün 5–60. dk farkları reader'ın kendi saat kaymasını da içerir (eğim iki adımda
+benzer olmalı); karşılaştırılacak olan eşitleme ANINDAKİ fark (0.–5. dk) ve ölçüm belirsizliğidir.

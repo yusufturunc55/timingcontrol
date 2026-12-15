@@ -52,6 +52,27 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
 
     public ConcurrentQueue<string> Commands { get; } = new();
 
+    /// <summary>
+    /// Revizyon 100: IPICO Dashboard'un kullandığı IP-X saat çerçevelerini yanıtla (Get-Date <c>ab00000222</c> → <c>ab0009 02 …</c> saniyenin yüzde biri,
+    /// Set-Date <c>ab000701…</c> → onay <c>ab00000121</c>). false = metin konsolu gibi "unknown command". Gerçek cihaz DEĞİLDİR.
+    /// </summary>
+    public bool Ipx { get; init; }
+
+    /// <summary>Revizyon 100: IP-X yanıtındaki saate eklenen hata (tutarsız cihaz taklidi; metin getdate etkilenmez).</summary>
+    public TimeSpan IpxError { get; init; }
+
+    /// <summary>Revizyon 100: IP-X Set-Date onayı gönderilmez (onaysız cihaz taklidi).</summary>
+    public bool IpxNoAck { get; init; }
+
+    /// <summary>Revizyon 100: sahte sunucunun ürettiği IP-X tarih yanıtı (test). Ek bayt "00" (gerçek cihazdaki anlamı belgesiz).</summary>
+    public static string IpxDateReply(DateTime readerLocal)
+    {
+        string body = "0902" + readerLocal.ToString("yyMMdd", CultureInfo.InvariantCulture) + ((int)readerLocal.DayOfWeek).ToString("00", CultureInfo.InvariantCulture) +
+                      readerLocal.ToString("HHmmss", CultureInfo.InvariantCulture) + (readerLocal.Millisecond / 10).ToString("x2", CultureInfo.InvariantCulture) + "00";
+        body = "00" + body;
+        return "ab" + body + Timing.Protocol.Lrc.Compute(body).ToString("x2", CultureInfo.InvariantCulture);
+    }
+
     /// <summary>Revizyon 65: gerçek cihaz gibi komut işleme süresi (~42 ms ölçüldü); saat bu sürenin SONUNDA okunur / ayarlanır.</summary>
     public TimeSpan ProcessingDelay { get; init; }
 
@@ -153,6 +174,19 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                             {
                                 await Send(Format(ReaderNow().AddSeconds(-5), Zone));   // eski saatli fazladan yanıt: istemci bunu yanıt saymamalı
                             }
+                        }
+                        else if (Ipx && line == "ab00000222")
+                        {
+                            await Send(IpxDateReply(ReaderAt(due) + IpxError));
+                        }
+                        else if (Ipx && line.StartsWith("ab000701", StringComparison.Ordinal) && line.Length == 24)
+                        {
+                            var t = DateTime.ParseExact(line.Substring(8, 6) + line.Substring(16, 6), "yyMMddHHmmss", CultureInfo.InvariantCulture);
+                            if (!IgnoreSetDate)
+                            {
+                                lock (_gate) _offset = t - due - ApplyDelay;
+                            }
+                            if (!IpxNoAck) await Send("ab00000121");
                         }
                         else if (line.StartsWith("setdate.", StringComparison.Ordinal))
                         {

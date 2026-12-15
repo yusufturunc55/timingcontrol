@@ -204,9 +204,64 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
     {
         var last = p.Samples[^1];
         var m = new DirectClockMeasurement(c.Id, last.ReceivedUtc, p.Mid, p.HalfWidth, p.MinRoundTrip, p.Samples.Count, last.Reader.Zone, last.Reader.Raw,
-            endpoint, s.Interface, s.Client.ConnectDuration);
+            endpoint, s.Interface, s.Client.ConnectDuration, p.Ipx, s.Client.BaseUtc, s.Client.BaseTimestamp);
         _directClock[c.Id] = m;
         return m;
+    }
+
+    /// <summary>
+    /// Revizyon 100: IP-X saat çerçevelerini (IPICO Dashboard yöntemi) kullan. Her bağlantı ayarında İLK kullanımdan önce aynı bağlantıda metin
+    /// getdate ile çapraz doğrulanır; yanıt gelmez / tutarsızsa o reader için metin getdate / setdate kullanılır (eski yöntem korunur).
+    /// </summary>
+    public bool PreferIpx { get; set; } = true;
+
+    /// <summary>Revizyon 100: IP-X desteklenmiyor kararı bu süre sonra yeniden denenir (geçici ağ sorunu kalıcı karar olmasın).</summary>
+    public static readonly TimeSpan IpxRetryAfter = TimeSpan.FromMinutes(10);
+
+    private readonly ConcurrentDictionary<string, (bool Usable, long Stamp)> _ipxSupport = new();
+
+    /// <summary>Revizyon 100: bu reader için IP-X yöntemi doğrulandı mı (null = henüz denenmedi).</summary>
+    public bool? IpxVerifiedFor(ClockTarget c)
+    {
+        string prefix = HostKey(c) + "|";
+        foreach (var kv in _ipxSupport)
+        {
+            if (kv.Key.StartsWith(prefix, StringComparison.Ordinal)) return kv.Value.Usable;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Revizyon 100: bu bağlantıda IP-X kullanılabilir mi. İlk kez: IP-X ölçümü ve metin getdate ölçümü AYNI bağlantıda yapılır; iki aralık
+    /// kesişmiyorsa (yanıt biçimi / anlamı beklenenden farklıysa) IP-X KULLANILMAZ. Karar günlüğe yazılır.
+    /// </summary>
+    private async Task<bool> IpxUsableAsync(ClockTarget c, ControlSession s, CancellationToken ct)
+    {
+        if (!PreferIpx) return false;
+        if (_ipxSupport.TryGetValue(s.Key, out var known) && (known.Usable || Stopwatch.GetElapsedTime(known.Stamp) < IpxRetryAfter)) return known.Usable;
+        var ipx = new ReaderClockProbeSession(s.Client, ipx: true);
+        try
+        {
+            await ipx.TransitionAsync(null, TimeSpan.Zero, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is NotSupportedException or TimeoutException)
+        {
+            _ipxSupport[s.Key] = (false, Stopwatch.GetTimestamp());
+            await s.Client.SettleAsync(TimeSpan.FromMilliseconds(300), ct).ConfigureAwait(false);
+            warn($"Revizyon 100: {c.Name} IP-X Get-Date (ab00000222) yanıtı alınamadı — metin getdate / setdate kullanılacak: {ex.Message}");
+            return false;
+        }
+        var text = new ReaderClockProbeSession(s.Client);
+        await text.TransitionAsync(null, ipx.MinRoundTrip, ct).ConfigureAwait(false);
+        var (a, b) = (ipx.Bounds!.Value, text.Bounds!.Value);
+        long slack = TimeSpan.FromMilliseconds(5).Ticks;   // iki ölçüm arasındaki ~1 sn'lik reader / sayaç sapması payı
+        bool agree = a.Lo <= b.Hi + slack && b.Lo <= a.Hi + slack;
+        _ipxSupport[s.Key] = (agree, Stopwatch.GetTimestamp());
+        string detail = $"IP-X {ReferenceClock.Ms(ipx.Mid)} ±{ipx.HalfWidth.TotalMilliseconds:0} ms ({ipx.Samples.Count} sorgu, gidiş-dönüş {ipx.MinRoundTrip.TotalMilliseconds:0} ms, " +
+                        $"son yanıt {ipx.Samples[^1].Reader.Raw}) / getdate {ReferenceClock.Ms(text.Mid)} ±{text.HalfWidth.TotalMilliseconds:0} ms ({text.Samples.Count} sorgu)";
+        if (agree) info($"Revizyon 100: {c.Name} IP-X saat yöntemi doğrulandı (aynı bağlantıda metin getdate ile tutarlı): {detail}.");
+        else warn($"Revizyon 100: {c.Name} IP-X ve getdate ölçümleri TUTARSIZ — IP-X KULLANILMAYACAK: {detail}.");
+        return agree;
     }
 
     /// <summary>Revizyon 99: sınırda ya da önceki kesin karardan farklı ölçümde en çok bu kadar EK doğrulama ölçümü yapılır.</summary>
@@ -285,13 +340,14 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         {
             (s, _) = await AcquireControlAsync(c, ct).ConfigureAwait(false);
             var (help, _) = await HelpForAsync(s, ct).ConfigureAwait(false);
-            var probe = new ReaderClockProbeSession(s.Client);
+            bool ipx = await IpxUsableAsync(c, s, ct).ConfigureAwait(false);
+            var probe = new ReaderClockProbeSession(s.Client, ipx);
             await probe.TransitionAsync(PriorFor(c.Id), RoundTripHint(c.Id), ct).ConfigureAwait(false);
             var m = Remember(c, probe, s, endpoint);
             _recentProbes[c.Id] = (probe, s, Stopwatch.GetTimestamp());
-            string msg = $"Reader saati doğrudan ölçüldü (getdate): {c.Name} {endpoint}, yerel arayüz {s.Interface}; son yanıt \"{m.LastReply}\"; " +
+            string msg = $"Reader saati doğrudan ölçüldü ({(ipx ? "IP-X Get-Date" : "getdate")}): {c.Name} {endpoint}, yerel arayüz {s.Interface}; son yanıt \"{m.LastReply}\"; " +
                          $"reader − bilgisayar UTC {ReferenceClock.Ms(m.ReaderMinusPcUtc)} ±{m.HalfWidth.TotalMilliseconds:0} ms, " +
-                         $"getdate gidiş-dönüşü {m.RoundTrip.TotalMilliseconds:0} ms (ağ {s.Client.ConnectDuration.TotalMilliseconds:0.0} ms), {m.Queries} sorgu.";
+                         $"{(ipx ? "IP-X" : "getdate")} gidiş-dönüşü {m.RoundTrip.TotalMilliseconds:0} ms (ağ {s.Client.ConnectDuration.TotalMilliseconds:0.0} ms), {m.Queries} sorgu.";
             info("Revizyon 65: " + msg);
             ReleaseControl(host, s);
             return new ReaderControlReport(true, msg, m, help, IpicoControlProtocol.HelpListsDateCommands(help), endpoint, s.Interface);
@@ -329,7 +385,8 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
             warn("Revizyon 65: " + text);
             Recorded?.Invoke(new ReaderClockOperation(c, who, false, why, o?.DriftBefore, o?.DriftAfter, commands, replies, o));
             return new ReaderClockSyncResult(false, why, Reference()?.Current is not null, o?.DriftBefore, o?.DriftAfter, o?.UncertaintyAfter, commands, replies,
-                before, after, o?.Changed ?? false, Stopwatch.GetElapsedTime(started), o?.Queries ?? 0, o?.UncertaintyBefore, false, o?.PhaseText ?? "", o?.SetDates ?? 0);
+                before, after, o?.Changed ?? false, Stopwatch.GetElapsedTime(started), o?.Queries ?? 0, o?.UncertaintyBefore, false, o?.PhaseText ?? "", o?.SetDates ?? 0,
+                Protocol: ReaderClockSynchronizer.ProtocolTextFor(o?.Ipx ?? false));
         }
         if (ChangeBlocker(c) is { } blocked) return Fail(blocked);
         if (string.IsNullOrWhiteSpace(approvedBy)) return Fail("Onaylayan kişi adı gerekli.");
@@ -359,6 +416,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
             var session = s;
             var (help, helpSent) = await HelpForAsync(session, ct).ConfigureAwait(false);
             if (helpSent) commands.Add(IpicoControlProtocol.HelpCommand);
+            bool ipx = IpicoControlProtocol.HelpListsDateCommands(help) && await IpxUsableAsync(c, session, ct).ConfigureAwait(false);
             if (!IpicoControlProtocol.HelpListsDateCommands(help))
             {
                 await referenceTask.ConfigureAwait(false);
@@ -374,7 +432,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
                 recentAge = Stopwatch.GetElapsedTime(rp.Stamp);
             }
             var o = await ReaderClockSynchronizer.SyncAsync(s.Client, referenceTask, usePcReference, Zone().GetUtcOffset(DateTime.UtcNow),
-                LearnedApplyDelay(c), PriorFor(c.Id), RoundTripHint(c.Id), ReaderClockSyncPolicy.For(Tolerance()), ct, recent, recentAge).ConfigureAwait(false);
+                LearnedApplyDelay(c), PriorFor(c.Id), RoundTripHint(c.Id), ReaderClockSyncPolicy.For(Tolerance()), ct, recent, recentAge, ipx).ConfigureAwait(false);
             if (o.Failure is null && (o.After ?? o.Before) is { Bounds: not null } last && !ReferenceEquals(last, recent))
                 _recentProbes[c.Id] = (last, session, Stopwatch.GetTimestamp());
             commands.AddRange(o.Commands);
@@ -413,7 +471,8 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
                                         : $"fark {ReferenceClock.Ms(d0)} (±{u0.TotalMilliseconds:0} ms), saat DEĞİŞTİRİLMEDİ") +
                              $", hedef ±50 ms, tolerans ±{Tolerance().TotalMilliseconds:0} ms; {refText}; " +
                              $"süre {total.TotalMilliseconds:0} ms ({o.PhaseText}); {o.Queries} saat sorgusu" +
-                             (o.Changed ? $"; gönderilen: {string.Join(", ", commands.Where(x => x.StartsWith("setdate", StringComparison.Ordinal)))}; yanıt: {string.Join(" | ", replies)}" : "") +
+                             (o.Changed ? $"; gönderilen: {string.Join(", ", commands.Where(x => x.StartsWith("setdate", StringComparison.Ordinal) || x.StartsWith("ab000701", StringComparison.Ordinal)))}; yanıt: {string.Join(" | ", replies)}" : "") +
+                             $"; yöntem {ReaderClockSynchronizer.ProtocolTextFor(o.Ipx)}" +
                              delayText + $"; bağlantı {(reused ? "yeniden kullanıldı" : "açıldı")}, arayüz {iface}.{zoneText}";
             if (!o.Verified)
             {
@@ -430,7 +489,8 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
                   (o.TargetMet ? "" : " Hedef (±50 ms) bu ölçüm belirsizliğiyle doğrulanamadı; tolerans içinde.")
                 : $"Reader saati zaten hedef aralıkta — fark {ReferenceClock.Ms(d0)} (±{u0.TotalMilliseconds:0} ms){fromPc} Saat DEĞİŞTİRİLMEDİ.";
             return new ReaderClockSyncResult(true, head + "\nAyrıntı: " + summary, reference is not null, d0, d1, u1, commands, replies, before, after,
-                o.Changed, total, o.Queries, u0, o.TargetMet, o.PhaseText, o.SetDates, o.ApplyDelayMeasured ?? (o.Changed ? o.ApplyDelayUsed : null));
+                o.Changed, total, o.Queries, u0, o.TargetMet, o.PhaseText, o.SetDates, o.ApplyDelayMeasured ?? (o.Changed ? o.ApplyDelayUsed : null),
+                ReaderClockSynchronizer.ProtocolTextFor(o.Ipx));
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or SocketException or InvalidDataException)
         {
@@ -509,13 +569,29 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
     }
 
     /// <summary>Doğrudan ölçümün referansa göre raporu (Revizyon 54 hesabı; belirsizlik = ölçüm aralığı + referans).</summary>
+    /// <remarks>
+    /// Revizyon 100 (kök neden, gerçek kayıtlarla): ölçüm kontrol bağlantısının TEKDÜZE zaman çizgisine (bağlantı açılışındaki Windows saati +
+    /// Stopwatch) göredir; NTP farkı ise NTP ölçümü anındaki Windows saatine göre. Bağlantı saatlerce açık kaldığında Windows saati (w32time
+    /// düzeltmeleri) bu çizgiden kayar ve fark, NTP yenilenene / bağlantı yeniden açılana kadar testere dişi gibi büyüyüp birden düşer. Artık iki
+    /// ölçüm de aynı tekdüze çizgide karşılaştırılır (<see cref="ReferenceTimeline.TimelineMinusReference"/>) ve NTP ölçümünün yaşından gelen
+    /// belirsizlik (<see cref="ReferenceTimeline.AgeUncertainty"/>) ± değerine EKLENİR — gizlenmez, tolerans artırılmaz.
+    /// </remarks>
     public ReaderClockReport ReportFor(DirectClockMeasurement m)
     {
         var utc = DateTime.UtcNow;
         var local = TimeZoneInfo.Local.GetUtcOffset(utc);
-        return ReaderClockMath.Compute(m.ReaderMinusPcLocal(local), m.Queries, Reference()?.Current,
+        var reference = Reference()?.Current;
+        var readerMinusPcUtc = m.ReaderMinusPcUtc;
+        var extra = TimeSpan.Zero;
+        if (reference is not null)
+        {
+            if (reference.MonoTimestamp != 0 && m.TimelineBaseTimestamp != 0)
+                readerMinusPcUtc = m.ReaderMinusPcUtc + ReferenceTimeline.TimelineMinusReference(reference, m.TimelineBaseUtc, m.TimelineBaseTimestamp) - reference.PcOffset;
+            extra = ReferenceTimeline.AgeUncertainty(reference, Stopwatch.GetTimestamp(), utc);
+        }
+        return ReaderClockMath.Compute(readerMinusPcUtc - local, m.Queries, reference,
             Reference()?.StatusText ?? "Referans saat kaynağı yok (NTP ölçümü yapılmadı).", local, Zone().GetUtcOffset(utc), Tolerance(), utc,
-            readerUncertainty: m.HalfWidth, direct: true);
+            readerUncertainty: m.HalfWidth + extra, direct: true);
     }
 
     private static string Short(string s)

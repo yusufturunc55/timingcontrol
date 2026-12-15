@@ -121,7 +121,7 @@ public class Revizyon63ReaderSaatTests
             Assert.InRange((m.ReaderMinusPcUtc - LocalOffset - drift).Duration().TotalMilliseconds, 0, m.HalfWidth.TotalMilliseconds + 15);
             Assert.True(m.HalfWidth < TimeSpan.FromMilliseconds(60), $"belirsizlik {m.HalfWidth.TotalMilliseconds} ms");
             Assert.Equal("EET", m.ZoneText);
-            Assert.All(server.Commands, c => Assert.True(c is "help" or "getdate", c));   // saat AYARLANMADI
+            Assert.All(server.Commands, c => Assert.True(c is "help" or "getdate" or IpicoControlProtocol.IpxGetDateFrame, c));   // Revizyon 100: IP-X Get-Date de salt okunur; saat AYARLANMADI
             var clock = rt.GetReaderClock(reader);
             Assert.NotNull(clock.Drift);
             Assert.InRange((clock.Drift!.Value - drift).Duration().TotalMilliseconds, 0, clock.Uncertainty.TotalMilliseconds + 15);

@@ -35,6 +35,16 @@ public sealed partial class EventRuntime
     /// <summary>Tanılama / test: açık kontrol bağlantısı sayısı.</summary>
     public int OpenControlSessionCount => Clock.OpenControlSessionCount;
 
+    /// <summary>Revizyon 100: IP-X saat çerçevelerini (IPICO Dashboard yöntemi) kullan — ilk kullanımdan önce metin getdate ile çapraz doğrulanır.</summary>
+    public bool PreferIpxClock
+    {
+        get => Clock.PreferIpx;
+        set => Clock.PreferIpx = value;
+    }
+
+    /// <summary>Revizyon 100: bu reader için IP-X yöntemi doğrulandı mı (null = henüz denenmedi, false = metin getdate kullanılıyor).</summary>
+    public bool? ClockIpxVerified(ReaderConfig c) => Clock.IpxVerifiedFor(TargetOf(c));
+
     private Task CloseControlSessionsAsync() => _clockService?.CloseControlSessionsAsync() ?? Task.CompletedTask;
 
     /// <summary>Revizyon 65: açık kontrol bağlantılarını kapatır (karşılaştırma testi: aynı anda tek bağlantı).</summary>

@@ -9,8 +9,16 @@ namespace Timing.Clock;
 /// Gerçek cihazda ölçülen: ağ gidiş-dönüşü ~1–2 ms, getdate yanıtı ~42 ms (reader'ın komut işleme süresi; ardışık komutlar sırayla işlenir).
 /// Reader saati bu ~42 ms'nin hangi anında okuduğunu bildirmez → kesin yarı genişlik en iyi durumda gidiş-dönüşün yarısıdır (~21 ms).
 /// </summary>
-public sealed class ReaderClockProbeSession(IpicoControlClient client)
+/// <remarks>Revizyon 100: <paramref name="ipx"/> = true → IPICO Dashboard yöntemi, IP-X Get-Date (<c>ab00000222</c>): yanıt saniyenin yüzde biri
+/// çözünürlüğünde olduğundan saniye geçişi BEKLENMEZ; art arda birkaç sorgunun aralık kesişimi kullanılır (her yanıt ±10 ms kabul edilir).</remarks>
+public sealed class ReaderClockProbeSession(IpicoControlClient client, bool ipx = false)
 {
+    /// <summary>Revizyon 100: IP-X ölçümünde sorgu sayısı (art arda; aralık kesişimi).</summary>
+    public const int IpxQueries = 5;
+
+    /// <summary>Revizyon 100: bu ölçüm IP-X (Dashboard yöntemi) ile mi yapıldı.</summary>
+    public bool Ipx { get; } = ipx;
+
     /// <summary>getdate yanıt süresi sınırı (gerçek cihazda ~42–60 ms; 1 sn bol pay — gereksiz uzun bekleme yok).</summary>
     public static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(1);
 
@@ -29,7 +37,7 @@ public sealed class ReaderClockProbeSession(IpicoControlClient client)
     /// <summary>Kullanılan saniye geçişi sayısı (1 = yalnızca geçiş yakalandı; her ince ayar +1).</summary>
     public int Edges { get; private set; }
 
-    public bool HasTransition => _samples.Count > 1 && _samples.Max(s => s.Reader.Local) > _samples.Min(s => s.Reader.Local);
+    public bool HasTransition => Ipx ? _samples.Count > 0 : _samples.Count > 1 && _samples.Max(s => s.Reader.Local) > _samples.Min(s => s.Reader.Local);
     public TimeSpan MinRoundTrip => _samples.Count > 0 ? _samples.Min(s => s.RoundTrip) : TimeSpan.Zero;
     public TimeSpan HalfWidth => Bounds is { } b ? TimeSpan.FromTicks((b.Hi - b.Lo) / 2) : TimeSpan.MaxValue;
 
@@ -37,11 +45,11 @@ public sealed class ReaderClockProbeSession(IpicoControlClient client)
     public TimeSpan Mid => Bounds is { } b ? TimeSpan.FromTicks((b.Lo + b.Hi) / 2) : throw new InvalidOperationException("Ölçüm yok.");
 
     /// <summary>Ölçümle elde edilebilecek en dar yarı genişlik (gidiş-dönüşün yarısı); buna yaklaşınca ek sorgu anlamsızdır.</summary>
-    public TimeSpan Floor => TimeSpan.FromTicks(MinRoundTrip.Ticks / 2);
+    public TimeSpan Floor => Ipx ? TimeSpan.FromTicks((MinRoundTrip.Ticks + 2 * IpicoDateSample.IpxResolution.Ticks) / 2) : TimeSpan.FromTicks(MinRoundTrip.Ticks / 2);
 
     private async Task QueryAsync(CancellationToken ct)
     {
-        _samples.Add(await client.GetDateAsync(ReplyTimeout, ct).ConfigureAwait(false));
+        _samples.Add(Ipx ? await client.GetDateIpxAsync(ReplyTimeout, ct).ConfigureAwait(false) : await client.GetDateAsync(ReplyTimeout, ct).ConfigureAwait(false));
         if (client.UnsolicitedReplies != _unsolicitedAtStart) throw new InvalidDataException(ForeignRepliesMessage);
         if (ReaderClockInterval.Bounds(_samples) is not { } b)
         {
@@ -62,6 +70,17 @@ public sealed class ReaderClockProbeSession(IpicoControlClient client)
     /// </summary>
     public async Task TransitionAsync((long Lo, long Hi)? prior, TimeSpan roundTripHint, CancellationToken ct)
     {
+        if (Ipx)
+        {
+            // Revizyon 100: saniye geçişi gerekmez — art arda sorgu; ölçülebilecek en dar aralığa yaklaşınca durulur.
+            for (int i = 0; i < IpxQueries; i++)
+            {
+                await QueryAsync(ct).ConfigureAwait(false);
+                if (_samples.Count >= 2 && HalfWidth <= Floor + TimeSpan.FromMilliseconds(2)) break;
+            }
+            Edges = 1;
+            return;
+        }
         if (prior is { } p)
         {
             long lead = Math.Max(roundTripHint.Ticks, TimeSpan.FromMilliseconds(20).Ticks) * 3 / 2 + TimeSpan.FromMilliseconds(8).Ticks;
@@ -87,6 +106,12 @@ public sealed class ReaderClockProbeSession(IpicoControlClient client)
     public async Task RefineAsync(CancellationToken ct)
     {
         if (Bounds is not { } b) throw new InvalidOperationException("Önce saniye geçişi yakalanmalı.");
+        if (Ipx)
+        {
+            await QueryAsync(ct).ConfigureAwait(false);   // Revizyon 100: IP-X'te ek sorgu beklemesizdir
+            Edges++;
+            return;
+        }
         long x = (b.Lo + b.Hi + MinRoundTrip.Ticks) / 2;
         long now = client.NowUtc().Ticks;
         long edge = CeilSecond(now + TimeSpan.FromMilliseconds(3).Ticks + x);
@@ -132,6 +157,12 @@ public sealed class ReaderClockSyncOutcome
     public List<string> Commands { get; } = [];
     public List<string> Replies { get; } = [];
     public List<string> Phases { get; } = [];
+
+    /// <summary>Revizyon 100: IP-X (Dashboard) yöntemi kullanıldı.</summary>
+    public bool Ipx { get; set; }
+
+    /// <summary>Revizyon 100: reader IP-X Set-Date onayını (ab..0001..) gönderdi.</summary>
+    public bool AckReceived { get; set; }
     public List<ReaderClockProbeSession> Probes { get; } = [];
     public string PhaseText => string.Join(", ", Phases);
 }
@@ -148,15 +179,24 @@ public static class ReaderClockSynchronizer
     /// <summary>Kullanılan protokol (ekranda gösterilir).</summary>
     public const string ProtocolText = "IPICO ASCII kontrol portu (getdate / setdate.yymmddHH:MM:SS, saniye çözünürlüğü)";
 
+    /// <summary>Revizyon 100: IPICO Dashboard yöntemi (aynı 9999 portu).</summary>
+    public const string IpxProtocolText = "IPICO IP-X kontrol çerçeveleri (Get-Date ab00000222 / Set-Date ab000701…, saniyenin yüzde biri; IPICO Dashboard yöntemi)";
+
+    public static string ProtocolTextFor(bool ipx) => ipx ? IpxProtocolText : ProtocolText;
+
+    /// <summary>Revizyon 100: Dashboard'daki gibi Set-Date onayından sonra yeniden okumadan önce beklenen süre.</summary>
+    public static readonly TimeSpan IpxSettle = TimeSpan.FromMilliseconds(200);
+
     /// <summary>Reader yerel − referans yerel: (saat dilimi katı, sapma). <paramref name="timelineMinusReference"/>: zaman çizgisi − referans (UTC).</summary>
     public static (TimeSpan Zone, TimeSpan Drift) Split(TimeSpan readerMinusTimeline, TimeSpan timelineMinusReference, TimeSpan referenceZone) =>
         ReaderClockMath.SplitZone(readerMinusTimeline + timelineMinusReference - referenceZone);
 
     public static async Task<ReaderClockSyncOutcome> SyncAsync(IpicoControlClient client, Task<ReferenceSample?> reference, bool usePcReference,
         TimeSpan referenceZone, TimeSpan? learnedApplyDelay, (long Lo, long Hi)? beforePrior, TimeSpan roundTripHint, ReaderClockSyncPolicy policy,
-        CancellationToken ct, ReaderClockProbeSession? recent = null, TimeSpan recentAge = default)
+        CancellationToken ct, ReaderClockProbeSession? recent = null, TimeSpan recentAge = default, bool ipx = false)
     {
-        var o = new ReaderClockSyncOutcome();
+        var o = new ReaderClockSyncOutcome { Ipx = ipx };
+        if (recent is not null && recent.Ipx != ipx) recent = null;   // Revizyon 100: önceki ölçüm aynı yöntemle yapılmalı
         long t0 = Stopwatch.GetTimestamp();
         long mark = t0;
         void Phase(string name)
@@ -179,7 +219,7 @@ public static class ReaderClockSynchronizer
             }
             else
             {
-                before = new ReaderClockProbeSession(client);
+                before = new ReaderClockProbeSession(client, ipx);
                 await before.TransitionAsync(beforePrior, roundTripHint, ct).ConfigureAwait(false);
                 Phase("önce ölçüm");
             }
@@ -202,7 +242,7 @@ public static class ReaderClockSynchronizer
             // Saat değiştirmeden bırakma kararı ancak TAZE ölçümle verilir: önceki ölçüm "hedefte olabilir" diyorsa yeniden ölçülür.
             if (ReferenceEquals(before, recent) && CouldSkip(d0, before, policy))
             {
-                before = new ReaderClockProbeSession(client);
+                before = new ReaderClockProbeSession(client, ipx);
                 o.Before = before;
                 o.Probes.Add(before);
                 recentDrift = TimeSpan.Zero;
@@ -222,7 +262,7 @@ public static class ReaderClockSynchronizer
             o.Zone = zone;
             o.DriftBefore = d0;
             o.UncertaintyBefore = before.HalfWidth + o.ReferenceUncertainty + recentDrift;
-            if (!ReferenceEquals(before, recent) || before.Samples.Count > queriesBefore) o.Commands.Add($"getdate ×{before.Samples.Count}");
+            if (!ReferenceEquals(before, recent) || before.Samples.Count > queriesBefore) o.Commands.Add($"{GetName(ipx)} ×{before.Samples.Count}");
 
             // (2) zaten hedefte: saat değiştirilmez (taze ölçümle)
             if (!ReferenceEquals(before, recent) && d0.Duration() + before.HalfWidth <= policy.Target)
@@ -247,28 +287,48 @@ public static class ReaderClockSynchronizer
                 var sendAt = new DateTime(s - targetShift.Ticks - delay.Ticks, DateTimeKind.Utc);
                 await ReaderClockProbe.WaitUntilAsync(client, sendAt, ct).ConfigureAwait(false);
                 Phase(attempt == 1 ? "saniye sınırı bekleme" : "düzeltme bekleme");
-                string cmd = IpicoControlProtocol.SetDateCommand(sLocal);
+                string cmd = ipx ? IpicoControlProtocol.IpxSetDateFrame(sLocal) : IpicoControlProtocol.SetDateCommand(sLocal);
                 o.Commands.Add(cmd);
                 o.SetDates++;
                 o.Changed = true;
-                IpicoDateSample reply;
-                try
+                if (ipx)
                 {
-                    reply = await client.SetDateAsync(sLocal, TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+                    // Revizyon 100: IPICO Dashboard sırası — Set-Date, reader onayı (ab..0001..), 200 ms bekleme, saati yeniden okuma.
+                    try
+                    {
+                        var ack = await client.SetDateIpxAsync(sLocal, TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+                        o.Replies.Add(ack.Ack);
+                        o.AckReceived = true;
+                    }
+                    catch (Exception ex) when (ex is TimeoutException or IOException)
+                    {
+                        o.Failure = $"IP-X Set-Date gönderildi ({cmd}) ama reader onayı alınamadı: {ex.Message} Reader saati değişmiş olabilir; yeniden ölçülmeli.";
+                        return o;
+                    }
+                    Phase("IP-X Set-Date");
+                    await Task.Delay(IpxSettle, ct).ConfigureAwait(false);
                 }
-                catch (Exception ex) when (ex is TimeoutException or IOException)
+                else
                 {
-                    o.Failure = $"setdate gönderildi ({cmd}) ama reader yanıtı alınamadı: {ex.Message} Reader saati yeniden ölçülmeli.";
-                    return o;
+                    IpicoDateSample reply;
+                    try
+                    {
+                        reply = await client.SetDateAsync(sLocal, TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is TimeoutException or IOException)
+                    {
+                        o.Failure = $"setdate gönderildi ({cmd}) ama reader yanıtı alınamadı: {ex.Message} Reader saati yeniden ölçülmeli.";
+                        return o;
+                    }
+                    o.Replies.Add(reply.Reader.Raw);
+                    Phase("setdate");
+                    if (reply.Reader.Local < sLocal.AddSeconds(-1) || reply.Reader.Local > sLocal.AddSeconds(3))
+                    {
+                        o.Failure = $"Reader yanıtı ({reply.Reader.Raw}) gönderilen tarihi ({cmd}) göstermiyor; saat değişmemiş olabilir.";
+                        return o;
+                    }
                 }
-                o.Replies.Add(reply.Reader.Raw);
-                Phase("setdate");
-                if (reply.Reader.Local < sLocal.AddSeconds(-1) || reply.Reader.Local > sLocal.AddSeconds(3))
-                {
-                    o.Failure = $"Reader yanıtı ({reply.Reader.Raw}) gönderilen tarihi ({cmd}) göstermiyor; saat değişmemiş olabilir.";
-                    return o;
-                }
-                var after = new ReaderClockProbeSession(client);
+                var after = new ReaderClockProbeSession(client, ipx);
                 o.After = after;
                 o.Probes.Add(after);
                 long expect = targetShift.Ticks;
@@ -283,7 +343,7 @@ public static class ReaderClockSynchronizer
                     if (zone1 != zone) d1 += zone1 - zone;
                 }
                 Phase(attempt == 1 ? "doğrulama ölçümü" : "düzeltme doğrulaması");
-                o.Commands.Add($"getdate ×{after.Samples.Count}");
+                o.Commands.Add($"{GetName(ipx)} ×{after.Samples.Count}");
                 o.DriftAfter = d1;
                 o.UncertaintyAfter = after.HalfWidth + o.ReferenceUncertainty;
                 // Reader d1 kadar geride kaldıysa saat ayarı planlanandan d1 kadar geç uygulanmıştır: gerçek işleme gecikmesi = kullanılan − d1.
@@ -307,6 +367,8 @@ public static class ReaderClockSynchronizer
             o.Duration = Stopwatch.GetElapsedTime(t0);
         }
     }
+
+    private static string GetName(bool ipx) => ipx ? "IP-X Get-Date" : "getdate";
 
     /// <summary>Aynı bağlantıda bu süre içindeki doğrudan ölçüm "önce" ölçümü olarak kullanılabilir.</summary>
     public static readonly TimeSpan RecentMeasurementValidFor = TimeSpan.FromSeconds(60);

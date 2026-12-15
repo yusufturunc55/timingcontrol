@@ -22,6 +22,104 @@ public static partial class IpicoControlProtocol
     /// </summary>
     public const bool BuzzerCommandDocumented = false;
 
+    /// <summary>
+    /// Revizyon 100: IPICO'nun kendi programı (IPICO Sports Dashboard, <c>Dashboard.exe</c>) salt okunur incelendi (çalıştırılmadı, değiştirilmedi):
+    /// saat yolunda AYRI bir bip / buzzer komutu YOK. Eşitlemede duyulan kısa bip, büyük olasılıkla reader'ın IP-X Set-Date komutuna kendi tepkisidir
+    /// (gerçek donanımda doğrulanmadı). YBT ayrı ses komutu göndermez, bilgisayardan ses çalmaz.
+    /// </summary>
+    public const bool VendorBuzzerCommandFound = false;
+
+    /// <summary>
+    /// Revizyon 100: IP-X Get-Date çerçevesi — IPICO Dashboard'un Elite reader'a 9999 portundan gönderdiği bayt bayt aynı metin
+    /// (<c>"ab" + reader 00 + uzunluk 00 + komut 02 + LRC 22</c>). Yanıt <see cref="TryParseIpxDate"/>: saniyenin yüzde biri çözünürlüğünde.
+    /// </summary>
+    public const string IpxGetDateFrame = "ab00000222";
+
+    /// <summary>
+    /// Revizyon 100: IP-X Set-Date çerçevesi — Dashboard'daki <c>Ipico.GetSetDateCmnd</c> ile aynı: <c>"ab" + "000701" + yyMMdd + haftanın günü
+    /// (Pazar 00 … Cumartesi 06) + HHmmss + LRC</c> (reader'ın kendi saat dilimindeki yerel zaman; salise gönderilemez). Reader onayı
+    /// <see cref="IsIpxSetDateAck"/>.
+    /// </summary>
+    public static string IpxSetDateFrame(DateTime readerLocal)
+    {
+        string body = "000701" + readerLocal.ToString("yyMMdd", CultureInfo.InvariantCulture) + ((int)readerLocal.DayOfWeek).ToString("00", CultureInfo.InvariantCulture) +
+                      readerLocal.ToString("HHmmss", CultureInfo.InvariantCulture);
+        return "ab" + body + Timing.Protocol.Lrc.Compute(body).ToString("x2", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Revizyon 100: IP-X Set-Date onayı — Dashboard'un beklediği <c>"ab" + reader + "00" + "01" + LRC</c> (ör. <c>ab00000121</c>), LRC doğru.</summary>
+    public static bool IsIpxSetDateAck(string line)
+    {
+        string t = line.Trim();
+        return t.Length == 10 && t.StartsWith("ab", StringComparison.Ordinal) && IsHex(t.AsSpan(2)) && t.Substring(4, 4) == "0001" &&
+               Timing.Protocol.Lrc.Compute(t.AsSpan(2, 6)) == HexByte(t, 8);
+    }
+
+    /// <summary>
+    /// Revizyon 100: IP-X tarih yanıtı — <c>"ab" (ya da "aa") + reader + uzunluk n + komut 02 + yyMMdd + gün + HHmmss + yüzde bir (onaltılık 00–63)
+    /// + (n − 8) bayt + LRC</c>. Dashboard ile aynı alanlar; YBT ayrıca uzunluk alanı, LRC, tarih ve haftanın günü tutarlılığını DENETLER (Dashboard
+    /// denetlemez). Yüzde birden sonraki baytlar belgesizdir, yorumlanmaz. Yüzde birin yuvarlanmış mı kesilmiş mi olduğu bilinmediğinden ölçümde
+    /// ±10 ms kabul edilir.
+    /// </summary>
+    public static bool TryParseIpxDate(string line, out IpxDate date)
+    {
+        date = default!;
+        string t = line.Trim();
+        if (t.Length < 26 || !(t.StartsWith("ab", StringComparison.Ordinal) || t.StartsWith("aa", StringComparison.Ordinal)) || !IsHex(t.AsSpan(2))) return false;
+        int n = HexByte(t, 4);
+        if (n < 8 || t.Substring(6, 2) != "02" || t.Length != 8 + 2 * n + 2) return false;
+        if (Timing.Protocol.Lrc.Compute(t.AsSpan(2, t.Length - 4)) != HexByte(t, t.Length - 2)) return false;
+        for (int i = 8; i < 22; i++) if (!char.IsAsciiDigit(t[i])) return false;
+        int year = 2000 + Dec(t, 8), month = Dec(t, 10), day = Dec(t, 12), dow = Dec(t, 14);
+        int hh = Dec(t, 16), mm = Dec(t, 18), ss = Dec(t, 20), cs = HexByte(t, 22);
+        if (month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) || hh > 23 || mm > 59 || ss > 59 || cs > 99) return false;
+        var local = new DateTime(year, month, day, hh, mm, ss, DateTimeKind.Unspecified);
+        if ((int)local.DayOfWeek != dow) return false;
+        date = new IpxDate(local.AddMilliseconds(cs * 10), HexByte(t, 2), t);
+        return true;
+    }
+
+    /// <summary>Metin içinde (satır sonuyla bitmemiş olabilir) tam IP-X tarih yanıtı arar; bulunursa yanıt ve çerçevenin metindeki sonu.</summary>
+    public static bool TryFindIpxDate(string text, out IpxDate date, out int end)
+    {
+        date = default!;
+        end = -1;
+        for (int i = text.IndexOf('a'); i >= 0 && i + 26 <= text.Length; i = text.IndexOf('a', i + 1))
+        {
+            if (!(text[i + 1] is 'b' or 'a') || !IsHex(text.AsSpan(i + 2, 6)) || text.Substring(i + 6, 2) != "02") continue;
+            int n = HexByte(text, i + 4);
+            int len = 8 + 2 * n + 2;
+            if (n < 8 || i + len > text.Length) continue;
+            if (i + len < text.Length && char.IsAsciiHexDigit(text[i + len])) continue;   // daha uzun bir dizinin parçası
+            if (!TryParseIpxDate(text.Substring(i, len), out date)) continue;
+            end = i + len;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Metindeki geçerli IP-X tarih yanıtı sayısı (istenmeyen yanıt denetimi).</summary>
+    public static int CountIpxDates(string text)
+    {
+        int count = 0;
+        while (TryFindIpxDate(text, out _, out int end))
+        {
+            count++;
+            text = text[end..];
+        }
+        return count;
+    }
+
+    private static bool IsHex(ReadOnlySpan<char> s)
+    {
+        foreach (char c in s) if (!char.IsAsciiHexDigit(c)) return false;
+        return true;
+    }
+
+    private static int HexByte(string s, int i) => int.Parse(s.AsSpan(i, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+
+    private static int Dec(string s, int i) => (s[i] - '0') * 10 + (s[i + 1] - '0');
+
     public const int DefaultPort = 9999;
     public const string HelpCommand = "help";
     public const string GetDateCommand = "getdate";
@@ -29,9 +127,23 @@ public static partial class IpicoControlProtocol
     /// <summary><c>setdate.yymmddHH:MM:SS</c> — reader'ın KENDİ saat dilimindeki yerel zaman (saniye; salise gönderilemez).</summary>
     public static string SetDateCommand(DateTime readerLocal) => "setdate." + readerLocal.ToString("yyMMddHH:mm:ss", CultureInfo.InvariantCulture);
 
-    /// <summary>Gönderilmesine izin verilen komutlar (başka hiçbir metin reader'a yazılmaz).</summary>
+    /// <summary>
+    /// Gönderilmesine izin verilen komutlar (başka hiçbir metin reader'a yazılmaz). Revizyon 100: belgelenmiş ASCII komutlara ek olarak YALNIZCA
+    /// IPICO Dashboard'un kullandığı iki IP-X saat çerçevesi — <see cref="IpxGetDateFrame"/> ve geçerli tarihli, LRC'si doğru
+    /// <see cref="IpxSetDateFrame"/>. Başka IP-X çerçevesi (ab00ff…, ab0000e0…, firmware / VPN / SSH işlemleri) GÖNDERİLMEZ.
+    /// </summary>
     public static bool IsAllowed(string command) =>
-        command is HelpCommand or GetDateCommand || SetDatePattern().IsMatch(command);
+        command is HelpCommand or GetDateCommand or IpxGetDateFrame || SetDatePattern().IsMatch(command) || IsValidIpxSetDate(command);
+
+    private static bool IsValidIpxSetDate(string command)
+    {
+        if (!IpxSetDatePattern().IsMatch(command)) return false;
+        if (!DateTime.TryParseExact(command.Substring(8, 6) + command.Substring(16, 6), "yyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)) return false;
+        return command == IpxSetDateFrame(t);
+    }
+
+    [GeneratedRegex(@"^ab000701\d{6}0[0-6]\d{6}[0-9a-f]{2}$")]
+    private static partial Regex IpxSetDatePattern();
 
     /// <summary><c>help</c> çıktısı bu cihazın <c>getdate</c> ve <c>setdate</c> komutlarını listelediğini gösteriyor mu (firmware uyumluluk denetimi).</summary>
     public static bool HelpListsDateCommands(string helpText) =>
@@ -72,10 +184,23 @@ public static partial class IpicoControlProtocol
 /// <param name="Zone">Yanıttaki saat dilimi metni (ör. "EET", "+03"; yoksa boş). Yorumlanmaz.</param>
 public sealed record IpicoDate(DateTime Local, string Zone, string Raw);
 
+/// <summary>Revizyon 100: IP-X tarih yanıtı — reader yerel saati (saniyenin yüzde biriyle), reader kimliği ve ham çerçeve.</summary>
+public sealed record IpxDate(DateTime Local, int ReaderId, string Raw);
+
 /// <summary>Tek <c>getdate</c> ölçümü: isteğin gönderildiği ve yanıtın alındığı bilgisayar zamanı (UTC, tekdüze sayaçtan) ve reader'ın yanıtı.</summary>
-public sealed record IpicoDateSample(DateTime SentUtc, DateTime ReceivedUtc, IpicoDate Reader)
+/// <param name="Ipx">Revizyon 100: IP-X yanıtı (saniyenin yüzde biri; ±10 ms kabul) — false = metin getdate (saniye, aşağı yuvarlanmış).</param>
+public sealed record IpicoDateSample(DateTime SentUtc, DateTime ReceivedUtc, IpicoDate Reader, bool Ipx = false)
 {
     public TimeSpan RoundTrip => ReceivedUtc - SentUtc;
+
+    /// <summary>Revizyon 100: IP-X yüzde birinin yuvarlanmış mı kesilmiş mi olduğu bilinmiyor → reader saati [R − 10 ms, R + 10 ms) kabul edilir.</summary>
+    public static readonly TimeSpan IpxResolution = TimeSpan.FromMilliseconds(10);
+
+    /// <summary>Yanıtın kanıtladığı reader saati aralığının alt ucu (gönderim ile alım arasındaki bir anda).</summary>
+    public DateTime ReaderLow => Ipx ? Reader.Local - IpxResolution : Reader.Local;
+
+    /// <summary>Aralığın üst ucu (dahil değil).</summary>
+    public DateTime ReaderHigh => Ipx ? Reader.Local + IpxResolution : Reader.Local.AddSeconds(1);
 }
 
 /// <summary>Bir yerel ağ adresi (seçim için; test edilebilir).</summary>
@@ -214,6 +339,15 @@ public sealed class IpicoControlClient : IAsyncDisposable
         _pending.Clear();
     }
 
+    /// <summary>Revizyon 100: bekleyen veriyi en çok <paramref name="quiet"/> sessizlik olana kadar okur ve atar (geç gelen yanıt sonraki ölçüme karışmasın).</summary>
+    public async Task SettleAsync(TimeSpan quiet, CancellationToken ct)
+    {
+        DrainAvailable();
+        await ReadUntilAsync(_ => false, quiet, ct, throwOnTimeout: false).ConfigureAwait(false);
+        UnsolicitedReplies += CountDateLines(_pending.ToString());
+        _pending.Clear();
+    }
+
     /// <summary>
     /// Revizyon 65: istenmeden gelen saat yanıtı sayısı. Gerçek cihazda ölçüldü: reader bir bağlantıya verdiği getdate yanıtını AÇIK BÜTÜN kontrol
     /// bağlantılarına da yazar. Başka program aynı anda sorgularsa onun yanıtı bizimki sanılabilir → ölçüm bu sayı artarsa reddedilir.
@@ -228,7 +362,8 @@ public sealed class IpicoControlClient : IAsyncDisposable
             n++;
             i += 5;
         }
-        return n;
+        // Revizyon 100: IP-X tarih yanıtları da sayılır (ör. aynı anda çalışan IPICO Dashboard 30 sn'de bir ab00000222 sorar).
+        return n + IpicoControlProtocol.CountIpxDates(text);
     }
 
     public static async Task<IpicoControlClient> ConnectAsync(string host, int port, IPAddress? localAddress, TimeSpan timeout, CancellationToken ct)
@@ -294,6 +429,70 @@ public sealed class IpicoControlClient : IAsyncDisposable
         DateTime sent = NowUtc();
         await WriteAsync(IpicoControlProtocol.SetDateCommand(readerLocal), ct).ConfigureAwait(false);
         return await ReadDateAsync(sent, timeout, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Revizyon 100: IP-X Get-Date (<see cref="IpicoControlProtocol.IpxGetDateFrame"/>) — gönderim / alım zamanlarıyla. Yanıt saniyenin yüzde biri
+    /// çözünürlüğündedir. IP-X olmayan bir yanıt (ör. "unknown command") gelirse ya da süre dolarsa <see cref="NotSupportedException"/> /
+    /// <see cref="TimeoutException"/>.
+    /// </summary>
+    public async Task<IpicoDateSample> GetDateIpxAsync(TimeSpan timeout, CancellationToken ct)
+    {
+        DateTime sent = NowUtc();
+        await WriteAsync(IpicoControlProtocol.IpxGetDateFrame, ct).ConfigureAwait(false);
+        IpxDate? parsed = null;
+        DateTime received = default;
+        string text = await ReadUntilAsync(t =>
+        {
+            if (IpicoControlProtocol.TryFindIpxDate(t, out var d, out _))
+            {
+                parsed = d;
+                received = NowUtc();
+                return true;
+            }
+            return t.Contains('\n', StringComparison.Ordinal) && !t.TrimStart().StartsWith("a", StringComparison.Ordinal);   // başka bir yanıt satırı
+        }, timeout, ct, throwOnTimeout: true).ConfigureAwait(false);
+        if (parsed is null)
+        {
+            _pending.Clear();
+            throw new NotSupportedException($"{Endpoint}: reader IP-X Get-Date çerçevesine tarih yanıtı vermedi (yanıt: \"{Short(text)}\").");
+        }
+        UnsolicitedReplies += Math.Max(0, CountDateLines(_pending.ToString()) - 1);
+        _pending.Clear();
+        return new IpicoDateSample(sent, received, new IpicoDate(parsed.Local, "", parsed.Raw), Ipx: true);
+    }
+
+    /// <summary>
+    /// Revizyon 100: IP-X Set-Date (<see cref="IpicoControlProtocol.IpxSetDateFrame"/>). Reader onayı (<c>ab..0001..</c>) beklenir; onay yoksa
+    /// <see cref="TimeoutException"/> (saat değişmiş OLABİLİR — yeniden ölçülmeli). Dönüş: gönderim ve onayın alındığı an.
+    /// </summary>
+    public async Task<(DateTime SentUtc, DateTime AckUtc, string Ack)> SetDateIpxAsync(DateTime readerLocal, TimeSpan timeout, CancellationToken ct)
+    {
+        string frame = IpicoControlProtocol.IpxSetDateFrame(readerLocal);
+        DateTime sent = NowUtc();
+        await WriteAsync(frame, ct).ConfigureAwait(false);
+        string? ack = null;
+        DateTime received = default;
+        await ReadUntilAsync(t =>
+        {
+            foreach (string line in t.Split('\n'))
+            {
+                if (!IpicoControlProtocol.IsIpxSetDateAck(line)) continue;
+                ack = line.Trim();
+                received = NowUtc();
+                return true;
+            }
+            return false;
+        }, timeout, ct, throwOnTimeout: true).ConfigureAwait(false);
+        UnsolicitedReplies += CountDateLines(_pending.ToString());
+        _pending.Clear();
+        return (sent, received, ack!);
+    }
+
+    private static string Short(string s)
+    {
+        s = s.Replace("\r", " ").Replace("\n", " ").Trim();
+        return s.Length > 120 ? s[..120] + "…" : s;
     }
 
     private async Task<IpicoDateSample> ReadDateAsync(DateTime sent, TimeSpan timeout, CancellationToken ct)

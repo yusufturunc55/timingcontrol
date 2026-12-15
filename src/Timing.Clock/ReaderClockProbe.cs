@@ -23,8 +23,9 @@ public static class ReaderClockInterval
         foreach (var s in samples)
         {
             any = true;
-            lo = Math.Max(lo, (s.Reader.Local - s.ReceivedUtc).Ticks);
-            hi = Math.Min(hi, (s.Reader.Local + Second - s.SentUtc).Ticks);
+            // Revizyon 100: aralık örnek türünden (metin getdate: [R, R + 1 sn); IP-X: [R − 10 ms, R + 10 ms)).
+            lo = Math.Max(lo, (s.ReaderLow - s.ReceivedUtc).Ticks);
+            hi = Math.Min(hi, (s.ReaderHigh - s.SentUtc).Ticks);
         }
         return any && lo <= hi ? (lo, hi) : null;
     }
@@ -34,9 +35,16 @@ public static class ReaderClockInterval
 /// <param name="HalfWidth">Kesin ölçüm aralığının yarısı (reader'ın kendi belirsizliği; referans belirsizliği ayrı eklenir).</param>
 /// <param name="RoundTrip">En küçük getdate gidiş-dönüş süresi (bağlantı gecikmesi).</param>
 /// <param name="NetworkRoundTrip">Revizyon 65: TCP bağlantı kurulum süresi (yalnızca ağ; getdate gidiş-dönüşünden farkı reader'ın işleme süresidir).</param>
+/// <param name="Ipx">Revizyon 100: ölçüm IP-X Get-Date (IPICO Dashboard yöntemi, saniyenin yüzde biri) ile yapıldı.</param>
+/// <param name="TimelineBaseUtc">Revizyon 100: <paramref name="ReaderMinusPcUtc"/>'nin dayandığı bağlantı zaman çizgisinin başlangıcı (bilgisayar UTC'si).</param>
+/// <param name="TimelineBaseTimestamp">Aynı andaki Stopwatch değeri (0 = bilinmiyor). Referans (NTP) ile karşılaştırma bu tekdüze çizgide yapılır.</param>
 public sealed record DirectClockMeasurement(int ReaderId, DateTime MeasuredUtc, TimeSpan ReaderMinusPcUtc, TimeSpan HalfWidth, TimeSpan RoundTrip,
-    int Queries, string ZoneText, string LastReply, string Endpoint, string LocalInterface, TimeSpan? NetworkRoundTrip = null)
+    int Queries, string ZoneText, string LastReply, string Endpoint, string LocalInterface, TimeSpan? NetworkRoundTrip = null, bool Ipx = false,
+    DateTime TimelineBaseUtc = default, long TimelineBaseTimestamp = 0)
 {
+    /// <summary>Revizyon 100: ölçüm yöntemi (günlük / ayrıntı metni).</summary>
+    public string MethodText => Ipx ? "IP-X Get-Date (1/100 sn, Dashboard yöntemi)" : "getdate (saniye geçişi)";
+
     /// <summary>Reader yerel − bilgisayar yerel (Revizyon 54 hesabının girdisi).</summary>
     public TimeSpan ReaderMinusPcLocal(TimeSpan localUtcOffset) => ReaderMinusPcUtc - localUtcOffset;
 }

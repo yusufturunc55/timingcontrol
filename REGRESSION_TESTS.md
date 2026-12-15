@@ -41,6 +41,25 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.15.9 — Revizyon 100
+
+Kapsam: IPICO Dashboard yöntemiyle (IP-X) reader saat ölçümü / eşitleme, kırmızı / yeşil kök nedenleri, salt okunur izleme aracı.
+
+Etkilenen özellikler: F-063, F-065, F-067, F-068, F-069 (yeni).
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| IP-X çerçeveleri Dashboard ile aynı; LRC / uzunluk / gün / alan denetimi; izin listesi | `Revizyon100DashboardSaatTests` |
+| IP-X ölçümü dar aralık; çapraz doğrulama sonrası IP-X ile ölçüm ve eşitleme, yeniden ölçümde EŞİT | `Revizyon100DashboardSaatTests` |
+| Desteklemeyen / tutarsız reader'da eski yöntem, IP-X ayarı gönderilmez; ACK yoksa başarı yok | `Revizyon100DashboardSaatTests` |
+| Ölçüm ve NTP aynı tekdüze çizgide; NTP yaşı belirsizlikte | `Revizyon100DashboardSaatTests` |
+| İzleme özeti (dakika farkları, eğim, kendiliğinden karar değişimi, başarısız sorgu) | `Revizyon100DashboardSaatTests` |
+| Önceki saat davranışı (ölçüm, eşitleme, karar, çift port, Agent kartı) | `Revizyon63ReaderSaatTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon98CiftPortTests`, `Revizyon99SaatKarariTests`, `Revizyon71AgentTests`, `Revizyon98CiftPortAgentTests` |
+
+Elle sınama: `docs/READER_SAAT_DONANIM_TESTI.md` (Dashboard ↔ YBT 5 / 15 / 30 / 60 dk karşılaştırması, bip, SPOR-COM1 Client).
+
 ## 0.15.8 — Revizyon 99
 
 Kapsam: YBT Client saat kararı ve ZAMANI EŞİTLE, GEÇEN SPORCU sayacı, dört sayaçlı ekran, kurulumda eski Agent.

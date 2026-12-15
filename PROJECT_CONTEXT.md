@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 100 (0.15.9): IPICO Dashboard referansıyla reader zaman eşitleme
+
+Dashboard'un derlenmiş kodu okunarak (değiştirilmeden) Elite reader'ın IP-X saat çerçeveleri doğrulandı; ortak `Timing.Clock` motoru reader destekliyor ve metin getdate ile tutarlıysa yüzde bir saniye çözünürlüklü IP-X ile ölçer / eşitler (ACK zorunlu), aksi halde eski yöntem. Kırmızı / yeşil değişiminin kök nedenleri (getdate belirsizliği, tekdüze çizgi ile duvar saatinin karışması, NTP yaşı) giderildi; tolerans aynı. Salt okunur izleme aracı `--ipico-izle`. Gerçek reader'da doğrulanmadı.
+
 ### Revizyon 99 (0.15.8): Client zaman eşitleme, GEÇEN SPORCU, ekran boyutlandırma
 
 Saat kararı ortak `Timing.Clock` (`ClockVerdict`; sınırda / değişen kararda ek ölçüm, başarısızlıkta eski ölçüm silinir). Agent kartı karar, pasif düğme nedeni ve eşitleme hatasını taşır; Client saatleri aynı ölçüm anından onda bir saniyeyle gösterir. GEÇEN SPORCU zinciri: YBT.exe `LiveSnapshotBuilder` (geçiş rolü + mesafe denemesi) → sunucu `PassedAthleteService` (bilgisayarın atandığı noktalar) → heartbeat `passedAthletes` → Agent `AgentRuntime.Passed.cs` (diskte, deneme imzası) → Client mavi sayaç. Client ekranı dört eşit sayaç ve ölçeklenen üst bölüm. Kurulum eski Agent sürecini durdurur.

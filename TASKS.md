@@ -150,6 +150,14 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 100 — IPICO Dashboard referansıyla reader zaman eşitleme (sürüm 0.15.9)
+
+- ✅ Dashboard incelemesi (değiştirilmeden): IP-X Get-Date / Set-Date çerçeveleri, gün / LRC, ACK + 200 ms yeniden okuma; ayrı bip komutu yok
+- ✅ Ortak motorda IP-X ölçüm / eşitleme (çapraz doğrulama, desteklemeyen reader'da eski yöntem, ACK yoksa başarı yok, eşitleme sonrası yeniden ölçüm)
+- ✅ Kırmızı / yeşil kök nedenleri: getdate ±42 ms belirsizliği, tekdüze çizgi ile duvar saati karışması (testere dişi), NTP yaşı — düzeltildi, tolerans aynı
+- ✅ Salt okunur izleme aracı `--ipico-izle` ve kullanıcı test adımları (`docs/READER_SAAT_DONANIM_TESTI.md`)
+- ⏳ **Donanım / saha:** gerçek reader'da IP-X desteği ve hassasiyet, eşitleme sonrası bip, Dashboard ile 5 / 15 / 30 / 60 dk karşılaştırması, SPOR-COM1 Client / Agent; canlı ybt-dev güncellemesi kullanıcı onayıyla
+
 ## Revizyon 99 — YBT Client zaman eşitleme, GEÇEN SPORCU, ekran boyutlandırma (sürüm 0.15.8)
 
 - ✅ Saat kararı: eşit / eşit değil / sınırda / doğrulanamadı ayrı; sınırda ve karar değişiminde ek ölçüm; başarısız ölçümde eski ölçüm silinir; tolerans aynı

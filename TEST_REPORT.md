@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.15.8
+Son güncelleme: 2026-12-15 · Sürüm 0.15.9
 
 ## Özet
 
@@ -190,6 +190,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-116 — Revizyon 100: IPICO Dashboard referansıyla reader zaman eşitleme, sürüm 0.15.9 (2026-12-15)
+
+- **IPICO Dashboard incelemesi (değiştirilmeden, çalıştırılmadan; IL kodu):** saat okuma `ab00000222` (bağlanınca + 2 sn'de bir, 3 okumadan sonra 30 sn), yanıt alanları yy MM dd gün HH mm ss + yüzde bir saniye (Dashboard LRC denetlemez); saat ayarı `ab000701` + yyMMdd + gün + HHmmss + LRC (karakter toplamı, son iki onaltılık hane), yerel milisaniye ≈ 920'de bir sonraki saniye için gönderilir; reader `…000121` ile onaylar, Dashboard 200 ms sonra yeniden okur. Fark = reader − Windows saati (NTP yok). Ayrı bip / buzzer komutu bulunmadı.
+- **Gerçek günlük analizi (`tcc-20261215.log`, Finish R01, 814 ölçüm):** yarı genişlik ortancası ±47 ms; ardışık ölçümler ±42–45 ms sallanıyor, ara sıra ±80–138 ms; bilgisayar saati NTP'ye göre +0,75 … +0,94 sn ileri ve kayıyor; hesaplanan reader − NTP −11 … +174 ms testere dişi, NTP yenilenince / yeniden bağlanınca sıfırlanıyor → kök neden ölçüm (tekdüze çizgi) ile NTP farkının (duvar saati) karıştırılması; düzeltildi. 0.15.8 açıldıktan sonra (39 ölçüm) karar değişimi günlüğe düşmedi.
+- **App.Tests:** yeni `Revizyon100DashboardSaatTests` 8 / 8 (sahte sunucu IP-X kipi). `Revizyon54|63|65|71|79|81|98|99` App 70 / 70 (iki salt okunur komut denetimi IP-X okumasını da kabul edecek şekilde güncellendi — saat ayarlanmadığı denetimi korunur); Agent `Revizyon71|98|99` 11 / 11.
+- **Doğrulanmamış:** gerçek reader'da IP-X desteği ve gerçek hassasiyet (reader'ın IP-X işleme süresi bilinmiyor), eşitleme sonrası bip, Dashboard ile karşılaştırma, SPOR-COM1 Client / Agent — kullanıcı adımları `docs/READER_SAAT_DONANIM_TESTI.md`.
 
 ## T-115 — Revizyon 99: YBT Client zaman eşitleme, GEÇEN SPORCU, ekran boyutlandırma, sürüm 0.15.8 (2026-12-15)
 

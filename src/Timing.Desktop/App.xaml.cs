@@ -143,6 +143,15 @@ public partial class App : Application
             _ = RunClockBenchmarkAsync(measureHost, outDir, count, measureOnly: true);
             return;
         }
+        // Revizyon 100: GERÇEK reader'da SALT OKUNUR uzun süreli saat izleme (IP-X / getdate karşılaştırması; saat değişmez): --ipico-izle <ip> <klasör> [dakika]
+        if (GetArg(e.Args, "--ipico-izle") is { } watchHost)
+        {
+            var rest = e.Args.SkipWhile(a => a != "--ipico-izle").Skip(2).ToList();
+            string outDir = rest.FirstOrDefault() ?? Path.GetTempPath();
+            int minutes = rest.Count > 1 && int.TryParse(rest[1], out int n) && n is > 0 and <= 240 ? n : 60;
+            _ = RunClockMonitorAsync(watchHost, outDir, minutes);
+            return;
+        }
         // Revizyon 65: GERÇEK reader'da eski / yeni eşitleme karşılaştırması (reader saatini değiştirir; yalnızca kullanıcı onayıyla, aktif yarış yokken):
         // --ipico-esitle-karsilastir <ip> <çıktı klasörü> [her algoritma için deneme sayısı, varsayılan 10]
         if (GetArg(e.Args, "--ipico-esitle-karsilastir") is { } benchHost)
@@ -263,6 +272,22 @@ public partial class App : Application
             Directory.CreateDirectory(outDir);
             if (measureOnly) await ReaderClockBenchmark.RunMeasureOnlyAsync(host.Trim(), outDir, count);
             else await ReaderClockBenchmark.RunAsync(host.Trim(), outDir, count);
+            Shutdown(0);
+        }
+        catch (Exception ex)
+        {
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, "hata.txt"), ex.ToString(), Encoding.UTF8);
+            Shutdown(1);
+        }
+    }
+
+    /// <summary>Revizyon 100: salt okunur saat izleme; çıktı saat-izleme.csv + saat-izleme-ozet.txt, pencere açılmaz.</summary>
+    private async Task RunClockMonitorAsync(string host, string outDir, int minutes)
+    {
+        try
+        {
+            await ReaderClockMonitor.RunAsync(host.Trim(), outDir, minutes);
             Shutdown(0);
         }
         catch (Exception ex)

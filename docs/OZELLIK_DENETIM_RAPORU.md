@@ -1,6 +1,6 @@
 # YBT — Özellik Denetim Raporu (eksik, bekleyen ve bozuk özellikler)
 
-Son güncelleme: 2026-12-15 — Sürüm 0.15.8 (Revizyon 99)
+Son güncelleme: 2026-12-15 — Sürüm 0.15.9 (Revizyon 100)
 
 Bu rapor `YBT_FEATURES.md` envanterinde durumu "Tamamlandı ve doğrulandı" OLMAYAN her özelliği listeler
 (`Revizyon95OzellikEnvanteriTests` denetler: listede olmayan eksik / bekleyen özellik kalite kapısını durdurur).
@@ -62,6 +62,7 @@ Sorular kullanıcının istediği sırayla; her yanıt git geçmişi, kaynak kod
 | F-063 | Merkezden uzaktan reader saat eşitleme | Gerçek IPICO reader'da Web Admin'den saat okuma / eşitleme (yarış yokken) |
 | F-065 | Web Admin "Uzaktan Yönetim" | SPOR-COM1'de servis olarak Agent yeniden başlatma, Client aç / yeniden başlat (gerçek kullanıcı oturumu), gerçek reader'da bağlantı kesme / bağlanma; canlı ybt-dev 0.13.2'de |
 | F-067 | Reader çift port standardı | Gerçek IPICO reader'da özel kontrol portuyla saat okuma / eşitleme (SPOR-COM1 Agent'ı ve YBT.exe); canlı ybt-dev 0.13.2'de (güncelleme kullanıcı onayı + yedekle) |
+| F-069 | IPICO Dashboard yöntemiyle reader saat ölçümü ve eşitleme | Gerçek reader'da IP-X desteği ve hassasiyet, eşitleme sonrası bip, Dashboard ile 5 / 15 / 30 / 60 dk karşılaştırması, SPOR-COM1 Client / Agent (`docs/READER_SAAT_DONANIM_TESTI.md`) |
 | F-068 | YBT Client zaman eşitleme, GEÇEN SPORCU, ekran boyutlandırma | Gerçek Reader01'de (SPOR-COM1) saat kararı ve ZAMANI EŞİTLE, gerçek yarışta GEÇEN SPORCU, gerçek 4K / %150 ekran; canlı ybt-dev 0.15.7 (güncelleme kullanıcı onayı + yedek) |
 | F-055 | Kod imzalama ve Windows güvenlik uyumluluğu | Geçerli ticari (OV) sertifika yok; SAC açık bilgisayarda engel sürer |
 

@@ -88,7 +88,7 @@ public sealed class Revizyon98CiftPortTests
             var m = report.Measurement!;
             Assert.InRange((m.ReaderMinusPcUtc - LocalOffset - TimeSpan.FromMilliseconds(2345)).Duration().TotalMilliseconds, 0, m.HalfWidth.TotalMilliseconds + 15);
             Assert.Empty(general.Commands);                       // genel porta komut gitmedi
-            Assert.All(own.Commands, c => Assert.True(c is "help" or "getdate", c));   // saat değişmedi
+            Assert.All(own.Commands, c => Assert.True(c is "help" or "getdate" or IpicoControlProtocol.IpxGetDateFrame, c));   // Revizyon 100: IP-X Get-Date de salt okunur; saat değişmedi
 
             // Yarış kaydı DEĞİŞMEDİ (yeniden oluşturma / yeniden eşleştirme yok; veri portu aynı).
             Assert.Equal(stored, rt.Readers.Single(r => r.Config.Id == stored.Id).Config);

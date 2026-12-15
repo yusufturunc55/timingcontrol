@@ -1,6 +1,6 @@
 # YBT — Kalıcı Özellik Envanteri
 
-Sürüm: 0.15.8 (Revizyon 99)
+Sürüm: 0.15.9 (Revizyon 100)
 
 Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
 pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
@@ -719,6 +719,17 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Regresyon testleri:** `Revizyon99SaatKarariTests`, `WebAdminTests`, `Revizyon71AgentTests`, `Revizyon99KurulumTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon96CanliVeriTests`
 - **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
 - **Son doğrulama:** 2026-12-15 — 0.15.8 otomatik testler (sahte IPICO kontrol sunucusu, bellek içi sunucu, gerçek Agent kodu) ve YBT Client tanılaması 68 / 68; gerçek Reader01 / SPOR-COM1 ve gerçek 4K / %150 ekranda sınanmadı
+
+### F-069 — IPICO Dashboard yöntemiyle reader saat ölçümü ve eşitleme
+- **Amaç:** Reader saatini IPICO Dashboard'un gerçek yöntemiyle (IP-X, saniyenin yüzde biri) daha hassas ölçmek / eşitlemek ve kendiliğinden kırmızı / yeşil değişimini kök nedeninden gidermek (Revizyon 100).
+- **Beklenen davranış:** Reader help'te saat komutlarını listeliyorsa aynı bağlantıda IP-X okuması metin getdate ile çapraz doğrulanır; tutarlıysa ölçüm ve eşitleme IP-X ile (5'e kadar sorgu, ACK zorunlu, eşitleme sonrası yeniden ölçüm), değilse eski yöntem ve IP-X ayarı gönderilmez. Reader ve NTP aynı tekdüze zaman çizgisinde karşılaştırılır, NTP yaşı belirsizliğe eklenir. Tolerans 500 ms değişmez. Bilgisayardan ses yok; reader hafızası / firmware / ağ ayarı ve Windows saati değiştirilmez; yarış sürerken eşitleme yok.
+- **Ekranlar:** YBT.exe Reader Saati / Zamanı Eşitle, Tüm Reader Dashboard ışıkları; YBT Client reader kartı (Agent aracılığıyla); salt okunur `YBT.exe --ipico-izle`.
+- **Bileşenler:** `Timing.Reader.IpicoControlProtocol` (`IpxGetDateFrame`, `IpxSetDateFrame`, `IsValidIpxSetDate`, `IsIpxSetDateAck`, `TryParseIpxDate`), `IpicoControlClient.GetDateIpxAsync` / `SetDateIpxAsync`; `Timing.Clock` `ReaderClockProbeSession(ipx)`, `ReaderClockSynchronizer.SyncAsync(ipx)`, `ReaderClockService.IpxUsableAsync` / `ReportFor`; `Timing.App.ReaderClockMonitor`; `EventRuntime.PreferIpxClock` / `ClockIpxVerified`.
+- **Hesaplama kuralları:** IP-X okuma aralığı = [okuma − 10 ms, okuma + 10 ms] ∩ gönderim / alım anları; metin getdate [R, R + 1 sn). Çapraz doğrulama: iki aralık (5 ms payla) kesişmeli. Fark = ölçüm (bağlantının tekdüze çizgisi) + çizgi − referans farkı − NTP farkı; belirsizlik = ölçüm yarı genişliği + NTP belirsizliği + NTP yaşı (100 ppm). Karar `ReaderClockMath.VerdictOf` (değişmedi).
+- **Kabul kriterleri:** Çerçeveler Dashboard ile bayt bayt aynı; desteklenen reader'da IP-X yarı genişliği < 40 ms ve 1,7 sn kaymış saat eşitlenip yeniden ölçümde EŞİT; desteklemeyen reader'a IP-X ayarı gönderilmez; ACK yoksa başarı gösterilmez; duvar saati kayması fark hesabını bozmaz.
+- **Regresyon testleri:** `Revizyon100DashboardSaatTests`, `Revizyon63ReaderSaatTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon98CiftPortTests`, `Revizyon99SaatKarariTests`, `Revizyon71AgentTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-15 — 0.15.9 otomatik testler (sahte IPICO kontrol sunucusu IP-X kipiyle); gerçek reader'da IP-X desteği, hassasiyet ve bip sesi sınanmadı (`docs/READER_SAAT_DONANIM_TESTI.md`)
 
 ## G. Geliştirilmemiş / eksik (kayıt amaçlı)
 
