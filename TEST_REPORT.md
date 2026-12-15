@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.15.1
+Son güncelleme: 2026-12-15 · Sürüm 0.15.2
 
 ## Özet
 
@@ -190,6 +190,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-109 — Revizyon 93: ortak START / FINISH'te Toplu Derece metre hatası, sürüm 0.15.2 (2026-12-15)
+
+- **Kalite kapısı:** **GEÇTİ — `dist\YBT-0.15.2.exe`, etiket `v0.15.2`** (rapor `%LOCALAPPDATA%\YBT\kalite-kapisi\20261215-115913\rapor.txt`): statik 11, birim 521, entegrasyon 47, regresyon 667, 32 WPF tanılaması 0 hata, YBT Client `--diag` 48/48, veri güvenliği 232 (C:\YBT yarışlarının geçici kopyaları dahil), paketleme (Defender taraması tehditsiz) ve sürüm denetimi.
+- **`Revizyon93OrtakStartFinishDereceTests`:** 6/6 — 5K, 10K, yarı maraton (21.097,5 m), maraton: sporcu parkur satırları START 0 m / FINISH mesafe (Toplu Derece, Bireysel Manuel Derece, YBT Asistan), tek ara noktada START → FINISH oranı, iki ara noktada en yakın gerçek ara geçiş → FINISH, "Metre sırası" hatası yok, tahmin kaydı; gerçek START / FINISH, Gun / Mat Time ve ham okuma sayısı değişmedi; START okuması olmayan sporcuya tahmin uydurulmadı; ödül koruması sürüyor. Eski davranışla (rol yok sayılınca) 5/5 sentetik test BAŞARISIZ — hata yakalanıyor.
+- **Gerçek kopya (geçici kopyada, yalnızca okuma):** 15ARALIK 10K / 4K: 29 sporcu, 1 hesaplanabilir, "Metre sırası" yok; TEST5K 5K / 2K hatasız; ham kayıt sayıları değişmedi.
+- **Doğrulanmadı:** kullanıcının açık 15ARALIK yarışında uygulama (programın açık kopyası eski sürüm).
 
 ## T-108 — Revizyon 92: saha chip okumalarının merkeze aktarımı ve ana YBT'de ara derece, sürüm 0.15.1 (2026-12-15)
 

@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 93 (0.15.2): ortak START / FINISH yuva metresi
+
+`EventRuntime.SlotMetres(CourseLayoutSlot, metreler)` (Revision34): rol Start → 0, aksi halde parkur metresi (nokta kimliğiyle sözlük yalnızca Start dışı yuvalar için anlamlı). Kullananlar `RealSlotsOf` (Toplu Derece), `GetManualSheet` (Manuel Derece Girişi / Ekle, `ManualPassValidator` hız denetimi), `YbtAssistant.SlotsOf` (`GetCourseSlots` rolleri). `ManualEntryWindow` Start satırında "0 m". Testler `Revizyon93OrtakStartFinishDereceTests`.
+
 ### Revizyon 92 (0.15.1): saha chip okumalarının merkeze aktarımı
 
 Sunucu: geçiş 8 `ybt_chip_reads` (seq, computer_id, agent_read_id, race_uid, point_uid, reader_uid, chip, reader_time, raw_line, received_utc, stored_utc; UNIQUE (reader_uid, raw_line); dizin race_uid, seq). `Admin/ChipReadService.cs` (`SaveAsync`: paket ≤ 1000, okuma doğrulaması — GUID yarış, ASCII chip ≤ 64, reader zamanı "yyyy-MM-dd HH:mm:ss.fff", denetim karakteri olmayan ham satır ≤ 512; reddedilen okuma nedeniyle döner; `ListAsync` sayfalı), `PostgresAdminStore.ChipReads.cs` (ON CONFLICT DO NOTHING). `InventoryService` 9999 veri portunu reddeder. Agent: `LocalStore` (`chip_read_attempt`, `transfer_state`, `PendingTransfer`, `MarkTransfer`, `Transfer`), `AgentReaderManager` (`ReadsStored` olayı, `DataPortProblem`), `AgentRuntime.Transfer.cs` (`TransferLoopAsync`: 500'lük paket, başarısızlıkta en çok 30 sn bekleme, okuma gelince uyanır; yalnızca Paired), `CentralDevice.SendReadsAsync`. Client `ClientMainWindow` gerçek sayaçlar + `client:server` + `client:lasttransfer`. YBT.exe `CentralRaceClient.Revision92.cs` (`FieldReadsAsync`), `EventRuntime.Revision92.cs` (`ApplyCentralReads`, `CentralReadsCursor`), `MainViewModel.Revision92.cs` (`FieldReadsTick`, 3 sn). Testler `Revizyon92Tests`, `Revizyon92AktarimTests`, `Revizyon92SahaOkumaTests`, Docker `Revizyon92DockerTests` (5i).

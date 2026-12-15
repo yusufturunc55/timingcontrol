@@ -150,6 +150,13 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 93 — Ortak START / FINISH'te Toplu Derece metre hatası (sürüm 0.15.2)
+
+- ✅ Kök neden: yuva metresi fiziksel nokta kimliğiyle okunuyordu (ortak halıda START = Finish noktası → 10000 m)
+- ✅ Toplu Derece, Bireysel Manuel Derece (gösterim + hız denetimi), YBT Asistan düzeltildi; Parkur Takibi / oynatma / YBT Kontrol / Web Sonuçları etkilenmemiş
+- ✅ 5K / 10K / 21K / 42K regresyon + gerçek 15ARALIK kopyası (`Revizyon93OrtakStartFinishDereceTests`)
+- ⏳ **Kullanıcı:** 15ARALIK'ta 10K / 4K Toplu Derece'yi yeni sürümle yeniden deneme
+
 ## Revizyon 92 — Saha chip okumalarının merkeze aktarımı ve ana YBT'de ara derece (sürüm 0.15.1)
 
 - ✅ Kök nedenler: Reader01 veri portu 9999 (kontrol portu); aktarım geliştirilmemişti; SPOR-COM1 sunucu adresi artık olmayan 192.168.0.133; ybt-dev eski sürüm (0.13.2)

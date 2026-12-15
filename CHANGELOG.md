@@ -1,5 +1,12 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-15 — Sürüm 0.15.2: Revizyon 93 — Ortak START / FINISH'te Toplu Derece "Metre sırası hatalı" hatası
+
+- **Gerçek neden (hesaplama, yarış yapılandırması değil):** ortak START / FINISH'te motor START yuvası olarak Finish noktasını kullanır (aynı fiziksel nokta ve reader). Toplu Derece, Bireysel Manuel Derece ve YBT Asistan parkur metresini FİZİKSEL NOKTA KİMLİĞİYLE okuyordu; o noktanın parkurdaki tek kaydı Finish (10000 m) olduğundan START yuvası da 10000 m alıyordu → "Metre sırası hatalı (Finish 10000 m, 4K 4000 m, Finish 10000 m)". Mesafe Yönetimi tanımları doğruydu.
+- **Düzeltme:** yuva metresi artık yuvanın parkurdaki ROLÜNDEN (`EventRuntime.SlotMetres`): START her zaman 0 m, FINISH mesafenin metresi, ara noktalar kendi resmi metresi. 4K = START + (FINISH − START) × 4000 / 10000; daha yakın gerçek ara geçiş varsa mevcut etap yöntemi (en yakın önceki / sonraki gerçek geçiş). Tahminler turuncu "~" (değişmedi); ödül koruması değişmedi; gerçek START / FINISH, Gun / Mat Time ve ham chip kayıtları değişmez. Mevcut yarışlar yeniden oluşturulmadan düzelir (yalnızca hesap; kayıt değişmez).
+- **Aynı hata:** Toplu Derece (hata), Bireysel Manuel Derece (START satırı 10.000 m görünüyordu ve hız denetimi START'ı 10000 m sayıyordu) ve YBT Asistan sporcu geçişleri / tahmin (aynı kural) düzeltildi. Parkur Takibi, geçmiş yarış oynatma (simülasyon), YBT Kontrol derece denetimi ve Web Sonuçları zaten rolü kullanıyordu — etkilenmemiş. "Kişisel Performans Analizi" adlı bir bölüm programda yok.
+- Regresyon: 5K, 10K, yarı maraton (21.097,5 m), maraton ortak START / FINISH testleri; gerçek 15ARALIK kopyasında 10K / 4K artık hatasız (eski davranışla testler başarısız oluyor).
+
 ## 2026-12-15 — Sürüm 0.15.1: Revizyon 92 — Saha chip okumalarının merkeze aktarımı ve ana YBT'de ara derece
 
 - **Kök nedenler ("uzak ara nokta Client chip okumaları gelmiyor"):** (1) Web Admin'de Reader01'in veri portu 9999 kayıtlıydı — 9999 IPICO **kontrol (saat)** portudur, chip verisi göndermez; Agent bağlanıp saati doğrulayabildiği için kart "Bağlı" görünüyordu ama tek chip gelmiyordu. (2) Agent → merkez chip aktarımı hiç geliştirilmemişti ("Merkeze aktarım henüz geliştirilmedi"). (3) "Merkezi sunucuya ulaşılamıyor": SPOR-COM1'in kayıtlı sunucu adresi bu bilgisayarın artık bulunmayan 192.168.0.133 adresine (kullanıcının portproxy yönlendirmesi) gidiyor; bilgisayarın adresleri değişti. (4) Canlı ybt-dev sunucusu 0.13.2 — yeni uç noktalar ancak güncellemeyle gelir (kullanıcı onayı + yedek).

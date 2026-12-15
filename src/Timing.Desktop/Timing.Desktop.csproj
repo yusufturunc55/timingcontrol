@@ -10,8 +10,8 @@
     <SatelliteResourceLanguages>tr</SatelliteResourceLanguages>
     <!-- SÃƒÂ¼rÃƒÂ¼m (Revizyon 38): her revizyonda Version ve YbtRevision gÃƒÂ¼ncellenir. ArayÃƒÂ¼z, HakkÃ„Â±nda, hata kayÃ„Â±tlarÃ„Â± ve Windows dosya
          ÃƒÂ¶zellikleri bu iki deÃ„Å¸eri EXE'den okur (Timing.App.ProgramVersion); baÃ…Å¸ka yerde sÃƒÂ¼rÃƒÂ¼m metni yazÃ„Â±lmaz. -->
-    <Version>0.15.1</Version>
-    <YbtRevision>92</YbtRevision>
+    <Version>0.15.2</Version>
+    <YbtRevision>93</YbtRevision>
     <!-- Resmi program simgesi (Revizyon 39): EXE'ye gÃƒÂ¶mÃƒÂ¼lÃƒÂ¼r (masaÃƒÂ¼stÃƒÂ¼ kÃ„Â±sayolu, gÃƒÂ¶rev ÃƒÂ§ubuÃ„Å¸u, BaÃ…Å¸lat menÃƒÂ¼sÃƒÂ¼ bunu kullanÃ„Â±r).
          Kaynak Assets\ybt-simge-256.png DEÃ„ÂÃ„Â°Ã…ÂTÃ„Â°RÃ„Â°LMEZ; ICO tools\simge-olustur.ps1 ile ÃƒÂ¼retilir. Sonraki sÃƒÂ¼rÃƒÂ¼mlerde aynÃ„Â± dosya. -->
     <ApplicationIcon>Assets\YBT.ico</ApplicationIcon>

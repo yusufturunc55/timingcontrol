@@ -215,7 +215,7 @@ public sealed class ManualEntryWindow : OpsWindow
             string kind = row.Role switch { PointKind.Start => "Start", PointKind.Finish => "Finish", _ => "TP" };
             var name = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             name.Children.Add(new TextBlock { Text = row.Point.Name, FontWeight = FontWeights.SemiBold, FontSize = 13.5 });
-            name.Children.Add(new TextBlock { Text = $"{kind} · {(row.Metres > 0 ? MetreInput.Display(row.Metres) : "metre yok")}", FontSize = 10.5, Foreground = Theme.Brush("MutedBrush") });
+            name.Children.Add(new TextBlock { Text = $"{kind} · {(row.Metres > 0 || row.Role == PointKind.Start ? MetreInput.Display(row.Metres) : "metre yok")}", FontSize = 10.5, Foreground = Theme.Brush("MutedBrush") });
             var brush = SourceBrush(row.Source);
             TimeSpan? degree = DegreeMode == ManualInputMode.MatDegree ? row.MatDegree : row.GunDegree;
             FrameworkElement clockCell, degreeCell;

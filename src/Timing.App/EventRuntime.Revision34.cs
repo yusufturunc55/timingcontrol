@@ -35,6 +35,14 @@ public sealed partial class EventRuntime
         GetCourse(raceId).Points.GroupBy(e => e.Point.Id).ToDictionary(g => g.Key, g => g.First().DistanceM);
 
     /// <summary>
+    /// Revizyon 93: parkur yuvasının resmi metresi — ROLÜNDEN: Start yuvası her zaman 0 m, diğerleri noktanın bu parkurdaki metresi.
+    /// Kök neden: ortak Start / Finish'te Start yuvası Finish noktasıdır (aynı fiziksel nokta / reader); nokta kimliğiyle okunan metre
+    /// Start'a Finish'in metresini veriyordu ("Metre sırası hatalı (Finish 10000 m, 4K 4000 m, Finish 10000 m)"). Yuva metresi BURADAN alınır.
+    /// </summary>
+    public static double SlotMetres(CourseLayoutSlot slot, IReadOnlyDictionary<int, double> metres) =>
+        slot.Role == PointKind.Start ? 0 : metres.TryGetValue(slot.Point.Id, out double m) ? m : slot.Point.DistanceM;
+
+    /// <summary>
     /// Sporcunun kendi parkuru (parkurdaki rolüyle) ve yalnızca GERÇEK reader geçişleri: manuel / düzeltilmiş geçiş ve tahmin bu
     /// listede boştur. Toplu tahmin bunları dayanak almaz (Revizyon 34: "önceki ve sonraki geçerli gerçek ölçüm").
     /// </summary>
@@ -50,7 +58,7 @@ public sealed partial class EventRuntime
         {
             var p = layout[i].Point;
             bool isManual = manual is not null && i < manual.Length && manual[i];
-            slots[i] = new CourseSlot(p.Id, p.Name, layout[i].Role, metres.GetValueOrDefault(p.Id, layout[i].Role == PointKind.Start ? 0 : p.DistanceM),
+            slots[i] = new CourseSlot(p.Id, p.Name, layout[i].Role, SlotMetres(layout[i], metres),
                 !isManual && times is not null && i < times.Length ? times[i] : null);
         }
         return slots;
@@ -103,7 +111,7 @@ public sealed partial class EventRuntime
             };
             var real = crossings.Where(c => c.PointId == p.Id && c.RealReads > 0).Select(c => c.First).ToList();
             var shown = t ?? (source == PassSource.Estimated ? estimates[p.Id].Time : null);
-            rows.Add(new ManualSheetRow(i, p, layout[i].Role, metres.GetValueOrDefault(p.Id, layout[i].Role == PointKind.Start ? 0 : p.DistanceM), shown, source,
+            rows.Add(new ManualSheetRow(i, p, layout[i].Role, SlotMetres(layout[i], metres), shown, source,
                 shown is DateTime s1 && gun is DateTime g ? s1 - g : null, shown is DateTime s2 && chipStart is DateTime cs ? s2 - cs : null,
                 record, estimates.GetValueOrDefault(p.Id), real));
         }

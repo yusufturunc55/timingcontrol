@@ -140,16 +140,17 @@ public sealed partial class YbtAssistant(EventRuntime rt)
         rt.GetCourse(raceId).Points.GroupBy(e => e.Point.Id).ToDictionary(g => g.Key, g => g.First().DistanceM);
 
     /// <summary>Sporcunun kendi parkuru: nokta, parkur metresi, gerçek geçiş zamanı (motordan; tahminler dahil DEĞİL).</summary>
-    public IReadOnlyList<CourseSlot> SlotsOf(Athlete a, IReadOnlyList<TimingPoint>? layout = null, Dictionary<int, double>? metres = null)
+    public IReadOnlyList<CourseSlot> SlotsOf(Athlete a, IReadOnlyList<CourseLayoutSlot>? layout = null, Dictionary<int, double>? metres = null)
     {
-        layout ??= rt.Engine.GetCourseLayout(a.RaceId);
+        // Revizyon 93: yuvanın parkurdaki ROLÜ ve rol metresi (ortak Start / Finish'te Start yuvası Finish noktasıdır, 0 m).
+        layout ??= rt.Engine.GetCourseSlots(a.RaceId);
         metres ??= MetresOf(a.RaceId);
         var times = rt.Engine.GetResult(a.Id)?.CourseTimes;
         var slots = new CourseSlot[layout.Count];
         for (int i = 0; i < layout.Count; i++)
         {
-            var p = layout[i];
-            slots[i] = new CourseSlot(p.Id, p.Name, p.Kind, metres.GetValueOrDefault(p.Id, p.Kind == PointKind.Start ? 0 : p.DistanceM),
+            var p = layout[i].Point;
+            slots[i] = new CourseSlot(p.Id, p.Name, layout[i].Role, EventRuntime.SlotMetres(layout[i], metres),
                 times is not null && i < times.Length ? times[i] : null);
         }
         return slots;
