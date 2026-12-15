@@ -44,10 +44,13 @@ public class Revizyon85GercekYarisTests(ITestOutputHelper output)
             {
                 if (rt.Engine.GetResult(a.Id) is not { CoursePasses: { } passes, CourseSplits: { } splits } r) continue;
                 Assert.Equal(splits, passes);                       // ekran = resmi (resmi starttan)
-                if (hasStart && r.CourseTimes?[0] is DateTime start && start >= race.GunTime)
+                // Revizyon 100: resmi start motorun kuralıyla (grup startı varsa o; yoksa mesafenin) — gerçek yarışta (15ARALIK) iki mesafeyi
+                // kapsayan grubun kendi startı vardı; mesafenin startını varsaymak testin hatasıydı (ürün davranışı değişmedi).
+                var official = rt.Engine.GetOfficialStart(a.Id);
+                if (hasStart && official is DateTime gun && r.CourseTimes?[0] is DateTime start && start >= gun)
                 {
                     startPasses++;
-                    Assert.Equal(start - race.GunTime!.Value, passes[0]);
+                    Assert.Equal(start - gun, passes[0]);
                     if (passes[0] > TimeSpan.Zero) startNonZero++;
                 }
                 if (r.Status == AthleteStatus.Finished && race.Laps <= 1) Assert.Equal(r.GunTime, passes[^1]);
