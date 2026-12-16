@@ -150,6 +150,12 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 106 — Kontrol portunda başka program uyarısı (sürüm 0.16.5)
+
+- ✅ Başka bağlantının saat yanıtı ayrı sayılır (kendi geç yanıtımız hariç); reader başına kayıt ve günlük uyarısı
+- ✅ YBT.exe reader durum metni ve Client kartında turuncu satır; renk standardı değişmedi
+- ⏳ Gerçek reader + açık iPicoWiz / Dashboard ile doğrulanmadı (`docs/READER_SAAT_DONANIM_TESTI.md` Adım 10)
+
 ## Revizyon 105 — Kalite kapısı aralıklı hataları (sürüm 0.16.4)
 
 - ✅ Client durum yenilemesi süre sınırlı, kilit her zaman bırakılır (askıda kalan adım eski durumu süresiz göstermez); tanılama denetimi

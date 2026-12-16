@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 106 (0.16.5): Kontrol portunda başka program uyarısı
+
+Reader saat yanıtlarını bütün kontrol bağlantılarına yazdığından, iPicoWiz / IPICO Dashboard / başka YBT aynı reader'ın 9999 portunu kullanırken YBT bunu görür; artık reader başına ayrı uyarı olarak gösterilir (renk değişmez, reader'a komut gönderilmez).
+
 ### Revizyon 105 (0.16.4): Kalite kapısı aralıklı hataları
 
 Client durum yenilemesi bir adım askıda kalınca ekran son durumu süresiz gösteriyordu; her adım süre sınırlı yapıldı. Revizyon 10 testi arka plan hesabının zamanlamasına bağlıydı; düzeltildi.

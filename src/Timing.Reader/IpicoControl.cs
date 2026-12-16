@@ -344,7 +344,7 @@ public sealed class IpicoControlClient : IAsyncDisposable
             if (n <= 0) break;
             Append(_buffer.AsSpan(0, n));
         }
-        UnsolicitedReplies += CountDateLines(_pending.ToString());
+        NoteStray(_pending.ToString(), own: 0);
         _pending.Clear();
     }
 
@@ -353,7 +353,7 @@ public sealed class IpicoControlClient : IAsyncDisposable
     {
         DrainAvailable();
         await ReadUntilAsync(_ => false, quiet, ct, throwOnTimeout: false).ConfigureAwait(false);
-        UnsolicitedReplies += CountDateLines(_pending.ToString());
+        NoteStray(_pending.ToString(), own: 0);
         _pending.Clear();
     }
 
@@ -362,6 +362,47 @@ public sealed class IpicoControlClient : IAsyncDisposable
     /// bağlantılarına da yazar. Başka program aynı anda sorgularsa onun yanıtı bizimki sanılabilir → ölçüm bu sayı artarsa reddedilir.
     /// </summary>
     public int UnsolicitedReplies { get; private set; }
+
+    /// <summary>
+    /// Revizyon 106: BAŞKA bir bağlantının sorgusuna verilmiş olduğu anlaşılan saat yanıtı sayısı — istenmeyen yanıtlardan bu istemcinin kendi geç
+    /// gelen yanıtları (zaman aşımından sonra <see cref="LateReplyWindow"/> içinde düşen) çıkarılır; yalnızca gerçek tarih yanıtı satırları sayılır
+    /// (<c>help</c> metnindeki "setdate." gibi parçalar sayılmaz). Ölçüm reddetme kuralı (<see cref="UnsolicitedReplies"/>) DEĞİŞMEDİ.
+    /// </summary>
+    public int ForeignReplies { get; private set; }
+
+    /// <summary>Revizyon 106: başka bağlantının yanıtı görüldüğünde (sayı ile). Okuma iş parçacığında çağrılır; dinleyici kısa sürmeli.</summary>
+    public event Action<int>? ForeignRepliesSeen;
+
+    /// <summary>Revizyon 106: zaman aşımına uğrayan kendi sorgumuzun yanıtının en geç bu süre içinde düşeceği kabul edilir.</summary>
+    public static readonly TimeSpan LateReplyWindow = TimeSpan.FromSeconds(5);
+
+    private readonly List<DateTime> _owedReplies = [];
+
+    private void NoteStray(string text, int own)
+    {
+        UnsolicitedReplies += Math.Max(0, CountDateLines(text) - own);
+        int replies = Math.Max(0, CountReplyLines(text) - own);
+        if (replies == 0) return;
+        var now = NowUtc();
+        _owedReplies.RemoveAll(t => now - t > LateReplyWindow);
+        int late = Math.Min(replies, _owedReplies.Count);
+        _owedReplies.RemoveRange(0, late);
+        int foreign = replies - late;
+        if (foreign <= 0) return;
+        ForeignReplies += foreign;
+        ForeignRepliesSeen?.Invoke(foreign);
+    }
+
+    /// <summary>Gerçek tarih yanıtı satırları (metin <c>date.…</c> ya da geçerli IP-X tarih çerçevesi).</summary>
+    private static int CountReplyLines(string text)
+    {
+        int n = 0;
+        foreach (var line in text.Split('\n')) if (IpicoControlProtocol.TryParseDate(line, out _)) n++;
+        return n + IpicoControlProtocol.CountIpxDates(text);
+    }
+
+    /// <summary>Revizyon 106: zaman aşımına uğrayan kendi tarih sorgumuz — yanıtı geç düşerse "başka program" sayılmasın.</summary>
+    private void OweReply() => _owedReplies.Add(NowUtc());
 
     private static int CountDateLines(string text)
     {
@@ -451,7 +492,10 @@ public sealed class IpicoControlClient : IAsyncDisposable
         await WriteAsync(IpicoControlProtocol.IpxGetDateFrame, ct).ConfigureAwait(false);
         IpxDate? parsed = null;
         DateTime received = default;
-        string text = await ReadUntilAsync(t =>
+        string text;
+        try
+        {
+            text = await ReadUntilAsync(t =>
         {
             if (IpicoControlProtocol.TryFindIpxDate(t, out var d, out _))
             {
@@ -461,12 +505,18 @@ public sealed class IpicoControlClient : IAsyncDisposable
             }
             return t.Contains('\n', StringComparison.Ordinal) && !t.TrimStart().StartsWith("a", StringComparison.Ordinal);   // başka bir yanıt satırı
         }, timeout, ct, throwOnTimeout: true).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            OweReply();
+            throw;
+        }
         if (parsed is null)
         {
             _pending.Clear();
             throw new NotSupportedException($"{Endpoint}: reader IP-X Get-Date çerçevesine tarih yanıtı vermedi (yanıt: \"{Short(text)}\").");
         }
-        UnsolicitedReplies += Math.Max(0, CountDateLines(_pending.ToString()) - 1);
+        NoteStray(_pending.ToString(), own: 1);
         _pending.Clear();
         return new IpicoDateSample(sent, received, new IpicoDate(parsed.Local, "", parsed.Raw), Ipx: true);
     }
@@ -493,7 +543,7 @@ public sealed class IpicoControlClient : IAsyncDisposable
             }
             return false;
         }, timeout, ct, throwOnTimeout: true).ConfigureAwait(false);
-        UnsolicitedReplies += CountDateLines(_pending.ToString());
+        NoteStray(_pending.ToString(), own: 0);
         _pending.Clear();
         return (sent, received, ack!);
     }
@@ -506,6 +556,19 @@ public sealed class IpicoControlClient : IAsyncDisposable
 
     private async Task<IpicoDateSample> ReadDateAsync(DateTime sent, TimeSpan timeout, CancellationToken ct)
     {
+        try
+        {
+            return await ReadDateCoreAsync(sent, timeout, ct).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            OweReply();
+            throw;
+        }
+    }
+
+    private async Task<IpicoDateSample> ReadDateCoreAsync(DateTime sent, TimeSpan timeout, CancellationToken ct)
+    {
         IpicoDate? parsed = null;
         DateTime received = default;
         await ReadUntilAsync(t =>
@@ -515,7 +578,7 @@ public sealed class IpicoControlClient : IAsyncDisposable
             received = NowUtc();
             return true;
         }, timeout, ct, throwOnTimeout: true).ConfigureAwait(false);
-        UnsolicitedReplies += Math.Max(0, CountDateLines(_pending.ToString()) - 1);   // aynı parçada gelen fazladan yanıt
+        NoteStray(_pending.ToString(), own: 1);   // aynı parçada gelen fazladan yanıt
         _pending.Clear();
         return new IpicoDateSample(sent, received, parsed!);
     }

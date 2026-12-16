@@ -85,8 +85,17 @@ public sealed partial class EventRuntime
             Timing.Clock.ClockVerdict.NotEqual => "Bağlı · zaman eşit değil",
             _ => "Bağlı · zaman doğrulanamadı",
         };
+        // Revizyon 106: kontrol portunda başka program görüldüyse metne eklenir (renk DEĞİŞMEZ — renk yalnızca bağlantı + saat kararı).
+        if (ForeignControlOf(reader) is { } foreign) return L(true, clock.Verified, text + " · başka program bağlı olabilir", foreign.Text + " " + clock.Reason);
         return L(true, clock.Verified, text, clock.Reason);
     }
+
+    /// <summary>
+    /// Revizyon 106: bu programın kontrol bağlantısında son 10 dk içinde başka bir programın saat sorgusu yanıtı görüldü mü (iPicoWiz, IPICO Dashboard,
+    /// başka bir YBT / Agent). Yalnızca okur; reader'a komut gönderilmez. Kontrol bağlantısı yoksa (saat hiç ölçülmediyse) bilinemez → null.
+    /// </summary>
+    public Timing.Clock.ForeignControlActivity? ForeignControlOf(ReaderRuntime reader) =>
+        DataClass == DataClass.Sim || _clockService is null ? null : Clock.ForeignActivityOf(TargetOf(reader.Config));
 
     /// <summary>Revizyon 71: merkezi sunucunun bildirdiği GÜNCEL reader durumu (DeviceId → ışık; güncel bilgi yoksa null). Masaüstü bağlar.</summary>
     public Func<string, ReaderLight?>? RemoteReaderStatus { get; set; }

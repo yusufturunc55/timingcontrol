@@ -122,6 +122,16 @@ Ağ önerileri (Windows ayarı YBT tarafından değiştirilmez; bilgi işlem / k
 | Windows − NTP | |
 | Ağ kartı olayları ile örtüşme | |
 
+## Adım 10 — Revizyon 106: başka program uyarısı (YBT 0.16.5)
+
+Bu adım reader'a YBT'nin her zamanki saat sorgularından (help / getdate) başka bir şey göndermez. Yarış yokken yapın.
+
+1. YBT'de reader bağlıyken reader saatinin ölçüldüğünü görün (kartta reader saati dolu).
+2. iPicoWiz'i ya da IPICO Dashboard'u açıp aynı reader'a bağlayın ve saat sorgusu yaptırın (ör. Dashboard'da saati görüntüleyin). Reader saatini AYARLAMAYIN, hafıza temizleme yapmayın.
+3. Beklenen: en çok bir saat denetimi turu içinde kart metninde "başka program bağlı olabilir" (Client'ta turuncu satır), günlükte "Revizyon 106: BAŞKA PROGRAM". Işık rengi bu yüzden DEĞİŞMEZ.
+4. Diğer programı kapatın; uyarı en geç 10 dk sonra kalkar.
+5. Sonucu (ekran görüntüsü + `%LOCALAPPDATA%\YBT\kayitlar\tcc-YYYYMMDD.log` içindeki ilgili satırlar) iletin.
+
 ## Adım 9 — Revizyon 104: veri portu komut kanalı denemesi (YBT 0.16.3)
 
 Bu adım reader'a TEK bir salt okunur komut YAZAR (`ab00000222`, IPICO seri protokol §7.2 Get Date). Yalnızca: aktif / yaklaşan yarış yokken; YBT'de bu reader'ın bağlantısı kesikken (ya da YBT kapalıyken); IPICO Dashboard kapalıyken.

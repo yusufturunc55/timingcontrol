@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-16 · Sürüm 0.16.4
+Son güncelleme: 2026-12-16 · Sürüm 0.16.5
 
 ## Özet
 
@@ -190,6 +190,11 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-122 — Revizyon 106: kontrol portunda başka program uyarısı, sürüm 0.16.5 (2026-12-16)
+
+- **Otomatik:** `Revizyon106CiftBaglantiTests` 5 / 5 (sahte reader yanıtları bütün bağlantılara yazar — `BroadcastReplies`); saat regresyonları (R63 / R65 / R99–R104) 67 / 67; Agent.Tests 101 / 101; Client `--diag` 73 / 73.
+- **Doğrulanmadı:** gerçek reader + açık iPicoWiz / IPICO Dashboard (Adım 10).
 
 ## T-121 — Revizyon 105: kalite kapısı aralıklı hataları, sürüm 0.16.4 (2026-12-16)
 

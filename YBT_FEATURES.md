@@ -1,6 +1,6 @@
 # YBT — Kalıcı Özellik Envanteri
 
-Sürüm: 0.16.4 (Revizyon 105)
+Sürüm: 0.16.5 (Revizyon 106)
 
 Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
 pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
@@ -796,6 +796,17 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Regresyon testleri:** `Revizyon104VeriPortuDenemeTests`, `Revizyon102ReaderBaglantiTests`
 - **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
 - **Son doğrulama:** 2026-12-16 — 0.16.3 sahte reader'larla otomatik testler; gerçek reader'da çalıştırılmadı
+
+### F-076 — Reader kontrol portunda başka program uyarısı
+- **Amaç:** Aynı reader'ın 9999 kontrol portuna başka bir programın (iPicoWiz, IPICO Dashboard, başka YBT / Agent) bağlı olduğunu operatöre ayrı ve anlaşılır biçimde bildirmek (Revizyon 106).
+- **Beklenen davranış:** YBT'nin açık kontrol bağlantısına başka bağlantının sorgusuna verilmiş saat yanıtı düşünce reader başına kayıt tutulur (10 dk geçerli), günlüğe "Revizyon 106: BAŞKA PROGRAM" uyarısı yazılır; YBT.exe reader durum metnine "başka program bağlı olabilir" eklenir, Client kartında turuncu satır görünür. Renk ve ölçüm reddetme kuralı değişmez.
+- **Ekranlar:** YBT.exe reader kartları / Reader Yönetimi / Reader Dashboard (ortak ışık metni ve ayrıntısı), YBT Client reader kartı.
+- **Bileşenler:** `IpicoControlClient.ForeignReplies` / `ForeignRepliesSeen`, `ReaderClockService.ForeignActivityOf`, `ForeignControlActivity`, `EventRuntime.ForeignControlOf`, `ReaderCard.ForeignControl`, `ReaderView` (`reader:foreign`).
+- **Hesaplama kuralları:** Yalnızca gerçek tarih yanıtı satırları (`date.` ya da geçerli IP-X tarih çerçevesi) sayılır; YBT'nin zaman aşımına uğrayan kendi sorgusunun `LateReplyWindow` (5 sn) içinde gelen yanıtı ve bağlantı açılışındaki kalıntı sayılmaz.
+- **Kabul kriterleri:** İkinci bağlantının getdate sorgusu YBT bağlantısında 1 başka program yanıtı sayılır; kendi geç yanıtı sayılmaz; reader'a ek komut gönderilmez; ışık rengi değişmez; uyarı 10 dk sonra kalkar.
+- **Regresyon testleri:** `Revizyon106CiftBaglantiTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon101PerlServerDownTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-16 — 0.16.5 sahte reader ile otomatik testler ve Client tanılaması; gerçek reader + iPicoWiz ile denenmedi
 
 ## G. Geliştirilmemiş / eksik (kayıt amaçlı)
 

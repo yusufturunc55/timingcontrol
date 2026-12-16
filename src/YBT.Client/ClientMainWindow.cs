@@ -459,6 +459,8 @@ internal sealed class ReaderView
     private readonly TextBlock _diff = new() { FontSize = 15, Margin = new Thickness(0, 4, 0, 0), Tag = "clock:diff" };
     private readonly TextBlock _status = new() { FontSize = 18, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock _syncNote = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Tag = "sync:note", Visibility = Visibility.Collapsed };
+    // Revizyon 106: kontrol portunda başka program görüldü (Agent'ın ortak saat servisinden); renk standardına KARIŞMAZ, ayrı turuncu satır.
+    private readonly TextBlock _foreign = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Tag = "reader:foreign", Visibility = Visibility.Collapsed };
     private readonly Button _sync;
     private bool _localSyncing;
 
@@ -488,6 +490,7 @@ internal sealed class ReaderView
         p.Children.Add(_status);
         p.Children.Add(_sync);
         p.Children.Add(_syncNote);
+        p.Children.Add(_foreign);
         Root = new Border
         {
             Background = B("PanelBrush"), BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(10), Padding = new Thickness(18, 14, 18, 14),
@@ -506,6 +509,7 @@ internal sealed class ReaderView
     internal TextBlock Diff => _diff;
     internal TextBlock Status => _status;
     internal TextBlock SyncNote => _syncNote;
+    internal TextBlock ForeignNote => _foreign;
     internal TextBlock Connection => _connection;
     internal TextBlock Name => _name;
     internal Button Sync => _sync;
@@ -576,5 +580,8 @@ internal sealed class ReaderView
         _syncNote.Text = r.NeedsSync || note.Length > 0 && !r.ClockVerified ? note : "";
         _syncNote.Visibility = _syncNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _syncNote.Foreground = B(r.SyncBlockedReason is not null ? "AmberBrush" : "RedBrush");
+        _foreign.Text = r.ForeignControl ?? "";
+        _foreign.Visibility = _foreign.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _foreign.Foreground = B("AmberBrush");
     }
 }

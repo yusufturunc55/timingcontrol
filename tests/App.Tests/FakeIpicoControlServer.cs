@@ -96,6 +96,15 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
     /// <summary>Revizyon 65: gerçek cihazda görülen davranış — yanıt kısa süre sonra bir kez daha gelir (başka bağlantının yanıtı gibi, eski saatle).</summary>
     public bool EchoStaleReplies { get; init; }
 
+    /// <summary>
+    /// Revizyon 106: gerçek cihaz davranışı (Revizyon 65'te ölçüldü) — getdate yanıtı AÇIK BÜTÜN kontrol bağlantılarına yazılır; başka program
+    /// sorgu yapınca YBT'nin bağlantısına istenmeyen yanıt düşer.
+    /// </summary>
+    public bool BroadcastReplies { get; init; }
+
+    private readonly ConcurrentDictionary<int, Func<string, Task>> _peers = new();
+    private int _peerSeq;
+
     /// <summary>Kabul edilen TCP bağlantısı sayısı.</summary>
     public int Connections => Volatile.Read(ref _connections);
 
@@ -152,6 +161,21 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                 var b = Encoding.ASCII.GetBytes(text + "\r\n");
                 await s.WriteAsync(b, _cts.Token);
             }
+            var sendLock = new SemaphoreSlim(1, 1);
+            async Task SendLocked(string text)
+            {
+                await sendLock.WaitAsync(_cts.Token);
+                try
+                {
+                    await Send(text);
+                }
+                finally
+                {
+                    sendLock.Release();
+                }
+            }
+            int me = Interlocked.Increment(ref _peerSeq);
+            _peers[me] = SendLocked;
             try
             {
                 await s.WriteAsync(new byte[] { 0xFF, 0xFB, 0x01 }, _cts.Token);   // Telnet seçenek baytları (istemci atmalı)
@@ -180,26 +204,41 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                         if (Volatile.Read(ref _busyReplies) > 0 && Interlocked.Decrement(ref _busyReplies) >= 0)
                         {
                             Interlocked.Increment(ref _busySent);
-                            await Send("Sorry, perl server down, try again later");
+                            await SendLocked("Sorry, perl server down, try again later");
                         }
                         else if (line == "help")
                         {
-                            await Send(HelpListsDate
+                            await SendLocked(HelpListsDate
                                 ? "Function   Command\r\nSet Date   setdate.yymmddHH:MM:SS\r\nGet Date   getdate\r\nInsert Marker  insert_marker.\r\nClear History  clear_history\r\nReplay  replay_usage"
                                 : "Function   Command\r\nInsert Marker  insert_marker.\r\nReplay  replay_usage");
                         }
                         else if (line == "getdate")
                         {
                             string reply = Format(ReaderAt(due), Zone);
-                            await Send(reply);
+                            await SendLocked(reply);
+                            if (BroadcastReplies)
+                            {
+                                foreach (var (id, other) in _peers)
+                                {
+                                    if (id == me) continue;
+                                    try
+                                    {
+                                        await other(reply);
+                                    }
+                                    catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+                                    {
+                                        // diğer bağlantı kapanmış: gerçek reader da yazamaz
+                                    }
+                                }
+                            }
                             if (EchoStaleReplies)
                             {
-                                await Send(Format(ReaderNow().AddSeconds(-5), Zone));   // eski saatli fazladan yanıt: istemci bunu yanıt saymamalı
+                                await SendLocked(Format(ReaderNow().AddSeconds(-5), Zone));   // eski saatli fazladan yanıt: istemci bunu yanıt saymamalı
                             }
                         }
                         else if (Ipx && line == "ab00000222")
                         {
-                            await Send(IpxDateReply(ReaderAt(due) + IpxError));
+                            await SendLocked(IpxDateReply(ReaderAt(due) + IpxError));
                         }
                         else if (Ipx && line.StartsWith("ab000701", StringComparison.Ordinal) && line.Length == 24)
                         {
@@ -208,7 +247,7 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                             {
                                 lock (_gate) _offset = t - due - ApplyDelay;
                             }
-                            if (!IpxNoAck) await Send("ab00000121");
+                            if (!IpxNoAck) await SendLocked("ab00000121");
                         }
                         else if (line.StartsWith("setdate.", StringComparison.Ordinal))
                         {
@@ -217,9 +256,9 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                             {
                                 lock (_gate) _offset = t - due - ApplyDelay;
                             }
-                            await Send(Format(ReaderNow(), Zone));
+                            await SendLocked(Format(ReaderNow(), Zone));
                         }
-                        else await Send("unknown command");
+                        else await SendLocked("unknown command");
                     }
                     sb.Clear().Append(all);
                 }
@@ -227,6 +266,10 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
             catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
             {
                 // İstemci bağlantıyı kapattı ya da sunucu durduruldu.
+            }
+            finally
+            {
+                _peers.TryRemove(me, out _);
             }
         }
     }

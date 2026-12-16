@@ -41,6 +41,23 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.16.5 — Revizyon 106
+
+Kapsam: reader kontrol portunda başka program uyarısı.
+
+Etkilenen özellikler: reader saati ölçümü (Revizyon 63 / 65 / 100 / 101), ortak reader ışığı (Revizyon 54 / 71), Client reader kartı (Revizyon 99).
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| İkinci bağlantının sorgusu başka program sayılır; kendi geç yanıtımız ve help metni sayılmaz | `Revizyon106CiftBaglantiTests` |
+| Saat servisi reader başına kaydeder, günlüğe ayrı uyarı, yalnızca help / getdate gönderilir | `Revizyon106CiftBaglantiTests` |
+| Client kartında turuncu satır, ışık rengi değişmez | YBT Client `--diag` |
+| Ölçüm reddi / perl server down / hassas eşitleme aynen | `Revizyon65ZamanEsitlemeTests`, `Revizyon101PerlServerDownTests`, `Revizyon100DashboardSaatTests` |
+
+Elle (gerçek donanım): `docs/READER_SAAT_DONANIM_TESTI.md` Adım 10.
+
 ## 0.16.4 — Revizyon 105
 
 Kapsam: Client durum yenilemesi süre sınırları; zamanlamaya bağlı Revizyon 10 testi.

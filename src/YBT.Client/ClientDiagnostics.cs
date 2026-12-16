@@ -199,6 +199,16 @@ internal static class ClientDiagnostics
             await WaitFor(() => IsBrush(view, "ReaderGreenBrush"), 30);
             Check(IsBrush(view, "ReaderGreenBrush") && !view.Sync.IsVisible && view.Status.Text == "ZAMAN EŞİT" && main.LastSyncError is null, "ZAMANI EŞİTLE: YEŞİL, düğme kalktı (" + view.Status.Text + ") " + main.LastSyncError);
             Check(view.Diff.Text.Length > 0 && view.SyncNote.Text.Length == 0, "yeşilde fark satırı var, hata / neden satırı yok: " + view.Diff.Text);
+            Check(!view.ForeignNote.IsVisible, "başka program görülmedi: uyarı satırı gizli");
+            // Revizyon 106: Agent kartında "başka program bağlı" bilgisi turuncu ayrı satır; ışık rengi DEĞİŞMEZ (yalnızca bağlantı + saat kararı).
+            var probe = new ReaderView("diag-r106", _ => Task.CompletedTask);
+            var green = new Ybt.Agent.Core.Readers.ReaderCard("diag-r106", "Reader D", "127.0.0.1", "green", true, true, "Chip veri bağlantısı var", "ZAMAN EŞİT",
+                DateTime.Now, DateTime.Now, 10, 40, DateTime.UtcNow, false, false, false, "", "Equal", ForeignControl: "BAŞKA PROGRAM BAĞLI OLABİLİR — test");
+            probe.Update(green);
+            Check(probe.ForeignNote.Visibility == System.Windows.Visibility.Visible && probe.ForeignNote.Text.StartsWith("BAŞKA PROGRAM", StringComparison.Ordinal) && IsBrush(probe, "ReaderGreenBrush")
+                  && Equals(probe.ForeignNote.Foreground, Theme.Brush("AmberBrush")), "başka program uyarısı turuncu satırda, ışık YEŞİL kaldı");
+            probe.Update(green with { ForeignControl = null });
+            Check(probe.ForeignNote.Visibility != System.Windows.Visibility.Visible, "başka program uyarısı kalkınca satır gizlenir");
             Snap(main, Path.Combine(outDir, "ana-ekran-yesil.png"));
             control.Shift(TimeSpan.FromSeconds(4));
             await WaitFor(() => IsBrush(view, "ReaderRedBrush") && view.Sync.IsVisible, 20);

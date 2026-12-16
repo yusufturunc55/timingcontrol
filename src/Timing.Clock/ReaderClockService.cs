@@ -103,6 +103,45 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         get { lock (_sessionLock) return _controlSessions.Count; }
     }
 
+    /// <summary>Revizyon 106: "başka program bağlı" uyarısı son görülmeden bu süre sonra kalkar.</summary>
+    public static readonly TimeSpan ForeignActivityWindow = TimeSpan.FromMinutes(10);
+
+    /// <summary>Revizyon 106: aynı reader için uyarı günlüğe en çok bu aralıkla yeniden yazılır (sayaç her zaman güncellenir).</summary>
+    public static readonly TimeSpan ForeignLogInterval = TimeSpan.FromMinutes(5);
+
+    public const string ForeignActivityText = "Bu reader'ın kontrol portuna (saat) başka bir program da bağlı ve sorgu yapıyor (ör. iPicoWiz, IPICO Dashboard ya da " +
+        "başka bir YBT / Agent). Bu sırada YBT'nin saat ölçümleri reddedilebilir; diğer program reader saatini değiştirebilir ya da reader hafızasını " +
+        "temizleyebilir. Yarış sırasında diğer programı kapatın.";
+
+    private readonly ConcurrentDictionary<string, ForeignControlActivity> _foreign = new();
+
+    /// <summary>
+    /// Revizyon 106: reader'ın kontrol portunda BAŞKA bir bağlantının sorgusuna verilmiş saat yanıtı görüldü (<see cref="IpicoControlClient.ForeignReplies"/>;
+    /// kendi geç yanıtlarımız sayılmaz). Reader'a hiçbir şey gönderilmez; yalnızca kayıt + günlük. Renk standardına KARIŞMAZ.
+    /// </summary>
+    private void NoteForeign(string name, string host, int count)
+    {
+        var now = DateTime.UtcNow;
+        bool log = false;
+        _foreign.AddOrUpdate(host,
+            _ =>
+            {
+                log = true;
+                return new ForeignControlActivity(now, now, count, now);
+            },
+            (_, old) =>
+            {
+                bool fresh = now - old.LastSeenUtc > ForeignActivityWindow;
+                log = fresh || now - old.LastLoggedUtc >= ForeignLogInterval;
+                return new ForeignControlActivity(fresh ? now : old.FirstSeenUtc, now, fresh ? count : old.Replies + count, log ? now : old.LastLoggedUtc);
+            });
+        if (log) warn($"Revizyon 106: BAŞKA PROGRAM: {name} ({host}) — kontrol portunda YBT'nin istemediği {count} saat yanıtı görüldü. {ForeignActivityText}");
+    }
+
+    /// <summary>Revizyon 106: son <see cref="ForeignActivityWindow"/> içinde başka programın kontrol portu etkinliği (yoksa null). Yalnızca okur.</summary>
+    public ForeignControlActivity? ForeignActivityOf(ClockTarget c) =>
+        _foreign.TryGetValue(HostKey(c), out var a) && DateTime.UtcNow - a.LastSeenUtc <= ForeignActivityWindow ? a : null;
+
     /// <summary>Revizyon 98: hedefin kontrol portu — reader'a özel değer (1–65535) varsa o, yoksa genel <see cref="ControlPort"/>.</summary>
     public int PortOf(ClockTarget c) => c.ControlPort is int p and >= 1 and <= 65535 ? p : ControlPort;
 
@@ -129,7 +168,9 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
             await DropControlAsync(host, old).ConfigureAwait(false);
         }
         var (client, iface) = await OpenControlAsync(c, ct).ConfigureAwait(false);
-        client.DrainAvailable();
+        client.DrainAvailable();   // karşılama metni / bağlantı öncesi kalıntı: başka program sayılmaz
+        var who = (c.Name, Host: host);
+        client.ForeignRepliesSeen += n => NoteForeign(who.Name, who.Host, n);
         var s = new ControlSession(client, iface, key);
         lock (_sessionLock) _controlSessions[host] = s;
         return (s, false);
@@ -704,4 +745,10 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         s = s.Replace("\r", " ").Replace("\n", " ").Trim();
         return s.Length == 0 ? "(boş)" : s.Length > 300 ? s[..300] + "…" : s;
     }
+}
+
+/// <summary>Revizyon 106: reader kontrol portunda başka programın etkinliği (ilk / son görülme UTC, yanıt sayısı).</summary>
+public sealed record ForeignControlActivity(DateTime FirstSeenUtc, DateTime LastSeenUtc, int Replies, DateTime LastLoggedUtc)
+{
+    public string Text => $"BAŞKA PROGRAM BAĞLI OLABİLİR — son görülme {LastSeenUtc.ToLocalTime():HH:mm:ss} ({Replies} yanıt). {ReaderClockService.ForeignActivityText}";
 }

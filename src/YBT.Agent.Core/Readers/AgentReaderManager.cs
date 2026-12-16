@@ -27,9 +27,10 @@ public sealed record AgentReaderOptions
 /// <param name="CanSync">Düğme ETKİN (engel yok, NTP var, eşitleme sürmüyor). Görünür ama pasifse neden <paramref name="SyncBlockedReason"/>.</param>
 /// <param name="Verdict">Revizyon 99: <see cref="ClockVerdict"/> adı (Equal / NotEqual / Borderline / Unverified).</param>
 /// <param name="SyncError">Revizyon 99: son "Zamanı Eşitle" denemesinin hata nedeni (kart üzerinde gösterilir; başarı ya da yeşilde temizlenir).</param>
+/// <param name="ForeignControl">Revizyon 106: reader'ın kontrol portunda başka bir programın sorgusu görüldü (son 10 dk; renk DEĞİŞMEZ).</param>
 public sealed record ReaderCard(string DeviceUid, string Name, string Ip, string Color, bool Connected, bool ClockVerified, string ConnectionText, string StatusText,
     DateTime? ReaderClock, DateTime? NtpClock, double? DriftMs, double? UncertaintyMs, DateTime? MeasuredUtc, bool NeedsSync, bool CanSync, bool Syncing, string Detail,
-    string Verdict = "", string? SyncBlockedReason = null, string? SyncError = null);
+    string Verdict = "", string? SyncBlockedReason = null, string? SyncError = null, string? ForeignControl = null);
 
 /// <summary>Merkeze bildirilen reader durumu (sunucudaki ReaderStatusReport ile aynı alanlar).</summary>
 public sealed record ReaderReport(string DeviceUid, bool Connected, bool ClockVerified, double? OffsetMs, double? DriftMs, double? UncertaintyMs, DateTime? MeasuredUtc, string? Detail);
@@ -524,7 +525,7 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
             list.Add(new ReaderCard(e.Config.DeviceUid, e.Config.Name, e.Config.Ip, ReaderStatusStandard.Code(color), connected, verified, connection, status,
                 connected ? report?.ReaderClockNow : null, ntp, report?.Drift?.TotalMilliseconds, report?.Uncertainty.TotalMilliseconds, m?.MeasuredUtc,
                 needs, needs && syncBlocked is null && !syncing, syncing, portProblem ?? report?.Reason ?? problem ?? e.LastError ?? "",
-                verdict.ToString(), syncBlocked, syncError));
+                verdict.ToString(), syncBlocked, syncError, connected && e.HasAddress ? _clock.ForeignActivityOf(e.Target)?.Text : null));
         }
         return list;
     }

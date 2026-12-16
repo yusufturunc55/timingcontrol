@@ -1,5 +1,14 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-16 — Sürüm 0.16.5: Revizyon 106 — Reader kontrol portunda "başka program bağlı" uyarısı
+
+iPicoWiz analizinin (`docs/IPICOWIZ_ANALIZ_RAPORU.md`) 1. önerisi. iPicoWiz her saat komutu için reader'ın 9999 kontrol portuna yeni bağlantı açar; IPICO Dashboard da aynı portu kullanır. Reader saat yanıtını açık BÜTÜN kontrol bağlantılarına yazar (Revizyon 65'te ölçüldü). YBT bu durumda ölçümü zaten reddediyordu, ama yalnızca genel bir "reader saati okunamadı" günlük satırı kalıyordu.
+
+- `IpicoControlClient.ForeignReplies` + `ForeignRepliesSeen`: başka bir bağlantının sorgusuna verilmiş saat yanıtı (metin `date.` satırı ya da geçerli IP-X tarih çerçevesi). YBT'nin kendi zaman aşımına uğrayan sorgusunun 5 sn içinde düşen geç yanıtı başka program SAYILMAZ; `help` metnindeki "setdate." parçası sayılmaz. Ölçüm reddetme kuralı (`UnsolicitedReplies`) DEĞİŞMEDİ.
+- `ReaderClockService.ForeignActivityOf(reader)`: reader (host:kontrol portu) başına son görülme / yanıt sayısı, 10 dk geçerli; günlüğe ayrı uyarı "Revizyon 106: BAŞKA PROGRAM: …" (aynı reader için en çok 5 dk'da bir).
+- YBT.exe ortak reader ışığı metni "… · başka program bağlı olabilir" (ayrıntıda açıklama); Agent kartı `ReaderCard.ForeignControl` → Client kartında turuncu ayrı satır.
+- Renk standardı DEĞİŞMEDİ (uyarı rengi etkilemez); reader'a hiçbir ek bayt gönderilmez; algılama yalnızca YBT'nin zaten açık olan kontrol bağlantısında (saat ölçülürken) çalışır — YBT saat ölçmüyorsa başka program görülemez.
+
 ## 2026-12-16 — Sürüm 0.16.4: Revizyon 105 — Kalite kapısındaki iki aralıklı hatanın kök nedeni
 
 Revizyon 104 kalite kapısı iki kez, değişiklikle ilgisiz iki farklı yerde durdu (üçüncüde geçti). İkisi de tek başına çalıştırınca tekrar etmiyordu; kök nedenler araştırıldı:
