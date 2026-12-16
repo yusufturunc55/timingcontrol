@@ -412,6 +412,7 @@ public sealed partial class MainViewModel : ObservableObject
         BackupIntervalMinutes = Settings.AutoBackup ? Settings.BackupIntervalMinutes : 0,
         BackupKeep = Settings.BackupKeep,
         TempRoot = Paths.TempRoot,
+        ReaderCapabilityFile = System.IO.Path.Combine(Paths.Root, Timing.Clock.ReaderCapabilityStore.FileName),   // Revizyon 107
     };
 
     /// <summary>Simülasyon saat hızı (tanılama seçeneğiyle değiştirilebilir).</summary>

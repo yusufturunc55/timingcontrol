@@ -20,6 +20,9 @@ public sealed record AgentReaderOptions
 
     /// <summary>Denetim aralığı (null = merkezin bildirdiği, varsayılan 30 sn). Yalnızca testler kısaltır.</summary>
     public TimeSpan? ClockCheckInterval { get; init; }
+
+    /// <summary>Revizyon 107: reader haberleşme yöntemi kalıcı kaydı (AgentRuntime: <c>Config\reader-yetenekleri.json</c>). Boşsa yalnızca bellek.</summary>
+    public string? CapabilityFile { get; init; }
 }
 
 /// <summary>Client'a gösterilen reader kartı. Renk yalnızca <see cref="ReaderStatusStandard"/> kararıdır.</summary>
@@ -155,6 +158,7 @@ public sealed partial class AgentReaderManager : IAsyncDisposable
             ChangeBlocker = _ => _changeBlocker(),
             ControlPort = options.ControlPort,
             LocalAddresses = options.LocalAddresses,
+            Capabilities = new ReaderCapabilityStore(options.CapabilityFile, log.Warn),   // Revizyon 107
         };
         SetClockSettings(30, 500);
     }

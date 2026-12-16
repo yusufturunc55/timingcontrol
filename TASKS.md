@@ -156,6 +156,7 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 - ✅ Protokol §7.7 / §7.13 / §7.23 incelendi: bip / Aux / IO ayarları kalıcı → kullanılmadı
 - ✅ IP-X Get-Date'e sessiz reader'da saat IP-X Set-Date ile ayarlanır, getdate ile doğrulanır; reddedilir / etkisizse metin setdate
 - ✅ 10 dakikalık uyarının kök nedeni (IP-X Get-Date yeniden denemesi) giderildi; kontrollü yeniden deneme, türlü uyarı, geç yanıt ölçümü
+- ✅ Revizyon 103 sayacı bellekteydi (her açılışta sıfırlanıyordu): reader başına kalıcı yöntem kaydı (YBT.exe ve Agent), yalnızca kanıtla; bağlantı sorunu protokol kararı sayılmaz
 - ⏳ Gerçek reader'da iki kısa bip duyulmadı / doğrulanmadı (`docs/READER_SAAT_DONANIM_TESTI.md` Adım 12)
 - ⏳ Gerçek reader'da 60 dakikalık periyodik saat denetimi (Adım 11)
 

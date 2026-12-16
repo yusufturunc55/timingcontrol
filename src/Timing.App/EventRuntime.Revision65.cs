@@ -30,6 +30,7 @@ public sealed partial class EventRuntime
         ChangeBlocker = _ => ClockChangeBlocker(),
         StoredApplyDelay = StoredApplyDelay,
         Recorded = RecordClockOperation,
+        Capabilities = new ReaderCapabilityStore(_options.ReaderCapabilityFile, m => _log.Warn(m)),   // Revizyon 107
     });
 
     // Revizyon 98: saat komutları reader'ın kendi kontrol portuna (merkezi envanter; yoksa genel varsayılan).

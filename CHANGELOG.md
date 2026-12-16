@@ -18,6 +18,17 @@ Kaynaklar: IPICO Reader Serial Protocol v1.00 (§7.1 Set Date, §7.7 Aux, §7.13
 - Yanıt bekleme süresi 1 sn KALDI: ölçülen en uzun gidiş-dönüş 147 ms (≈7 kat pay); geç yanıt ölçümü sayesinde gerçek cihazda yeniden değerlendirilecek.
 - Bilgisayardan ses YOK; ses / IO / Aux / kalıcı ayar komutu YOK; chip okuma sesi ve fiziksel START düğmesi ayarlarına dokunulmaz; veri portuna bayt yazılmaz.
 
+**Revizyon 103 mekanizması neden "çalışmıyor" görünüyordu (günlük kanıtı, 16.12.2026)**
+- Sayaç süreç içinde ÇALIŞIYORDU: 0.16.2 / 0.16.3 / 0.16.5'in her açılışında tam 2 satır (14:41 + 14:52, 16:36 + 16:46, 18:08 + 18:18), sonra kesildi; 14:41'den önceki sınırsız 10 dakikalık satırlar Revizyon 103 öncesi sürümdendi.
+- Ama sayaç yalnızca BELLEKTEYDİ ve bağlantı anahtarı yerel ağ arayüzünü içeriyordu: program / yarış her açıldığında (ya da arayüz değişince) sıfırlanıyor, sınır 2 olduğundan ikinci deneme her açılışta 10 dk sonra geliyordu. Durum her periyodik denetimde yeniden OLUŞTURULMUYORDU.
+- YBT.exe ve Agent aynı kodu ve aynı tercihi kullanır (`ReaderClockService`, IP-X tercihli); her biri kendi belleğinde ayrı öğreniyordu.
+
+**Kalıcı çözüm — reader başına haberleşme yöntemi kaydı (`ReaderCapabilityStore`)**
+- YBT.exe `%LOCALAPPDATA%\YBT\reader-yetenekleri.json`, Agent `Config\reader-yetenekleri.json` (yarış dosyasına yazılmaz; IP ve kontrol portu dışında kişisel / yarış verisi yok). Anahtar reader adresi + kontrol portu (yerel arayüz DEĞİL).
+- "IP-X Get-Date desteklenmiyor" kararı YALNIZCA kanıtla yazılır: reader çerçeveyi açıkça reddettiyse ya da yanıtsız kalıp aynı bağlantıda metin getdate yanıtlandıysa. Metin getdate de yanıtsızsa bu bağlantı sorunudur: karar VERİLMEZ, kayıt yazılmaz.
+- IP-X Set-Date sonucu (getdate ile doğrulandı / etkisiz) da kaydedilir; etkisizse yeni açılışta Set-Date yeniden denenmez.
+- Kayıt reader'ın "help" yanıtının özetine bağlıdır (firmware / cihaz değişince geçersiz) ve 30 günde bir yeniden doğrulanır. Bozuk dosyaya YAZILMAZ (yalnızca bellek, uyarı).
+
 ## 2026-12-16 — Sürüm 0.16.5: Revizyon 106 — Reader kontrol portunda "başka program bağlı" uyarısı
 
 iPicoWiz analizinin (`docs/IPICOWIZ_ANALIZ_RAPORU.md`) 1. önerisi. iPicoWiz her saat komutu için reader'ın 9999 kontrol portuna yeni bağlantı açar; IPICO Dashboard da aynı portu kullanır. Reader saat yanıtını açık BÜTÜN kontrol bağlantılarına yazar (Revizyon 65'te ölçüldü). YBT bu durumda ölçümü zaten reddediyordu, ama yalnızca genel bir "reader saati okunamadı" günlük satırı kalıyordu.

@@ -130,7 +130,8 @@ Bu adım reader'a YBT'nin her zamanki saat sorgularından (help / getdate; progr
 2. `dist\YBT-0.16.6.exe` ile yarışı açın, reader bağlansın; YBT saati 30 sn'de bir kendiliğinden ölçer.
 3. En az 60 dakika açık bırakın (chip okutmak serbesttir). Saati elle eşitlemeyin.
 4. Beklenen günlük (`%LOCALAPPDATA%\YBT\kayitlar\tcc-YYYYMMDD.log`):
-   - "Revizyon 107: … IP-X Get-Date (ab00000222) çerçevesini yanıtlamadı … desteklenmiyor" satırı EN ÇOK BİR kez (bilgi, uyarı değil) ve 10 dakikada bir tekrar ETMEZ.
+   - "Revizyon 107: … IP-X Get-Date (ab00000222) çerçevesini yanıtlamadı; aynı bağlantıda metin getdate yanıtlandı … kalıcı kaydedildi" satırı YALNIZCA ilk açılışta, bir kez (bilgi, uyarı değil); 10 dakikada bir tekrar ETMEZ.
+   - YBT'yi kapatıp yeniden açın: bu kez çerçeve hiç gönderilmez, yalnızca "IP-X Get-Date desteklenmiyor (kalıcı kayıt …)" bilgi satırı görülür. Kayıt `%LOCALAPPDATA%\YBT\reader-yetenekleri.json`.
    - Seyrek "Revizyon 107: … saat sorgusu başarısız [SORGU YANITSIZ] … Yanıt GEÇ geldi: … ms" bilgi satırı görülebilir — kaç ms sonra geldiğini not edin (yanıt bekleme süresi bu ölçümlerle değerlendirilecek).
    - "Reader saati okunamadı … [TÜR; saat farkı DEĞİL]" uyarısı YALNIZCA iki deneme üst üste başarısız olursa.
 5. Bitince günlük dosyasını iletin; ben ölçüm sayısı, hata türleri ve gecikme dağılımını çıkarırım.

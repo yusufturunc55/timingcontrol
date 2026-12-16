@@ -55,6 +55,7 @@ Otomatik:
 | Set-Date etkisiz → aynı eşitlemede setdate; sonraki eşitlemede Set-Date denenmez | `Revizyon107SaatEsitlemeBipTests` |
 | Reddeden / tutarsız IP-X reader'a Set-Date gönderilmez | `Revizyon107SaatEsitlemeBipTests`, `Revizyon100DashboardSaatTests` |
 | Desteklenmeyen IP-X Get-Date tek kez, uyarı yok | `Revizyon107SaatEsitlemeBipTests`, `Revizyon103SaatKokNedenTests` |
+| Kalıcı yöntem kaydı: program yeniden açılınca çerçeve gönderilmez; bağlantı sorunu kayıt yazmaz; help / 30 gün geçersizliği; bozuk dosya korunur; açık ret ve etkisiz Set-Date kalıcı | `Revizyon107SaatEsitlemeBipTests` |
 | Yanıtsız sorgu kontrollü yeniden denenir, geç yanıt ölçülür; iki başarısızlıkta tek türlü uyarı, karar doğrulanamadı | `Revizyon107SaatEsitlemeBipTests` |
 | Kalıcı IO / Aux / bip komutu yok, bilgisayar sesi yok | `Revizyon107SaatEsitlemeBipTests` |
 | Hassas eşitleme / perl server down / başka program aynen | `Revizyon65ZamanEsitlemeTests`, `Revizyon101PerlServerDownTests`, `Revizyon106CiftBaglantiTests` |

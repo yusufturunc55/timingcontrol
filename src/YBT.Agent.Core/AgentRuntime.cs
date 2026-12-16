@@ -95,7 +95,10 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
         Paths = new AgentPaths(options.Root);
         Log = new AgentLog(Paths.Logs);
         Store = new LocalStore(Paths);
-        _manager = new Readers.AgentReaderManager(options.Readers, Store, Log, ClockChangeBlocker, CurrentRaceUid, CurrentPointUid, CurrentAttempt);
+        var readerOptions = options.Readers.CapabilityFile is null
+            ? options.Readers with { CapabilityFile = Path.Combine(Paths.Config, Timing.Clock.ReaderCapabilityStore.FileName) }   // Revizyon 107
+            : options.Readers;
+        _manager = new Readers.AgentReaderManager(readerOptions, Store, Log, ClockChangeBlocker, CurrentRaceUid, CurrentPointUid, CurrentAttempt);
         _manager.Changed += WakeHeartbeat;
         _manager.ReadsStored += WakeTransfer; // Revizyon 92
     }

@@ -308,6 +308,41 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
     /// <summary>Revizyon 107: IP-X Get-Date'e hiç yanıt vermeyen (zaman aşımı; "unknown command" ile REDDETMEYEN) bağlantılar.</summary>
     private readonly ConcurrentDictionary<string, bool> _ipxSilent = new();
 
+    /// <summary>Revizyon 107: IP-X Get-Date yanıtsız kaldı, bağlantının sağlam olduğu (metin getdate) henüz kanıtlanmadı.</summary>
+    private readonly ConcurrentDictionary<string, string> _ipxPending = new();
+
+    private readonly ConcurrentDictionary<string, byte> _capabilityNoted = new();
+
+    /// <summary>
+    /// Revizyon 107: reader başına KALICI haberleşme yöntemi kaydı (YBT.exe ve Agent kendi dosyasını verir; varsayılan yalnızca bellek). Kök neden:
+    /// Revizyon 103 sayacı bellekteydi, program / yarış her açıldığında desteklenmeyen çerçeve yeniden gönderiliyordu.
+    /// </summary>
+    public ReaderCapabilityStore Capabilities { get; set; } = ReaderCapabilityStore.InMemory();
+
+    /// <summary>Revizyon 107: aynı bağlantıda metin getdate yanıtlandı → bekleyen IP-X yanıtsızlığı protokol kararı olarak kaydedilir.</summary>
+    private void ConfirmIpxSilent(ClockTarget c, ControlSession s, string help)
+    {
+        if (!_ipxPending.TryRemove(s.Key, out var why)) return;
+        _ipxSilent[s.Key] = true;
+        int unanswered = _ipxUnanswered.AddOrUpdate(s.Key, 1, (_, n) => n + 1);
+        string evidence = $"ab00000222 yanıtsız ({why.Trim()}), aynı bağlantıda getdate yanıtlandı";
+        Capabilities.Set(HostKey(c), help, old => new ReaderCapability(ReaderCapabilityStore.Digest(help), IpxCapability.GetDateSilent,
+            old?.IpxSetDate ?? IpxSetResult.Unknown, DateTime.UtcNow, evidence), DateTime.UtcNow);
+        _capabilityNoted.TryAdd(HostKey(c), 0);
+        // Revizyon 107: isteğe bağlı yöntem denemesi — saat okunamadı uyarısı DEĞİL (aynı ölçüm getdate ile sürdü); tek satır bilgi.
+        info($"Revizyon 107: {c.Name} IP-X Get-Date (ab00000222) çerçevesini yanıtlamadı; aynı bağlantıda metin getdate yanıtlandı — bu reader'da " +
+             $"desteklenmiyor (kalıcı kaydedildi{(Capabilities.Path is { } p ? ": " + p : "")}; help değişince ya da 30 gün sonra yeniden doğrulanır). " +
+             "Saat ölçümü metin getdate ile (iPicoWiz yöntemi)." + (unanswered > 1 ? $" ({unanswered}. kanıt)" : ""));
+    }
+
+    /// <summary>Revizyon 107: IP-X yanıtsızlığından sonra metin getdate de başarısız — bağlantı sorunu; protokol kararı VERİLMEZ.</summary>
+    private void AbandonIpxProbe(ClockTarget c, ControlSession? s)
+    {
+        if (s is null || !_ipxPending.TryRemove(s.Key, out _)) return;
+        _ipxSupport.TryRemove(s.Key, out _);
+        info($"Revizyon 107: {c.Name} IP-X Get-Date yanıtsız kaldı ama metin getdate de yanıt vermedi — bağlantı sorunu; protokol uyumsuzluğu sayılmadı, kayıt yazılmadı.");
+    }
+
     /// <summary>
     /// Revizyon 107: IP-X Get-Date'i yanıtlamayan (help'te saat komutları listelenen) reader'da saat ayarı Dashboard'un Elite yöntemiyle — tek IP-X
     /// Set-Date çerçevesi — gönderilir, doğrulama getdate ile. Çerçeve saati değiştirmezse o reader için bu program boyunca metin setdate kullanılır.
@@ -337,9 +372,19 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
     /// Revizyon 100: bu bağlantıda IP-X kullanılabilir mi. İlk kez: IP-X ölçümü ve metin getdate ölçümü AYNI bağlantıda yapılır; iki aralık
     /// kesişmiyorsa (yanıt biçimi / anlamı beklenenden farklıysa) IP-X KULLANILMAZ. Karar günlüğe yazılır.
     /// </summary>
-    private async Task<bool> IpxUsableAsync(ClockTarget c, ControlSession s, CancellationToken ct)
+    private async Task<bool> IpxUsableAsync(ClockTarget c, ControlSession s, string help, CancellationToken ct)
     {
         if (!PreferIpx) return false;
+        // Revizyon 107: kalıcı kayıt (aynı help, 30 gün) bu reader'ın IP-X Get-Date'e yanıt vermediğini KANITLADIYSA çerçeve yeniden GÖNDERİLMEZ.
+        if (Capabilities.Get(HostKey(c), help, DateTime.UtcNow) is { IpxGetDate: IpxCapability.GetDateSilent or IpxCapability.GetDateRejected } known0)
+        {
+            _ipxSupport[s.Key] = (false, Stopwatch.GetTimestamp());
+            if (known0.IpxGetDate == IpxCapability.GetDateSilent) _ipxSilent[s.Key] = true;
+            if (_capabilityNoted.TryAdd(HostKey(c), 0))
+                info($"Revizyon 107: {c.Name} IP-X Get-Date desteklenmiyor (kalıcı kayıt {known0.DecidedUtc.ToLocalTime():dd.MM.yyyy HH:mm}, {known0.Evidence}) — " +
+                     "çerçeve gönderilmiyor, saat ölçümü metin getdate ile.");
+            return false;
+        }
         if (_ipxSupport.TryGetValue(s.Key, out var known) && (known.Usable || Stopwatch.GetElapsedTime(known.Stamp) < IpxRetryInterval
                                                                || _ipxUnanswered.GetValueOrDefault(s.Key) >= IpxMaxUnanswered)) return known.Usable;
         var ipx = new ReaderClockProbeSession(s.Client, ipx: true);
@@ -347,17 +392,28 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         {
             await ipx.TransitionAsync(null, TimeSpan.Zero, ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is NotSupportedException or TimeoutException)
+        catch (TimeoutException ex)
         {
+            // Revizyon 107: yanıtsızlık TEK BAŞINA protokol kararı değildir (bağlantı da kopmuş olabilir). Karar, aynı bağlantıda metin getdate
+            // yanıtlanınca (ConfirmIpxSilent) verilir ve kalıcı yazılır; getdate de başarısızsa karar VERİLMEZ (AbandonIpxProbe).
+            _ipxSupport[s.Key] = (false, Stopwatch.GetTimestamp());
+            _ipxPending[s.Key] = ex.Message;
+            await s.Client.SettleAsync(TimeSpan.FromMilliseconds(300), ct).ConfigureAwait(false);
+            return false;
+        }
+        catch (NotSupportedException ex)
+        {
+            // Reader YANIT verdi ama IP-X değil (ör. "unknown command"): bağlantı sağlam, açık ret.
             _ipxSupport[s.Key] = (false, Stopwatch.GetTimestamp());
             int unanswered = _ipxUnanswered.AddOrUpdate(s.Key, 1, (_, n) => n + 1);
-            if (ex is TimeoutException) _ipxSilent[s.Key] = true;
-            else _ipxSilent.TryRemove(s.Key, out _);
+            _ipxSilent.TryRemove(s.Key, out _);
             await s.Client.SettleAsync(TimeSpan.FromMilliseconds(300), ct).ConfigureAwait(false);
             // Revizyon 107: isteğe bağlı yöntem denemesi — saat okunamadı uyarısı DEĞİL (aynı ölçüm getdate ile sürer); tek satır bilgi.
-            info($"Revizyon 107: {c.Name} IP-X Get-Date (ab00000222) çerçevesini yanıtlamadı ({ex.Message}) — bu reader'da desteklenmiyor; saat ölçümü " +
-                 "metin getdate ile (iPicoWiz yöntemi). " +
-                 (unanswered >= IpxMaxUnanswered ? "Bu program çalıştığı sürece bu reader'a IP-X Get-Date yeniden gönderilmeyecek." : "Daha sonra yeniden denenecek."));
+            Capabilities.Set(HostKey(c), help, old => new ReaderCapability(ReaderCapabilityStore.Digest(help), IpxCapability.GetDateRejected,
+                old?.IpxSetDate ?? IpxSetResult.Unknown, DateTime.UtcNow, "ab00000222 reddedildi: " + ex.Message), DateTime.UtcNow);
+            _capabilityNoted.TryAdd(HostKey(c), 0);
+            info($"Revizyon 107: {c.Name} IP-X Get-Date (ab00000222) çerçevesini REDDETTİ ({ex.Message}) — bu reader'da desteklenmiyor (kalıcı kaydedildi); " +
+                 "saat ölçümü metin getdate ile (iPicoWiz yöntemi)." + (unanswered > 1 ? $" ({unanswered}. kanıt)" : ""));
             return false;
         }
         var text = new ReaderClockProbeSession(s.Client);
@@ -502,6 +558,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
             string msg = $"Reader saati okunamadı ({c.Name}, {endpoint}): {ex.Message}{late}";
             if (finalAttempt) warn($"Revizyon 65: {msg} [{kind}; saat farkı DEĞİL — karar \"doğrulanamadı\"]");
             else info($"Revizyon 107: {c.Name} saat sorgusu başarısız [{kind}]: {ex.Message}{late} — kontrollü yeniden deneme yapılacak (saat farkı değil).");
+            AbandonIpxProbe(c, s);
             string transcript = s?.Client.Transcript.ToString() ?? "";
             if (s is not null) await DropControlAsync(host, s).ConfigureAwait(false);
             return new ReaderControlReport(false, msg, null, transcript, false, endpoint, s?.Interface ?? "") { ForeignActivity = foreign };
@@ -519,9 +576,10 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
             var (s, _) = await AcquireControlAsync(c, ct).ConfigureAwait(false);
             opened(s);
             var (help, _) = await HelpForAsync(s, ct).ConfigureAwait(false);
-            bool ipx = await IpxUsableAsync(c, s, ct).ConfigureAwait(false);
+            bool ipx = await IpxUsableAsync(c, s, help, ct).ConfigureAwait(false);
             var probe = new ReaderClockProbeSession(s.Client, ipx);
             await probe.TransitionAsync(PriorFor(c.Id), RoundTripHint(c.Id), ct).ConfigureAwait(false);
+            if (!ipx) ConfirmIpxSilent(c, s, help);
             var m = Remember(c, probe, s, endpoint);
             _recentProbes[c.Id] = (probe, s, Stopwatch.GetTimestamp());
             string msg = $"Reader saati doğrudan ölçüldü ({(ipx ? "IP-X Get-Date" : "getdate")}): {c.Name} {endpoint}, yerel arayüz {s.Interface}; son yanıt \"{m.LastReply}\"; " +
@@ -594,8 +652,9 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
                     var (h, helpSent) = await HelpForAsync(session, ct).ConfigureAwait(false);
                     help = h;
                     if (helpSent) commands.Add(IpicoControlProtocol.HelpCommand);
-                    ipx = IpicoControlProtocol.HelpListsDateCommands(help) && await IpxUsableAsync(c, session, ct).ConfigureAwait(false);
-                    ipxSet = !ipx && PreferIpx && PreferIpxSet && IpicoControlProtocol.HelpListsDateCommands(help) && _ipxSilent.ContainsKey(session.Key) && !_ipxSetIneffective.ContainsKey(session.Key);   // yalnızca Get-Date'e SESSİZ kalan reader (reddeden / tutarsız değil)
+                    ipx = IpicoControlProtocol.HelpListsDateCommands(help) && await IpxUsableAsync(c, session, help, ct).ConfigureAwait(false);
+                    ipxSet = !ipx && PreferIpx && PreferIpxSet && IpicoControlProtocol.HelpListsDateCommands(help) && (_ipxSilent.ContainsKey(session.Key) || _ipxPending.ContainsKey(session.Key)) && !_ipxSetIneffective.ContainsKey(session.Key)
+                             && Capabilities.Get(HostKey(c), help, DateTime.UtcNow)?.IpxSetDate != IpxSetResult.Ineffective;   // yalnızca Get-Date'e SESSİZ kalan reader (reddeden / tutarsız değil)
                 }
                 catch (ReaderBusyException ex) when (attempt < BusyRetryDelays.Count)
                 {
@@ -629,6 +688,8 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
                 }
                 o = await ReaderClockSynchronizer.SyncAsync(s.Client, referenceTask, usePcReference, Zone().GetUtcOffset(DateTime.UtcNow),
                     LearnedApplyDelay(c), PriorFor(c.Id), RoundTripHint(c.Id), ReaderClockSyncPolicy.For(Tolerance()), ct, recent, recentAge, ipx, ipxSet).ConfigureAwait(false);
+                if (o.Before is { Samples.Count: > 0 }) ConfirmIpxSilent(c, session, help);
+                else AbandonIpxProbe(c, session);
                 commands.AddRange(o.Commands);
                 replies.AddRange(o.Replies);
                 if (o.Busy && attempt < BusyRetryDelays.Count)
@@ -649,6 +710,18 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
             var before = Report(o.Before);
             var after = o.After is not null ? Report(o.After) : null;
             if (o.ApplyDelayMeasured is { } measured) _applyDelays[c.Host.Trim()] = measured;
+            if (o.IpxSet)
+            {
+                var setResult = o.IpxSetIneffective ? IpxSetResult.Ineffective : o.Verified ? IpxSetResult.Effective : IpxSetResult.Unknown;
+                if (setResult != IpxSetResult.Unknown)
+                {
+                    string h = help;
+                    Capabilities.Set(HostKey(c), h, old => (old ?? new ReaderCapability(ReaderCapabilityStore.Digest(h), IpxCapability.Unknown, IpxSetResult.Unknown,
+                        DateTime.UtcNow, "")) with { IpxSetDate = setResult, DecidedUtc = DateTime.UtcNow,
+                        Evidence = ((old?.Evidence ?? "") + $"; IP-X Set-Date {(setResult == IpxSetResult.Effective ? "getdate ile doğrulandı" : "etkisiz")}").TrimStart(';', ' ') },
+                        DateTime.UtcNow);
+                }
+            }
             if (o.IpxSetIneffective)
             {
                 _ipxSetIneffective[session.Key] = true;

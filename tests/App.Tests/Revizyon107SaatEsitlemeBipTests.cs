@@ -226,6 +226,145 @@ public class Revizyon107SaatEsitlemeBipTests
         Assert.DoesNotContain("SystemSounds", src, StringComparison.Ordinal);
     }
 
+    // ---- Revizyon 107 (devam): kalıcı yetenek kaydı — R103 sayacı yalnızca bellekteydi, her açılışta sıfırlanıyordu ----
+
+    private static ReaderClockService Service(FakeIpicoControlServer server, string? file, List<string> infos, List<string> warnings, CancellationToken ct) =>
+        new(i => { lock (infos) infos.Add(i); }, w => { lock (warnings) warnings.Add(w); }, ct)
+        {
+            ControlPort = server.Port,
+            LocalAddresses = () => [],
+            IpxRetryInterval = TimeSpan.Zero,
+            Capabilities = new ReaderCapabilityStore(file, w => { lock (warnings) warnings.Add(w); }),
+        };
+
+    [Fact]
+    public async Task Desteklenmeyen_IpX_karari_kalici_kaydedilir_program_yeniden_acilinca_cerceve_gonderilmez()
+    {
+        await using var server = new FakeIpicoControlServer(LocalOffset) { IpxSilentGet = true };
+        using var dir = new TempDir();
+        string file = dir.File(ReaderCapabilityStore.FileName);
+        var target = new ClockTarget(1, "Reader 01", "127.0.0.1", null);
+        for (int run = 0; run < 3; run++)   // üç ayrı "program açılışı" (yeni servis örneği, aynı dosya)
+        {
+            var infos = new List<string>();
+            var warnings = new List<string>();
+            using var cts = new CancellationTokenSource();
+            var svc = Service(server, file, infos, warnings, cts.Token);
+            for (int i = 0; i < 2; i++) Assert.True((await svc.MeasureAsync(target, CancellationToken.None)).Ok);
+            await svc.CloseControlSessionsAsync();
+            Assert.Empty(warnings);
+            if (run > 0) Assert.Contains(infos, x => x.Contains("kalıcı kayıt", StringComparison.Ordinal));
+        }
+        Assert.Equal(1, server.Commands.Count(c => c == "ab00000222"));   // 3 açılış × 2 ölçüm: çerçeve YALNIZCA bir kez
+        string json = File.ReadAllText(file);
+        Assert.Contains("127.0.0.1:" + server.Port, json, StringComparison.Ordinal);
+        Assert.Contains("\"IpxGetDate\": 1", json, StringComparison.Ordinal);   // GetDateSilent
+    }
+
+    [Fact]
+    public async Task Gecici_baglanti_sorunu_protokol_uyumsuzlugu_sayilmaz_kayit_yazilmaz()
+    {
+        // IP-X yanıtsız VE metin getdate de yanıtsız (reader / ağ yanıt vermiyor): karar verilmez, dosya oluşmaz.
+        await using var server = new FakeIpicoControlServer(LocalOffset) { IpxSilentGet = true, ProcessingDelay = TimeSpan.FromMilliseconds(4500) };
+        using var dir = new TempDir();
+        string file = dir.File(ReaderCapabilityStore.FileName);
+        var infos = new List<string>();
+        var warnings = new List<string>();
+        using var cts = new CancellationTokenSource();
+        var svc = Service(server, file, infos, warnings, cts.Token);
+        var target = new ClockTarget(1, "Reader 01", "127.0.0.1", null);
+        Assert.False((await svc.MeasureAsync(target, CancellationToken.None)).Ok);
+        Assert.False(File.Exists(file));
+        Assert.Contains(infos, x => x.Contains("protokol uyumsuzluğu sayılmadı", StringComparison.Ordinal));
+        Assert.Null(svc.Capabilities.Get("127.0.0.1:" + server.Port, "", DateTime.UtcNow));
+
+        // Bağlantı düzelince yeniden denenir ve ancak o zaman kanıtla kaydedilir.
+        server.ProcessingDelay = TimeSpan.Zero;
+        Assert.True((await svc.MeasureAsync(target, CancellationToken.None)).Ok);
+        Assert.True(File.Exists(file));
+        Assert.Equal(3, server.Commands.Count(c => c == "ab00000222"));   // 2 bağlantı sorunlu deneme + 1 kanıtlı
+        await svc.CloseControlSessionsAsync();
+    }
+
+    [Fact]
+    public void Kayit_help_degisince_ya_da_30_gun_sonra_gecersiz_bozuk_dosyaya_yazilmaz()
+    {
+        using var dir = new TempDir();
+        string file = dir.File(ReaderCapabilityStore.FileName);
+        var store = new ReaderCapabilityStore(file);
+        var now = DateTime.UtcNow;
+        store.Set("10.0.0.1:9999", "help\r\ngetdate\r\nsetdate", _ => new ReaderCapability(ReaderCapabilityStore.Digest("help\ngetdate\nsetdate"),
+            IpxCapability.GetDateSilent, IpxSetResult.Unknown, now, "test"), now);
+        var reload = new ReaderCapabilityStore(file);
+        Assert.NotNull(reload.Get("10.0.0.1:9999", "  help\ngetdate\nsetdate  ", now));             // yalnızca boşluk / satır sonu farkı
+        Assert.Null(reload.Get("10.0.0.1:9999", "help\ngetdate\nsetdate\nnewcmd", now));           // firmware / cihaz değişti
+        Assert.Null(reload.Get("10.0.0.1:9999", "help\ngetdate\nsetdate", now + ReaderCapabilityStore.RecheckAfter + TimeSpan.FromHours(1)));
+        Assert.Null(reload.Get("10.0.0.2:9999", "help\ngetdate\nsetdate", now));                    // reader başına
+
+        File.WriteAllText(file, "{ bozuk");
+        var warnings = new List<string>();
+        var broken = new ReaderCapabilityStore(file, warnings.Add);
+        broken.Set("10.0.0.1:9999", "x", _ => new ReaderCapability(ReaderCapabilityStore.Digest("x"), IpxCapability.GetDateSilent, IpxSetResult.Unknown, now, "t"), now);
+        Assert.Equal("{ bozuk", File.ReadAllText(file));                                             // üzerine YAZILMADI
+        Assert.NotNull(broken.Get("10.0.0.1:9999", "x", now));                                       // oturum içinde bellekte
+        Assert.Contains(warnings, w => w.Contains("YAZILMAYACAK", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Acik_ret_ve_etkisiz_Set_Date_kalici_kaydedilir_yeniden_denenmez()
+    {
+        using var dir = new TempDir();
+        // (a) "unknown command" ile reddeden reader
+        await using (var rejecting = new FakeIpicoControlServer(LocalOffset))
+        {
+            string file = dir.File("a-" + ReaderCapabilityStore.FileName);
+            var target = new ClockTarget(1, "Reader 01", "127.0.0.1", null);
+            for (int run = 0; run < 2; run++)
+            {
+                using var cts = new CancellationTokenSource();
+                var svc = Service(rejecting, file, [], [], cts.Token);
+                Assert.True((await svc.MeasureAsync(target, CancellationToken.None)).Ok);
+                await svc.CloseControlSessionsAsync();
+            }
+            Assert.Equal(1, rejecting.Commands.Count(c => c == "ab00000222"));
+            Assert.Contains("\"IpxGetDate\": 2", File.ReadAllText(file), StringComparison.Ordinal);
+        }
+        // (b) Get-Date'e sessiz, Set-Date'i yok sayan reader: yeni program açılışında Set-Date yeniden denenmez
+        await using var silent = new FakeIpicoControlServer(LocalOffset + TimeSpan.FromMilliseconds(1700)) { IpxSilentGet = true, IpxSilentSet = IpxSetBehaviour.Ignore };
+        string file2 = dir.File("b-" + ReaderCapabilityStore.FileName);
+        for (int run = 0; run < 2; run++)
+        {
+            Directory.CreateDirectory(dir.File($"r{run}"));
+            await using var rt = EventRuntime.CreateNew(dir.File($"r{run}/" + RaceFolder.DbFileName), "R107 Kalici", DataClass.Real, new AppLog(dir.File($"r{run}/log")),
+                new RuntimeOptions { FolderServices = false, AutoReconnect = false, ReaderCapabilityFile = file2 });
+            rt.ReferenceZone = TimeZoneInfo.Local;
+            rt.IpicoControlPort = silent.Port;
+            rt.LocalAddresses = () => [];
+            var clock = new ReferenceClock(new FakeTime(), ["test.ntp"]);
+            Assert.True(await clock.RefreshAsync());
+            rt.ReferenceClock = clock;
+            var reader = rt.AddDirectReader("127.0.0.1", 10000, rt.MainFinish!.Id, connect: false).Reader;
+            var sync = await rt.SyncReaderClockAsync(reader.Config.Id, "Test Yetkili");
+            Assert.True(sync.Done, sync.Message);
+            await silent.ShiftAsync(TimeSpan.FromMilliseconds(1500));
+        }
+        Assert.Equal(1, silent.Commands.Count(c => c.StartsWith("ab000701", StringComparison.Ordinal)));
+        Assert.Equal(1, silent.Commands.Count(c => c == "ab00000222"));
+        Assert.Contains("\"IpxSetDate\": 2", File.ReadAllText(file2), StringComparison.Ordinal);   // Ineffective
+    }
+
+    [Fact]
+    public void YBT_ve_Agent_kalici_kaydi_kendi_uygulama_verisine_yazar_yaris_dosyasina_yazmaz()
+    {
+        string root = RepoRoot();
+        string vm = File.ReadAllText(Path.Combine(root, "src", "Timing.Desktop", "MainViewModel.cs"));
+        Assert.Contains("ReaderCapabilityFile = System.IO.Path.Combine(Paths.Root, Timing.Clock.ReaderCapabilityStore.FileName)", vm, StringComparison.Ordinal);
+        string agent = File.ReadAllText(Path.Combine(root, "src", "YBT.Agent.Core", "AgentRuntime.cs"));
+        Assert.Contains("Path.Combine(Paths.Config, Timing.Clock.ReaderCapabilityStore.FileName)", agent, StringComparison.Ordinal);
+        string mgr = File.ReadAllText(Path.Combine(root, "src", "YBT.Agent.Core", "Readers", "AgentReaderManager.cs"));
+        Assert.Contains("Capabilities = new ReaderCapabilityStore(options.CapabilityFile", mgr, StringComparison.Ordinal);
+    }
+
     private static string RepoRoot([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
 

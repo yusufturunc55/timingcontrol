@@ -34,11 +34,17 @@ public sealed class RuntimeOptions
     /// <summary>Revizyon 21: açık yarışın klasörü bulunamazken canlı ham kayıtların geçici klasörü (yarış arşivinde DEĞİL). Boşsa uygulama verisi altında "Gecici".</summary>
     public string? TempRoot { get; init; }
 
+    /// <summary>
+    /// Revizyon 107: reader haberleşme yöntemi kalıcı kaydı (<c>reader-yetenekleri.json</c>; uygulama verisinde, yarış dosyasında DEĞİL). Boşsa yalnızca
+    /// bellek (testler).
+    /// </summary>
+    public string? ReaderCapabilityFile { get; init; }
+
     internal RuntimeOptions WithoutFolderServices() => new()
     {
         CrossingGap = CrossingGap, StartWindow = StartWindow, TagThreads = TagThreads, ReadOnly = ReadOnly, AutoReconnect = AutoReconnect, ConnectTimeout = ConnectTimeout,
         Backoff = Backoff, SimSpeed = SimSpeed, SimSeed = SimSeed, FolderServices = false, BackupIntervalMinutes = BackupIntervalMinutes,
-        BackupKeep = BackupKeep, QuickExportInterval = QuickExportInterval, TempRoot = TempRoot,
+        BackupKeep = BackupKeep, QuickExportInterval = QuickExportInterval, TempRoot = TempRoot, ReaderCapabilityFile = ReaderCapabilityFile,
     };
 }
 
