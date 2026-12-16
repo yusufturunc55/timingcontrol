@@ -30,3 +30,6 @@ YBT.db-shm
 *.p12
 *.pvk
 *.key
+
+# IPICO belgeleri telif hakli ("All rights reserved"): yalnizca yerel kopya, depoya girmez (ozet: docs/IPICO_SERI_PROTOKOL_ANALIZI.md)
+docs/referans/*.pdf
