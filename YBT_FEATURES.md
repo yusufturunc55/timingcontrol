@@ -1,6 +1,6 @@
 # YBT — Kalıcı Özellik Envanteri
 
-Sürüm: 0.16.2 (Revizyon 103)
+Sürüm: 0.16.3 (Revizyon 104)
 
 Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
 pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
@@ -785,6 +785,17 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Regresyon testleri:** `Revizyon103GecenSporcuSayimTests`, `Revizyon103GecenSporcuAgentTests`, `Revizyon103ChipListesiTests`, `Revizyon99SaatKarariTests`, `WebAdminTests`
 - **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
 - **Son doğrulama:** 2026-12-16 — 0.16.2 otomatik testler (gerçek Agent kodu, bellek içi sunucu); gerçek PostgreSQL'de yalnızca Docker ybt-test, SPOR-COM1 ve gerçek reader'da sınanmadı
+
+### F-075 — Reader veri portu komut kanalı denemesi
+- **Amaç:** Elite reader denetleyicisinin seri protokol komutlarını (IPICO Reader Serial Protocol v1.00) veri portundan kabul edip etmediğini gerçek cihazda tek salt okunur komutla kanıtlamak (Revizyon 104).
+- **Beklenen davranış:** `YBT.exe --ipico-veri-portu-dene <ip> <klasör> [veri portu]` 15 sn dinler, `ab00000222` + CR LF'yi bir kez gönderir, 15 sn dinler, koparsa bir kez yeniden bağlanıp dinler; sonucu (Get Date yanıtı / hata çerçevesi / yanıt yok / koptu / gönderilmedi) ve bütün ham satırları `veri-portu-deneme.txt`'ye yazar. Başka bayt gönderilmez, reader ayarı değişmez.
+- **Ekranlar:** Yok (komut satırı tanılaması).
+- **Bileşenler:** `Timing.App.ReaderDataPortProbe`, `App.RunDataPortProbeAsync`, `ReaderLinkPolicy`, `LineSplitter`, `IpicoControlProtocol.TryParseIpxDate`, `Lrc`.
+- **Hesaplama kuralları:** Get Date yanıtı `TryParseIpxDate` (LRC, uzunluk, tarih); hata çerçevesi `ab` + ID + `00` + `f0..f5` + doğru LRC; yalnızca komuttan sonraki satırlar sonucu belirler.
+- **Kabul kriterleri:** Tam olarak 12 bayt gönderilir; chip satırları aynen kaydedilir; dört yanıt türü ayrılır; bağlanılamazsa hiçbir şey gönderilmez.
+- **Regresyon testleri:** `Revizyon104VeriPortuDenemeTests`, `Revizyon102ReaderBaglantiTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-16 — 0.16.3 sahte reader'larla otomatik testler; gerçek reader'da çalıştırılmadı
 
 ## G. Geliştirilmemiş / eksik (kayıt amaçlı)
 

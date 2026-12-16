@@ -1,5 +1,13 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-16 — Sürüm 0.16.3: Revizyon 104 — Reader veri portu komut kanalı denemesi (IPICO Serial Protocol v1.00)
+
+- **Amaç:** IPICO Reader Serial Protocol v1.00 incelemesi (`docs/IPICO_SERI_PROTOKOL_ANALIZI.md`): `ab00000222` çerçevesi belgeyle birebir doğru (LRC `22`, CR LF) ama Finish R01'in 9999 portu buna hiç yanıt vermedi; 9999 bu reader'da metin komut sunucusu. Seri protokolün denetleyici kanalının VERİ portu (10000) olup olmadığı yalnızca gerçek cihazda, yazarak sınanabilir → kullanıcı onayıyla tek amaçlı tanılama aracı.
+- **Yeni araç (kullanıcı çalıştırır):** `YBT.exe --ipico-veri-portu-dene <ip> <klasör> [veri portu]` (`Timing.App.ReaderDataPortProbe`): ortak `ReaderLinkPolicy` ile bağlanır, 15 sn yalnızca dinler, belge §7.2 Get Date çerçevesini (`ab00000222` + CR LF, 12 bayt) TEK KEZ gönderir, 15 sn dinler; bağlantı koparsa bir kez yeniden bağlanıp yalnızca dinler. Sonuç: geçerli Get Date yanıtı (LRC / tarih doğrulanır) / seri protokol hata çerçevesi (`ab..00f?`, LRC doğrulanır) / yanıt yok / bağlantı koptu / gönderilmedi. Bütün satırlar ham hâliyle `veri-portu-deneme.txt`'ye yazılır, chip akışı komuttan önce / sonra ayrı sayılır.
+- **Güvenlik:** başka hiçbir bayt gönderilmez (saat ayarı, istatistik, IO, buzzer yok), yeniden deneme yok, reader ayarı / RF / hafıza / firmware değişmez. Revizyon 102 standardının ("veri portuna bayt yazılmaz") TEK istisnasıdır; YBT.exe canlı bağlantısı ve Agent veri portuna yazmaz (kaynak taraması). Yarış sırasında, YBT / Dashboard reader'a bağlıyken çalıştırılmaz.
+- Yeni testler: `Revizyon104VeriPortuDenemeTests` (7): dört yanıt türü sahte reader'larla, tam olarak bir komut (12 bayt), chip akışı ve ham satırlar aynen, kopmada yalnızca dinleyerek yeniden bağlanma, bağlanılamazsa gönderilmez, hata çerçevesi belge örneğiyle + LRC, belgedeki çip satırı örneği, kaynakta veri portuna başka yazma yok.
+- **Doğrulanmadı:** gerçek reader'da deneme henüz çalıştırılmadı (kullanıcı adımı: `docs/READER_SAAT_DONANIM_TESTI.md` Adım 9).
+
 ## 2026-12-16 — Sürüm 0.16.2: Revizyon 103 — Bağımsız mesafe startları, saha GEÇEN SPORCU sayacı, reader saat / bağlantı kök nedenleri
 
 ### 1. Bağımsız mesafe başlangıçları (kritik hata)

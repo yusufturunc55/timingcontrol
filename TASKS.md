@@ -150,6 +150,12 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 104 — Reader veri portu komut kanalı denemesi (sürüm 0.16.3)
+
+- ✅ IPICO Reader Serial Protocol v1.00 incelendi, YBT ile karşılaştırma belgesi (`docs/IPICO_SERI_PROTOKOL_ANALIZI.md`)
+- ✅ Tek salt okunur komutla veri portu deneme aracı (`--ipico-veri-portu-dene`), sahte reader testleri
+- ⏳ **Donanım:** kullanıcı gerçek reader'da çalıştırır (yarış yokken, YBT bağlı değilken); sonuca göre IP-X ölçümü için ayrı onay
+
 ## Revizyon 103 — Bağımsız mesafe startları, saha GEÇEN SPORCU, reader saat / bağlantı kök nedenleri (sürüm 0.16.2)
 
 - ✅ Kök neden: çok mesafeli grup reader kartı START'ıyla başlatılıyor, 10K 5K saatinden hesaplanıyordu → hiçbir START yolunda hedef değil; 3 mesafeli regresyon testi

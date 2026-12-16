@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 104 (0.16.3): Reader veri portu komut kanalı denemesi
+
+IPICO seri protokol belgesi incelendi; reader'ın 9999 portu seri protokol çerçevelerine yanıt vermiyor. Denetleyici komut kanalının veri portu olup olmadığını gerçek cihazda tek salt okunur Get Date komutuyla sınayan, kullanıcının çalıştıracağı tanılama aracı eklendi.
+
 ### Revizyon 103 (0.16.2): Bağımsız mesafe startları, saha GEÇEN SPORCU, reader saat / bağlantı kök nedenleri
 
 Çok mesafeli grup artık hiçbir START yolunda başlatılmaz (5K startı 10K'yı kendi saatine bağlıyordu). Saha Agent'ı GEÇEN SPORCU'yu chip listesiyle kendi yerel okumalarından sayar (internetsiz çalışır). Saat uyarısı ortak NTP kararından gelir; canlı chip tahmini tek yönlü sınır olarak yorumlanır, Windows saati / reader saati / aktarım gecikmesi ayrı raporlanır. Reader'ın kırmızı-yeşil gidip gelmesinin ana kanıtı bu bilgisayarın Ethernet bağlantı kopmaları; 60 dk kararlılık tanılaması eklendi.

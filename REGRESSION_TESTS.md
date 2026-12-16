@@ -41,6 +41,22 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.16.3 — Revizyon 104
+
+Kapsam: reader veri portu komut kanalı deneme aracı (tek salt okunur komut).
+
+Etkilenen özellikler: F-069, F-071, F-075 (yeni).
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| Get Date yanıtı / hata çerçevesi / yanıt yok / bağlantı koptu; tam olarak bir komut; ham satırlar | `Revizyon104VeriPortuDenemeTests` |
+| Bağlanılamazsa gönderilmez; belge örnekleri (hata çerçevesi, çip satırı LRC) | `Revizyon104VeriPortuDenemeTests` |
+| Canlı veri bağlantısı standardı (yazma yok, keepalive) | `Revizyon102ReaderBaglantiTests`, `Revizyon104VeriPortuDenemeTests` |
+
+Elle sınama: `docs/READER_SAAT_DONANIM_TESTI.md` Adım 9.
+
 ## 0.16.2 — Revizyon 103
 
 Kapsam: bağımsız mesafe startları (çok mesafeli grup), saha yerel GEÇEN SPORCU, reader saat kararı (pasif tek yönlü, bileşenler), IP-X tekrarı, 60 dk kararlılık tanılaması.

@@ -49,5 +49,5 @@ Belgede komutla tetiklenen, kalıcı ayar değiştirmeyen bir bip / buzzer komut
 ## 5. Gerçek cihazda doğrulama planı (kullanıcı onayıyla)
 
 1. 60 dk / 4 saat salt okunur kararlılık: `YBT.exe --reader-kararlilik <ip> <klasör> 240` (Revizyon 103; veri portuna yazmaz, kontrol portunda yalnızca help / getdate).
-2. Denetleyici komut kanalının tespiti (YAZMA İÇERİR, ayrı onay): yarış yokken, YBT kapalıyken veri portuna tek `ab00000222` + CR LF; yanıt (`ab0009 02…`) / hata çerçevesi / sessizlik kaydedilir. Çip akışı izlenir.
+2. Denetleyici komut kanalının tespiti (YAZMA İÇERİR, kullanıcı onayladı — Revizyon 104): `YBT.exe --ipico-veri-portu-dene <ip> <klasör>`; yarış yokken, YBT / Dashboard bağlı değilken veri portuna tek `ab00000222` + CR LF; yanıt (`ab0009 02…`) / hata çerçevesi / sessizlik / kopma ve chip akışı kaydedilir (`docs/READER_SAAT_DONANIM_TESTI.md` Adım 9).
 3. Fiziksel START düğmesine basılırken veri ve kontrol portlarının salt dinlenmesi; gelen kaydın (`ab..0a2c` ya da `ab..011a`) ham hâli kaydedilir.

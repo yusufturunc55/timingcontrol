@@ -122,6 +122,23 @@ Ağ önerileri (Windows ayarı YBT tarafından değiştirilmez; bilgi işlem / k
 | Windows − NTP | |
 | Ağ kartı olayları ile örtüşme | |
 
+## Adım 9 — Revizyon 104: veri portu komut kanalı denemesi (YBT 0.16.3)
+
+Bu adım reader'a TEK bir salt okunur komut YAZAR (`ab00000222`, IPICO seri protokol §7.2 Get Date). Yalnızca: aktif / yaklaşan yarış yokken; YBT'de bu reader'ın bağlantısı kesikken (ya da YBT kapalıyken); IPICO Dashboard kapalıyken.
+
+```powershell
+& "dist\YBT-0.16.3.exe" --ipico-veri-portu-dene <reader IP> "$env:USERPROFILE\Desktop\veri-portu-deneme"
+```
+
+Yaklaşık 30–45 sn sürer. Bu sırada bir chip okutun. `veri-portu-deneme.txt` dosyasındaki SONUÇ satırını ve satır listesini YBT ekibine iletin.
+
+| Sonuç | Anlamı |
+|---|---|
+| Geçerli Get Date yanıtı | Denetleyici komut kanalı veri portu (IP-X ölçümü için ayrı onay ve uzun test gerekir) |
+| Hata çerçevesi (kod) | Kanal veri portu, komut desteklenmiyor |
+| Yanıt yok | Veri portu komut işlemiyor |
+| Bağlantı koptu | Reader veri portuna yazılmasına bağlantıyı keserek tepki veriyor (yeniden bağlantı sonucu ayrıca yazılır) |
+
 ## Doldurulacak form
 
 | Ölçüt | Dashboard (Adım 2) | YBT 0.15.9 (Adım 4) |

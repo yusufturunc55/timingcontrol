@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-16 · Sürüm 0.16.2
+Son güncelleme: 2026-12-16 · Sürüm 0.16.3
 
 ## Özet
 
@@ -190,6 +190,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-120 — Revizyon 104: reader veri portu komut kanalı denemesi, sürüm 0.16.3 (2026-12-16)
+
+- **Belge incelemesi:** IPICO Reader Serial Protocol v1.00 — çip kaydı, komut / yanıt çerçevesi, LRC, Get / Set Date, Aux / darbe, istatistik, IO, TTO; YBT ile karşılaştırma `docs/IPICO_SERI_PROTOKOL_ANALIZI.md`. Belgedeki çip satırı örneği YBT ayrıştırıcısında geçerli (LRC doğru, 10 ms korunur).
+- **Gerçek günlük (salt okunur):** Finish R01 9999'da `ab00000222`'ye 23+ denemede yanıt / hata çerçevesi yok; metin `getdate` yanıtlanıyor.
+- **Otomatik testler:** `Revizyon104VeriPortuDenemeTests` 7 / 7 (sahte reader'lar); aşağıda kapı sonucu.
+- **Doğrulanmamış:** gerçek reader'da veri portu denemesi (kullanıcı çalıştırır).
 
 ## T-119 — Revizyon 103: bağımsız mesafe startları, saha GEÇEN SPORCU, reader saat / bağlantı kök nedenleri, sürüm 0.16.2 (2026-12-16)
 

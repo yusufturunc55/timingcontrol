@@ -164,6 +164,16 @@ public partial class App : Application
             _ = RunStabilityMonitorAsync(stabHost, outDir, minutes, dataPort, controlPort);
             return;
         }
+        // Revizyon 104: GERÇEK reader'ın veri portuna TEK salt okunur Get Date çerçevesi (ab00000222) — denetleyici komut kanalı denemesi.
+        // Yalnızca kullanıcı onayıyla, yarış yokken, YBT / Dashboard reader'a bağlı değilken: --ipico-veri-portu-dene <ip> <klasör> [veri portu]
+        if (GetArg(e.Args, "--ipico-veri-portu-dene") is { } dpHost)
+        {
+            var rest = e.Args.SkipWhile(a => a != "--ipico-veri-portu-dene").Skip(2).ToList();
+            string outDir = rest.FirstOrDefault() ?? Path.GetTempPath();
+            int port = rest.Count > 1 && int.TryParse(rest[1], out int dp) && dp is > 0 and <= 65535 ? dp : 10000;
+            _ = RunDataPortProbeAsync(dpHost, outDir, port);
+            return;
+        }
         // Revizyon 65: GERÇEK reader'da eski / yeni eşitleme karşılaştırması (reader saatini değiştirir; yalnızca kullanıcı onayıyla, aktif yarış yokken):
         // --ipico-esitle-karsilastir <ip> <çıktı klasörü> [her algoritma için deneme sayısı, varsayılan 10]
         if (GetArg(e.Args, "--ipico-esitle-karsilastir") is { } benchHost)
@@ -300,6 +310,21 @@ public partial class App : Application
         try
         {
             await ReaderClockMonitor.RunAsync(host.Trim(), outDir, minutes);
+            Shutdown(0);
+        }
+        catch (Exception ex)
+        {
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, "hata.txt"), ex.ToString(), Encoding.UTF8);
+            Shutdown(1);
+        }
+    }
+
+    private async Task RunDataPortProbeAsync(string host, string outDir, int port)
+    {
+        try
+        {
+            await ReaderDataPortProbe.RunToFolderAsync(host.Trim(), outDir, port);
             Shutdown(0);
         }
         catch (Exception ex)
