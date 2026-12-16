@@ -384,6 +384,14 @@ public partial class MainWindow
                     ? (En ? $"Set gun time {TimeFormat.Clock(gg)} for race group {group.Name}?" : $"{group.Name} yarış grubu için start saati {TimeFormat.Clock(gg)} olarak verilsin mi?")
                     : (En ? $"Clear the start of race group {group.Name}? Its athletes will use their distance start." : $"{group.Name} yarış grubunun startı kaldırılsın mı? Gruptaki sporcular mesafelerinin startını kullanır.");
                 if (group.GunTime is not null && gun is not null) q += "\n\n" + (En ? "Warning: a start already exists and will be overwritten." : "Dikkat: daha önce verilmiş start'ın üzerine yazılacak.");
+                // Revizyon 103: birden çok mesafeye yayılan grubun startı o mesafelerdeki BÜTÜN sporcularını aynı saatten başlatır — açıkça yazılır.
+                if (gun is not null && rt.SpansDistances(group.Id))
+                {
+                    var spanned = string.Join(", ", rt.Engine.Athletes.Where(a => a.GroupId == group.Id).Select(a => a.RaceId).Distinct()
+                        .Select(id2 => races.FirstOrDefault(r => r.Id == id2)?.Name).Where(n => n is not null));
+                    q += "\n\n" + (En ? $"Warning: this group has athletes in several distances ({spanned}); all of them will be timed from this start, not from their distance start."
+                                       : $"Dikkat: bu grubun sporcuları birden çok mesafede ({spanned}); hepsinin derecesi mesafelerinin kendi startından DEĞİL, bu saatten hesaplanır.");
+                }
                 if (!FormDialog.Confirm(d, q)) return En ? "Cancelled." : "Vazgeçildi.";
                 rt.SetGroupGun(group.Id, gun, "Manuel Start penceresi");
                 return null;

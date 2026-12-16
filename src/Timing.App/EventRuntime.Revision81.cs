@@ -81,14 +81,21 @@ public sealed partial class EventRuntime
     {
         var races = StartRoleRacesAt(reader.Config.PointId);
         var list = races.Where(r => r.GunTime is null).Select(r => new StartPrepTarget(r.Id, 0, r.Name)).ToList();
+        // Revizyon 103 (kök neden): grup startı motorda GENELDİR (sporcunun mesafe startından önce gelir). Birden çok mesafeye yayılan grup
+        // (ör. bütün mesafelerin "Genel" grubu) burada hedef olursa bir mesafenin START'ı diğer mesafelerin sporcularını da o saatten başlatır.
+        // Yalnızca tek mesafeye özgü gruplar hedef olabilir (Mesafeler paneliyle aynı ilke).
         var raceIds = races.Select(r => r.Id).ToHashSet();
-        foreach (var g in Groups.Where(g => g.GunTime is null))
+        foreach (var g in Groups.Where(g => g.GunTime is null && !SpansDistances(g.Id)))
         {
             bool waiting = Engine.Athletes.Any(a => a.GroupId == g.Id && raceIds.Contains(a.RaceId) && Engine.GetOfficialStart(a.Id) is null);
             if (waiting) list.Add(new StartPrepTarget(0, g.Id, "Grup: " + g.Name));
         }
         return list;
     }
+
+    /// <summary>Revizyon 103: grubun sporcuları birden çok mesafede mi (böyle grubun startı mesafeleri birbirine bağlar).</summary>
+    public bool SpansDistances(int groupId) =>
+        Engine.Athletes.Where(a => a.GroupId == groupId).Select(a => a.RaceId).Distinct().Skip(1).Any();
 
     /// <summary>Etkin reader kartı hazırlığı (yoksa null).</summary>
     public StartPrep? GetStartPrep(int readerId)
@@ -216,7 +223,12 @@ public sealed partial class EventRuntime
         {
             foreach (var t in targets) _startPreps.Remove(t);
         }
-        var given = targets.Where(IsStartPending).ToList();
+        // Revizyon 103: birden çok mesafeye yayılan grup hiçbir START yolundan başlatılmaz (diğer mesafelerin startını bağlardı) — savunma katmanı.
+        foreach (var t in targets.Where(t => t.IsGroup && SpansDistances(t.GroupId)))
+        {
+            _log.Warn($"START: \"{t.Name}\" grubu birden çok mesafede sporcu içerdiği için başlatılmadı (her mesafenin startı bağımsızdır).");
+        }
+        var given = targets.Where(t => !(t.IsGroup && SpansDistances(t.GroupId))).Where(IsStartPending).ToList();
         if (given.Count == 0)
         {
                 _log.Warn($"START verilmedi ({what}): hedeflerin ({string.Join(", ", targets.Select(t => t.Name))}) startı başka yoldan verilmiş. Hazırlık kapatıldı.");

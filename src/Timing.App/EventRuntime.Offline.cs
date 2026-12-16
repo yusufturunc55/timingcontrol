@@ -177,14 +177,57 @@ public sealed partial class EventRuntime
     {
         string name = Readers.FirstOrDefault(r => r.Config.Id == readerId)?.Config.Name ?? readerId.ToString(CultureInfo.InvariantCulture);
         var last = Db.GetClockChecks().LastOrDefault(c => c.ReaderId == readerId);
-        return ClockSyncTracker.Evaluate(readerId, name, _clock.Estimate(readerId), last, DataClass == DataClass.Sim, ClockTolerance);
+        return Readers.FirstOrDefault(r => r.Config.Id == readerId) is { } reader
+            ? StatusFor(reader, last)
+            : ClockSyncTracker.Evaluate(readerId, name, _clock.Estimate(readerId), last, DataClass == DataClass.Sim, ClockTolerance);
     }
 
     public IReadOnlyList<ReaderClockStatus> GetClockStatuses()
     {
         var checks = Db.GetClockChecks();
-        return [.. Readers.Select(r => ClockSyncTracker.Evaluate(r.Config.Id, r.Config.Name, _clock.Estimate(r.Config.Id),
-            checks.LastOrDefault(c => c.ReaderId == r.Config.Id), DataClass == DataClass.Sim, ClockTolerance))];
+        return [.. Readers.Select(r => StatusFor(r, checks.LastOrDefault(c => c.ReaderId == r.Config.Id)))];
+    }
+
+    /// <summary>
+    /// Revizyon 103: reader saat durumu ORTAK karardan (<see cref="GetReaderClock"/> → <see cref="Timing.Clock.ReaderClockMath.VerdictOf"/>): taze
+    /// doğrudan ölçüm (getdate) önce, NTP referansıyla; canlı chip tahmini bilgisayar (Windows) saatine göre DEĞİL. "Saat farkı" (Drift) yalnızca
+    /// karar <c>NotEqual</c> iken; sınırda / referanssız / gecikmeden ayrılamayan ölçüm "doğrulanmadı". Ölçüm yoksa son elle doğrulama (eski kural).
+    /// </summary>
+    private ReaderClockStatus StatusFor(ReaderRuntime reader, ClockCheck? last)
+    {
+        var c = reader.Config;
+        bool sim = DataClass == DataClass.Sim;
+        var measured = _clock.Estimate(c.Id);
+        if (!sim)
+        {
+            var report = GetReaderClock(reader);
+            if (report.ReaderVsPc is not null)
+            {
+                var state = report.Verdict switch
+                {
+                    Timing.Clock.ClockVerdict.Equal => ClockState.Verified,
+                    Timing.Clock.ClockVerdict.NotEqual => ClockState.Drift,
+                    _ => ClockState.Unverified,
+                };
+                string source = (report.Direct ? "Doğrudan ölçüm (getdate)" : $"Canlı chip tahmini ({report.Samples} okuma)") +
+                                (report.ReferenceVerified ? ", NTP referansıyla" : ", NTP referansı yok");
+                return new ReaderClockStatus(c.Id, c.Name, state, report.Drift ?? report.ReaderVsPc, report.Samples, source, last);
+            }
+        }
+        return ClockSyncTracker.Evaluate(c.Id, c.Name, (measured.Samples, null), last, sim, ClockTolerance);
+    }
+
+    /// <summary>
+    /// Revizyon 103: saat farkının bileşenleri AYRI — Windows saati − NTP, reader − NTP (belirsizlikle, kaynağıyla) ve canlı chip paketinin en
+    /// küçük aktarım gecikmesi (yalnızca doğrudan ölçüm ile chip tahmini birlikte varsa: gecikme = paketin bilgisayara ulaşma − reader zamanı
+    /// + reader − bilgisayar). Yalnızca okur; reader'a komut göndermez, okuma zamanlarını değiştirmez.
+    /// </summary>
+    public ReaderClockBreakdown GetClockBreakdown(ReaderRuntime reader)
+    {
+        var report = GetReaderClock(reader);
+        var (samples, passive) = _clock.Estimate(reader.Config.Id);
+        TimeSpan? latency = report.Direct && report.ReaderVsPc is TimeSpan direct && passive is TimeSpan p ? direct - p : null;
+        return new ReaderClockBreakdown(report.PcVsReference, report.Drift, report.Uncertainty, report.Direct, latency, samples, report.Verdict, report.Reason);
     }
 
     /// <summary>
@@ -205,28 +248,37 @@ public sealed partial class EventRuntime
         return check;
     }
 
-    /// <summary>Canlı ölçümde toleransı aşan reader için (durum değiştiğinde bir kez) Sistem Uyarıları'na kayıt yazar.</summary>
+    /// <summary>
+    /// Durum değiştiğinde bir kez Sistem Uyarıları'na kayıt yazar. Revizyon 103: karar ORTAK kuraldan (<see cref="StatusFor"/>) — "SAAT FARKI"
+    /// uyarısı yalnızca reader saati NTP referansına göre doğrulanmış şekilde eşit DEĞİLSE; Windows saat farkı ve paket gecikmesi saat farkı sayılmaz.
+    /// </summary>
     private void CheckClockDrift()
     {
         if (DataClass == DataClass.Sim) return;
         foreach (var r in Readers)
         {
-            var (samples, offset) = _clock.Estimate(r.Config.Id);
-            if (offset is not TimeSpan o) continue;
-            var state = o.Duration() <= ClockTolerance ? ClockState.Verified : ClockState.Drift;
+            var status = StatusFor(r, null);
+            if (status.Offset is null || status.State is ClockState.Simulation) continue;
+            var state = status.State;
             lock (_clockWarned)
             {
                 if (_clockWarned.TryGetValue(r.Config.Id, out var old) && old == state) continue;
                 _clockWarned[r.Config.Id] = state;
             }
+            var b = GetClockBreakdown(r);
+            string parts = b.Text;
             if (state == ClockState.Drift)
             {
-                _log.Warn($"SAAT FARKI: {r.Config.Name} saati bu bilgisayardan {ClockSyncTracker.OffsetText(o)} farklı (canlı ölçüm, {samples} okuma). " +
+                _log.Warn($"SAAT FARKI: {r.Config.Name} saati referans saatten (NTP) doğrulanmış şekilde farklı — {parts}. " +
                           "Okuma zamanları değiştirilmedi; reader saatini kontrol edin.");
+            }
+            else if (state == ClockState.Verified)
+            {
+                _log.Info($"Saat uyumlu: {r.Config.Name} — {parts}.");
             }
             else
             {
-                _log.Info($"Saat uyumlu: {r.Config.Name} fark {ClockSyncTracker.OffsetText(o)} (canlı ölçüm, {samples} okuma).");
+                _log.Info($"Saat doğrulanamadı (uyarı yok, gerçek uyuşmazlık kanıtlanmadı): {r.Config.Name} — {parts}. {b.Reason}");
             }
         }
     }

@@ -56,6 +56,9 @@ public static class ReaderClockMath
         if (!r.ReferenceVerified || r.Drift is not TimeSpan d) return ClockVerdict.Unverified;
         if (r.ZoneShift != TimeSpan.Zero) return ClockVerdict.NotEqual;
         if (r.Verified) return ClockVerdict.Equal;
+        // Revizyon 103: pasif tahmin (chip paketinin bilgisayara ulaşma anı) TEK YÖNLÜ sınırdır — reader'ın gönderme + ağ aktarım gecikmesi
+        // farkı her zaman "reader geride" yönüne iter. Geride görünen pasif fark gecikmeden ayrılamaz → "eşit değil" DENMEZ (doğrudan ölçüm gerekir).
+        if (!r.Direct && d < TimeSpan.Zero) return ClockVerdict.Borderline;
         return d.Duration() - r.Uncertainty > r.Tolerance ? ClockVerdict.NotEqual : ClockVerdict.Borderline;
     }
 
@@ -86,6 +89,13 @@ public static class ReaderClockMath
         var total = readerPc + reference.PcOffset + (localUtcOffset - referenceUtcOffset);
         var (zone, drift) = SplitZone(total);
         bool ok = zone == TimeSpan.Zero && drift.Duration() + uncertainty <= tolerance;
+        if (!direct && zone == TimeSpan.Zero && !ok && drift < TimeSpan.Zero)
+        {
+            // Revizyon 103: bkz. VerdictOf — paket gecikmesi saat farkı sayılmaz.
+            string lag = $"Canlı chip paketlerinden tahmin: reader referanstan en çok {ReferenceClock.Ms(drift)} geride görünüyor; bu değer reader'ın kaydı " +
+                         "gönderme ve ağ aktarım gecikmesini de içerir, gerçek saat farkı ayrılamadı — zaman eşit değil DENMEZ; doğrudan ölçüm (getdate) gerekir.";
+            return new ReaderClockReport(true, referenceText, readerPc, samples, reference.PcOffset, total, zone, drift, uncertainty, tolerance, false, lag, readerNow, referenceNow, direct);
+        }
         string reason = source + (zone != TimeSpan.Zero
             ? $"Reader saati Türkiye saatinden {ZoneText(zone)} saat dilimi kadar farklı; gerçek sapma ayrıca {ReferenceClock.Ms(drift)}. Reader saat dilimi / saati kontrol edilmeli."
             : ok

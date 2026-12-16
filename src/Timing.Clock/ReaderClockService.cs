@@ -254,6 +254,17 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
 
     private readonly ConcurrentDictionary<string, (bool Usable, long Stamp)> _ipxSupport = new();
 
+    /// <summary>
+    /// Revizyon 103: IP-X Get-Date çerçevesine üst üste bu kadar YANITSIZ kalan reader'a bu program çalıştığı sürece IP-X bir daha GÖNDERİLMEZ
+    /// (gerçek günlük: reader ab00000222'ye hiç yanıt vermedi, YBT 10 dk'da bir yeniden gönderiyordu — desteklenmeyen komut tekrar edilmez).
+    /// </summary>
+    public const int IpxMaxUnanswered = 2;
+
+    /// <summary>IP-X yeniden deneme aralığı (varsayılan <see cref="IpxRetryAfter"/>; testte kısaltılır).</summary>
+    public TimeSpan IpxRetryInterval { get; set; } = IpxRetryAfter;
+
+    private readonly ConcurrentDictionary<string, int> _ipxUnanswered = new();
+
     /// <summary>Revizyon 100: bu reader için IP-X yöntemi doğrulandı mı (null = henüz denenmedi).</summary>
     public bool? IpxVerifiedFor(ClockTarget c)
     {
@@ -272,7 +283,8 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
     private async Task<bool> IpxUsableAsync(ClockTarget c, ControlSession s, CancellationToken ct)
     {
         if (!PreferIpx) return false;
-        if (_ipxSupport.TryGetValue(s.Key, out var known) && (known.Usable || Stopwatch.GetElapsedTime(known.Stamp) < IpxRetryAfter)) return known.Usable;
+        if (_ipxSupport.TryGetValue(s.Key, out var known) && (known.Usable || Stopwatch.GetElapsedTime(known.Stamp) < IpxRetryInterval
+                                                               || _ipxUnanswered.GetValueOrDefault(s.Key) >= IpxMaxUnanswered)) return known.Usable;
         var ipx = new ReaderClockProbeSession(s.Client, ipx: true);
         try
         {
@@ -281,8 +293,10 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         catch (Exception ex) when (ex is NotSupportedException or TimeoutException)
         {
             _ipxSupport[s.Key] = (false, Stopwatch.GetTimestamp());
+            int unanswered = _ipxUnanswered.AddOrUpdate(s.Key, 1, (_, n) => n + 1);
             await s.Client.SettleAsync(TimeSpan.FromMilliseconds(300), ct).ConfigureAwait(false);
-            warn($"Revizyon 100: {c.Name} IP-X Get-Date (ab00000222) yanıtı alınamadı — metin getdate / setdate kullanılacak: {ex.Message}");
+            warn($"Revizyon 100: {c.Name} IP-X Get-Date (ab00000222) yanıtı alınamadı — metin getdate / setdate kullanılacak: {ex.Message}" +
+                 (unanswered >= IpxMaxUnanswered ? $" Revizyon 103: {unanswered}. yanıtsız deneme — bu program çalıştığı sürece bu reader'a IP-X bir daha gönderilmeyecek." : ""));
             return false;
         }
         var text = new ReaderClockProbeSession(s.Client);
@@ -291,6 +305,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         long slack = TimeSpan.FromMilliseconds(5).Ticks;   // iki ölçüm arasındaki ~1 sn'lik reader / sayaç sapması payı
         bool agree = a.Lo <= b.Hi + slack && b.Lo <= a.Hi + slack;
         _ipxSupport[s.Key] = (agree, Stopwatch.GetTimestamp());
+        _ipxUnanswered.TryRemove(s.Key, out _);
         string detail = $"IP-X {ReferenceClock.Ms(ipx.Mid)} ±{ipx.HalfWidth.TotalMilliseconds:0} ms ({ipx.Samples.Count} sorgu, gidiş-dönüş {ipx.MinRoundTrip.TotalMilliseconds:0} ms, " +
                         $"son yanıt {ipx.Samples[^1].Reader.Raw}) / getdate {ReferenceClock.Ms(text.Mid)} ±{text.HalfWidth.TotalMilliseconds:0} ms ({text.Samples.Count} sorgu)";
         if (agree) info($"Revizyon 100: {c.Name} IP-X saat yöntemi doğrulandı (aynı bağlantıda metin getdate ile tutarlı): {detail}.");

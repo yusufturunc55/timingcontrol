@@ -41,6 +41,27 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.16.2 — Revizyon 103
+
+Kapsam: bağımsız mesafe startları (çok mesafeli grup), saha yerel GEÇEN SPORCU, reader saat kararı (pasif tek yönlü, bileşenler), IP-X tekrarı, 60 dk kararlılık tanılaması.
+
+Etkilenen özellikler: F-013, F-015, F-016, F-017, F-068, F-069, F-072 / F-073 / F-074 (yeni).
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| 5K / 10K / 21K farklı saatlerde; ortak reader + ortak grup startları bağlamaz; yeniden açılış | `Revizyon103BagimsizMesafeStartTests` |
+| START hazırlığı / YARIŞ START / fiziksel START mevcut davranış | `Revizyon81StartHazirlikTests`, `Revizyon82MesafeStartTests`, `Revizyon84FizikselStartTests`, `Revizyon49GrupStartTests` |
+| Yerel sayım kuralları (çok chip, iki reader, bilinmeyen chip, 3 mesafe, grup, ortak S/F Min Lap, deneme, yeniden başlatma) | `Revizyon103GecenSporcuSayimTests` |
+| Gerçek AgentRuntime: okuma → artış, merkez kesik, yeniden başlatma | `Revizyon103GecenSporcuAgentTests` |
+| Sunucu chip listesi / görev / heartbeat `passed` / Canlı Veriler | `WebAdminTests` (Revizyon103Tests.cs) |
+| YBT.exe chip listesi (kişisel veri yok) | `Revizyon103ChipListesiTests` |
+| Windows NTP'den ileride, reader NTP'ye eşit → uyarı yok; pasif tek yönlü karar; IP-X en çok 2; tanılama aracı | `Revizyon103SaatKokNedenTests` |
+| Saat motoru regresyonu | `Revizyon99SaatKarariTests`, `Revizyon100DashboardSaatTests`, `Revizyon101PerlServerDownTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon54ReaderTests` |
+
+Elle sınama: `docs/READER_SAAT_DONANIM_TESTI.md` Adım 8 (60 dk tanılama, Ethernet önerileri); SPOR-COM1'de GEÇEN SPORCU (yarışı yeniden gönderdikten sonra).
+
 ## 0.16.1 — Revizyon 102
 
 Kapsam: evrensel reader veri bağlantısı standardı (ortak TCP canlılık politikası, kopma türü, Agent sahipliği).

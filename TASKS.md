@@ -150,6 +150,15 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 103 — Bağımsız mesafe startları, saha GEÇEN SPORCU, reader saat / bağlantı kök nedenleri (sürüm 0.16.2)
+
+- ✅ Kök neden: çok mesafeli grup reader kartı START'ıyla başlatılıyor, 10K 5K saatinden hesaplanıyordu → hiçbir START yolunda hedef değil; 3 mesafeli regresyon testi
+- ✅ Saha Agent'ı yerel GEÇEN SPORCU sayımı (chip listesi, çevrimdışı, yeniden başlatma), Web Admin "Geçen sporcu (yerel)"
+- ✅ "−0,69 sn SAAT FARKI" kökü (Windows saati + paket gecikmesi) → ortak NTP kararı, pasif tahmin tek yönlü, bileşenler ayrı
+- ✅ Desteklenmeyen IP-X çerçevesi tekrar gönderilmez
+- ✅ 60 dk bağlantı + zaman kararlılığı tanılaması (`--reader-kararlilik`)
+- ⏳ **Donanım / saha:** gerçek reader'da 60 dk tanılama (kullanıcı çalıştırır), bu bilgisayarın Ethernet bağlantı kopmaları (kablo / switch / ağ kartı — kullanıcı tarafı), SPOR-COM1'de yerel sayaç, gerçek PostgreSQL'de geçiş 12 (Docker ybt-test), bip
+
 ## Revizyon 102 — Evrensel reader veri bağlantısı standardı (sürüm 0.16.1)
 
 - ✅ Kök neden gerçek günlükten: sert TCP canlılık ayarı (10 sn + 3 × 5 sn) reader canlıyken veri bağlantısını kesiyordu

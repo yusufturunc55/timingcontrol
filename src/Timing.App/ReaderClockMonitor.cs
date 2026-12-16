@@ -76,20 +76,7 @@ public static class ReaderClockMonitor
                             await client.DrainAsync(TimeSpan.FromMilliseconds(300), ct).ConfigureAwait(false);
                             await client.HelpAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
                         }
-                        var p = new ReaderClockProbeSession(client, ipx);
-                        await p.TransitionAsync(null, TimeSpan.FromMilliseconds(45), ct).ConfigureAwait(false);
-                        if (reference.Current is not { } r)
-                        {
-                            Add(new ClockMonitorRow(DateTime.Now, minute, method, null, null, ClockVerdict.Unverified, p.Samples.Count, p.MinRoundTrip.TotalMilliseconds,
-                                "NTP referansı doğrulanmadı: " + reference.StatusText));
-                            continue;
-                        }
-                        var tl = ReferenceTimeline.TimelineMinusReference(r, client.BaseUtc, client.BaseTimestamp);
-                        var (z, drift) = ReaderClockSynchronizer.Split(p.Mid, tl, zone.GetUtcOffset(DateTime.UtcNow));
-                        var unc = p.HalfWidth + r.Uncertainty + ReferenceTimeline.AgeUncertainty(r, Stopwatch.GetTimestamp(), DateTime.UtcNow);
-                        var verdict = z != TimeSpan.Zero ? ClockVerdict.NotEqual : VerdictOf(drift, unc, Tolerance);
-                        Add(new ClockMonitorRow(DateTime.Now, minute, method, drift.TotalMilliseconds, unc.TotalMilliseconds, verdict, p.Samples.Count,
-                            p.MinRoundTrip.TotalMilliseconds, z != TimeSpan.Zero ? "saat dilimi farkı " + ReaderClockMath.ZoneText(z) : ""));
+                        Add(await ProbeAsync(client, ipx, reference, zone, minute, ct).ConfigureAwait(false));
                     }
                     catch (Exception ex) when (ex is IOException or TimeoutException or InvalidDataException or NotSupportedException or System.Net.Sockets.SocketException)
                     {
@@ -112,6 +99,28 @@ public static class ReaderClockMonitor
         string summary = Summarize(rows, host, started, minutes);
         File.WriteAllText(Path.Combine(outDir, "saat-izleme-ozet.txt"), summary, new UTF8Encoding(true));
         return summary;
+    }
+
+    /// <summary>
+    /// Tek salt okunur ölçüm (getdate ya da IP-X; reader saati DEĞİŞMEZ): reader − NTP farkı, belirsizlik ve ortak karar. Ölçüm ile NTP aynı tekdüze
+    /// zaman çizgisinde karşılaştırılır (Windows saatindeki adım / sapma farka karışmaz). Revizyon 103: kararlılık izlemesi de bunu kullanır.
+    /// </summary>
+    public static async Task<ClockMonitorRow> ProbeAsync(IpicoControlClient client, bool ipx, ReferenceClock reference, TimeZoneInfo zone, double minute, CancellationToken ct)
+    {
+        string method = ipx ? "IP-X (Dashboard)" : "getdate";
+        var p = new ReaderClockProbeSession(client, ipx);
+        await p.TransitionAsync(null, TimeSpan.FromMilliseconds(45), ct).ConfigureAwait(false);
+        if (reference.Current is not { } r)
+        {
+            return new ClockMonitorRow(DateTime.Now, minute, method, null, null, ClockVerdict.Unverified, p.Samples.Count, p.MinRoundTrip.TotalMilliseconds,
+                "NTP referansı doğrulanmadı: " + reference.StatusText);
+        }
+        var tl = ReferenceTimeline.TimelineMinusReference(r, client.BaseUtc, client.BaseTimestamp);
+        var (z, drift) = ReaderClockSynchronizer.Split(p.Mid, tl, zone.GetUtcOffset(DateTime.UtcNow));
+        var unc = p.HalfWidth + r.Uncertainty + ReferenceTimeline.AgeUncertainty(r, Stopwatch.GetTimestamp(), DateTime.UtcNow);
+        var verdict = z != TimeSpan.Zero ? ClockVerdict.NotEqual : VerdictOf(drift, unc, Tolerance);
+        return new ClockMonitorRow(DateTime.Now, minute, method, drift.TotalMilliseconds, unc.TotalMilliseconds, verdict, p.Samples.Count,
+            p.MinRoundTrip.TotalMilliseconds, z != TimeSpan.Zero ? "saat dilimi farkı " + ReaderClockMath.ZoneText(z) : "");
     }
 
     /// <summary>Özet: 0 / 5 / 15 / 30 / 60. dakika farkları, sapma eğimi, kendiliğinden karar değişimleri, başarısız sorgular (test edilir).</summary>

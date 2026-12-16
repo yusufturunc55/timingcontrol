@@ -19,6 +19,9 @@ public sealed partial class EventRuntime
 
     private ReaderClockService? _clockService;
 
+    /// <summary>Revizyon 103: IP-X yeniden deneme aralığı (test; varsayılan <see cref="ReaderClockService.IpxRetryAfter"/>).</summary>
+    public TimeSpan ClockIpxRetryInterval { get => Clock.IpxRetryInterval; set => Clock.IpxRetryInterval = value; }
+
     private ReaderClockService Clock => LazyInitializer.EnsureInitialized(ref _clockService, () => new ReaderClockService(m => _log.Info(m), m => _log.Warn(m), _cts.Token)
     {
         Reference = () => ReferenceClock,

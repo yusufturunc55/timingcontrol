@@ -1,6 +1,6 @@
 # YBT — Kalıcı Özellik Envanteri
 
-Sürüm: 0.16.1 (Revizyon 102)
+Sürüm: 0.16.2 (Revizyon 103)
 
 Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
 pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
@@ -202,9 +202,9 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Bileşenler:** `MainWindow.Revision82.cs`, `GetStartReadiness`, `GiveRaceStart`, `POST /api/v1/races/{uid}/official-starts`.
 - **Hesaplama kuralları:** Grup startı değişen sporcu yeniden hesaplanır.
 - **Kabul kriterleri:** İkinci tıklama hiçbir şeyi değiştirmez.
-- **Regresyon testleri:** `Revizyon82MesafeStartTests`, `Revizyon49GrupStartTests`, `--r82`
+- **Regresyon testleri:** `Revizyon82MesafeStartTests`, `Revizyon49GrupStartTests`, `Revizyon103BagimsizMesafeStartTests`, `--r82`
 - **Durum:** Tamamlandı ve doğrulandı
-- **Son doğrulama:** 2026-12-15 — 0.15.4 kalite kapısı (otomatik testler + arayüz tanılaması)
+- **Son doğrulama:** 2026-12-16 — 0.16.2 otomatik testler: reader kartı START'ında çok mesafeli grubun birlikte başlatılması hatası düzeltildi (3 mesafe, farklı saatler, yeniden açılış)
 
 ### F-017 — Fiziksel START (reader zaman damgası)
 - **Amaç:** IPICO reader'ın Date-Time kaydıyla resmi startı vermek.
@@ -716,7 +716,7 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Bileşenler:** `Timing.Clock` `ClockVerdict` / `ReaderClockMath.VerdictOf` / `ReaderClockService.MeasureAsync` (`ConfirmProbes`, `DecidedVerdictOf`); Agent `AgentReaderManager.Cards` (`ReaderCard.Verdict` / `SyncBlockedReason` / `SyncError`), `AgentRuntime.Passed.cs`, `AgentStatus.PassedAthletes`; sunucu `Admin/PassedAthletes.cs`, `DeviceService` heartbeat `passedAthletes`, `LivePassUpload.Role`, `LiveDistanceUpload.Attempt`; YBT.exe `LiveSnapshotBuilder.RoleCode`, `EventRuntime.DecidedClockVerdictOf`; Client `ClientMainWindow` (`Counter`, `Rescale`, `ReaderView`); Setup `EnsureOldAgentStopped`.
 - **Hesaplama kuralları:** Tolerans merkezden (500 ms), değişmez. Eşit = |fark| + belirsizlik ≤ tolerans; eşit değil = |fark| − belirsizlik > tolerans ya da saat dilimi farkı; arası sınırda (doğrulanamadı). GEÇEN SPORCU = YBT.exe resmi geçişlerinde (kaynak chip) bu bilgisayarın noktasında, aynı rolde, aynı denemede geçişi olan sporcu sayısı (DQ / DNS hariç); mesafe başına birincil rol FINISH > ara nokta > START toplanır; deneme uyuşmazlığı ya da ortak halıda rolsüz kayıt = sayı yok.
 - **Kabul kriterleri:** Aynı sporcunun 28 okuması = 1; ikinci sporcu = 2; DQ kaldırılınca sayı artar; sıfırlamada eski sayı gösterilmez; sunucu kesilince son değer + "güncel değil"; Client / Agent yeniden başlasa da son değer; yarışta düğme pasif + neden; 12 çözünürlük / ölçek birleşiminde dört kutu tek satır, kesilmeden.
-- **Regresyon testleri:** `Revizyon99SaatKarariTests`, `WebAdminTests`, `Revizyon71AgentTests`, `Revizyon99KurulumTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon96CanliVeriTests`
+- **Regresyon testleri:** `Revizyon99SaatKarariTests`, `WebAdminTests`, `Revizyon71AgentTests`, `Revizyon99KurulumTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon96CanliVeriTests`, `Revizyon103GecenSporcuAgentTests`
 - **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
 - **Son doğrulama:** 2026-12-15 — 0.15.8 otomatik testler (sahte IPICO kontrol sunucusu, bellek içi sunucu, gerçek Agent kodu) ve YBT Client tanılaması 68 / 68; gerçek Reader01 / SPOR-COM1 ve gerçek 4K / %150 ekranda sınanmadı
 
@@ -752,6 +752,39 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Regresyon testleri:** `Revizyon102ReaderBaglantiTests`, `Revizyon102SaatVeriAyrimiTests`, `Revizyon49TumunuBaglaTests`, `Revizyon49CanliKayitTests`, `Revizyon101PerlServerDownTests`, `Revizyon71AgentTests`
 - **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
 - **Son doğrulama:** 2026-12-15 — 0.16.1 otomatik testler (yerel sahte reader'lar, 20 reader); gerçek reader'da 0.16.0 ile 30 dk salt dinleme karşılaştırması (aşağıdaki TEST_REPORT T-118); 5 / 15 / 30 / 60 dk chip'siz bekleme (0.16.1), Ethernet kesintisi, çoklu gerçek reader / saha bilgisayarı sınanmadı (`docs/READER_SAAT_DONANIM_TESTI.md` Adım 7)
+
+### F-072 — Reader saat doğrulamasında saat bileşenlerinin ayrılması
+- **Amaç:** Reader saatini yalnızca güvenilir referansla (NTP) doğrulanmış bir farka göre "eşit değil" saymak; chip paketinin aktarım gecikmesini ve Windows saatinin farkını reader saat farkı saymamak (Revizyon 103).
+- **Beklenen davranış:** Sistem uyarısı, reader ışığı, Client ve Web Admin aynı ortak kararı kullanır: doğrudan ölçüm (kontrol portu getdate) önce, NTP referansıyla. Canlı chip tahmini tek yönlü sınırdır — reader NTP'nin gerisinde görünüyorsa "eşit değil" denmez (sınırda / doğrulanmadı, yeşil de değil), ileride görünüyorsa gerçek uyuşmazlık. Uyarı metni Windows − NTP, reader − NTP ve aktarım gecikmesini (iki ölçüm varsa) ayrı yazar. Tolerans 500 ms değişmez. Ham zaman damgaları ve reader saati değişmez. Desteklemediği anlaşılan IP-X çerçevesi reader'a tekrar gönderilmez.
+- **Ekranlar:** YBT sistem uyarıları / günlük, reader ışıkları, Reader Yönetimi saat durumu; Client reader kartları; Web Admin.
+- **Bileşenler:** `Timing.Clock.ReaderClockMath` (`Compute`, `VerdictOf`), `EventRuntime.StatusFor` / `GetClockStatus` / `CheckClockDrift` / `GetClockBreakdown`, `ReaderClockBreakdown`, `ReaderClockService.IpxMaxUnanswered`.
+- **Hesaplama kuralları:** Pasif tahmin = −min(PC varış − reader zamanı); gerçek fark ≥ bu değer. Karar: doğrulanmışsa Equal; pasif ve negatif fark → Borderline; aksi halde ortak tolerans kuralı. Aktarım gecikmesi = doğrudan (reader − PC) − pasif tahmin (yalnızca ikisi varken).
+- **Kabul kriterleri:** Windows saati NTP'den ileri ve reader NTP'ye eşitken "SAAT FARKI" uyarısı yok ve ışık yeşil; reader gerçekten ileride ya da doğrudan ölçümde ±500 ms dışında ise uyarı; IP-X yanıtlamayan reader'a en çok 2 deneme.
+- **Regresyon testleri:** `Revizyon103SaatKokNedenTests`, `Revizyon99SaatKarariTests`, `Revizyon100DashboardSaatTests`, `Revizyon54ReaderTests`, `Revizyon65ZamanEsitlemeTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-16 — 0.16.2 otomatik testler (gerçek olayın değerleriyle sahte reader + sahte NTP); gerçek reader'da 0.16.2 ile sınanmadı
+
+### F-073 — Reader bağlantı ve zaman kararlılığı tanılaması (60 dk)
+- **Amaç:** Gerçek reader'da uzun süreli bağlantı ve saat kararlılığını salt okunur ölçüp kopmaların ve renk değişimlerinin kaynağını (reader / ağ / bu bilgisayar) kanıtla ayırmak (Revizyon 103).
+- **Beklenen davranış:** `YBT.exe --reader-kararlilik <ip> <klasör> [dakika] [veri portu] [kontrol portu]` (varsayılan 60 dk, 10000, 9999): veri portunu ortak taşıyıcıyla yalnızca dinler (bayt yazmaz), kontrol portundan yalnızca help / getdate (saat değişmez, IP-X yok); kopma türleri, chip sayısı, en uzun chip'siz süre, 30 sn'de bir reader − NTP ve Windows − NTP, karar değişimleri, ağ kartı bağlantı olayları; `kararlilik.csv` + `kararlilik-ozet.txt`.
+- **Ekranlar:** Yok (komut satırı tanılaması).
+- **Bileşenler:** `Timing.App.ReaderStabilityMonitor`, `ReaderClockMonitor.ProbeAsync`, `Timing.Desktop.NetworkAdapterEvents`, `App.RunStabilityMonitorAsync`.
+- **Hesaplama kuralları:** Karar ortak tolerans kuralıyla (±500 ms); ölçüm ile NTP aynı tekdüze zaman çizgisinde.
+- **Kabul kriterleri:** Sahte reader'da kopma türüyle sayılır, yeniden bağlanılır, saat kararı ve Windows farkı ayrı yazılır, reader'a setdate / IP-X gönderilmez.
+- **Regresyon testleri:** `Revizyon103SaatKokNedenTests`, `Revizyon100DashboardSaatTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-16 — 0.16.2 sahte veri reader'ı + sahte kontrol sunucusuyla; gerçek reader'da 60 dk kullanıcı tarafından çalıştırılmadı (`docs/READER_SAAT_DONANIM_TESTI.md` Adım 8)
+
+### F-074 — Saha bilgisayarında yerel GEÇEN SPORCU sayımı
+- **Amaç:** Client GEÇEN SPORCU sayacını saha bilgisayarının kendi chip okumalarından, internet / ana YBT bağlantısından bağımsız ve doğru (tekil sporcu) saymak (Revizyon 103).
+- **Beklenen davranış:** Agent yarış görevindeki chip listesiyle (TagList / StartList eşleşmesi; kişisel veri yok) kendi yerel okumalarını sayar: mesafe ve nokta rolü başına her kayıtlı sporcu bir kez; birden çok chip, tekrar okuma, aynı noktadaki birden çok reader tekrar saymaz; yalnızca güncel deneme ve resmi start − 2 sn sonrası; başlamamış mesafe 0; ortak Start / Finish'te FINISH start + Min Lap'ten sonra; bilinmeyen chip sayılmaz. Ham okuma sayısı ayrı. Çevrimdışı ve yeniden başlatmada sürer. Yerel sayım yoksa merkez değeri ve nedeni gösterilir.
+- **Ekranlar:** YBT Client sayaç kutusu (`count:passed`) ve notu; Web Admin Canlı Veriler bilgisayar tablosu "Geçen sporcu (yerel)".
+- **Bileşenler:** `EventRuntime.CentralChipMap`, `CentralRaceClient`, sunucu `RaceService.Revision103.cs`, `PostgresAdminStore.Passed.cs`, geçiş 12; Agent `PassedCounter`, `AgentRuntime.LocalPassed.cs`, `LocalStore.ReadsForCount`, `AgentStatus.PassedSource / PassedNote`.
+- **Hesaplama kuralları:** Toplam = her mesafenin birincil yuvası (finish > checkpoint > start); grup startı (grup adıyla) mesafe startının yerine geçer (motorla aynı).
+- **Kabul kriterleri:** Aynı sporcu çok chip / çok reader ile bir kez; üç mesafe farklı startlarla; başlamamış mesafe 0, start gelince geriye dönük sayılır; deneme sıfırlamasında yeni denemeden; internet kesikken artar; yeniden başlatmada korunur.
+- **Regresyon testleri:** `Revizyon103GecenSporcuSayimTests`, `Revizyon103GecenSporcuAgentTests`, `Revizyon103ChipListesiTests`, `Revizyon99SaatKarariTests`, `WebAdminTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-16 — 0.16.2 otomatik testler (gerçek Agent kodu, bellek içi sunucu); gerçek PostgreSQL'de yalnızca Docker ybt-test, SPOR-COM1 ve gerçek reader'da sınanmadı
 
 ## G. Geliştirilmemiş / eksik (kayıt amaçlı)
 

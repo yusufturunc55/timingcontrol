@@ -152,6 +152,18 @@ public partial class App : Application
             _ = RunClockMonitorAsync(watchHost, outDir, minutes);
             return;
         }
+        // Revizyon 103: GERÇEK reader'da SALT OKUNUR bağlantı + zaman kararlılığı (varsayılan 60 dk; reader'a veri yazılmaz, saat değişmez):
+        // --reader-kararlilik <ip> <klasör> [dakika] [veri portu] [kontrol portu]
+        if (GetArg(e.Args, "--reader-kararlilik") is { } stabHost)
+        {
+            var rest = e.Args.SkipWhile(a => a != "--reader-kararlilik").Skip(2).ToList();
+            string outDir = rest.FirstOrDefault() ?? Path.GetTempPath();
+            int minutes = rest.Count > 1 && int.TryParse(rest[1], out int n) && n is > 0 and <= 600 ? n : 60;
+            int dataPort = rest.Count > 2 && int.TryParse(rest[2], out int dp) && dp is > 0 and <= 65535 ? dp : 10000;
+            int controlPort = rest.Count > 3 && int.TryParse(rest[3], out int cp) && cp is > 0 and <= 65535 ? cp : IpicoControlProtocol.DefaultPort;
+            _ = RunStabilityMonitorAsync(stabHost, outDir, minutes, dataPort, controlPort);
+            return;
+        }
         // Revizyon 65: GERÇEK reader'da eski / yeni eşitleme karşılaştırması (reader saatini değiştirir; yalnızca kullanıcı onayıyla, aktif yarış yokken):
         // --ipico-esitle-karsilastir <ip> <çıktı klasörü> [her algoritma için deneme sayısı, varsayılan 10]
         if (GetArg(e.Args, "--ipico-esitle-karsilastir") is { } benchHost)
@@ -288,6 +300,21 @@ public partial class App : Application
         try
         {
             await ReaderClockMonitor.RunAsync(host.Trim(), outDir, minutes);
+            Shutdown(0);
+        }
+        catch (Exception ex)
+        {
+            Directory.CreateDirectory(outDir);
+            File.WriteAllText(Path.Combine(outDir, "hata.txt"), ex.ToString(), Encoding.UTF8);
+            Shutdown(1);
+        }
+    }
+
+    private async Task RunStabilityMonitorAsync(string host, string outDir, int minutes, int dataPort, int controlPort)
+    {
+        try
+        {
+            await ReaderStabilityMonitor.RunAsync(host.Trim(), outDir, TimeSpan.FromMinutes(minutes), dataPort, controlPort, adapterEvents: NetworkAdapterEvents.Read);
             Shutdown(0);
         }
         catch (Exception ex)

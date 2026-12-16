@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-15 · Sürüm 0.16.1
+Son güncelleme: 2026-12-16 · Sürüm 0.16.2
 
 ## Özet
 
@@ -190,6 +190,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-119 — Revizyon 103: bağımsız mesafe startları, saha GEÇEN SPORCU, reader saat / bağlantı kök nedenleri, sürüm 0.16.2 (2026-12-16)
+
+- **Kanıt (gerçek günlük `tcc-20261215.log`, salt okunur):** 22:35:04 5K START ile "Genel" grubu birlikte başlatıldı (grup 5K + 10K sporcuları) → 10K 5K saatinden; canlı anlık görüntü merkeze 404 / 403 ile hiç ulaşmadı (Client sayacı); "SAAT FARKI" uyarıları −1,07 … −0,68 sn, aynı anda doğrudan ölçüm reader'ı NTP'ye eşit buldu (Windows ~+0,63 sn); IP-X Get-Date 0 başarı / 23 yanıtsız; 12 yanıtsız saat ölçümü, 35 meşgul yanıtı, 1329 başarılı ölçüm.
+- **Windows Sistem günlüğü (salt okunur):** 14–16.12 arasında 48 Ethernet "link is disconnected" olayı, yeniden bağlanma 10 Mbps / 100 Mbps / 1 Gbps; YBT veri + kontrol kopmaları (23:37:48, 23:51:22) ile saniyesi saniyesine örtüşme. `w32tm /stripchart` (TÜBİTAK UME): Windows ~0,35 sn ileride.
+- **Otomatik testler (Debug, kapı öncesi):** bütün çözüm 1424 / 1424 (Racing 178, Protocol 72, Storage 63, Reader 15, Server 116, Agent 101, App 879); belge güncellemesinden sonra yeniden çalıştırıldı (aşağıda kapı sonucu).
+- **Doğrulanmamış:** gerçek reader'da 60 dk `--reader-kararlilik` (kullanıcı çalıştırır), Ethernet kopmalarının kablo / switch / ağ kartı kaynağı (kullanıcı tarafı), SPOR-COM1'de yerel sayaç, bip; canlı ybt-dev güncellenmedi.
 
 ## T-118 — Revizyon 102: evrensel reader veri bağlantısı standardı, sürüm 0.16.1 (2026-12-15)
 

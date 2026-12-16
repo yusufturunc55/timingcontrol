@@ -1,6 +1,6 @@
 # YBT — Özellik Denetim Raporu (eksik, bekleyen ve bozuk özellikler)
 
-Son güncelleme: 2026-12-15 — Sürüm 0.16.1 (Revizyon 102)
+Son güncelleme: 2026-12-16 — Sürüm 0.16.2 (Revizyon 103)
 
 Bu rapor `YBT_FEATURES.md` envanterinde durumu "Tamamlandı ve doğrulandı" OLMAYAN her özelliği listeler
 (`Revizyon95OzellikEnvanteriTests` denetler: listede olmayan eksik / bekleyen özellik kalite kapısını durdurur).
@@ -62,6 +62,9 @@ Sorular kullanıcının istediği sırayla; her yanıt git geçmişi, kaynak kod
 | F-063 | Merkezden uzaktan reader saat eşitleme | Gerçek IPICO reader'da Web Admin'den saat okuma / eşitleme (yarış yokken) |
 | F-065 | Web Admin "Uzaktan Yönetim" | SPOR-COM1'de servis olarak Agent yeniden başlatma, Client aç / yeniden başlat (gerçek kullanıcı oturumu), gerçek reader'da bağlantı kesme / bağlanma; canlı ybt-dev 0.13.2'de |
 | F-067 | Reader çift port standardı | Gerçek IPICO reader'da özel kontrol portuyla saat okuma / eşitleme (SPOR-COM1 Agent'ı ve YBT.exe); canlı ybt-dev 0.13.2'de (güncelleme kullanıcı onayı + yedekle) |
+| F-074 | Saha bilgisayarında yerel GEÇEN SPORCU sayımı | SPOR-COM1'de gerçek reader ile; gerçek PostgreSQL'de geçiş 12 (Docker ybt-test); yarışın yeniden gönderilmesi |
+| F-073 | Reader bağlantı ve zaman kararlılığı tanılaması (60 dk) | Gerçek reader'da 60 dk (kullanıcı çalıştırır, YBT bağlı değilken) |
+| F-072 | Reader saat doğrulamasında saat bileşenlerinin ayrılması | Gerçek reader'da canlı chip + NTP ile uyarının kaybolduğunun gözlenmesi |
 | F-071 | Evrensel reader veri bağlantısı standardı (kalıcı TCP bağlantısı) | 0.16.1 ile chip'siz 5 / 15 / 30 / 60 dk, gerçek Ethernet kesintisi, çoklu gerçek reader ve saha bilgisayarı / Agent, 20 bilgisayar + 20 reader saha denemesi (`docs/READER_SAAT_DONANIM_TESTI.md` Adım 7) |
 | F-070 | Kontrol portu geçici hata yönetimi ve eşitleme sonrası reader bip sesi | Gerçek reader'da yeniden başlarken Zamanı Eşitle, başarılı eşitlemede iki kısa bip (IP-X / metin setdate; YBT.exe, Client, Web Admin uzaktan), SPOR-COM1 (`docs/READER_SAAT_DONANIM_TESTI.md` Adım 6) |
 | F-069 | IPICO Dashboard yöntemiyle reader saat ölçümü ve eşitleme | Gerçek reader'da IP-X desteği ve hassasiyet, eşitleme sonrası bip, Dashboard ile 5 / 15 / 30 / 60 dk karşılaştırması, SPOR-COM1 Client / Agent (`docs/READER_SAAT_DONANIM_TESTI.md`) |

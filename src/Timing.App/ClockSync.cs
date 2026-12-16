@@ -96,3 +96,20 @@ public sealed class ClockSyncTracker
     public static string OffsetText(TimeSpan? offset) =>
         offset is TimeSpan o ? (o >= TimeSpan.Zero ? "+" : "−") + o.Duration().TotalSeconds.ToString("0.00", System.Globalization.CultureInfo.CurrentCulture) + " sn" : "—";
 }
+
+/// <summary>
+/// Revizyon 103: reader saat farkının bileşenleri ayrı ayrı. <paramref name="WindowsVsReference"/> = bu bilgisayarın Windows saati − NTP;
+/// <paramref name="ReaderVsReference"/> = reader − NTP (saat dilimi ayrılmış, ± <paramref name="Uncertainty"/>); <paramref name="TransferLatency"/> =
+/// canlı chip paketinin reader zamanından bilgisayara ulaşmasına kadar geçen EN KÜÇÜK süre (gönderme + ağ; yalnızca doğrudan ölçümle hesaplanabilir).
+/// Bilinmeyen değer null.
+/// </summary>
+public sealed record ReaderClockBreakdown(TimeSpan? WindowsVsReference, TimeSpan? ReaderVsReference, TimeSpan Uncertainty, bool Direct,
+    TimeSpan? TransferLatency, int ChipSamples, Timing.Clock.ClockVerdict Verdict, string Reason)
+{
+    private static string Ms(TimeSpan? t) => t is TimeSpan v ? Timing.Clock.ReferenceClock.Ms(v) : "bilinmiyor";
+
+    /// <summary>Günlük / uyarı metni: üç bileşen ve ölçüm kaynağı.</summary>
+    public string Text =>
+        $"reader − NTP {Ms(ReaderVsReference)} (±{Uncertainty.TotalMilliseconds:0} ms, {(Direct ? "doğrudan ölçüm getdate" : $"canlı chip tahmini, {ChipSamples} okuma")}); " +
+        $"Windows saati − NTP {Ms(WindowsVsReference)}; chip paketi aktarım gecikmesi {Ms(TransferLatency)}";
+}

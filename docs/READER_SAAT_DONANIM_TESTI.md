@@ -103,6 +103,25 @@ Her denemede günlükte (`%LOCALAPPDATA%\YBT\kayitlar\tcc-YYYYMMDD.log`) "Reader
 | Bir reader koparken diğerleri | |
 | Saha bilgisayarı / Agent | |
 
+## Adım 8 — Revizyon 103: 60 dakikalık bağlantı + zaman kararlılığı tanılaması (YBT 0.16.2)
+
+Önce YBT'de bu reader'ın bağlantısını kesin (ya da YBT'yi kapatın): kontrol portunun yanıtları bütün bağlantılara yazıldığından iki program aynı anda saat sorarsa ölçümler reddedilir. Tanılama reader'a veri yazmaz, saati DEĞİŞTİRMEZ.
+
+```powershell
+& "dist\YBT-0.16.2.exe" --reader-kararlilik <reader IP> "$env:USERPROFILE\Desktop\kararlilik" 60
+```
+
+Bittiğinde `kararlilik-ozet.txt`: veri bağlantısı kopma sayısı ve türü, en uzun chip'siz süre, reader − NTP (0 / 5 / 15 / 30 / 60. dk), karar değişimleri, Windows − NTP (ayrı), bu bilgisayarın ağ kartı olayları.
+
+Ağ önerileri (Windows ayarı YBT tarafından değiştirilmez; bilgi işlem / kullanıcı karar verir): kopma zamanları ağ kartının "Network link is disconnected" olaylarıyla örtüşüyorsa reader–bilgisayar arasındaki kabloyu ve switch portunu değiştirip deneyin; bağlantı hızı 10 / 100 Mbps'e düşüyorsa kablo kategorisini kontrol edin; ağ kartı gelişmiş ayarlarında "Energy Efficient Ethernet" ve "Reduce Speed On Power Down" seçeneklerinin kapatılması değerlendirilebilir.
+
+| Deneme | 0.16.2 sonucu |
+|---|---|
+| 60 dk kopma sayısı / türü | |
+| Reader − NTP aralığı, karar değişimi | |
+| Windows − NTP | |
+| Ağ kartı olayları ile örtüşme | |
+
 ## Doldurulacak form
 
 | Ölçüt | Dashboard (Adım 2) | YBT 0.15.9 (Adım 4) |
