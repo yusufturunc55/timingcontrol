@@ -14,6 +14,9 @@ public sealed record CentralDistanceUpload(string Uid, string Name, double Meter
 
     /// <summary>Revizyon 73: verilmiş resmi start (yalnızca bilgi; yoksa null).</summary>
     public string? OfficialStart { get; init; }
+
+    /// <summary>Revizyon 103: En Kısa Geçerli Derece (Min Lap, saniye; 0 = kapalı). Saha sayacı ortak halıda START / FINISH ayrımı için kullanır.</summary>
+    public int MinLapSeconds { get; init; }
 }
 
 public sealed record CentralRaceUpload(string Name, string Date, string Organization, IReadOnlyList<CentralDistanceUpload> Distances);

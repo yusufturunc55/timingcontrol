@@ -50,6 +50,7 @@ public sealed partial class EventRuntime
             {
                 SharedStartFinish = race.Layout == StartFinishLayout.Shared,
                 OfficialStart = race.GunTime?.ToString("yyyy-MM-ddTHH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture),
+                MinLapSeconds = Math.Max(0, race.MinLapSeconds),   // Revizyon 103
             });
         }
         return new(Name, EventDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) ?? "", Organization, distances);

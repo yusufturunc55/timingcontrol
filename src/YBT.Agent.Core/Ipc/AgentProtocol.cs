@@ -156,8 +156,8 @@ public sealed record AgentStatus
     public string Attempt { get; init; } = "";
 
     /// <summary>
-    /// Revizyon 99: GEÇEN SPORCU — merkezin, ana YBT.exe'nin doğrulanmış geçişlerinden saydığı tekil sporcu (okunan chip sayısı DEĞİL).
-    /// Null = henüz doğrulanmış sayı yok (ya da başka yarış / deneme). Agent / Client hesaplamaz.
+    /// GEÇEN SPORCU — tekil sporcu (okunan chip sayısı DEĞİL). Revizyon 103: öncelikle Agent'ın YEREL sayımı (<see cref="PassedSource"/> "yerel");
+    /// yerel sayım yapılamıyorsa Revizyon 99'daki merkez değeri (ana YBT.exe'nin doğrulanmış geçişlerinden). Null = sayı yok. Client hesaplamaz.
     /// </summary>
     public int? PassedAthletes { get; init; }
 
@@ -169,6 +169,24 @@ public sealed record AgentStatus
 
     /// <summary>Revizyon 99: sayı güncel mi (merkeze bağlı + taze anlık görüntü). False = son doğrulanmış değer, güncel değil.</summary>
     public bool PassedCurrent { get; init; }
+
+    /// <summary>
+    /// Revizyon 103: <see cref="PassedAthletes"/>'in kaynağı — "yerel" (bu bilgisayarın kendi okumaları + merkezden alınan chip listesi; internet
+    /// kesilse de sürer), "merkez" (yerel sayım yapılamıyor; YBT.exe'nin doğrulanmış geçişlerinden merkez saydı) ya da "" (sayı yok).
+    /// </summary>
+    public string PassedSource { get; init; } = "";
+
+    /// <summary>Revizyon 103: sayacın altında gösterilecek dürüst durum notu (ör. "Başlamamış mesafe sayılmıyor", "Chip listesi yok").</summary>
+    public string PassedNote { get; init; } = "";
+
+    /// <summary>Revizyon 103: not dikkat gerektiriyor mu (turuncu).</summary>
+    public bool PassedNoteWarn { get; init; }
+
+    /// <summary>Revizyon 103: merkezin YBT.exe'den saydığı değer (yerel sayımla karşılaştırma için; yoksa null).</summary>
+    public int? PassedAthletesCentral { get; init; }
+
+    /// <summary>Revizyon 103: merkez değeri güncel mi.</summary>
+    public bool PassedCentralCurrent { get; init; }
 }
 
 /// <summary>Revizyon 70: <see cref="AgentOps.Pair"/> bağımsız değişkeni (kod; günlüğe yazılmaz).</summary>

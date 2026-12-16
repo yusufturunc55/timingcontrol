@@ -22,6 +22,8 @@ public sealed partial class RaceService
         var (name, date, organization) = Header(req.Name, req.Date, req.Organization);
         var plan = Plan(uid, req.Assignments ?? []);
         var def = Validate(uid, req.Distances ?? []) with { Plan = plan };
+        // Revizyon 103: chip listesi (gönderildiyse) yazmadan ÖNCE doğrulanır; yapılandırma özetine / revizyonuna girmez (saha görevi yeniden dağıtılmaz).
+        var chipMap = req.ChipMap is { } cm ? ChipMapOf(def, cm) : ((List<RaceChipAthlete>, int)?)null;
         var now = Now;
 
         var computers = await store.ListComputersAsync(ct).ConfigureAwait(false);
@@ -50,7 +52,11 @@ public sealed partial class RaceService
         bool changed = !sameConfig || old!.State != target;
         var existing = old is null ? null : new ExistingRace(old.Name, old.RaceDate, Code(old.State), old.ConfigRevision);
         if (problems.Count > 0 || req.CheckOnly) return new(problems, old, changed, existing);
-        if (!changed && JsonSerializer.Serialize(old!.Definition) == JsonSerializer.Serialize(def)) return new([], old, false, existing);
+        if (!changed && JsonSerializer.Serialize(old!.Definition) == JsonSerializer.Serialize(def))
+        {
+            if (chipMap is { } same) await SaveChipMapAsync(old, same, by, clientIp, ct).ConfigureAwait(false);
+            return new([], old, false, existing);
+        }
 
         int revision = sameConfig ? old!.ConfigRevision : (old?.ConfigRevision ?? 0) + 1;
         var race = (old ?? new CentralRace(0, uid, name, date, organization, target, def, 1, now, by, null, null, null)) with
@@ -70,6 +76,7 @@ public sealed partial class RaceService
             $"Yapılandırma revizyonu {revision}; {def.Distances.Count} mesafe, {def.Points.Count()} nokta, {pcs} saha bilgisayarına görev. "
             + (target == RaceState.Running ? "Resmi start verilmiş." : "Resmi start verilmedi."), now), ct).ConfigureAwait(false);
         log.LogInformation("Yarış yayımlandı: {Race} revizyon {Revision}, {Count} bilgisayar.", name, revision, pcs);
+        if (chipMap is { } map) await SaveChipMapAsync(saved, map, by, clientIp, ct).ConfigureAwait(false);
         return new([], saved, changed, existing);
     }
 

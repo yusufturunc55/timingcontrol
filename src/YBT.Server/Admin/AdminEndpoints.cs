@@ -238,6 +238,11 @@ public static class AdminEndpoints
             Results.Ok(await devices.ReadersForAsync(SessionAuthHandler.CredentialOf(http)!, ct).ConfigureAwait(false)))
             .RequireAuthorization(SessionAuthHandler.DevicePolicy);
 
+        // Revizyon 103: bu bilgisayarın görev mesafelerinin sporcu ↔ chip listesi (yerel GEÇEN SPORCU sayımı için; ad / iletişim bilgisi yok).
+        device.MapGet("/chip-map", async (HttpContext http, RaceService races, CancellationToken ct) =>
+            Results.Ok(await races.ChipMapForComputerAsync(SessionAuthHandler.CredentialOf(http)!.ComputerId, ct).ConfigureAwait(false)))
+            .RequireAuthorization(SessionAuthHandler.DevicePolicy);
+
         RemoteEndpoints.Map(api, device);   // Revizyon 96 (2. aşama): Uzaktan Yönetim
 
         // ---- reader'lar

@@ -102,7 +102,24 @@ public sealed partial class EventRuntime
                     [.. pc.Readers.Select(r => new CentralPlanReader(CentralReaderUidOf(r.Config) ?? "", r.Config.Name))]));
             }
         }
-        return new(u.Name, u.Date, u.Organization, u.Distances, plan, OfficialStartRunning, false);
+        return new(u.Name, u.Date, u.Organization, u.Distances, plan, OfficialStartRunning, false) { ChipMap = CentralChipMap(uid) };
+    }
+
+    /// <summary>
+    /// Revizyon 103: saha GEÇEN SPORCU sayacı için sporcu ↔ chip listesi (TagList / StartList eşleşmesinin motordaki hâli; yalnızca okur).
+    /// Mesafesi atanmamış ya da chip'i olmayan sporcu yazılmaz. Kişisel veri YOK: anahtar iç sporcu kimliği, grup yalnızca resmi startı ayrı
+    /// verilebilen yarış grubunun adı. Sıra kimliğe göre (aynı içerik = aynı özet).
+    /// </summary>
+    public IReadOnlyList<CentralChipAthlete> CentralChipMap(string uid)
+    {
+        uid = uid.Trim().ToLowerInvariant();
+        var races = Engine.Races.Select(r => r.Id).ToHashSet();
+        var groups = Groups.ToDictionary(g => g.Id, g => g.Name);
+        // Reader chip kimliği biçimi dışındaki (eski dosyadan gelmiş) değer sunucuya gönderilmez; sunucu bütün listeyi reddederdi.
+        static bool Sendable(string chip) => chip.Trim() is { Length: > 0 and <= 32 } c && c.All(char.IsAsciiLetterOrDigit);
+        return [.. Engine.Athletes.Where(a => races.Contains(a.RaceId) && Sendable(a.ChipId)).OrderBy(a => a.Id)
+            .Select(a => new CentralChipAthlete(a.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), $"{uid}/d{a.RaceId}",
+                a.GroupId != RaceGroup.None && groups.TryGetValue(a.GroupId, out var g) ? g : null, [a.ChipId.Trim().ToUpperInvariant()]))];
     }
 
     /// <summary>Fiziksel noktalar bir kez; "Mesafe1, Mesafe2 / Nokta" metniyle.</summary>

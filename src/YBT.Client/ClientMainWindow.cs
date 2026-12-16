@@ -300,15 +300,18 @@ public sealed class ClientMainWindow : Window
         _boxes["count:sent"].Text = s.TransferImplemented ? s.SentCount.ToString("N0") : "—";
         _boxes["count:pending"].Text = s.TransferImplemented ? s.PendingCount.ToString("N0") : "—";
         _boxes["count:pending"].Foreground = B(s.TransferImplemented && s.RejectedCount > 0 ? "RedBrush" : s.TransferImplemented && s.PendingCount > 0 ? "AmberBrush" : "TextBrush");
-        // Revizyon 99: GEÇEN SPORCU — merkezin ana YBT.exe'nin doğrulanmış geçişlerinden saydığı tekil sporcu (okunan chip değil; burada hesaplanmaz).
+        // GEÇEN SPORCU — tekil sporcu (okunan chip değil; Client hesaplamaz). Revizyon 103: Agent'ın yerel sayımı (bu bilgisayarın okumaları + merkezden
+        // alınan chip listesi; internet kesilse de sürer); yerel sayım yoksa Revizyon 99'daki merkez değeri (YBT.exe'nin doğrulanmış geçişleri).
         _boxes["count:passed"].Text = s.PassedAthletes is int pa ? pa.ToString("N0") : "—";
+        bool local = s.PassedSource == "yerel";
         string passedNote = s.Task is null ? ""
-            : s.PassedAthletes is null ? "Merkezden doğrulanmış sayı bekleniyor"
+            : local ? s.PassedNote
+            : s.PassedAthletes is null ? string.Join(" · ", new[] { s.PassedNote, "Merkezden doğrulanmış sayı bekleniyor" }.Where(x => x.Length > 0))
             : !s.PassedCurrent ? "Güncel değil — son doğrulama " + (s.PassedAsOfUtc is { } pt ? pt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture) : "—")
             : "";
         _passedNote.Text = passedNote;
         _passedNote.Visibility = passedNote.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _passedNote.Foreground = B(s.PassedAthletes is not null && !s.PassedCurrent ? "AmberBrush" : "MutedBrush");
+        _passedNote.Foreground = B(local ? (s.PassedNoteWarn ? "AmberBrush" : "MutedBrush") : s.PassedAthletes is not null && !s.PassedCurrent ? "AmberBrush" : "MutedBrush");
         _counterBorders["count:passed"].ToolTip = s.PassedItems.Count == 0 ? null
             : string.Join(Environment.NewLine, s.PassedItems.Select(i => $"{i.Distance} · {i.Point} ({RoleText(i.Role)}) · deneme {i.Attempt}: {(i.Count is int c ? c.ToString("N0") : "sayılamadı")}"));
 

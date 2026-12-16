@@ -411,10 +411,12 @@
       notesBox.textContent = '';
       (s.notes || []).forEach(function (n) { notesBox.appendChild(el('div', { text: '\u2022 ' + n })); });
       compBox.textContent = '';
-      compBox.appendChild(table(['Bilgisayar', 'Durum', 'Yerel okuma', 'Gönderilen', 'Bekleyen', 'Reddedilen', 'Merkezdeki okuma', 'Son aktarım', 'Not'],
+      compBox.appendChild(table(['Bilgisayar', 'Durum', 'Yerel okuma', 'Gönderilen', 'Bekleyen', 'Reddedilen', 'Merkezdeki okuma', 'Geçen sporcu (yerel)', 'Son aktarım', 'Not'],
         s.computers.map(function (p) {
           const tr = el('tr', p.current ? null : { cls: 'stale' }, td(p.name), td(badge(p.online ? '\u25CF Çevrimiçi' : '\u25CF Çevrimdışı', p.online ? 'ok' : 'bad')),
-            td(p.localTotal), td(p.sent), td(p.pending), td(p.rejected), td(p.serverReads), td(fmtTime(p.lastTransferUtc)), td((p.message ? p.message + ' ' : '') + (p.note || '')));
+            td(p.localTotal), td(p.sent), td(p.pending), td(p.rejected), td(p.serverReads),
+            td(p.passedLocal ? (p.passedLocal.total === null ? 'sayılamadı' : p.passedLocal.total) + (p.passedLocal.current ? '' : ' (son bilinen)') : '—'),
+            td(fmtTime(p.lastTransferUtc)), td((p.message ? p.message + ' ' : '') + (p.note || '')));
           return tr;
         }), 'Bu yarışa atanmış ya da okuma göndermiş saha bilgisayarı yok.'));
       stamp.textContent = 'Son güncelleme: ' + fmtTime(s.generatedUtc) + (st.paused ? ' — EKRAN DURDURULDU (veri toplama sürüyor)' : ' — 3 sn\'de bir');

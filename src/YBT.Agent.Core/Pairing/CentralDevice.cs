@@ -116,7 +116,37 @@ public sealed record RaceTask(string RaceUid, string RaceName, string? RaceDate,
 
     /// <summary>Revizyon 84: mesafelerin güncel yarış denemesi (YBT.exe'de "Yarışı Sıfırla" ile artar). Yalnızca bilgi.</summary>
     public IReadOnlyList<DistanceAttempt>? Attempts { get; init; }
+
+    /// <summary>
+    /// Revizyon 103: bu bilgisayarın noktalarından geçen mesafeler (kimlik, Min Lap, ortak halı, resmi startlar, deneme, bu bilgisayarın nokta
+    /// rolleri). Yerel GEÇEN SPORCU sayımının dayanağı; eski sunucu göndermez (null → yerel sayım yapılmaz).
+    /// </summary>
+    public IReadOnlyList<TaskDistance>? DistanceDefs { get; init; }
+
+    /// <summary>Revizyon 103: merkezdeki chip listesinin bu bilgisayara özgü özeti (null = YBT.exe chip listesi göndermedi).</summary>
+    public string? ChipMapHash { get; init; }
 }
+
+/// <summary>Revizyon 103: görevdeki mesafe. <paramref name="OfficialStart"/> / grup startları "yyyy-MM-ddTHH:mm:ss.fff" (yarış yerel saati).</summary>
+public sealed record TaskDistance(string Uid, string Name, int MinLapSeconds, bool SharedStartFinish, string? OfficialStart, IReadOnlyList<TaskGroupStart>? GroupStarts,
+    int Attempt, IReadOnlyList<TaskPoint>? Points);
+
+public sealed record TaskGroupStart(string Name, string Start);
+
+/// <summary>Revizyon 103: bu bilgisayarın mesafedeki nokta yuvası (ortak Start / Finish'te aynı nokta "start" ve "finish" rolüyle iki kez).</summary>
+public sealed record TaskPoint(string Uid, string Role, string? Name = null);
+
+/// <summary>Revizyon 103: merkezin verdiği chip listesi (yalnızca bu bilgisayarın görev mesafeleri). Ad / iletişim bilgisi YOK.</summary>
+public sealed record ChipMapReply(string? RaceUid, string? Hash, IReadOnlyList<ChipMapAthlete>? Athletes);
+
+/// <param name="Key">YBT'nin iç sporcu kimliği.</param>
+/// <param name="Group">Resmi startı ayrı verilebilen yarış grubunun adı (yoksa null).</param>
+public sealed record ChipMapAthlete(string Key, string DistanceUid, string? Group, IReadOnlyList<string> Chips);
+
+/// <summary>Revizyon 103: heartbeat ile bildirilen YEREL geçen sporcu sayımı (yalnızca sayılar; chip / ad yok).</summary>
+public sealed record PassedReport(string RaceUid, string Attempt, int? Total, IReadOnlyList<PassedReportItem> Items, DateTime ComputedUtc);
+
+public sealed record PassedReportItem(string DistanceUid, string PointUid, string Role, int? Count, bool Started);
 
 /// <summary>Revizyon 84: mesafe ve güncel yarış denemesi numarası.</summary>
 public sealed record DistanceAttempt(string Distance, int Attempt);
@@ -138,7 +168,8 @@ public sealed record ReadRejection(long Id, string Reason);
 
 /// <summary>Agent'ın kendini tanıttığı bilgiler (gizli değer yok).</summary>
 public sealed record DeviceHello(string AgentId, string MachineName, string AgentVersion, IReadOnlyList<string> LocalIps, string OsVersion,
-    IReadOnlyList<Readers.ReaderReport>? Readers = null, TaskAck? TaskAck = null, TransferReport? Transfer = null, HealthReport? Health = null);
+    IReadOnlyList<Readers.ReaderReport>? Readers = null, TaskAck? TaskAck = null, TransferReport? Transfer = null, HealthReport? Health = null,
+    PassedReport? Passed = null);
 
 /// <summary>
 /// Revizyon 96: heartbeat ile bildirilen yerel aktarım sayaçları (o anki yarış görevi + denemesi; yerel veritabanından). Web Admin "Canlı Veriler"
@@ -170,6 +201,11 @@ public static class CentralDeviceClient
     public static Task<CentralCall<ReadersReply>> ReadersAsync(string serverUrl, bool allowDevelopmentHttp, string deviceKey, TimeSpan timeout,
         HttpMessageHandler? handler = null, CancellationToken ct = default) =>
         SendAsync<ReadersReply>(serverUrl, allowDevelopmentHttp, HttpMethod.Get, "api/v1/device/readers", deviceKey, null, timeout, handler, ct);
+
+    /// <summary>Revizyon 103: bu bilgisayarın görev mesafelerinin sporcu ↔ chip listesi (yalnızca görevdeki özet değişince istenir).</summary>
+    public static Task<CentralCall<ChipMapReply>> ChipMapAsync(string serverUrl, bool allowDevelopmentHttp, string deviceKey, TimeSpan timeout,
+        HttpMessageHandler? handler = null, CancellationToken ct = default) =>
+        SendAsync<ChipMapReply>(serverUrl, allowDevelopmentHttp, HttpMethod.Get, "api/v1/device/chip-map", deviceKey, null, timeout, handler, ct);
 
     /// <summary>Revizyon 92: ham chip okumalarını merkeze gönderir (aynı reader + aynı ham satır sunucuda tek kayıttır; yeniden gönderim güvenlidir).</summary>
     public static Task<CentralCall<ReadsReply>> SendReadsAsync(string serverUrl, bool allowDevelopmentHttp, string deviceKey, IReadOnlyList<PendingRead> reads, TimeSpan timeout,

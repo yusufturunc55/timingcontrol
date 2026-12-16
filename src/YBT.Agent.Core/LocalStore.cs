@@ -262,6 +262,30 @@ public sealed class LocalStore(AgentPaths paths)
         }
     }
 
+    /// <summary>
+    /// Revizyon 103: yerel GEÇEN SPORCU sayımı için yarışın chip okumaları — <paramref name="afterId"/>'den sonraki en çok <paramref name="max"/> kayıt,
+    /// yerel numara sırasıyla; alındığı andaki nokta ve deneme imzasıyla. Yalnızca okur.
+    /// </summary>
+    public IReadOnlyList<PassedRead> ReadsForCount(string raceUid, long afterId, int max)
+    {
+        lock (_readsGate)
+        {
+            using var c = new SqliteConnection(ConnectionString);
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "SELECT r.id, r.chip, r.reader_time, COALESCE(p.point_uid, ''), COALESCE(a.attempt, '') FROM chip_read_race x "
+                + "JOIN chip_reads r ON r.id = x.read_id LEFT JOIN chip_read_point p ON p.read_id = r.id LEFT JOIN chip_read_attempt a ON a.read_id = r.id "
+                + "WHERE x.race_uid = $race AND x.read_id > $after AND r.chip <> '' ORDER BY x.read_id LIMIT $max;";
+            cmd.Parameters.AddWithValue("$race", raceUid);
+            cmd.Parameters.AddWithValue("$after", afterId);
+            cmd.Parameters.AddWithValue("$max", Math.Clamp(max, 1, 100_000));
+            var list = new List<PassedRead>();
+            using var rd = cmd.ExecuteReader();
+            while (rd.Read()) list.Add(new PassedRead(rd.GetInt64(0), rd.GetString(1), rd.GetString(2), rd.GetString(3), rd.GetString(4)));
+            return list;
+        }
+    }
+
     /// <summary>Revizyon 96 (2. aşama): bir reader'ın son chip okumaları (en yeni önce; yalnızca okur). Ham satır döndürülmez.</summary>
     public IReadOnlyList<ReaderReadView> LastReadsOf(string readerKey, int max)
     {

@@ -28,6 +28,13 @@ public sealed record RaceDistanceDef(string Uid, string Name, double Meters, IRe
     /// <summary>Revizyon 84: sıfırlanan denemelerin resmi startları (silinmez; geçmiş).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<RaceStartHistory>? StartHistory { get; init; }
+
+    /// <summary>
+    /// Revizyon 103: En Kısa Geçerli Derece (Min Lap, saniye). Saha Agent'ı ortak Start / Finish halısında START ile FINISH geçişini bununla ayırır.
+    /// 0 = tanımsız / eski YBT.exe (JSON'a yazılmaz — eski tanımların özeti değişmez).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int MinLapSeconds { get; init; }
 }
 
 /// <summary>Revizyon 73: YBT.exe'deki cihaz görevi. <paramref name="ComputerUid"/> boş = ana makine (sunucudan bağımsız). Reader <c>Uid</c> boş = merkezi envanterde değil.</summary>
@@ -75,6 +82,28 @@ public sealed record TaskReceipt(long ComputerId, long CredentialId, string Race
 public sealed record TaskAck(string? RaceUid, int Revision);
 
 public sealed record RacePublish(string? Name, string? Date, string? Organization, IReadOnlyList<RaceDistanceDef>? Distances, IReadOnlyList<RacePlanItem>? Assignments,
-    bool OfficialStart = false, bool CheckOnly = false);
+    bool OfficialStart = false, bool CheckOnly = false)
+{
+    /// <summary>Revizyon 103: sporcu ↔ chip listesi (TagList + StartList eşleşmesi). Null = eski YBT.exe (kayıtlı liste değişmez).</summary>
+    public IReadOnlyList<RaceChipAthlete>? ChipMap { get; init; }
+}
+
+/// <summary>
+/// Revizyon 103: chip listesindeki bir sporcu. <paramref name="Key"/> YBT'nin iç sporcu kimliğidir (ad / göğüs no / telefon / e-posta / doğum tarihi
+/// YOK); <paramref name="Group"/> resmi startı ayrı verilen yarış grubunun adı (yoksa null). Bir sporcunun birden çok chip'i olabilir.
+/// </summary>
+public sealed record RaceChipAthlete(string Key, string DistanceUid, string? Group, IReadOnlyList<string> Chips);
+
+/// <summary>Revizyon 103: yarışın kayıtlı chip listesi (içerik JSON; <paramref name="Hash"/> içeriğin SHA-256 özeti).</summary>
+public sealed record RaceChipMapRecord(long RaceId, string Hash, int Athletes, DateTime UpdatedUtc, string Content);
+
+/// <summary>Revizyon 103: Agent'ın heartbeat ile bildirdiği yerel GEÇEN SPORCU sayımı (yalnızca gösterim; sunucu sayım yapmaz).</summary>
+public sealed record DevicePassedReport(string? RaceUid, string? Attempt, int? Total, IReadOnlyList<DevicePassedItem>? Items, DateTime? ComputedUtc);
+
+/// <param name="Count">Tekil geçen sporcu; null = sayılamadı (ör. ortak halıda Min Lap tanımsız).</param>
+public sealed record DevicePassedItem(string? DistanceUid, string? PointUid, string? Role, int? Count, bool Started);
+
+/// <summary>Bilgisayar başına SON bildirilen yerel sayım (geçmiş değil). <paramref name="Content"/> = kalemlerin JSON'u.</summary>
+public sealed record DevicePassedRecord(long ComputerId, DateTime ReportedUtc, string RaceUid, string Attempt, int? Total, string Content);
 
 public sealed record RaceUpload(string? Name, string? Date, string? Organization, IReadOnlyList<RaceDistanceDef>? Distances);

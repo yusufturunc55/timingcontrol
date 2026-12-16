@@ -71,7 +71,11 @@ public sealed partial class RaceService(IAdminStore store, TimeProvider time, De
             list.Add(new RaceDistanceDef(SubUid(raceUid, d.Uid), AuthService.Clean(d.Name, 100, "Mesafe adı"), Metres(d.Meters),
                 [.. (d.Points ?? []).Select(p => new RacePointDef(SubUid(raceUid, p.Uid), AuthService.Clean(p.Name, 100, "Kontrol noktası adı"),
                     p.Role is "start" or "finish" ? p.Role : "checkpoint", Metres(p.Meters)))],
-                d.SharedStartFinish, AuthService.Clean(d.OfficialStart, 40, "Resmi start") is { Length: > 0 } st ? st : null));
+                d.SharedStartFinish, AuthService.Clean(d.OfficialStart, 40, "Resmi start") is { Length: > 0 } st ? st : null)
+            {
+                // Revizyon 103: Min Lap (saniye); geçersiz değer reddedilir, eski YBT.exe göndermez (0).
+                MinLapSeconds = d.MinLapSeconds is >= 0 and <= 86_400 ? d.MinLapSeconds : throw new AdminValidationException("En kısa geçerli derece (Min Lap) 0–86400 sn olmalı."),
+            });
         }
         if (list.Select(d => d.Uid).Distinct(StringComparer.Ordinal).Count() != list.Count) throw new AdminValidationException("Mesafe kimlikleri benzersiz olmalı.");
         return new RaceDefinition(list);
@@ -220,6 +224,10 @@ public sealed partial class RaceService(IAdminStore store, TimeProvider time, De
                 .Concat((d.GroupStarts ?? []).Select(g => new { distance = d.Name, group = (string?)g.Name, start = g.Start }))),
             // Revizyon 84: mesafelerin güncel yarış denemesi ("Yarışı Sıfırla" sonrası artar; yeniden bağlanan saha bilgisayarı güncel denemeyi alır).
             attempts = race.Definition.Distances.Where(d => d.Points.Any(p => mine.Contains(p.Uid))).Select(d => new { distance = d.Name, attempt = Math.Max(1, d.Attempt) }),
+            // Revizyon 103: Agent'ın yerel GEÇEN SPORCU sayımı için mesafe kimliği, Min Lap, ortak halı, resmi startlar ve bu bilgisayarın nokta rolleri;
+            // chip listesinin özeti (liste ayrı uç noktadan, yalnızca özet değişince alınır).
+            distanceDefs = TaskDistances(race.Definition, mine),
+            chipMapHash = await TaskChipMapHashAsync(race, mine, ct).ConfigureAwait(false),
         });
     }
 

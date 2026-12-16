@@ -10,9 +10,19 @@ public sealed record CentralPlanReader(string Uid, string Name);
 /// <summary>Kontrol noktasının cihaz görevi. <paramref name="ComputerUid"/> boş = ana makine (sunucudan bağımsız, doğrudan bağlı).</summary>
 public sealed record CentralAssignmentUpload(string PointUid, string ComputerUid, string ComputerName, IReadOnlyList<CentralPlanReader> Readers);
 
-/// <summary>Revizyon 73: yarışı gönder + saha görevlerini dağıt (tek istek). Sporcu / okuma / sonuç içermez.</summary>
+/// <summary>Revizyon 73: yarışı gönder + saha görevlerini dağıt (tek istek). Okuma / sonuç içermez; Revizyon 103'ten beri yalnızca chip listesi (<see cref="ChipMap"/>).</summary>
 public sealed record CentralRacePublish(string Name, string Date, string Organization, IReadOnlyList<CentralDistanceUpload> Distances,
-    IReadOnlyList<CentralAssignmentUpload> Assignments, bool OfficialStart, bool CheckOnly);
+    IReadOnlyList<CentralAssignmentUpload> Assignments, bool OfficialStart, bool CheckOnly)
+{
+    /// <summary>
+    /// Revizyon 103: sporcu ↔ chip listesi (saha bilgisayarı GEÇEN SPORCU sayacını kendi okumalarından bununla sayar). Ad, göğüs no, telefon,
+    /// e-posta, doğum tarihi YOK — yalnızca iç sporcu kimliği, mesafe, resmi startı ayrı grup adı ve chip'ler.
+    /// </summary>
+    public IReadOnlyList<CentralChipAthlete>? ChipMap { get; init; }
+}
+
+/// <summary>Revizyon 103: chip listesindeki sporcu. <paramref name="Key"/> = YBT'nin iç sporcu kimliği.</summary>
+public sealed record CentralChipAthlete(string Key, string DistanceUid, string? Group, IReadOnlyList<string> Chips);
 
 /// <summary>Gönderimi engelleyen sorun. <paramref name="Where"/> = mesafe / kontrol noktası / cihaz.</summary>
 public sealed record RaceSendProblem(string Where, string Text);

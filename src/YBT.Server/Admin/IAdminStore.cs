@@ -142,6 +142,13 @@ public interface IAdminStore
     Task<bool> UpdateCommandAsync(DeviceCommand command, string expectedState, AuditEntry? audit, CancellationToken ct);
     Task SaveDeviceHealthAsync(DeviceHealthRecord record, CancellationToken ct);
     Task<IReadOnlyList<DeviceHealthRecord>> ListDeviceHealthAsync(CancellationToken ct);
+    // ---- geçen sporcu (Revizyon 103)
+    /// <summary>Yarışın chip listesini yazar (yarış başına tek kayıt) ve işlem kaydını aynı işlemde ekler.</summary>
+    Task SaveRaceChipMapAsync(RaceChipMapRecord record, AuditEntry audit, CancellationToken ct);
+    /// <summary>Kayıtlı chip listesi (yoksa null). <paramref name="withContent"/> false = yalnızca özet / sayı (her heartbeat'te içerik okunmaz).</summary>
+    Task<RaceChipMapRecord?> GetRaceChipMapAsync(long raceId, bool withContent, CancellationToken ct);
+    Task SaveDevicePassedAsync(DevicePassedRecord record, CancellationToken ct);
+    Task<IReadOnlyList<DevicePassedRecord>> ListDevicePassedAsync(CancellationToken ct);
     Task<string?> GetMetaAsync(string key, CancellationToken ct);
     Task SetMetaAsync(IReadOnlyList<(string Key, string Value)> values, AuditEntry audit, CancellationToken ct);
 }

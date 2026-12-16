@@ -56,7 +56,8 @@ public sealed record CreatedPairingCode(string Code, DateTime ExpiresUtc, Comput
 public sealed record PairingRequest(string? Code, string? AgentId, string? MachineName, string? AgentVersion, IReadOnlyList<string>? LocalIps, string? OsVersion);
 
 public sealed record DeviceHello(string? AgentId, string? MachineName, string? AgentVersion, IReadOnlyList<string>? LocalIps, string? OsVersion,
-    IReadOnlyList<ReaderStatusReport>? Readers = null, TaskAck? TaskAck = null, DeviceTransferReport? Transfer = null, DeviceHealthReport? Health = null);
+    IReadOnlyList<ReaderStatusReport>? Readers = null, TaskAck? TaskAck = null, DeviceTransferReport? Transfer = null, DeviceHealthReport? Health = null,
+    DevicePassedReport? Passed = null);
 
 public sealed record PairingResult(string ComputerUid, string ComputerName, string AgentId, string DeviceKey, int HeartbeatSeconds);
 
@@ -226,6 +227,8 @@ public sealed class DeviceService(IAdminStore store, TimeProvider time, DeviceOp
                 Utc(tr.LastReadUtc), Utc(tr.LastTransferUtc), Clip(tr.Message, 500)), ct).ConfigureAwait(false);
         // Revizyon 96 (2. aşama): sağlık bildirimi (yalnızca gösterim; eski Agent göndermez → Uzaktan Yönetim "komut desteklenmiyor").
         if (hello.Health is { } health) await store.SaveDeviceHealthAsync(new DeviceHealthRecord(cred.ComputerId, now, HealthJson(health)), ct).ConfigureAwait(false);
+        // Revizyon 103: Agent'ın yerel GEÇEN SPORCU sayımı (yalnızca gösterim; eski Agent göndermez).
+        await races.ReportPassedAsync(cred.ComputerId, hello.Passed, ct).ConfigureAwait(false);
         var computer = await store.GetComputerAsync(cred.ComputerId, ct).ConfigureAwait(false);
         var (raceState, task) = await races.TaskForAsync(cred.ComputerId, ct).ConfigureAwait(false);
         var clock = await races.ClockSettingsAsync(ct).ConfigureAwait(false);

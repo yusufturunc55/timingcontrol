@@ -197,6 +197,7 @@ public sealed class LiveDataService(IAdminStore store, DeviceService devices, Ra
         var transfers = await store.ListDeviceTransfersAsync(ct).ConfigureAwait(false);
         var scope = ScopeComputers(c, agg, transfers);
         var byComputer = transfers.ToDictionary(t => t.ComputerId);
+        var passed = (await store.ListDevicePassedAsync(ct).ConfigureAwait(false)).ToDictionary(p => p.ComputerId);   // Revizyon 103
         long pendingNow = 0, rejectedNow = 0, pendingOffline = 0;
         int reporting = 0, errorComputers = 0;
         var rows = new List<object>();
@@ -229,6 +230,8 @@ public sealed class LiveDataService(IAdminStore store, DeviceService devices, Ra
                 lastTransferUtc = forRace ? t!.LastTransferUtc : null,
                 message = forRace ? t!.Message : "",
                 serverReads,
+                // Revizyon 103: Agent'ın kendi yerel okumalarından saydığı tekil geçen sporcu (bu yarış; sunucu saymaz).
+                passedLocal = RaceService.PassedView(passed.GetValueOrDefault(id), c.Race, online),
                 note = !forRace ? (t is null ? "Aktarım bilgisi bildirilmedi (Agent sürümü eski olabilir ya da hiç bağlanmadı)." : "Agent başka bir yarış görevini bildiriyor.")
                     : online ? "" : "Bilgisayar çevrimdışı: sayaçlar son bilinen değerdir, güncel değildir.",
             });

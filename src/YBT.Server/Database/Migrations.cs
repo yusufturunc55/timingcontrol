@@ -422,6 +422,27 @@ public static class Migrations
                 updated_utc   timestamptz NOT NULL
             );
             """),
+        new(12, "Gecen sporcu: yarisin chip listesi (sporcu anahtari + mesafe + chip) ve saha bilgisayarinin yerel sayimi", """
+            -- Revizyon 103: YBT.exe'nin yarisi yayimlarken gonderdigi chip listesi. Sporcu anahtari YBT'nin ic kimligidir; ad / telefon / e-posta /
+            -- dogum tarihi YAZILMAZ. Saha Agent'i bu listeyle kendi yerel okumalarindan "gecen sporcu" sayar (internet kesilse de). Yaris basina tek satir.
+            CREATE TABLE ybt_race_chip_maps (
+                race_id       bigint PRIMARY KEY REFERENCES ybt_races (id),
+                hash          text NOT NULL,
+                athletes      integer NOT NULL,
+                updated_utc   timestamptz NOT NULL,
+                content       text NOT NULL
+            );
+
+            -- Revizyon 103: Agent'in heartbeat ile bildirdigi SON yerel gecen sporcu sayimi (bilgisayar basina tek satir; yalnizca gosterim).
+            CREATE TABLE ybt_device_passed (
+                computer_id   bigint PRIMARY KEY REFERENCES ybt_computers (id),
+                reported_utc  timestamptz NOT NULL,
+                race_uid      text NOT NULL DEFAULT '',
+                attempt       text NOT NULL DEFAULT '',
+                total         integer NULL,
+                content       text NOT NULL
+            );
+            """),
     ];
 
     public static int Latest => All[^1].Version;

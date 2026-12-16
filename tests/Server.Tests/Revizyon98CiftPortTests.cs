@@ -105,7 +105,7 @@ public sealed partial class WebAdminTests
         Assert.DoesNotContain("tcp_port", sql.Split('\n').Where(l => !l.TrimStart().StartsWith("--", StringComparison.Ordinal)).Aggregate("", (a, b) => a + b), StringComparison.Ordinal);   // veri portu değerleri korunur
         string store = File.ReadAllText(Path.Combine(ServerDir, "Admin", "PostgresAdminStore.cs"));
         Assert.Contains("FROM ybt_reader_ports p WHERE p.reader_id = ybt_readers.id), 9999)", store, StringComparison.Ordinal);   // satırsız mevcut reader = 9999
-        Assert.Equal(11, Migrations.Latest);
+        Assert.True(Migrations.Latest >= 11);   // Revizyon 103: sonraki geçişler yalnızca ekler
 
         string js = File.ReadAllText(Path.Combine(ServerDir, "wwwroot", "app.js"));
         Assert.Contains("'Veri Portu', 'Kontrol Portu'", js, StringComparison.Ordinal);

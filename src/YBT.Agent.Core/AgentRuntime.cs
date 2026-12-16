@@ -342,6 +342,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
             Log.Warn("Yarış görevi önbelleği okunamadı (sunucudan yeniden alınacak): " + ex.Message);
         }
         LoadPassed();   // Revizyon 99
+        LoadChipMap();  // Revizyon 103
     }
 
     private PairingStateKind PairingStateOf(AgentConfig config)
@@ -411,11 +412,11 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
 
     private async Task HeartbeatOnceAsync(AgentConfig config, string key, CancellationToken ct)
     {
-        var r = await CentralDeviceClient.HeartbeatAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, Hello() with { Readers = _manager.Reports(), TaskAck = CurrentAck(), Transfer = CurrentTransfer(), Health = CurrentHealth() }, _options.CentralTimeout, _options.CentralHandler, ct)
+        var r = await CentralDeviceClient.HeartbeatAsync(config.ServerUrl, config.AllowDevelopmentHttp, key, Hello() with { Readers = _manager.Reports(), TaskAck = CurrentAck(), Transfer = CurrentTransfer(), Health = CurrentHealth(), Passed = CurrentPassedReport() }, _options.CentralTimeout, _options.CentralHandler, ct)
             .ConfigureAwait(false);
         var now = DateTime.UtcNow;
         int interval = (int)HeartbeatInterval().TotalSeconds;
-        bool fetchReaders = false;
+        bool fetchReaders = false, fetchChipMap = false;
         lock (_gate)
         {
             if (!ReferenceEquals(key, _deviceKey)) return; // bu arada yeniden eşleştirildi / iptal edildi
@@ -434,6 +435,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
                     TakeTask(r.Value, now);
                     TakePassed(r.Value, now);   // Revizyon 99
                     fetchReaders = r.Value.InventoryRevision != _readersRevision;
+                    fetchChipMap = ChipMapStale();   // Revizyon 103
                     break;
                 case CentralCallState.Revoked:
                     RevokeLocally(now, r.Message);
@@ -445,6 +447,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
             }
         }
         if (fetchReaders) await RefreshReadersAsync(config, key, r.Value!.InventoryRevision, ct).ConfigureAwait(false);
+        if (fetchChipMap) await RefreshChipMapAsync(config, key, ct).ConfigureAwait(false);
         if (r.State == CentralCallState.Ok) TakeCommands(r.Value!.Commands); // Revizyon 96 (2. aşama)
     }
 
@@ -473,6 +476,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
         _raceState = null;
         _raceStateUtc = null;
         ClearPassed();   // Revizyon 99
+        ClearChipMap();  // Revizyon 103
         try
         {
             if (File.Exists(TaskCacheFile)) File.Delete(TaskCacheFile);
@@ -579,6 +583,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
                 _taskSaved = false;
                 _raceState = null;
                 _raceStateUtc = null;
+                _chipMap = null;   // Revizyon 103: yeni eşleştirmede liste merkezden yeniden alınır
                 ApplyReaders();
             }
             Log.Info($"Cihaz eşleştirildi: merkezi bilgisayar {info.ComputerName} ({info.ComputerUid}), sunucu {info.ServerUrl} ({caller.User}). Cihaz anahtarı şifreli saklandı.");
@@ -750,7 +755,7 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
         string attempt = AttemptOf(task);
         var (chipCount, lastChips) = ReadSummary(paired ? task?.RaceUid ?? "" : "", attempt);
         var transfer = TransferSummary(paired ? task?.RaceUid ?? "" : "", attempt);
-        var passedNow = PassedFor(paired ? task : null, attempt, heartbeat?.Online == true);
+        var passedNow = PassedViewFor(paired ? task : null, attempt, heartbeat?.Online == true);   // Revizyon 103: yerel sayım önce
         return new AgentStatus
         {
             AgentId = id?.Identity?.AgentId.ToString("D") ?? "",
@@ -802,6 +807,11 @@ public sealed partial class AgentRuntime : IServiceWork, IAsyncDisposable
             PassedItems = passedNow.Items,
             PassedAsOfUtc = passedNow.AsOfUtc,
             PassedCurrent = passedNow.Current,
+            PassedSource = passedNow.Source,
+            PassedNote = passedNow.Note,
+            PassedNoteWarn = passedNow.Warn,
+            PassedAthletesCentral = passedNow.Central,
+            PassedCentralCurrent = passedNow.CentralCurrent,
         };
     }
 
