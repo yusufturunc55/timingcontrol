@@ -1,6 +1,6 @@
 # YBT — Özellik Denetim Raporu (eksik, bekleyen ve bozuk özellikler)
 
-Son güncelleme: 2026-12-16 — Sürüm 0.16.3 (Revizyon 104)
+Son güncelleme: 2026-12-16 — Sürüm 0.16.4 (Revizyon 105)
 
 Bu rapor `YBT_FEATURES.md` envanterinde durumu "Tamamlandı ve doğrulandı" OLMAYAN her özelliği listeler
 (`Revizyon95OzellikEnvanteriTests` denetler: listede olmayan eksik / bekleyen özellik kalite kapısını durdurur).

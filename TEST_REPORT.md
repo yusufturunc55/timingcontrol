@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-16 · Sürüm 0.16.3
+Son güncelleme: 2026-12-16 · Sürüm 0.16.4
 
 ## Özet
 
@@ -190,6 +190,12 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-121 — Revizyon 105: kalite kapısı aralıklı hataları, sürüm 0.16.4 (2026-12-16)
+
+- **Kanıt (Client):** Revizyon 104 kapısının 2. çalıştırmasında Client tanılaması 15:42:14'te merkezi kapattı; Agent günlüğü heartbeat hatasını (15:42:14) ve "Unreachable"ı (15:42:56) yazdı, ama Client ekranı 15:43:27'ye kadar hiç değişmedi (siyah / Agent yok ekran görüntüleri birebir aynı), Agent durduktan sonraki elle yenileme `Error`'ı güncellemedi ve Client günlüğünde hata yok → yenileme kilidi tutulu. Süre sınırı olmayan tek adım Windows hizmet sorgusu; Sistem günlüğünde o aralıkta SCM olayı yok, yük altında 4 / 4 ve tek başına 3 / 3 yeniden üretilemedi → askıda kalan bileşen KANITLANAMADI; tasarım açığı (kilit + sınırsız adım) düzeltildi ve günlüğe bağlandı.
+- **Kanıt (Revizyon 10 testi):** `SaveCourse` sonucu yalnızca "kirli" işaretler, hesap 300 ms'lik arka plan döngüsünde (`RecalcLoopAsync`); test bekletmeden okuyordu.
+- **Otomatik:** Client `--diag` 70 / 70 (2 yeni); `Revizyon10AppTests` 6 / 6. Aşağıda tam test ve kapı sonucu.
 
 ## T-120 — Revizyon 104: reader veri portu komut kanalı denemesi, sürüm 0.16.3 (2026-12-16)
 

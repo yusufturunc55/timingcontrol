@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 105 (0.16.4): Kalite kapısı aralıklı hataları
+
+Client durum yenilemesi bir adım askıda kalınca ekran son durumu süresiz gösteriyordu; her adım süre sınırlı yapıldı. Revizyon 10 testi arka plan hesabının zamanlamasına bağlıydı; düzeltildi.
+
 ### Revizyon 104 (0.16.3): Reader veri portu komut kanalı denemesi
 
 IPICO seri protokol belgesi incelendi; reader'ın 9999 portu seri protokol çerçevelerine yanıt vermiyor. Denetleyici komut kanalının veri portu olup olmadığını gerçek cihazda tek salt okunur Get Date komutuyla sınayan, kullanıcının çalıştıracağı tanılama aracı eklendi.

@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Timing.Desktop;
 using Ybt.Agent.Core;
+using Ybt.Agent.Core.Service;
 
 namespace Ybt.Client;
 
@@ -239,6 +240,31 @@ internal static class ClientDiagnostics
             Check(again.Boxes["count:passed"].Text == "2" && again.PassedNote.Text.StartsWith("Güncel değil", StringComparison.Ordinal),
                 "Agent ve Client yeniden açıldı: GEÇEN SPORCU son doğrulanmış değerle (güncel değil işaretli) korundu");
             again.Close();
+
+            // ---- Revizyon 105: askıda kalan hizmet sorgusu / Agent isteği yenilemeyi kilitlemez, eski durum "bağlı" gösterilmez
+            var never = new TaskCompletionSource<(Ybt.Agent.Core.Ipc.AgentStatus?, string?)>();
+            using var hung = new ManualResetEventSlim();
+            var stuck = new AgentConnection("YBT.Agent.diag.yok." + Guid.NewGuid().ToString("N"), "YBTAgentYok")
+            {
+                ServiceQueryTimeout = TimeSpan.FromSeconds(1),
+                StatusTimeout = TimeSpan.FromSeconds(1),
+                QueryOverride = () =>
+                {
+                    hung.Wait();   // askıda kalan Windows hizmet sorgusu (denetimden sonra bırakılır)
+                    return new ServiceStatusInfo(ServiceRunState.Unknown, 0, 0, 0, null);
+                },
+                StatusOverride = () => never.Task,
+            };
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await stuck.RefreshAsync();
+            var first = stuck.LastRefreshUtc;
+            Check(sw.Elapsed < TimeSpan.FromSeconds(5) && stuck.Error is { Length: > 0 } && stuck.Service.State == ServiceRunState.Unknown,
+                $"askıda kalan hizmet sorgusu + Agent isteği: yenileme {sw.Elapsed.TotalSeconds:0.0} sn'de bitti, durum bilinmiyor ({stuck.Error})");
+            await Task.Delay(50);
+            await stuck.RefreshAsync();
+            Check(stuck.LastRefreshUtc > first, "askıda kalan adımdan sonra sonraki yenileme ATLANMAZ (kilit bırakıldı)");
+            hung.Set();
+            never.TrySetResult((null, "tanılama sonu"));
             code = _fail == 0 ? 0 : 1;
         }
         catch (Exception ex)

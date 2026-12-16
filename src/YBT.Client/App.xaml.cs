@@ -69,7 +69,7 @@ public partial class App : Application
             // Kurulum paketinin açtığı sihirbaz (yönetici süreci): yalnızca sihirbaz; kapanınca çıkar. Tek örnek kilidini almaz.
             Theme.Apply(this, "dark");
             AppIcon.ApplyToAllWindows();
-            Agent = new AgentConnection(Options.PipeName, Options.ServiceName);
+            Agent = new AgentConnection(Options.PipeName, Options.ServiceName) { Log = Log };
             _ = RunSetupWizardAsync();
             return;
         }
@@ -88,7 +88,7 @@ public partial class App : Application
 
         Theme.Apply(this, "dark");
         AppIcon.ApplyToAllWindows();
-        Agent = new AgentConnection(Options.PipeName, Options.ServiceName);
+        Agent = new AgentConnection(Options.PipeName, Options.ServiceName) { Log = Log };
         Log.Info($"YBT Client başladı (v{AgentVersion.Text}, boru {Options.PipeName}, yönetici yetkisi: {(Elevation.IsElevated ? "evet" : "hayır")}).");
 
         if (Options.Diagnose is { } outDir)

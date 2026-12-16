@@ -41,6 +41,19 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.16.4 — Revizyon 105
+
+Kapsam: Client durum yenilemesi süre sınırları; zamanlamaya bağlı Revizyon 10 testi.
+
+Etkilenen özellikler: Client durum gösterimi (Revizyon 62 / 71), parkur kaydı (Revizyon 10).
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| Askıda kalan hizmet sorgusu / Agent isteği: yenileme sınırlı sürede biter, sonraki yenileme atlanmaz | YBT Client `--diag` (kalite kapısı 6. aşama) |
+| Yalnızca km değişince Gun / Mat aynı (zamanlamadan bağımsız) | `Revizyon10AppTests` |
+
 ## 0.16.3 — Revizyon 104
 
 Kapsam: reader veri portu komut kanalı deneme aracı (tek salt okunur komut).

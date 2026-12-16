@@ -179,16 +179,24 @@ public class Revizyon10AppTests
         s.Rt.SetGun(tenK.Id, Gun, "test");
         Read(s, s.StartReader, Chip(1), 5);
         Read(s, s.FinishReader, Chip(1), 2400);
+        // Başlangıç parkuru: Start + TP + Finish (0.7.6'dan beri yeni mesafe yalnızca Finish ile oluşur; Start eklemek Mat Time'ı
+        // DOĞRU olarak değiştirir — bu test yalnızca km / sıra değişimini sınar). Sonuç arka planda 300 ms'de bir hesaplandığı için
+        // her değişiklikten sonra RecalculateNow: okunan değer zamanlamaya bağlı olmamalı (kök neden: eski test bekletmeden okuyordu).
+        s.Rt.SaveCourse(tenK.Id, [new(s.Start.Id, "Start", PointKind.Start, 0), new(0, "Ara", PointKind.Checkpoint, 4000), new(s.Finish.Id, "Finish", PointKind.Finish, 10000)]);
         s.Rt.Rebuild();
         var id = s.Rt.Engine.FindByBib("1")!.Id;
         var before = s.Rt.Engine.GetResult(id)!;
         Assert.Equal(AthleteStatus.Finished, before.Status);
+        Assert.Equal(TimeSpan.FromSeconds(2395), before.MatTime);
         Assert.Equal(1, s.Rt.Engine.CountAthletesAtPoints(tenK.Id).GetValueOrDefault(s.Finish.Id));
+        int tp = s.Rt.GetCourse(tenK.Id).Points[1].Point.Id;
 
-        s.Rt.SaveCourse(tenK.Id, [new(s.Start.Id, "Start", PointKind.Start, 0), new(s.Finish.Id, "Finish", PointKind.Finish, 10000)]);
+        s.Rt.SaveCourse(tenK.Id, [new(s.Start.Id, "Start", PointKind.Start, 0), new(tp, "Ara", PointKind.Checkpoint, 6000), new(s.Finish.Id, "Finish", PointKind.Finish, 10000)]);
+        s.Rt.RecalculateNow();
         var after = s.Rt.Engine.GetResult(id)!;
         Assert.Equal((before.Status, before.GunTime, before.MatTime), (after.Status, after.GunTime, after.MatTime));
-        Assert.Equal(10000, s.Rt.GetCourse(tenK.Id).Points[1].DistanceM);
+        Assert.Equal(6000, s.Rt.GetCourse(tenK.Id).Points[1].DistanceM);
+        Assert.Equal(10000, s.Rt.GetCourse(tenK.Id).Points[2].DistanceM);
     }
 
     [Fact]

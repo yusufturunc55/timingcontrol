@@ -28,15 +28,52 @@ public sealed class AgentConnection(string pipeName, string serviceName)
 
     public event Action? Changed;
 
+    /// <summary>Revizyon 105: Windows hizmet sorgusu için üst sınır (SCM yanıtsız kalırsa yenileme durmaz).</summary>
+    public TimeSpan ServiceQueryTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>Revizyon 105: Agent durum isteği için üst sınır (boru istemcisinin kendi bağlanma + yanıt süresinden biraz uzun).</summary>
+    public TimeSpan StatusTimeout { get; init; } = TimeSpan.FromSeconds(25);
+
+    /// <summary>Revizyon 105: tanılama / test için günlük (Client'ta App.Log).</summary>
+    public AgentLog? Log { get; init; }
+
+    /// <summary>Test için: hizmet sorgusu ve durum isteği yerine geçen işlevler (null = gerçek).</summary>
+    internal Func<ServiceStatusInfo>? QueryOverride { get; init; }
+    internal Func<Task<(AgentStatus? Status, string? Error)>>? StatusOverride { get; init; }
+
+    /// <summary>
+    /// Revizyon 105 (kök neden: kalite kapısında Client ekranı ~70 sn güncellenmedi, günlükte tek hata yok): yenileme kilidi
+    /// yalnızca bitince bırakılıyordu ve hizmet sorgusunun süre sınırı yoktu — bir adım askıda kalırsa sonraki bütün yenilemeler
+    /// sessizce atlanıyor, ekran SON durumu (ör. "Merkezi sunucu: BAĞLI") süresiz gösteriyordu. Artık her adım süre sınırlı;
+    /// aşılırsa günlüğe yazılır, Agent durumu "alınamadı" sayılır (eski renk / bağlantı gösterilmez) ve kilit HER ZAMAN bırakılır.
+    /// </summary>
     public async Task RefreshAsync()
     {
         if (!await _refreshing.WaitAsync(0).ConfigureAwait(true)) return;
         try
         {
-            Service = await Task.Run(() => ServiceControl.Query(ServiceName)).ConfigureAwait(true);
-            var (status, error) = await Pipe.StatusAsync().ConfigureAwait(true);
-            if (status is not null) Status = status;
-            Error = error;
+            var query = QueryOverride is { } q ? Task.Run(q) : Task.Run(() => ServiceControl.Query(ServiceName));
+            try
+            {
+                Service = await query.WaitAsync(ServiceQueryTimeout).ConfigureAwait(true);
+            }
+            catch (TimeoutException)
+            {
+                Service = new ServiceStatusInfo(ServiceRunState.Unknown, 0, 0, 0, "Windows hizmet durumu zamanında okunamadı");
+                Log?.Warn($"Windows hizmet durumu ({ServiceName}) {ServiceQueryTimeout.TotalSeconds:0} sn içinde okunamadı — yenileme sürdürülüyor.");
+            }
+            (AgentStatus? status, string? error) result;
+            try
+            {
+                result = await (StatusOverride?.Invoke() ?? Pipe.StatusAsync()).WaitAsync(StatusTimeout).ConfigureAwait(true);
+            }
+            catch (TimeoutException)
+            {
+                result = (null, "YBT Agent durumu zamanında alınamadı — güncel durum bilinmiyor.");
+                Log?.Warn($"YBT Agent durum isteği {StatusTimeout.TotalSeconds:0} sn içinde tamamlanmadı (boru {Pipe.PipeName}).");
+            }
+            if (result.status is not null) Status = result.status;
+            Error = result.error;
             LastRefreshUtc = DateTime.UtcNow;
         }
         finally

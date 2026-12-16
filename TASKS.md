@@ -150,6 +150,12 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 105 — Kalite kapısı aralıklı hataları (sürüm 0.16.4)
+
+- ✅ Client durum yenilemesi süre sınırlı, kilit her zaman bırakılır (askıda kalan adım eski durumu süresiz göstermez); tanılama denetimi
+- ✅ Revizyon 10 testi zamanlamaya bağlı değil (Start'lı parkurdan başlar, `RecalculateNow`)
+- ⏳ Askıda kalan Windows bileşeni kanıtlanamadı — günlükte artık görünür
+
 ## Revizyon 104 — Reader veri portu komut kanalı denemesi (sürüm 0.16.3)
 
 - ✅ IPICO Reader Serial Protocol v1.00 incelendi, YBT ile karşılaştırma belgesi (`docs/IPICO_SERI_PROTOKOL_ANALIZI.md`)

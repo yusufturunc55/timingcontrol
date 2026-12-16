@@ -1,5 +1,13 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-16 — Sürüm 0.16.4: Revizyon 105 — Kalite kapısındaki iki aralıklı hatanın kök nedeni
+
+Revizyon 104 kalite kapısı iki kez, değişiklikle ilgisiz iki farklı yerde durdu (üçüncüde geçti). İkisi de tek başına çalıştırınca tekrar etmiyordu; kök nedenler araştırıldı:
+
+- **YBT Client durum yenilemesi (ürün hatası):** kapıdaki Client tanılamasında merkez kapatıldıktan sonra ekran ~70 sn hiç güncellenmedi; günlükte tek hata yoktu, Agent durduruldukten sonraki elle yenileme bile hata kaydetmedi → bir yenileme bitmemiş, yenileme kilidi tutulu kalmıştı. `AgentConnection.RefreshAsync` kilidi yalnızca adımlar bitince bırakıyordu ve Windows hizmet (SCM) sorgusunun süre sınırı yoktu: bir adım askıda kalırsa sonraki bütün yenilemeler sessizce atlanıyor, ekran SON durumu (ör. "Merkezi sunucu: BAĞLI", reader rengi) süresiz gösteriyordu — "doğrulanmamış bağlantıyı Online gösterme" kuralına aykırı. Düzeltme: hizmet sorgusu en çok 5 sn, Agent durum isteği en çok 25 sn (`ServiceQueryTimeout`, `StatusTimeout`); aşılırsa günlüğe yazılır, durum "zamanında alınamadı" sayılır (Client "YBT Agent'a ulaşılamıyor" gösterir), kilit her zaman bırakılır. Hangi adımın askıda kaldığı artık günlükte görünür. O anki askıda kalmanın hangi Windows bileşeninde olduğu KANITLANAMADI (Sistem günlüğünde SCM olayı yok; yük altında 4 / 4 ve tek başına 3 / 3 yeniden üretilemedi).
+- **`Revizyon10AppTests.Yalnizca_km_ve_sira_degisince_sonuclar_degismez` (test hatası, ürün doğru):** test parkura Start ekleyip sonucu hemen okuyordu. Sonuçlar arka planda 300 ms'de bir hesaplandığından çoğu zaman eski sonucu okuyup geçiyor, hesap araya girerse Start'lı (doğru) Mat Time'ı görüp başarısız oluyordu. 0.7.6'dan beri yeni mesafe yalnızca Finish ile oluşur; Start eklemek Mat Time'ı DOĞRU olarak değiştirir. Test artık Start + TP + Finish parkurundan başlar, yalnızca km değiştirir ve her değişiklikten sonra `RecalculateNow` çağırır.
+- Client tanılaması (`--diag`) 2 yeni denetim: askıda kalan hizmet sorgusu + Agent isteğinde yenileme sınırlı sürede biter, sonraki yenileme atlanmaz.
+
 ## 2026-12-16 — Sürüm 0.16.3: Revizyon 104 — Reader veri portu komut kanalı denemesi (IPICO Serial Protocol v1.00)
 
 - **Amaç:** IPICO Reader Serial Protocol v1.00 incelemesi (`docs/IPICO_SERI_PROTOKOL_ANALIZI.md`): `ab00000222` çerçevesi belgeyle birebir doğru (LRC `22`, CR LF) ama Finish R01'in 9999 portu buna hiç yanıt vermedi; 9999 bu reader'da metin komut sunucusu. Seri protokolün denetleyici kanalının VERİ portu (10000) olup olmadığı yalnızca gerçek cihazda, yazarak sınanabilir → kullanıcı onayıyla tek amaçlı tanılama aracı.
