@@ -196,6 +196,8 @@ Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hı
 - **Belge incelemesi:** IPICO Reader Serial Protocol v1.00 — çip kaydı, komut / yanıt çerçevesi, LRC, Get / Set Date, Aux / darbe, istatistik, IO, TTO; YBT ile karşılaştırma `docs/IPICO_SERI_PROTOKOL_ANALIZI.md`. Belgedeki çip satırı örneği YBT ayrıştırıcısında geçerli (LRC doğru, 10 ms korunur).
 - **Gerçek günlük (salt okunur):** Finish R01 9999'da `ab00000222`'ye 23+ denemede yanıt / hata çerçevesi yok; metin `getdate` yanıtlanıyor.
 - **Otomatik testler:** `Revizyon104VeriPortuDenemeTests` 7 / 7 (sahte reader'lar); aşağıda kapı sonucu.
+- **Kalite kapısı (temiz çalışma ağacı, commit `17b2f58`):** üçüncü çalıştırmada GEÇTİ 9/9, otomatik testler 1562 / 1562 (rapor `kalite-kapisi\20261216-154711`). İlk iki çalıştırma bu revizyonla ilgisiz iki farklı zamanlama hatasında durdu: (1) 5. aşamada `Revizyon10AppTests.Yalnizca_km_ve_sira_degisince_sonuclar_degismez` (Mat Time önce boş, sonra 00:39:55) — tek başına 6 / 6 geçti; (2) 6. aşamada YBT Client `--diag` "merkez kesildi" bildirimi 60 sn içinde görünmedi ve ardından gelen 3 adım — tek başına 3 / 3 (68 / 68) geçti. Sınırlar ve testler değiştirilmedi; kök nedenleri araştırılmadı (açık iş). `dist\YBT-0.16.3.exe`, `dist\YBT-Client-Setup-0.16.3.exe`, etiket `v0.16.3`.
+- **Docker ybt-test:** 0.16.2 → 0.16.3 (önce yedek), `tools\docker-testleri.ps1` 135 / 135. Canlı ybt-dev güncellenmedi.
 - **Doğrulanmamış:** gerçek reader'da veri portu denemesi (kullanıcı çalıştırır).
 
 ## T-119 — Revizyon 103: bağımsız mesafe startları, saha GEÇEN SPORCU, reader saat / bağlantı kök nedenleri, sürüm 0.16.2 (2026-12-16)
