@@ -166,6 +166,15 @@ public sealed class ReaderClockSyncOutcome
 
     /// <summary>Revizyon 100: reader IP-X Set-Date onayını (ab..0001..) gönderdi.</summary>
     public bool AckReceived { get; set; }
+
+    /// <summary>
+    /// Revizyon 107: saat ayarı IP-X Set-Date çerçevesiyle gönderildi ama ölçüm metin getdate ile (IPICO Dashboard'un Elite reader yöntemi: Set Time
+    /// düğmesi 9999'a yalnızca <c>ab000701…</c> gönderir). Başarı reader onayına değil, bağımsız getdate yeniden ölçümüne bağlıdır.
+    /// </summary>
+    public bool IpxSet { get; set; }
+
+    /// <summary>Revizyon 107: IP-X Set-Date gönderildi, onay gelmedi ve yeniden ölçümde saat DEĞİŞMEMİŞTİ → aynı eşitlemede metin setdate kullanıldı.</summary>
+    public bool IpxSetIneffective { get; set; }
     public List<ReaderClockProbeSession> Probes { get; } = [];
     public string PhaseText => string.Join(", ", Phases);
 }
@@ -187,8 +196,17 @@ public static class ReaderClockSynchronizer
 
     public static string ProtocolTextFor(bool ipx) => ipx ? IpxProtocolText : ProtocolText;
 
+    /// <summary>Revizyon 107: ölçüm metin getdate, ayar IP-X Set-Date (Dashboard'un Elite reader'da gönderdiği tek çerçeve).</summary>
+    public const string IpxSetProtocolText = "IPICO kontrol portu: ölçüm getdate, saat ayarı IP-X Set-Date ab000701… (IPICO Dashboard Elite yöntemi), doğrulama getdate ile";
+
+    public static string ProtocolTextFor(ReaderClockSyncOutcome o) =>
+        o.Ipx ? IpxProtocolText : o.IpxSet && !o.IpxSetIneffective ? IpxSetProtocolText : ProtocolText;
+
     /// <summary>Revizyon 100: Dashboard'daki gibi Set-Date onayından sonra yeniden okumadan önce beklenen süre.</summary>
     public static readonly TimeSpan IpxSettle = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>Revizyon 107: getdate ölçümlü IP-X Set-Date'te reader onayı için beklenen en uzun süre (onay zorunlu değil).</summary>
+    public static readonly TimeSpan IpxSetAckWait = TimeSpan.FromSeconds(1);
 
     /// <summary>Reader yerel − referans yerel: (saat dilimi katı, sapma). <paramref name="timelineMinusReference"/>: zaman çizgisi − referans (UTC).</summary>
     public static (TimeSpan Zone, TimeSpan Drift) Split(TimeSpan readerMinusTimeline, TimeSpan timelineMinusReference, TimeSpan referenceZone) =>
@@ -196,9 +214,10 @@ public static class ReaderClockSynchronizer
 
     public static async Task<ReaderClockSyncOutcome> SyncAsync(IpicoControlClient client, Task<ReferenceSample?> reference, bool usePcReference,
         TimeSpan referenceZone, TimeSpan? learnedApplyDelay, (long Lo, long Hi)? beforePrior, TimeSpan roundTripHint, ReaderClockSyncPolicy policy,
-        CancellationToken ct, ReaderClockProbeSession? recent = null, TimeSpan recentAge = default, bool ipx = false)
+        CancellationToken ct, ReaderClockProbeSession? recent = null, TimeSpan recentAge = default, bool ipx = false, bool ipxSet = false)
     {
         var o = new ReaderClockSyncOutcome { Ipx = ipx };
+        bool useIpxSet = ipx || ipxSet;
         if (recent is not null && recent.Ipx != ipx) recent = null;   // Revizyon 100: önceki ölçüm aynı yöntemle yapılmalı
         long t0 = Stopwatch.GetTimestamp();
         long mark = t0;
@@ -282,6 +301,7 @@ public static class ReaderClockSynchronizer
             TimeSpan delay = Clamp(learnedApplyDelay ?? before.MinRoundTrip);
             for (int attempt = 1; attempt <= policy.MaxSetDates; attempt++)
             {
+                bool ipxSetOnly = useIpxSet && !ipx;   // Revizyon 107: ölçüm getdate, ayar IP-X
                 o.ApplyDelayUsed = delay;
                 long now = client.NowUtc().Ticks;
                 long lead = TimeSpan.FromMilliseconds(45).Ticks;   // WaitUntilAsync'in döngüyle bekleyebilmesi için en az pay
@@ -290,11 +310,35 @@ public static class ReaderClockSynchronizer
                 var sendAt = new DateTime(s - targetShift.Ticks - delay.Ticks, DateTimeKind.Utc);
                 await ReaderClockProbe.WaitUntilAsync(client, sendAt, ct).ConfigureAwait(false);
                 Phase(attempt == 1 ? "saniye sınırı bekleme" : "düzeltme bekleme");
-                string cmd = ipx ? IpicoControlProtocol.IpxSetDateFrame(sLocal) : IpicoControlProtocol.SetDateCommand(sLocal);
+                string cmd = useIpxSet ? IpicoControlProtocol.IpxSetDateFrame(sLocal) : IpicoControlProtocol.SetDateCommand(sLocal);
                 o.Commands.Add(cmd);
                 o.SetDates++;
                 o.Changed = true;
-                if (ipx)
+                if (ipxSetOnly)
+                {
+                    // Revizyon 107: Dashboard Elite yöntemi — tek IP-X Set-Date. Bu reader IP-X Get-Date'i yanıtlamadığından onayı da gelmeyebilir;
+                    // onay yokluğu tek başına hata DEĞİLDİR: saat değişip değişmediğine bağımsız getdate yeniden ölçümü karar verir.
+                    o.IpxSet = true;
+                    var (ack, rejected) = await client.TrySetDateIpxAsync(sLocal, IpxSetAckWait, ct).ConfigureAwait(false);
+                    Phase("IP-X Set-Date");
+                    if (rejected is not null)
+                    {
+                        // Reader çerçeveyi açıkça reddetti: saat değişmedi — aynı denemede belgelenmiş metin setdate'e geçilir (deneme hakkı harcanmaz).
+                        o.Replies.Add(rejected);
+                        o.IpxSetIneffective = true;
+                        useIpxSet = false;
+                        attempt--;
+                        continue;
+                    }
+                    if (ack is not null)
+                    {
+                        o.Replies.Add(ack);
+                        o.AckReceived = true;
+                    }
+                    else o.Replies.Add("(IP-X Set-Date onayı gelmedi — getdate ile doğrulanacak)");
+                    await Task.Delay(IpxSettle, ct).ConfigureAwait(false);
+                }
+                else if (ipx)
                 {
                     // Revizyon 100: IPICO Dashboard sırası — Set-Date, reader onayı (ab..0001..), 200 ms bekleme, saati yeniden okuma.
                     try
@@ -352,6 +396,17 @@ public static class ReaderClockSynchronizer
                 o.DriftAfter = d1;
                 o.UncertaintyAfter = after.HalfWidth + o.ReferenceUncertainty;
                 // Reader d1 kadar geride kaldıysa saat ayarı planlanandan d1 kadar geç uygulanmıştır: gerçek işleme gecikmesi = kullanılan − d1.
+                // Revizyon 107: IP-X Set-Date onaysız gönderildi ve saat yerinden oynamadıysa (fark önceki ölçümle aynı) çerçeve bu reader'da etkisizdir:
+                // aynı eşitlemede belgelenmiş metin setdate'e geçilir (öğrenilen gecikme bu deneme için güncellenmez).
+                bool unchanged = !o.AckReceived && d0.Duration() > policy.Target
+                                 && (d1 - d0).Duration() <= before.HalfWidth + after.HalfWidth + TimeSpan.FromMilliseconds(30);
+                if (ipxSetOnly && (unchanged || d1.Duration() >= TimeSpan.FromMilliseconds(500)))   // etkisiz ya da yanlış ayar → metin setdate
+                {
+                    o.IpxSetIneffective = true;
+                    useIpxSet = false;
+                    if (attempt < policy.MaxSetDates) continue;
+                    break;
+                }
                 if (d1.Duration() < TimeSpan.FromMilliseconds(500)) o.ApplyDelayMeasured = Clamp(delay - d1);
                 bool significant = d1.Duration() > policy.Ideal && d1.Duration() > after.HalfWidth;
                 if (attempt < policy.MaxSetDates && significant && o.ApplyDelayMeasured is { } learned) delay = learned;

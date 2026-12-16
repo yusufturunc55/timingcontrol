@@ -1,6 +1,6 @@
 # TEST_REPORT.md — Test Kayıtları
 
-Son güncelleme: 2026-12-16 · Sürüm 0.16.5
+Son güncelleme: 2026-12-16 · Sürüm 0.16.6
 
 ## Özet
 
@@ -190,6 +190,13 @@ Yöntem: 20 reader × 50.000 satır (1.000.000 satır, TCP, uçtan uca) yük tes
 | 6 | 17,7 sn | 56.639 satır/sn | Yok |
 
 Sonuç: Farklar ölçüm gürültüsü içinde; **iş parçacığı sayısı hızı anlamlı biçimde değiştirmiyor.** Neden: satır çözümleme çok ucuz, darboğaz diske (tam eşitlemeli) yazma ve o bilinçli olarak tek ve sıralı. Her üç değerde de hız, gerçek yarışta beklenenin (saniyede birkaç yüz okuma) çok üzerinde. Ayar istendiği gibi var ve varsayılanı 3; zararsız ama fayda sağlamıyor. Kayıt sırası her değerde korunuyor (otomatik test).
+
+## T-123 — Revizyon 107: saat eşitlemesinde Dashboard yöntemi, 10 dakikalık uyarının kök nedeni, sürüm 0.16.6 (2026-12-16)
+
+- **Kök neden kanıtı (kullanıcı günlükleri, 14–16.12.2026, yalnızca okundu):** metin getdate 2.253 başarılı ölçüm (ort. gidiş-dönüş 43 ms, en çok 147 ms), 7 metin getdate zaman aşımı (hepsi ilk yeniden denemede başarılı), IP-X Get-Date 36 deneme 0 yanıt — 10 dakikalık "1 sn içinde yanıt vermedi" satırları bu denemelerdi.
+- **Dashboard 3.1.0.0 (salt okunur IL):** Set Time = tek `ab000701…` (Elite: 9999), ayrı ses komutu yok. Protokol §7.7 / §7.13 / §7.23 kalıcı IO / bip ayarları — kullanılmadı.
+- **Otomatik:** `Revizyon107SaatEsitlemeBipTests` 8 / 8; saat regresyonları (R63 / R65 / R99–R107) 66 / 66; tam takım (commit öncesi, R106 kalite kapısıyla eşzamanlı): Racing 178, Protocol 72, Storage 63, Reader 15, Server 116, App 899 geçti; Agent 100 / 101 — `Revizyon70EslestirmeTests.Sunucu_adresi_degisince_eslestirme_kullanilmaz_ve_cevrimdisi_gosterilir` bir kez başarısız, tek başına 3 / 3 ve Agent takımı ayrıca 101 / 101 geçti (aralıklı; R107 eşleştirme koduna dokunmadı; kök nedeni kanıtlanmadı, kalite kapısında izlenecek).
+- **Doğrulanmadı:** gerçek reader'da iki kısa bip (Adım 12), 60 dk periyodik denetim (Adım 11).
 
 ## T-122 — Revizyon 106: kontrol portunda başka program uyarısı, sürüm 0.16.5 (2026-12-16)
 

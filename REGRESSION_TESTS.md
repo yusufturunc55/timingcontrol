@@ -41,6 +41,26 @@ yoksa sürüm üretilmez.
 
 Docker sunucu değişikliğinde ek: `tools\docker-testleri.ps1` (YALNIZCA ybt-test).
 
+## 0.16.6 — Revizyon 107
+
+Kapsam: saat eşitlemesinde IPICO Dashboard yöntemi (tek IP-X Set-Date, getdate ile doğrulama), 10 dakikalık saat okuma uyarısının kök nedeni, kontrollü yeniden deneme.
+
+Etkilenen özellikler: reader saati ölçümü ve eşitleme (Revizyon 63 / 65 / 99 / 100 / 101 / 103 / 106), YBT Client / Agent saat eşitleme, Web Admin uzaktan saat eşitleme.
+
+Otomatik:
+
+| Senaryo | Test |
+|---|---|
+| Get-Date'e sessiz reader: saat tek IP-X Set-Date ile (onaylı / onaysız), getdate ile doğrulanır; setdate gönderilmez | `Revizyon107SaatEsitlemeBipTests` |
+| Set-Date etkisiz → aynı eşitlemede setdate; sonraki eşitlemede Set-Date denenmez | `Revizyon107SaatEsitlemeBipTests` |
+| Reddeden / tutarsız IP-X reader'a Set-Date gönderilmez | `Revizyon107SaatEsitlemeBipTests`, `Revizyon100DashboardSaatTests` |
+| Desteklenmeyen IP-X Get-Date tek kez, uyarı yok | `Revizyon107SaatEsitlemeBipTests`, `Revizyon103SaatKokNedenTests` |
+| Yanıtsız sorgu kontrollü yeniden denenir, geç yanıt ölçülür; iki başarısızlıkta tek türlü uyarı, karar doğrulanamadı | `Revizyon107SaatEsitlemeBipTests` |
+| Kalıcı IO / Aux / bip komutu yok, bilgisayar sesi yok | `Revizyon107SaatEsitlemeBipTests` |
+| Hassas eşitleme / perl server down / başka program aynen | `Revizyon65ZamanEsitlemeTests`, `Revizyon101PerlServerDownTests`, `Revizyon106CiftBaglantiTests` |
+
+Elle (gerçek donanım): `docs/READER_SAAT_DONANIM_TESTI.md` Adım 11 (60 dk periyodik denetim) ve Adım 12 (iki kısa bip).
+
 ## 0.16.5 — Revizyon 106
 
 Kapsam: reader kontrol portunda başka program uyarısı.

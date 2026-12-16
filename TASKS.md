@@ -150,6 +150,15 @@ Aşağıdaki bölümler yapılan işlerin ayrıntılı kaydıdır. Yukarıdaki a
 | R06-07 | İçe/Dışa Aktar donmasının yeniden sınanması | ✅ yeni sorun yok |
 | R06-08 | **Kullanıcı:** gerçek başlangıç listesiyle ve fareyle elle deneme | ⏳ |
 
+## Revizyon 107 — Saat eşitlemesinde Dashboard yöntemi, 10 dakikalık uyarının kök nedeni (sürüm 0.16.6)
+
+- ✅ Dashboard (IL) ve iPicoWiz saat / bip davranışı incelendi: Dashboard yalnızca tek IP-X Set-Date gönderir, ayrı ses komutu yok
+- ✅ Protokol §7.7 / §7.13 / §7.23 incelendi: bip / Aux / IO ayarları kalıcı → kullanılmadı
+- ✅ IP-X Get-Date'e sessiz reader'da saat IP-X Set-Date ile ayarlanır, getdate ile doğrulanır; reddedilir / etkisizse metin setdate
+- ✅ 10 dakikalık uyarının kök nedeni (IP-X Get-Date yeniden denemesi) giderildi; kontrollü yeniden deneme, türlü uyarı, geç yanıt ölçümü
+- ⏳ Gerçek reader'da iki kısa bip duyulmadı / doğrulanmadı (`docs/READER_SAAT_DONANIM_TESTI.md` Adım 12)
+- ⏳ Gerçek reader'da 60 dakikalık periyodik saat denetimi (Adım 11)
+
 ## Revizyon 106 — Kontrol portunda başka program uyarısı (sürüm 0.16.5)
 
 - ✅ Başka bağlantının saat yanıtı ayrı sayılır (kendi geç yanıtımız hariç); reader başına kayıt ve günlük uyarısı

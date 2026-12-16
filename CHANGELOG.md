@@ -1,5 +1,23 @@
 ﻿# CHANGELOG.md — Değişiklik Günlüğü
 
+## 2026-12-16 — Sürüm 0.16.6: Revizyon 107 — Saat eşitlemesinde IPICO Dashboard yöntemi ve 10 dakikalık uyarının kök nedeni
+
+Kaynaklar: IPICO Reader Serial Protocol v1.00 (§7.1 Set Date, §7.7 Aux, §7.13 Aux 1 darbe / bip, §7.23 IO), IPICO Dashboard 3.1.0.0 (kurulu dosyanın salt okunur IL incelemesi; program çalıştırılmadı), iPicoWiz analizi (`docs/IPICOWIZ_ANALIZ_RAPORU.md`), kullanıcının günlükleri (14–16.12.2026).
+
+**Bulgular**
+- Dashboard'un "Set Time" düğmesi Elite reader'da (9999 bağlıysa) kontrol portuna YALNIZCA tek bir IP-X Set-Date çerçevesi (`ab000701…`) gönderir, saniye sınırına zamanlanmış (ms .920'de saniye+1). Ayrı bir buzzer / ses komutu Dashboard'da YOKTUR. iPicoWiz yalnızca metin `setdate.` kullanır, ses komutu yoktur.
+- Protokolde geçici "N kez bip" komutu yok. §7.7 (Aux çıkışı), §7.13 (Aux 1 darbe = chip okuma bip'i) ve §7.23 (IO yapılandırma, "Beep Override") ayarları KALICI belleğe yazılır ve chip okuma sesini değiştirir → GÖNDERİLMEZ.
+- YBT bu reader'da IP-X Get-Date'e yanıt alamadığı için (36+ denemede hiç yanıt yok) saati metin `setdate.` ile ayarlıyordu: Dashboard'un gönderdiği çerçeve hiç gönderilmiyordu. İki kısa bip'in bu çerçeveye reader'ın kendi tepkisi olması EN OLASI açıklama — gerçek cihazda DOĞRULANMADI.
+- "Yaklaşık 10 dakikada bir Reader saati okunamadı" = desteklenmeyen IP-X Get-Date'in 10 dakikada bir yeniden denenmesiydi ("1 sn içinde yanıt vermedi"). Aynı bağlantıda metin getdate her seferinde yanıtlandı (14–16.12: 2.253 ölçüm, ort. gidiş-dönüş 43 ms, en çok 147 ms). Ayrıca seyrek (günde 1–5) gerçek getdate zaman aşımı vardı; ilk yeniden denemede başarılıydı.
+
+**Değişiklikler (ortak saat motoru — YBT.exe ve Agent aynı `ReaderClockService`; Client Agent'tan gösterir)**
+- IP-X Get-Date'e SESSİZ kalan (yanıtsız; "unknown command" ile reddetmeyen, tutarsız yanıt vermeyen) ve help'te getdate / setdate listeleyen reader'da "Zamanı Eşitle" saati Dashboard Elite yöntemiyle ayarlar: tek `ab000701…` (izin listesinde zaten vardı), ölçüm ve DOĞRULAMA metin getdate yeniden ölçümüyle. Reader onayı beklenir ama zorunlu değildir. Reader çerçeveyi reddederse, saat yerinden oynamazsa ya da yanlış ayarlanırsa aynı eşitlemede belgelenmiş metin `setdate.` kullanılır ve o reader için bu program boyunca bir daha IP-X ayarı denenmez. Başarı yalnızca yeniden ölçümde tolerans (±500 ms, DEĞİŞMEDİ) içinde.
+- Desteklenmeyen IP-X Get-Date reader başına BİR kez denenir (`IpxMaxUnanswered` 2 → 1) ve sonucu uyarı değil bilgi olarak yazılır ("Revizyon 107: … desteklenmiyor; saat ölçümü metin getdate ile").
+- Saat sorgusu başarısızsa kontrollü yeniden deneme: 1 sn sonra yeni bağlantıyla (başka program çakışmasında rastgele 1,5–4 sn); ilk başarısızlık bilgi, ikincisi uyarı. Uyarı türüyle yazılır (SORGU YANITSIZ / BAŞKA PROGRAM ÇAKIŞMASI / YANIT GEÇERSİZ / KONTROL SERVİSİ MEŞGUL / BAĞLANTI HATASI) ve "saat farkı DEĞİL — karar doğrulanamadı" açıklaması taşır; gerçek saat farkı ayrı (ölçülmüş Verdict).
+- Zaman aşımında kendi yanıtımızın geç gelip gelmediği en çok 3 sn dinlenir (reader'a bayt yazılmaz): "Yanıt GEÇ geldi: gönderimden N ms sonra" ya da "3 sn içinde de gelmedi" — 1 sn'de yanıt gelmemesinin nedeni günlükte kanıtla.
+- Yanıt bekleme süresi 1 sn KALDI: ölçülen en uzun gidiş-dönüş 147 ms (≈7 kat pay); geç yanıt ölçümü sayesinde gerçek cihazda yeniden değerlendirilecek.
+- Bilgisayardan ses YOK; ses / IO / Aux / kalıcı ayar komutu YOK; chip okuma sesi ve fiziksel START düğmesi ayarlarına dokunulmaz; veri portuna bayt yazılmaz.
+
 ## 2026-12-16 — Sürüm 0.16.5: Revizyon 106 — Reader kontrol portunda "başka program bağlı" uyarısı
 
 iPicoWiz analizinin (`docs/IPICOWIZ_ANALIZ_RAPORU.md`) 1. önerisi. iPicoWiz her saat komutu için reader'ın 9999 kontrol portuna yeni bağlantı açar; IPICO Dashboard da aynı portu kullanır. Reader saat yanıtını açık BÜTÜN kontrol bağlantılarına yazar (Revizyon 65'te ölçüldü). YBT bu durumda ölçümü zaten reddediyordu, ama yalnızca genel bir "reader saati okunamadı" günlük satırı kalıyordu.

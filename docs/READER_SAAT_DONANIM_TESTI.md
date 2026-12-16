@@ -122,6 +122,37 @@ Ağ önerileri (Windows ayarı YBT tarafından değiştirilmez; bilgi işlem / k
 | Windows − NTP | |
 | Ağ kartı olayları ile örtüşme | |
 
+## Adım 11 — Revizyon 107: 60 dakikalık periyodik saat denetimi (YBT 0.16.6)
+
+Bu adım reader'a YBT'nin her zamanki saat sorgularından (help / getdate; program başına bir kez `ab00000222`) başka bir şey göndermez, saati DEĞİŞTİRMEZ.
+
+1. Eski YBT pencerelerini kapatın (aynı reader'a iki YBT bağlı olmasın). iPicoWiz ve IPICO Dashboard KAPALI olsun.
+2. `dist\YBT-0.16.6.exe` ile yarışı açın, reader bağlansın; YBT saati 30 sn'de bir kendiliğinden ölçer.
+3. En az 60 dakika açık bırakın (chip okutmak serbesttir). Saati elle eşitlemeyin.
+4. Beklenen günlük (`%LOCALAPPDATA%\YBT\kayitlar\tcc-YYYYMMDD.log`):
+   - "Revizyon 107: … IP-X Get-Date (ab00000222) çerçevesini yanıtlamadı … desteklenmiyor" satırı EN ÇOK BİR kez (bilgi, uyarı değil) ve 10 dakikada bir tekrar ETMEZ.
+   - Seyrek "Revizyon 107: … saat sorgusu başarısız [SORGU YANITSIZ] … Yanıt GEÇ geldi: … ms" bilgi satırı görülebilir — kaç ms sonra geldiğini not edin (yanıt bekleme süresi bu ölçümlerle değerlendirilecek).
+   - "Reader saati okunamadı … [TÜR; saat farkı DEĞİL]" uyarısı YALNIZCA iki deneme üst üste başarısız olursa.
+5. Bitince günlük dosyasını iletin; ben ölçüm sayısı, hata türleri ve gecikme dağılımını çıkarırım.
+
+## Adım 12 — Revizyon 107: Zamanı Eşitle sonrası iki kısa bip (YBT 0.16.6)
+
+Ön koşullar: aktif / süren yarış YOK (resmi start verilmemiş ya da kesinleşmiş yarış), NTP doğrulanmış, iPicoWiz / Dashboard kapalı. YBT reader'a yalnızca saat çerçevesi gönderir; ses / IO komutu GÖNDERMEZ.
+
+1. Reader saatini ≥ 1 sn bozun (Adım 3'teki gibi) — fark ±50 ms içindeyse YBT saati değiştirmez ve bip beklenmez.
+2. YBT.exe'de reader menüsünden "Zamanı Eşitle"ye basın ve reader'ı DİNLEYİN.
+3. Günlükte şu satırlardan hangisinin yazıldığını not edin:
+   - "Revizyon 107: … saati IPICO Dashboard Elite yöntemiyle ayarlandı (tek IP-X Set-Date, reader onayı alındı / GELMEDİ …)" → bip duyuldu mu?
+   - "Revizyon 107: … IP-X Set-Date … çerçeve etkisiz; … metin setdate kullanıldı" → reader bu çerçeveyi uygulamadı (bip beklenmez).
+4. Karşılaştırma için IPICO Dashboard'un Set Time düğmesiyle aynı reader'da bip duyulduğunu bir kez daha doğrulayın (YBT KAPALIYKEN).
+5. Aynı denemeyi YBT Client "Zamanı Eşitle" (Agent'ın reader'ı) ile tekrarlayın.
+
+| Deneme | Günlükteki yöntem satırı | Bip (var / yok) |
+|---|---|---|
+| YBT.exe Zamanı Eşitle | | |
+| IPICO Dashboard Set Time (karşılaştırma) | | |
+| YBT Client Zamanı Eşitle | | |
+
 ## Adım 10 — Revizyon 106: başka program uyarısı (YBT 0.16.5)
 
 Bu adım reader'a YBT'nin her zamanki saat sorgularından (help / getdate) başka bir şey göndermez. Yarış yokken yapın.

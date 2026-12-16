@@ -83,7 +83,7 @@ public class Revizyon103SaatKokNedenTests
     }
 
     [Fact]
-    public async Task IpX_yanitlamayan_readera_IpX_en_cok_iki_kez_gonderilir()
+    public async Task IpX_yanitlamayan_readera_IpX_Get_Date_sinirli_sayida_gonderilir()
     {
         await using var server = new FakeIpicoControlServer(TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow));   // IP-X yanıtı yok (metin konsolu)
         using var dir = new TempDir();

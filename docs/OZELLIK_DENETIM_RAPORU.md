@@ -1,6 +1,6 @@
 # YBT — Özellik Denetim Raporu (eksik, bekleyen ve bozuk özellikler)
 
-Son güncelleme: 2026-12-16 — Sürüm 0.16.5 (Revizyon 106)
+Son güncelleme: 2026-12-16 — Sürüm 0.16.6 (Revizyon 107)
 
 Bu rapor `YBT_FEATURES.md` envanterinde durumu "Tamamlandı ve doğrulandı" OLMAYAN her özelliği listeler
 (`Revizyon95OzellikEnvanteriTests` denetler: listede olmayan eksik / bekleyen özellik kalite kapısını durdurur).
@@ -64,6 +64,7 @@ Sorular kullanıcının istediği sırayla; her yanıt git geçmişi, kaynak kod
 | F-067 | Reader çift port standardı | Gerçek IPICO reader'da özel kontrol portuyla saat okuma / eşitleme (SPOR-COM1 Agent'ı ve YBT.exe); canlı ybt-dev 0.13.2'de (güncelleme kullanıcı onayı + yedekle) |
 | F-075 | Reader veri portu komut kanalı denemesi | Gerçek reader'da kullanıcı çalıştırır (yarış yokken, YBT bağlı değilken) |
 | F-076 | Reader kontrol portunda başka program uyarısı | Gerçek reader'da iPicoWiz / Dashboard açıkken YBT saat ölçümüyle denenmeli (Adım 10) |
+| F-077 | Saat eşitlemesinde Dashboard yöntemi, saat sorgusu hatalarının ayrılması | Gerçek reader'da iki kısa bip (Adım 12) ve 60 dk periyodik denetim (Adım 11) yapılmadı |
 | F-074 | Saha bilgisayarında yerel GEÇEN SPORCU sayımı | SPOR-COM1'de gerçek reader ile; gerçek PostgreSQL'de geçiş 12 (Docker ybt-test); yarışın yeniden gönderilmesi |
 | F-073 | Reader bağlantı ve zaman kararlılığı tanılaması (60 dk) | Gerçek reader'da 60 dk (kullanıcı çalıştırır, YBT bağlı değilken) |
 | F-072 | Reader saat doğrulamasında saat bileşenlerinin ayrılması | Gerçek reader'da canlı chip + NTP ile uyarının kaybolduğunun gözlenmesi |

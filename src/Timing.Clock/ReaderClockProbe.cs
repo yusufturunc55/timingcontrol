@@ -51,7 +51,11 @@ public sealed record DirectClockMeasurement(int ReaderId, DateTime MeasuredUtc, 
 
 /// <summary>Revizyon 63: kontrol bağlantısı ve ölçüm sonucu (hata dahil, açık metinle).</summary>
 public sealed record ReaderControlReport(bool Ok, string Message, DirectClockMeasurement? Measurement, string HelpText, bool HelpListsDate,
-    string Endpoint, string LocalInterface);
+    string Endpoint, string LocalInterface)
+{
+    /// <summary>Revizyon 107: başarısızlık başka bir programın aynı reader'ın kontrol portundaki sorgusuyla çakışmadan mı (yeniden deneme rastgele gecikmeli).</summary>
+    public bool ForeignActivity { get; init; }
+}
 
 /// <summary>Revizyon 63: <c>getdate</c> ile saniye geçişini yakalayarak ölçüm (ağ kullanır; mantık <see cref="ReaderClockInterval"/>'de test edilir).</summary>
 public static class ReaderClockProbe

@@ -1,6 +1,6 @@
 # YBT — Kalıcı Özellik Envanteri
 
-Sürüm: 0.16.5 (Revizyon 106)
+Sürüm: 0.16.6 (Revizyon 107)
 
 Bu dosya YBT'nin bütün özelliklerinin kalıcı kaydıdır. **Kullanıcının açık onayı olmadan burada listelenen hiçbir özellik kaldırılamaz,
 pasifleştirilemez, sadeleştirme gerekçesiyle yok edilemez ya da çalışma mantığı değiştirilemez** (CLAUDE.md → "ÖZELLİK KORUMA KURALI").
@@ -807,6 +807,17 @@ Eksik / bozuk özelliklerin ayrı raporu: `docs/OZELLIK_DENETIM_RAPORU.md`.
 - **Regresyon testleri:** `Revizyon106CiftBaglantiTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon101PerlServerDownTests`
 - **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
 - **Son doğrulama:** 2026-12-16 — 0.16.5 sahte reader ile otomatik testler ve Client tanılaması; gerçek reader + iPicoWiz ile denenmedi
+
+### F-077 — Saat eşitlemesinde IPICO Dashboard yöntemi ve saat sorgusu hatalarının ayrılması
+- **Amaç:** Reader saatini IPICO Dashboard'un Elite reader'da kullandığı yöntemle ayarlamak (reader'ın kendi iki kısa bip'i bu çerçeveye tepki olabilir) ve periyodik saat denetiminde başarısız sorguyu gerçek saat farkından ayırmak (Revizyon 107).
+- **Beklenen davranış:** IP-X Get-Date'e sessiz kalan reader'da "Zamanı Eşitle" tek IP-X Set-Date gönderir, sonucu metin getdate ile doğrular; çerçeve reddedilir / etkisiz kalırsa aynı eşitlemede metin setdate. Desteklenmeyen IP-X Get-Date bir kez denenir, uyarı üretmez. Başarısız saat sorgusu bir kez kontrollü yeniden denenir; ikincisi de başarısızsa türüyle ve "saat farkı değil" açıklamasıyla tek uyarı; karar "doğrulanamadı".
+- **Ekranlar:** YBT.exe Zamanı Eşitle penceresi ve reader kartları, YBT Client reader kartı (Agent), Web Admin Uzaktan Yönetim saat eşitleme komutu (Agent yolu).
+- **Bileşenler:** `ReaderClockService` (`_ipxSilent`, `_ipxSetIneffective`, `PreferIpxSet`, `MeasureAsync` yeniden deneme, `MeasureRetryDelay`, `LateReplyProbe`), `ReaderClockSynchronizer.SyncAsync(ipxSet)`, `ReaderClockSyncOutcome.IpxSet / IpxSetIneffective`, `IpicoControlClient.TrySetDateIpxAsync / AwaitLateReplyAsync / LastLateReplyDelay`, `ReaderControlReport.ForeignActivity`.
+- **Hesaplama kuralları:** Tolerans ±500 ms ve hedef ±50 ms DEĞİŞMEDİ; |fark| + belirsizlik ≤ 50 ms ise saat değiştirilmez (çerçeve gönderilmez, bip beklenmez). IP-X Set-Date etkisiz sayılır: açık ret, onaysız ve fark değişmemiş, ya da sonrası ≥ 500 ms.
+- **Kabul kriterleri:** Sessiz reader'da metin setdate gönderilmeden saat Set-Date ile ayarlanır ve doğrulanır (onaylı / onaysız); etkisizse setdate ile tamamlanır ve bir daha Set-Date denenmez; reddeden / tutarsız reader'a Set-Date gönderilmez; 4 ölçümde IP-X Get-Date tek kez; geç yanıt ölçülür; kalıcı IO / ses komutu izin listesinde yok; bilgisayar sesi yok.
+- **Regresyon testleri:** `Revizyon107SaatEsitlemeBipTests`, `Revizyon100DashboardSaatTests`, `Revizyon103SaatKokNedenTests`, `Revizyon65ZamanEsitlemeTests`, `Revizyon106CiftBaglantiTests`
+- **Durum:** Geliştirildi ancak gerçek donanım testi bekliyor
+- **Son doğrulama:** 2026-12-16 — 0.16.6 sahte reader ile otomatik testler; gerçek reader'da iki kısa bip ve 60 dk periyodik denetim yapılmadı
 
 ## G. Geliştirilmemiş / eksik (kayıt amaçlı)
 

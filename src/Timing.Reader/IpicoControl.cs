@@ -386,6 +386,12 @@ public sealed class IpicoControlClient : IAsyncDisposable
         var now = NowUtc();
         _owedReplies.RemoveAll(t => now - t > LateReplyWindow);
         int late = Math.Min(replies, _owedReplies.Count);
+        if (late > 0)
+        {
+            // Revizyon 107: kendi sorgumuzun yanıtı geç geldi — gönderimden bu yana geçen süre kanıt olarak tutulur (neden 1 sn'de gelmedi?).
+            LastLateReplyDelay = now - _owedReplies[late - 1];
+            LateReplies += late;
+        }
         _owedReplies.RemoveRange(0, late);
         int foreign = replies - late;
         if (foreign <= 0) return;
@@ -402,7 +408,31 @@ public sealed class IpicoControlClient : IAsyncDisposable
     }
 
     /// <summary>Revizyon 106: zaman aşımına uğrayan kendi tarih sorgumuz — yanıtı geç düşerse "başka program" sayılmasın.</summary>
-    private void OweReply() => _owedReplies.Add(NowUtc());
+    private void OweReply(DateTime sentUtc) => _owedReplies.Add(sentUtc);
+
+    /// <summary>Revizyon 107: zaman aşımından SONRA gelen kendi yanıtımızın gönderimden itibaren gecikmesi (son olay; yoksa null).</summary>
+    public TimeSpan? LastLateReplyDelay { get; private set; }
+
+    /// <summary>Revizyon 107: zaman aşımından sonra gelen kendi yanıtlarımızın sayısı.</summary>
+    public int LateReplies { get; private set; }
+
+    /// <summary>
+    /// Revizyon 107: zaman aşımına uğrayan sorgunun yanıtının geç gelip gelmediğini EN ÇOK <paramref name="wait"/> bekleyerek ölçer (yalnızca okur,
+    /// reader'a bayt yazmaz). Geç yanıt geldiyse gönderimden itibaren gecikmesi, gelmediyse null.
+    /// </summary>
+    public async Task<TimeSpan?> AwaitLateReplyAsync(TimeSpan wait, CancellationToken ct)
+    {
+        int before = LateReplies;
+        var end = Stopwatch.GetTimestamp() + (long)(wait.TotalSeconds * Stopwatch.Frequency);
+        while (Stopwatch.GetTimestamp() < end && IsAlive)
+        {
+            DrainAvailable();
+            if (LateReplies > before) return LastLateReplyDelay;
+            await Task.Delay(20, ct).ConfigureAwait(false);
+        }
+        DrainAvailable();
+        return LateReplies > before ? LastLateReplyDelay : null;
+    }
 
     private static int CountDateLines(string text)
     {
@@ -508,7 +538,7 @@ public sealed class IpicoControlClient : IAsyncDisposable
         }
         catch (TimeoutException)
         {
-            OweReply();
+            OweReply(sent);
             throw;
         }
         if (parsed is null)
@@ -548,6 +578,39 @@ public sealed class IpicoControlClient : IAsyncDisposable
         return (sent, received, ack!);
     }
 
+    /// <summary>
+    /// Revizyon 107: IP-X Set-Date — onay (<c>ab..0001..</c>) gelirse onay satırı; reader başka bir metin satırıyla (ör. "unknown command") açıkça
+    /// REDDEDERSE <c>Rejected</c> o satır (saat değişmedi kabul edilir); süre dolarsa ikisi de null (saat değişmiş OLABİLİR — yeniden ölçülmeli).
+    /// </summary>
+    public async Task<(string? Ack, string? Rejected)> TrySetDateIpxAsync(DateTime readerLocal, TimeSpan timeout, CancellationToken ct)
+    {
+        string frame = IpicoControlProtocol.IpxSetDateFrame(readerLocal);
+        await WriteAsync(frame, ct).ConfigureAwait(false);
+        string? ack = null, rejected = null;
+        try
+        {
+            await ReadUntilAsync(t =>
+            {
+                var lines = t.Split('\n');
+                for (int i = 0; i < lines.Length - 1; i++)   // yalnızca tamamlanmış satırlar
+                {
+                    string line = lines[i].Trim();
+                    if (line.Length == 0) continue;
+                    if (IpicoControlProtocol.IsIpxSetDateAck(line)) { ack = line; return true; }
+                    if (!line.StartsWith("a", StringComparison.Ordinal) && !IpicoControlProtocol.TryParseDate(line, out _)) { rejected = line; return true; }
+                }
+                return false;
+            }, timeout, ct, throwOnTimeout: true).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return (null, null);
+        }
+        NoteStray(_pending.ToString(), own: 0);
+        _pending.Clear();
+        return (ack, rejected);
+    }
+
     private static string Short(string s)
     {
         s = s.Replace("\r", " ").Replace("\n", " ").Trim();
@@ -562,7 +625,7 @@ public sealed class IpicoControlClient : IAsyncDisposable
         }
         catch (TimeoutException)
         {
-            OweReply();
+            OweReply(sent);
             throw;
         }
     }

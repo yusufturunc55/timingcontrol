@@ -64,6 +64,20 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
     /// <summary>Revizyon 100: IP-X Set-Date onayı gönderilmez (onaysız cihaz taklidi).</summary>
     public bool IpxNoAck { get; init; }
 
+    /// <summary>
+    /// Revizyon 107: gerçek günlükteki Finish R01 taklidi — IP-X Get-Date (<c>ab00000222</c>) çerçevesine HİÇ yanıt vermez (sessiz). Set-Date
+    /// davranışı <see cref="IpxSilentSet"/> ile seçilir. Gerçek cihazın Set-Date tepkisi DOĞRULANMADI; bu yalnızca olası durumların taklididir.
+    /// </summary>
+    public bool IpxSilentGet { get; init; }
+
+    /// <summary>Revizyon 107: <see cref="IpxSilentGet"/> kipinde Set-Date — Apply: saati ayarlar (onaylı ya da <see cref="IpxNoAck"/>), Ignore: sessizce yok sayar.</summary>
+    public IpxSetBehaviour IpxSilentSet { get; init; } = IpxSetBehaviour.Apply;
+
+    /// <summary>Revizyon 107: kabul edilen IP-X Set-Date sayısı (fiziksel reader'daki "iki bip" taklidi: gerçek cihazda ses DOĞRULANMADI).</summary>
+    public int IpxSetsApplied => Volatile.Read(ref _ipxSetsApplied);
+
+    private int _ipxSetsApplied;
+
     /// <summary>Revizyon 100: sahte sunucunun ürettiği IP-X tarih yanıtı (test). Ek bayt "00" (gerçek cihazdaki anlamı belgesiz).</summary>
     public static string IpxDateReply(DateTime readerLocal)
     {
@@ -91,7 +105,7 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
     private int _busySent;
 
     /// <summary>Revizyon 65: gerçek cihaz gibi komut işleme süresi (~42 ms ölçüldü); saat bu sürenin SONUNDA okunur / ayarlanır.</summary>
-    public TimeSpan ProcessingDelay { get; init; }
+    public TimeSpan ProcessingDelay { get; set; }   // Revizyon 107: test sırasında değiştirilebilir
 
     /// <summary>Revizyon 65: gerçek cihazda görülen davranış — yanıt kısa süre sonra bir kez daha gelir (başka bağlantının yanıtı gibi, eski saatle).</summary>
     public bool EchoStaleReplies { get; init; }
@@ -236,6 +250,20 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
                                 await SendLocked(Format(ReaderNow().AddSeconds(-5), Zone));   // eski saatli fazladan yanıt: istemci bunu yanıt saymamalı
                             }
                         }
+                        else if (IpxSilentGet && line == "ab00000222")
+                        {
+                            // Revizyon 107: sessiz — yanıt yok (gerçek R01 davranışı)
+                        }
+                        else if (IpxSilentGet && line.StartsWith("ab000701", StringComparison.Ordinal) && line.Length == 24)
+                        {
+                            if (IpxSilentSet == IpxSetBehaviour.Apply)
+                            {
+                                var t = DateTime.ParseExact(line.Substring(8, 6) + line.Substring(16, 6), "yyMMddHHmmss", CultureInfo.InvariantCulture);
+                                lock (_gate) _offset = t - due - ApplyDelay;
+                                Interlocked.Increment(ref _ipxSetsApplied);
+                                if (!IpxNoAck) await SendLocked("ab00000121");
+                            }
+                        }
                         else if (Ipx && line == "ab00000222")
                         {
                             await SendLocked(IpxDateReply(ReaderAt(due) + IpxError));
@@ -288,4 +316,10 @@ public sealed class FakeIpicoControlServer : IAsyncDisposable
         }
         _cts.Dispose();
     }
+}
+
+public enum IpxSetBehaviour
+{
+    Apply,
+    Ignore,
 }

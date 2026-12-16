@@ -186,7 +186,7 @@ public class Revizyon65ZamanEsitlemeTests
             if (r.TargetMet) Assert.True(actual.Duration() < TimeSpan.FromMilliseconds(80), $"hedefte bildirildi, gerçek {actual.TotalMilliseconds:0} ms");
             Assert.NotNull(r.ApplyDelay);
             Assert.True(r.Duration < TimeSpan.FromSeconds(6), $"süre {r.Duration!.Value.TotalMilliseconds:0} ms ({r.Phases})");
-            Assert.Equal(r.Queries, server.Commands.Count(c => c is "getdate" || c.StartsWith("setdate.", StringComparison.Ordinal)));
+            Assert.Equal(r.Queries, server.Commands.Count(c => c is "getdate" || c.StartsWith("setdate.", StringComparison.Ordinal) || c.StartsWith("ab000701", StringComparison.Ordinal)));   // Revizyon 107: IP-X Set-Date de saat komutudur
             Assert.All(server.Commands, c => Assert.True(IpicoControlProtocol.IsAllowed(c), c));
             Assert.Equal(raw, rt.Db.RawCount);
             Assert.NotNull(rt.LearnedApplyDelay(reader.Config));

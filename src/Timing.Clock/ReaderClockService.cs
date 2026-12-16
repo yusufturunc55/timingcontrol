@@ -296,10 +296,26 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
     private readonly ConcurrentDictionary<string, (bool Usable, long Stamp)> _ipxSupport = new();
 
     /// <summary>
-    /// Revizyon 103: IP-X Get-Date çerçevesine üst üste bu kadar YANITSIZ kalan reader'a bu program çalıştığı sürece IP-X bir daha GÖNDERİLMEZ
-    /// (gerçek günlük: reader ab00000222'ye hiç yanıt vermedi, YBT 10 dk'da bir yeniden gönderiyordu — desteklenmeyen komut tekrar edilmez).
+    /// Revizyon 103 / 107: IP-X Get-Date çerçevesine bu kadar YANITSIZ kalan reader'a bu program çalıştığı sürece IP-X Get-Date bir daha GÖNDERİLMEZ.
+    /// Revizyon 107 (kök neden, gerçek günlük 14–16.12.2026): Finish R01 bu çerçeveye 36 denemenin HİÇBİRİNDE yanıt vermedi (aynı bağlantıda metin
+    /// getdate 2.253 ölçümde yanıtlandı); "1 sn içinde yanıt vermedi" uyarısı bu 10 dakikalık yeniden denemeydi. iPicoWiz IP-X'i hiç kullanmaz.
+    /// Desteklenmeyen isteğe bağlı çerçeve bir kez denenir; sonuç saat denetiminin HATASI değil, yöntem bilgisidir (ölçüm getdate ile sürer).
     /// </summary>
-    public const int IpxMaxUnanswered = 2;
+    public const int IpxMaxUnanswered = 1;
+
+    private readonly ConcurrentDictionary<string, bool> _ipxSetIneffective = new();
+
+    /// <summary>Revizyon 107: IP-X Get-Date'e hiç yanıt vermeyen (zaman aşımı; "unknown command" ile REDDETMEYEN) bağlantılar.</summary>
+    private readonly ConcurrentDictionary<string, bool> _ipxSilent = new();
+
+    /// <summary>
+    /// Revizyon 107: IP-X Get-Date'i yanıtlamayan (help'te saat komutları listelenen) reader'da saat ayarı Dashboard'un Elite yöntemiyle — tek IP-X
+    /// Set-Date çerçevesi — gönderilir, doğrulama getdate ile. Çerçeve saati değiştirmezse o reader için bu program boyunca metin setdate kullanılır.
+    /// </summary>
+    public bool PreferIpxSet { get; set; } = true;
+
+    /// <summary>Revizyon 107: bu reader'da IP-X Set-Date'in etkisiz olduğu görüldü mü.</summary>
+    public bool IpxSetIneffectiveFor(ClockTarget c) => _ipxSetIneffective.Keys.Any(k => k.StartsWith(HostKey(c) + "|", StringComparison.Ordinal));
 
     /// <summary>IP-X yeniden deneme aralığı (varsayılan <see cref="IpxRetryAfter"/>; testte kısaltılır).</summary>
     public TimeSpan IpxRetryInterval { get; set; } = IpxRetryAfter;
@@ -335,9 +351,13 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         {
             _ipxSupport[s.Key] = (false, Stopwatch.GetTimestamp());
             int unanswered = _ipxUnanswered.AddOrUpdate(s.Key, 1, (_, n) => n + 1);
+            if (ex is TimeoutException) _ipxSilent[s.Key] = true;
+            else _ipxSilent.TryRemove(s.Key, out _);
             await s.Client.SettleAsync(TimeSpan.FromMilliseconds(300), ct).ConfigureAwait(false);
-            warn($"Revizyon 100: {c.Name} IP-X Get-Date (ab00000222) yanıtı alınamadı — metin getdate / setdate kullanılacak: {ex.Message}" +
-                 (unanswered >= IpxMaxUnanswered ? $" Revizyon 103: {unanswered}. yanıtsız deneme — bu program çalıştığı sürece bu reader'a IP-X bir daha gönderilmeyecek." : ""));
+            // Revizyon 107: isteğe bağlı yöntem denemesi — saat okunamadı uyarısı DEĞİL (aynı ölçüm getdate ile sürer); tek satır bilgi.
+            info($"Revizyon 107: {c.Name} IP-X Get-Date (ab00000222) çerçevesini yanıtlamadı ({ex.Message}) — bu reader'da desteklenmiyor; saat ölçümü " +
+                 "metin getdate ile (iPicoWiz yöntemi). " +
+                 (unanswered >= IpxMaxUnanswered ? "Bu program çalıştığı sürece bu reader'a IP-X Get-Date yeniden gönderilmeyecek." : "Daha sonra yeniden denenecek."));
             return false;
         }
         var text = new ReaderClockProbeSession(s.Client);
@@ -373,9 +393,13 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
     /// </summary>
     public async Task<ReaderControlReport> MeasureAsync(ClockTarget c, CancellationToken ct = default)
     {
-        var first = await MeasureOnceAsync(c, ct).ConfigureAwait(false);
+        var first = await MeasureOnceAsync(c, ct, finalAttempt: false).ConfigureAwait(false);
         if (!first.Ok)
         {
+            // Revizyon 107: kontrollü yeniden deneme — yeni bağlantıyla, kısa bekleme sonrası. Başka programın sorgusu çakıştıysa (yanıtlar bütün
+            // bağlantılara yazılır) rastgele 1,5–4 sn beklenir: aynı aralıkla sorgulayan iki program (ör. YBT ve Agent) üst üste çakışmaz.
+            var wait = first.ForeignActivity ? TimeSpan.FromMilliseconds(1500 + Random.Shared.Next(2500)) : MeasureRetryDelay;
+            await Task.Delay(wait, ct).ConfigureAwait(false);
             var retry = await MeasureOnceAsync(c, ct).ConfigureAwait(false);
             if (!retry.Ok)
             {
@@ -418,7 +442,16 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
     /// Revizyon 63 / 65: reader saatini DOĞRUDAN ölçer — 9999 kontrol portu (açık bağlantı yeniden kullanılır), "help" (yalnızca ilk kez) ve
     /// saniye geçişine zamanlanmış getdate. Ham chip veri bağlantısına dokunulmaz, reader'a saat AYARLAMA komutu gönderilmez.
     /// </summary>
-    public async Task<ReaderControlReport> MeasureOnceAsync(ClockTarget c, CancellationToken ct = default)
+    public Task<ReaderControlReport> MeasureOnceAsync(ClockTarget c, CancellationToken ct = default) => MeasureOnceAsync(c, ct, finalAttempt: true);
+
+    /// <summary>Revizyon 107: ilk ölçüm başarısız olunca yeniden denemeden önceki bekleme.</summary>
+    public static readonly TimeSpan MeasureRetryDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>Revizyon 107: zaman aşımından sonra kendi yanıtımızın geç gelip gelmediği en çok bu süre beklenir (kanıt; reader'a yazılmaz).</summary>
+    public static readonly TimeSpan LateReplyProbe = TimeSpan.FromSeconds(3);
+
+    /// <param name="finalAttempt">false ise başarısızlık uyarı DEĞİL bilgi olarak yazılır (kontrollü yeniden deneme izler); ikinci başarısızlık uyarıdır.</param>
+    private async Task<ReaderControlReport> MeasureOnceAsync(ClockTarget c, CancellationToken ct, bool finalAttempt)
     {
         string endpoint = $"{c.Host.Trim()}:{PortOf(c)}";
         string host = HostKey(c);
@@ -443,11 +476,35 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or SocketException or InvalidDataException)
         {
-            string msg = $"Reader saati okunamadı ({c.Name}, {endpoint}): {ex.Message}";
-            warn("Revizyon 65: " + msg);
+            // Revizyon 107: zaman aşımında kendi yanıtımızın geç gelip gelmediği ölçülür (neden 1 sn'de gelmedi: reader geç mi yanıtladı, hiç mi yanıtlamadı?).
+            string late = "";
+            if (ex is TimeoutException && s is { } open && open.Client.IsAlive)
+            {
+                try
+                {
+                    var delay = await open.Client.AwaitLateReplyAsync(LateReplyProbe, ct).ConfigureAwait(false);
+                    late = delay is { } d ? $" Yanıt GEÇ geldi: gönderimden {d.TotalMilliseconds:0} ms sonra." : $" Yanıt {LateReplyProbe.TotalSeconds:0} sn içinde de gelmedi.";
+                }
+                catch (Exception lx) when (lx is IOException or ObjectDisposedException or SocketException)
+                {
+                    late = " Geç yanıt beklenirken bağlantı kapandı.";
+                }
+            }
+            bool foreign = s is not null && s.Client.ForeignReplies > 0 && ForeignActivityOf(c) is not null;
+            string kind = ex switch
+            {
+                TimeoutException => "SORGU YANITSIZ",
+                InvalidDataException when foreign => "BAŞKA PROGRAM ÇAKIŞMASI",
+                InvalidDataException => "YANIT GEÇERSİZ",
+                ReaderBusyException => "KONTROL SERVİSİ MEŞGUL",
+                _ => "BAĞLANTI HATASI",
+            };
+            string msg = $"Reader saati okunamadı ({c.Name}, {endpoint}): {ex.Message}{late}";
+            if (finalAttempt) warn($"Revizyon 65: {msg} [{kind}; saat farkı DEĞİL — karar \"doğrulanamadı\"]");
+            else info($"Revizyon 107: {c.Name} saat sorgusu başarısız [{kind}]: {ex.Message}{late} — kontrollü yeniden deneme yapılacak (saat farkı değil).");
             string transcript = s?.Client.Transcript.ToString() ?? "";
             if (s is not null) await DropControlAsync(host, s).ConfigureAwait(false);
-            return new ReaderControlReport(false, msg, null, transcript, false, endpoint, s?.Interface ?? "");
+            return new ReaderControlReport(false, msg, null, transcript, false, endpoint, s?.Interface ?? "") { ForeignActivity = foreign };
         }
         finally
         {
@@ -517,6 +574,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
             string help = "";
             ReaderClockSyncOutcome o = null!;
             bool ipx = false;
+            bool ipxSet = false;
             ReaderClockProbeSession? recent = null;
             for (int attempt = 0; ; attempt++)
             {
@@ -537,6 +595,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
                     help = h;
                     if (helpSent) commands.Add(IpicoControlProtocol.HelpCommand);
                     ipx = IpicoControlProtocol.HelpListsDateCommands(help) && await IpxUsableAsync(c, session, ct).ConfigureAwait(false);
+                    ipxSet = !ipx && PreferIpx && PreferIpxSet && IpicoControlProtocol.HelpListsDateCommands(help) && _ipxSilent.ContainsKey(session.Key) && !_ipxSetIneffective.ContainsKey(session.Key);   // yalnızca Get-Date'e SESSİZ kalan reader (reddeden / tutarsız değil)
                 }
                 catch (ReaderBusyException ex) when (attempt < BusyRetryDelays.Count)
                 {
@@ -569,7 +628,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
                     recentAge = Stopwatch.GetElapsedTime(rp.Stamp);
                 }
                 o = await ReaderClockSynchronizer.SyncAsync(s.Client, referenceTask, usePcReference, Zone().GetUtcOffset(DateTime.UtcNow),
-                    LearnedApplyDelay(c), PriorFor(c.Id), RoundTripHint(c.Id), ReaderClockSyncPolicy.For(Tolerance()), ct, recent, recentAge, ipx).ConfigureAwait(false);
+                    LearnedApplyDelay(c), PriorFor(c.Id), RoundTripHint(c.Id), ReaderClockSyncPolicy.For(Tolerance()), ct, recent, recentAge, ipx, ipxSet).ConfigureAwait(false);
                 commands.AddRange(o.Commands);
                 replies.AddRange(o.Replies);
                 if (o.Busy && attempt < BusyRetryDelays.Count)
@@ -590,6 +649,18 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
             var before = Report(o.Before);
             var after = o.After is not null ? Report(o.After) : null;
             if (o.ApplyDelayMeasured is { } measured) _applyDelays[c.Host.Trim()] = measured;
+            if (o.IpxSetIneffective)
+            {
+                _ipxSetIneffective[session.Key] = true;
+                info($"Revizyon 107: {c.Name} IP-X Set-Date (ab000701…) gönderildi, reader onay vermedi ve getdate ölçümünde saat DEĞİŞMEMİŞTİ — bu reader'da " +
+                     "çerçeve etkisiz; aynı eşitlemede belgelenmiş metin setdate kullanıldı ve bu program boyunca setdate kullanılacak.");
+            }
+            else if (o.IpxSet && o.Changed)
+            {
+                info($"Revizyon 107: {c.Name} saati IPICO Dashboard Elite yöntemiyle ayarlandı (tek IP-X Set-Date, {(o.AckReceived ? "reader onayı alındı" : "reader onayı GELMEDİ")}; " +
+                     "doğrulama getdate yeniden ölçümüyle). Reader'ın iki kısa bip sesi bu çerçeveye firmware'in kendi tepkisi olabilir — YBT ayrı ses komutu göndermez; " +
+                     "bip gerçek cihazda DOĞRULANMADI.");
+            }
             string iface = session.Interface;
             if (o.Failure is { } failure)
             {
@@ -618,7 +689,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
                              $", hedef ±50 ms, tolerans ±{Tolerance().TotalMilliseconds:0} ms; {refText}; " +
                              $"süre {total.TotalMilliseconds:0} ms ({o.PhaseText}); {o.Queries} saat sorgusu" +
                              (o.Changed ? $"; gönderilen: {string.Join(", ", commands.Where(x => x.StartsWith("setdate", StringComparison.Ordinal) || x.StartsWith("ab000701", StringComparison.Ordinal)))}; yanıt: {string.Join(" | ", replies)}" : "") +
-                             $"; yöntem {ReaderClockSynchronizer.ProtocolTextFor(o.Ipx)}" +
+                             $"; yöntem {ReaderClockSynchronizer.ProtocolTextFor(o)}" +
                              delayText + $"; bağlantı {(reused ? "yeniden kullanıldı" : "açıldı")}, arayüz {iface}.{zoneText}";
             if (!o.Verified)
             {
@@ -636,7 +707,7 @@ public sealed class ReaderClockService(Action<string> info, Action<string> warn,
                 : $"Reader saati zaten hedef aralıkta — fark {ReferenceClock.Ms(d0)} (±{u0.TotalMilliseconds:0} ms){fromPc} Saat DEĞİŞTİRİLMEDİ.";
             return new ReaderClockSyncResult(true, head + "\nAyrıntı: " + summary, reference is not null, d0, d1, u1, commands, replies, before, after,
                 o.Changed, total, o.Queries, u0, o.TargetMet, o.PhaseText, o.SetDates, o.ApplyDelayMeasured ?? (o.Changed ? o.ApplyDelayUsed : null),
-                ReaderClockSynchronizer.ProtocolTextFor(o.Ipx));
+                ReaderClockSynchronizer.ProtocolTextFor(o));
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or SocketException or InvalidDataException)
         {

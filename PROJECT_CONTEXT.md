@@ -111,6 +111,10 @@ Geliştirme:
 
 ## Mevcut yazılım durumu (v0.12.9)
 
+### Revizyon 107 (0.16.6): Saat eşitlemesinde IPICO Dashboard yöntemi
+
+IPICO Dashboard'un Elite reader'da saat ayarı için gönderdiği tek IP-X Set-Date çerçevesi artık IP-X Get-Date'e yanıt vermeyen reader'larda da kullanılır (doğrulama metin getdate ile); reader'ın iki kısa bip'i büyük olasılıkla bu çerçeveye kendi tepkisidir (gerçek cihazda doğrulanacak). 10 dakikada bir görülen "Reader saati okunamadı" uyarısı desteklenmeyen IP-X Get-Date'in yeniden denenmesiydi; artık bir kez denenir. Saat sorgusu hataları kontrollü yeniden denenir ve saat farkından ayrı türle yazılır.
+
 ### Revizyon 106 (0.16.5): Kontrol portunda başka program uyarısı
 
 Reader saat yanıtlarını bütün kontrol bağlantılarına yazdığından, iPicoWiz / IPICO Dashboard / başka YBT aynı reader'ın 9999 portunu kullanırken YBT bunu görür; artık reader başına ayrı uyarı olarak gösterilir (renk değişmez, reader'a komut gönderilmez).
